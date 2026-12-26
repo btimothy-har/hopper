@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const FOLDER: &str = "HOPPER_TEST_FOLDER";
@@ -83,7 +85,7 @@ fn the_run_that_is_killed() {
         return;
     };
     ends_with_its_input();
-    let rig = Rig::new(Binary::WithTheFake, "fake", &[]).expect("a core");
+    let rig = Rig::new(Binary::WithTheFake, "fake", &[], Arc::new(())).expect("a core");
     let server = rig.serve();
     let floor = server.open_floor(&rig.repository);
     floor.reaches(&["idle", "done"]);
@@ -137,6 +139,39 @@ fn a_killed_run_leaves_no_process_and_no_folder() {
     assert_eq!((left, kept), (vec![], vec![]), "what the run left");
 }
 
+/// Looks whether the core still runs when an engine's folder would go.
+struct Kept {
+    core: AtomicU32,
+    ran: Arc<Mutex<Option<bool>>>,
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        *self.ran.lock().expect("nobody failed") = Some(runs(*self.core.get_mut()));
+    }
+}
+
+/// A core that is stopped writes down what it has, and would make the folder anew.
+#[test]
+fn an_engines_folder_goes_after_the_core_whatever_the_test_lets_go_of_first() {
+    let ran = Arc::new(Mutex::new(None));
+    let kept = Arc::new(Kept {
+        core: AtomicU32::new(0),
+        ran: ran.clone(),
+    });
+    let Some(rig) = Rig::new(Binary::WithTheFake, "fake", &[], kept.clone()) else {
+        return;
+    };
+    let core = serde_json::from_value(rig.core("status")["pid"].clone());
+    let core: u32 = core.expect("its pid");
+    kept.core.store(core, Ordering::Relaxed);
+    let ran = || *ran.lock().expect("nobody failed");
+    drop(kept);
+    assert_eq!(ran(), None, "it went before the core");
+    drop(rig);
+    assert_eq!(ran(), Some(false));
+}
+
 /// For a moment there is no core to stop then, and what holds the terminals starts one a few seconds later.
 #[test]
 fn a_test_that_ends_while_its_core_restarts_leaves_nothing_that_starts_it_again() {
@@ -144,7 +179,7 @@ fn a_test_that_ends_while_its_core_restarts_leaves_nothing_that_starts_it_again(
         return;
     }
     let left = [0, 25, 50, 75, 100].map(|after| {
-        let rig = Rig::new(Binary::WithTheFake, "fake", &[]).expect("a core");
+        let rig = Rig::new(Binary::WithTheFake, "fake", &[], Arc::new(())).expect("a core");
         let sleeps = ["run", "--bg", "--", "/bin/sleep", "300"];
         let out = rig.command("herdr-core").args(sleeps).output();
         assert!(out.expect("run the core").status.success());
@@ -177,7 +212,7 @@ fn the_run_that_installs() {
         return;
     };
     ends_with_its_input();
-    let rig = Rig::new(Binary::WithTheFake, "fake", &[]).expect("a core");
+    let rig = Rig::new(Binary::WithTheFake, "fake", &[], Arc::new(())).expect("a core");
     let both = rig.home.parent().expect("the folder of both");
     says_started(
         Path::new(&folder),
@@ -213,7 +248,7 @@ fn service_in(home: &Path) -> Option<String> {
 /// Nobody ends the install then: it goes on, and sets up a service that starts a server.
 #[test]
 fn a_run_that_is_killed_alone_leaves_nothing_of_what_it_installs() {
-    let Some(rig) = Rig::new(Binary::WithTheFake, "fake", &[]) else {
+    let Some(rig) = Rig::new(Binary::WithTheFake, "fake", &[], Arc::new(())) else {
         return;
     };
     if !has_service(&rig) {

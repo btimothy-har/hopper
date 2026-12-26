@@ -10,9 +10,10 @@ use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
+use std::sync::Arc;
 
-/// What has to outlive the server: omp's model, and its own folder.
-type Own = (Model, contract::Rig);
+/// omp's model, and its own folder.
+type Own = (Model, Arc<contract::Rig>);
 
 fn rig() -> Option<(Rig, Own)> {
     rig_with(Binary::AsItShips, "")
@@ -22,7 +23,8 @@ fn rig_with(binary: Binary, settings: &str) -> Option<(Rig, Own)> {
     let (omp, model) = support::set_up(settings)?;
     let text = |value: &std::ffi::OsStr| value.to_str().expect("text").to_owned();
     let env: Vec<_> = omp.env.iter().map(|(k, v)| (text(k), text(v))).collect();
-    let rig = Rig::new(binary, Recipe::NAME, &env)?;
+    let omp = Arc::new(omp);
+    let rig = Rig::new(binary, Recipe::NAME, &env, omp.clone())?;
     Some((rig, (model, omp)))
 }
 

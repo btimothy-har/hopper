@@ -34,11 +34,12 @@ pub use upgrade::upgrade;
 use hopper_fake_engine::real::is_required;
 use keeper::Keeper;
 use serde_json::json;
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// For anything that is meant to happen. Generous, since a busy machine is slow and a failure is rare.
@@ -52,7 +53,7 @@ pub enum Binary {
 }
 
 /// Makes a test of everything that an engine has to do in the built server. The function answers with a [`Rig`] and
-/// whatever has to outlive it, or with `None` where the engine or Herdr's core is missing. The second argument is the
+/// whatever else its engine's tests want, or with `None` where the engine or Herdr's core is missing. The second argument is the
 /// engine's [`AfterStop`].
 #[macro_export]
 macro_rules! server_tests {
@@ -72,10 +73,7 @@ macro_rules! server_tests {
     ($rig:path: $($name:ident: $test:expr),+ $(,)?) => {
         $(#[test]
         fn $name() {
-            if let Some((rig, keep)) = $rig() {
-                // The one that is named last goes first, after a failure too.
-                let _keep = keep;
-                let rig = rig;
+            if let Some((rig, _)) = $rig() {
                 ($test)(&rig);
             }
         })+
@@ -166,14 +164,22 @@ pub struct Rig {
     env: Apart,
     program: PathBuf,
     keeper: Keeper,
+    /// Fields go after `drop`, and so after the core. In which order a test lets go of its own does not matter.
+    _keep: Arc<dyn Any + Send + Sync>,
 }
 
 impl Rig {
     /// `None` where the core is not installed. `HOPPER_REQUIRE_CORE=1` makes that a failure instead.
     ///
     /// The settings name `engine` for every role, so that no test runs on whichever is the default.
-    /// `env` is laid over a home of the rig's own, for an engine that needs one with its settings in it.
-    pub fn new(binary: Binary, engine: &str, env: &[(String, String)]) -> Option<Self> {
+    /// `env` is laid over a home of the rig's own, for an engine that needs one with its settings in it. `keep` is
+    /// whatever has to outlive the core, such as the folder with that home.
+    pub fn new(
+        binary: Binary,
+        engine: &str,
+        env: &[(String, String)],
+        keep: Arc<dyn Any + Send + Sync>,
+    ) -> Option<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         if !has_core() {
             return None;
@@ -224,6 +230,7 @@ impl Rig {
             env,
             program,
             keeper,
+            _keep: keep,
         };
         rig.git(&rig.repository, &["init", "-q", "-b", "main"]);
         std::fs::write(rig.repository.join("a.txt"), "one\n").expect("a file");
