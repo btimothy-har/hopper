@@ -67,43 +67,51 @@ struct Folder(PathBuf);
 const SETTLING: Duration = Duration::from_millis(300);
 
 impl Drop for Folder {
-    /// An engine may leave a helper that goes on without its session for a while. It then writes into the folder, and
-    /// makes it anew. So whoever still has something open in it is ended first: the folder is this test's alone.
+    /// An engine may leave a helper that goes on without its session for a while, and that may only just have started. It
+    /// then writes into the folder, and makes it anew. So whoever still uses it is ended first, and the folder goes once
+    /// nobody is found: it is this test's alone.
     fn drop(&mut self) {
         let end = Instant::now() + Duration::from_secs(10);
         let mut gone = Instant::now();
         while gone.elapsed() < SETTLING && Instant::now() < end {
-            if self.0.exists() {
-                for pid in users_of(&self.0) {
-                    let kill = Command::new("kill").args(["-9", &pid.to_string()]).output();
-                    kill.expect("run kill");
-                }
-                let _ = fs::remove_dir_all(&self.0);
+            let users = users_of(&self.0);
+            for pid in &users {
+                let kill = Command::new("kill").args(["-9", &pid.to_string()]).output();
+                kill.expect("run kill");
+            }
+            if !users.is_empty() || self.0.exists() {
                 gone = Instant::now();
+            }
+            if users.is_empty() {
+                let _ = fs::remove_dir_all(&self.0);
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
-/// The other processes that have a file open in this folder, or work in it.
+/// The other processes that have a file open in this folder or work in it. On Linux also those that were started with an
+/// environment that names it, and those whose files in it are gone.
 fn users_of(folder: &Path) -> Vec<u32> {
     let mut found = Vec::new();
     if cfg!(target_os = "linux") {
+        let named = format!("={}/", folder.display()).into_bytes();
         for entry in fs::read_dir("/proc").expect("/proc").flatten() {
             let Ok(pid) = entry.file_name().to_string_lossy().parse() else {
                 continue;
             };
+            let env = fs::read(entry.path().join("environ")).unwrap_or_default();
             let open = fs::read_dir(entry.path().join("fd")).into_iter().flatten();
             let mut links: Vec<_> = open.flatten().map(|file| file.path()).collect();
             links.push(entry.path().join("cwd"));
             let is_there =
                 |link: &PathBuf| fs::read_link(link).is_ok_and(|at| at.starts_with(folder));
-            if links.iter().any(is_there) {
+            if env.windows(named.len()).any(|part| part == named) || links.iter().any(is_there) {
                 found.push(pid);
             }
         }
-    } else {
+    } else if folder.exists() {
         // It fails when it finds nobody.
         let out = Command::new("lsof")
             .args(["-w", "-t", "+D"])
@@ -214,6 +222,22 @@ mod tests {
         drop(kept);
         helper.wait().expect("wait");
         std::thread::sleep(Duration::from_secs(1));
+        assert!(!folder.exists());
+    }
+
+    /// One that has only just started has nothing open there yet.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_helper_that_only_knows_the_folder_is_ended_too() {
+        let folder = folder("hf");
+        let kept = Folder(folder.clone());
+        let mut helper = Command::new("sleep")
+            .arg("30")
+            .env("HOME", folder.join("home"))
+            .spawn()
+            .expect("start it");
+        drop(kept);
+        assert!(!helper.wait().expect("wait").success(), "it was not ended");
         assert!(!folder.exists());
     }
 }
