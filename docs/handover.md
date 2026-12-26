@@ -110,8 +110,8 @@ there already are left alone, also on the machine that runs the Hopper you work 
   an environment that is not the test's own as well.
 - **No core at all.** The binary's tests, and the web app's without a core, have only git and `/usr/bin:/bin` on the
   `PATH`. In the web app's, that holds for a login shell too.
-- **An engine's folder.** An engine may leave a helper that writes there after its session. The end of a test ends what
-  still has a file open in the folder, and then removes it.
+- **An engine's folder.** An engine may leave a helper that writes there after its session. The end of a test ends whatever
+  still uses the folder, and then removes it. The rig holds on to it until the core has stopped.
 
 - **Another binary:** `HOPPER_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` in `web`.
 - **An upgrade between two releases on a clean machine:** put the test program of `hopper-omp` there, and set
