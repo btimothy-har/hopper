@@ -40,8 +40,8 @@ make linux   # from a Mac: what CI's Linux jobs run, in a container, with the co
 make linux-clean # removes what `make linux` keeps
 ```
 
-- **On a Mac, before you push what could behave differently on Linux:** `make linux`. That is above all services,
-  processes, signals, sockets, paths, shell scripts and the browser tests. It takes about two minutes and needs podman:
+- **What fails on Linux only, from a Mac:** `make linux` shows it here, without a pull request and its wait, such as a
+  red Linux job, or work on the login service under systemd, which a Mac cannot run. It needs podman:
   [the handover](docs/handover.md#linux-from-a-mac) says what it covers and what it leaves on the disk.
 - **Without touching a real store:** `export HOPPER_HOME=$(mktemp -d)`, and the same folder in every terminal that runs
   `hopper`.
