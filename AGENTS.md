@@ -31,6 +31,9 @@ For people and agents alike. What you need to change Hopper is in `references/`;
 - Only `crates/store` uses SQLite.
 - `crates/domain` builds with no dependency.
 - `crates/store` and `crates/host` never depend on each other. The server joins them.
+- A test starts Hopper, the core and the system's services only through `Apart`, `Rig` or `Home`
+  (`crates/host/rig/src/apart.rs`, and `web/tests/real/apart.ts` for the web app), so that it never reaches those of
+  whoever runs it.
 
 ## How we write code here
 
