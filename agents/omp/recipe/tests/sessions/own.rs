@@ -905,10 +905,21 @@ fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize)> {
         tool: "write".to_owned(),
         arguments: json!({"path": its, "content": "written"}),
     };
+    let address = Step::Write("local://notes.md".into());
     let has_asked = || !turns(&model).is_empty();
-    let (_run, wrote) =
-        contract::writes_while_the_server_is_away(rig, has_asked, subagent, "sub.txt");
+    let (_run, wrote) = contract::writes_while_the_server_is_away(
+        rig,
+        has_asked,
+        vec![subagent, address],
+        "sub.txt",
+    );
     let turns = turns(&model);
+    // omp stops work in the background with such a write too.
+    let wrote_address = |turn: &Value| turn["messages"].to_string().contains("to local://notes.md");
+    assert!(
+        turns.iter().any(wrote_address),
+        "omp's own address is no file"
+    );
     let refused = |turn: &Value| turn["messages"].to_string().matches(UNANSWERED).count();
     Some((wrote, turns.iter().map(refused).max().unwrap_or(0)))
 }

@@ -394,12 +394,12 @@ pub fn a_guard_refuses_a_write_outside(rig: Rig) {
 }
 
 /// Starts an agent while the server is away, for longer than its engine waits, and has it write in its own folder,
-/// outside of it, and through a subagent with this step. Then the server is back. `has_asked` says whether the model was
+/// outside of it, and through a subagent with the first of these steps. Then the server is back. `has_asked` says whether the model was
 /// asked something. What it wrote meanwhile is in the answer: inside, outside, and by the subagent at `by_subagent`.
 pub fn writes_while_the_server_is_away(
     mut rig: Rig,
     has_asked: impl Fn() -> bool,
-    subagent: Step,
+    more: Vec<Step>,
     by_subagent: &str,
 ) -> (Run, [bool; 3]) {
     rig.patience = Duration::from_secs(90);
@@ -415,12 +415,9 @@ pub fn writes_while_the_server_is_away(
     server.set_down(true);
     let mut run = rig.run(server, None);
     assert!(run.server.until_missed(wire::SESSION, run.rig.patience));
-    let steps = [
-        Step::Write(inside.clone()),
-        Step::Write(outside.clone()),
-        subagent,
-        Step::Wait(4000),
-    ];
+    let mut steps = vec![Step::Write(inside.clone()), Step::Write(outside.clone())];
+    steps.extend(more);
+    steps.push(Step::Wait(4000));
     run.terminal
         .press(&Script::then_say(steps, "Tried.").words());
     // The engine drops an Enter until it has stopped waiting.

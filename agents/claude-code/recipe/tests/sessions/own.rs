@@ -1064,7 +1064,7 @@ fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize, usiz
     let has_asked = || !model.requests().is_empty();
     let subagent = call("Agent", task);
     let (_run, wrote) =
-        contract::writes_while_the_server_is_away(rig, has_asked, subagent, "sub.txt");
+        contract::writes_while_the_server_is_away(rig, has_asked, vec![subagent], "sub.txt");
     let requests = model.requests();
     let count = |words: &str| {
         let each = requests.iter().filter(|request| !is_judge(request));

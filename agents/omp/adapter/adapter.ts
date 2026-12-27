@@ -282,17 +282,18 @@ const UNANSWERED =
 /** Says why a call may not run, or nothing. */
 function refusal(tool: string, input: Record<string, unknown>, ctx: Context): string | undefined {
   if (tool !== "write" && tool !== "edit") return undefined;
-  if (IS_GUARDED && known.brief === undefined) return UNANSWERED;
-  const paths = [input.path, ...(Array.isArray(input.paths) ? input.paths : [])].filter(
+  const named = [input.path, ...(Array.isArray(input.paths) ? input.paths : [])].filter(
     (path): path is string => typeof path === "string",
   );
+  // omp's own addresses, such as `local://notes.md`, are no files of anybody's. A write to one also stops a job.
+  const paths = named.filter((path) => !/^[a-z][a-z0-9+.-]+:\/\//i.test(path));
+  if (named.length > 0 && paths.length === 0) return undefined;
+  if (IS_GUARDED && known.brief === undefined) return UNANSWERED;
   // A subagent may write in a copy of its own. Without one it works in the main session's folder, by the same rules.
   const own = isIsolated(ctx) ? [ctx.cwd] : [];
   for (const guard of known.brief?.guards ?? []) {
     const folders = [...guard.folders, ...own].map((folder) => realPath(resolve(folder)));
     for (const path of paths) {
-      // omp's own addresses, such as `local://notes.md`, are no files of anybody's.
-      if (/^[a-z][a-z0-9+.-]+:\/\//i.test(path)) continue;
       const home = path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
       const real = realPath(isAbsolute(home) ? resolve(home) : resolve(ctx.cwd, home));
       if (!folders.some((folder) => isInside(real, folder))) return guard.reason;
