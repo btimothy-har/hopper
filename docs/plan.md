@@ -156,7 +156,7 @@ keys.
 - **File:** what the person sends with a post. Its bytes are beside the store and go when nobody used them for a while
   (decision 88).
 - **Summary:** what the older posts of a channel come to, for its Foremen. The posts stay (decision 91). Another one
-  tells the person who comes back to a channel what waits on them and what happened (decision 110).
+  tells the person who comes back to a channel what waits on them and what happened (decision 113).
 - **Scratchpad:** private to the Foreman. The person can read it from that agent's page.
 - **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
   can.

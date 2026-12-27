@@ -1,4 +1,9 @@
-## 110. A channel has a summary for the person, written by a run of its own
+---
+status: active
+areas: [crates/domain, crates/protocol, crates/server, crates/store]
+---
+
+## 113. A channel has a summary for the person, written by a run of its own
 
 The owner wants to see on top of a channel what it is about when they come back to it: "it needs to have something like
 recap/context/decided/waits". The summary that Foremen read (decision 91) has other readers and stands for old posts
