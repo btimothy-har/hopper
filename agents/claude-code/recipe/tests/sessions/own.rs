@@ -541,9 +541,13 @@ fn a_command_that_never_ends_is_ended_and_the_agent_hears_of_it() {
             let requests = model.requests();
             requests.iter().any(|one| one.to_string().contains(what))
         };
-        until(&run, "word of it", || {
-            hears("ran for an hour and was ended")
-        });
+        let words = if by_subagent {
+            "A subagent and its command that you left in the background ran for an hour and were ended: "
+        } else {
+            "A command that you left in the background ran for an hour and was ended: "
+        };
+        until(&run, "word of it", || hears(words));
+        assert!(hears(". Start it again if you still need it."));
         if by_subagent {
             assert!(hears("git merge --squash worktree-agent"));
             assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);

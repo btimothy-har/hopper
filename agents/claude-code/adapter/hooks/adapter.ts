@@ -526,10 +526,11 @@ async function endLate($: Claude, id: string, by: string | undefined): Promise<v
   if (by !== undefined) await stop($, by);
   started.delete(id);
   const where = by === undefined ? undefined : await putAwayOf($, by);
-  const what = by === undefined ? "A command" : "A subagent and its command";
+  const [what, were] =
+    by === undefined ? ["A command", "was"] : ["A subagent and its command", "were"];
   const words =
-    `${what} that you left in the background ran for an hour and was ended: ${by ?? id}. Until it ends you count as ` +
-    "working, and nothing reminds you of what waits. Start it again if you still need it.";
+    `${what} that you left in the background ran for an hour and ${were} ended: ${by ?? id}. Start it again if you ` +
+    "still need it.";
   await $.prompt.submit({ text: where ? `${words}\n\n${where}` : words, wait: false });
 }
 
