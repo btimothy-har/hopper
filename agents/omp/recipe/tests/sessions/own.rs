@@ -57,6 +57,53 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
     assert_eq!(others, Vec::<Value>::new());
 }
 
+/// How often each request that offers tools has the line about temporary files in its system prompt.
+fn told_of_temporary_files(model: &Model) -> Vec<usize> {
+    let rule = include_str!("../../temporary-files.md");
+    let line = rule.lines().last().expect("the line");
+    turns(model)
+        .iter()
+        .map(|turn| {
+            let messages = turn["messages"].as_array().expect("messages");
+            let system = messages.iter().filter(|m| m["role"] == "system");
+            let system: String = system.map(words).collect();
+            system.matches(line).count()
+        })
+        .collect()
+}
+
+#[test]
+fn every_role_is_told_once_where_temporary_files_go() {
+    for role in [Role::Foreman, Role::Operator] {
+        let Some((mut rig, model)) = support::set_up("") else {
+            return;
+        };
+        rig.role = role;
+        let (_run, end, _) = play(rig, &Script::say("Done."));
+        assert_eq!(end.how, Ending::Finished);
+        assert_eq!(told_of_temporary_files(&model), [1], "{role:?}");
+    }
+}
+
+/// A Checker is a question with a folder. A question without one has no tool to make a file with.
+#[test]
+fn a_question_is_told_where_temporary_files_go_only_when_it_has_a_folder() {
+    for (has_folder, told) in [(true, 1), (false, 0)] {
+        let Some((rig, model)) = support::set_up("") else {
+            return;
+        };
+        let asked = rig.engine.run_once(&Once {
+            prompt: Script::say("{}").words(),
+            schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            cwd: has_folder.then(|| rig.folder.join("work")),
+            limit: rig.patience,
+            models: Models::default(),
+        });
+        assert_eq!(asked.answer, Ok(json!({})));
+        assert_eq!(told_of_temporary_files(&model), [told]);
+    }
+}
+
 #[test]
 fn a_role_without_rules_adds_nothing_to_the_system_prompt() {
     let Some((rig, model)) = support::set_up("") else {
