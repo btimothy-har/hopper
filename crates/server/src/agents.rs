@@ -146,24 +146,23 @@ async fn session(
     Ok(Json(Brief {
         rules,
         tools: offered::of(role),
-        guards: vec![guard(role, copy.map(|copy| copy.path.into()))],
+        guards: match role {
+            Role::Operator => vec![only_its_own(copy.map(|copy| copy.path.into()))],
+            // Its prompt says that it changes no files, and nothing refuses it.
+            Role::Foreman => vec![],
+        },
         state,
     }))
 }
 
-/// Everybody may write what they throw away again.
-fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
+/// Keeps an operator's stray write out of the person's folder and the copies of other jobs. It may write what it throws
+/// away again.
+fn only_its_own(copy: Option<PathBuf>) -> Guard {
     let temporary = [std::env::temp_dir(), PathBuf::from("/tmp")];
     Guard::WritesOnlyIn {
         folders: copy.into_iter().chain(temporary).collect(),
-        reason: match role {
-            Role::Operator => "You change files only in your own working copy, or in the temporary folder.",
-            Role::Foreman => {
-                "A Foreman changes no files. File a ticket and assign it to a Job, or, where there is a remote, \
-                 give small work to a subagent in a copy of its own."
-            }
-        }
-        .to_owned(),
+        reason: "You change files only in your own working copy, or in the temporary folder."
+            .to_owned(),
     }
 }
 
@@ -365,19 +364,4 @@ async fn tool(
         }
     };
     Ok(Json(result))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_foreman_that_writes_a_file_is_told_when_a_subagent_may() {
-        let Guard::WritesOnlyIn { reason, .. } = guard(Role::Foreman, None);
-        assert_eq!(
-            reason,
-            "A Foreman changes no files. File a ticket and assign it to a Job, or, where there is a remote, give small \
-             work to a subagent in a copy of its own."
-        );
-    }
 }
