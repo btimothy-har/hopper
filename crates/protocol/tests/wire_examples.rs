@@ -647,6 +647,7 @@ fn examples() -> String {
             models: Some(models.clone()),
             worksite_models: Some(BTreeMap::from([(worksite(), models)])),
             copies: Some(BTreeMap::from([(worksite(), copies)])),
+            setup: Some(BTreeMap::from([(worksite(), "make".into())])),
             check_minutes: Some(90),
             leftover_days: Some(0),
             backups: Some(3),

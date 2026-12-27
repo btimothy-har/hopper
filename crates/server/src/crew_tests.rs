@@ -4,7 +4,10 @@ use super::follow::STOPPING;
 use super::*;
 use crate::engines::Work;
 use hopper_domain::blueprints::{Change, NewStep, Stage, StepKind};
-use hopper_domain::fleet::{Known, LOOK_EVERY_MS, LeftBehind, Status, Unreached, Unsaved};
+use hopper_domain::deliveries::News as Told;
+use hopper_domain::fleet::{
+    Finding, Known, LOOK_EVERY_MS, LeftBehind, OtherDefault, Status, Unreached, Unsaved,
+};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::tickets::CloseReason;
 use hopper_engine::{EngineError, Once};
@@ -130,7 +133,7 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
     let world = World::new();
     world.follow();
     world.all();
-    world.floor();
+    world.session(&world.floor());
     world.memory().no_copy = Some("git said no\u{1b}[2J".into());
     let job = world.job("kestrel");
     let why = world.ended(&job);
@@ -193,7 +196,7 @@ fn an_agent_can_be_restarted_as_soon_as_its_end_is_seen() {
 #[test]
 fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     let mut world = World::new();
-    world.floor();
+    world.session(&world.floor());
     let [kept, lost, crashed] = ["a", "b", "c"].map(|name| {
         let job = world.job(name);
         let session = world.opened(&job, name);
@@ -309,7 +312,7 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
 fn closes_during_a_look(news: impl FnOnce(&World, &SessionId)) {
     let world = World::new();
     world.follow();
-    world.floor();
+    world.session(&world.floor());
     let job = world.job("kestrel");
     let session = world.session(&job);
     let go_on = world.hold_list();
@@ -750,6 +753,60 @@ fn a_foremans_checkout_is_brought_up_to_date_between_its_turns() {
     assert_eq!(world.memory().refreshed, [true; 3]);
 }
 
+/// The words in an agent's direct line.
+fn told(world: &World, agent: &AgentId) -> Vec<String> {
+    let line = world.store.agent(agent).expect("it").conversation_id;
+    let page = world.store.posts(&Caller::Human, line, None, None);
+    let posts = page.expect("posts").posts;
+    posts.into_iter().map(|p| p.text).collect()
+}
+
+#[test]
+fn a_foreman_is_told_once_of_each_new_default_branch_whoever_started() {
+    let mut world = World::new();
+    let floor = world.floor();
+    world.opened(&floor, "boss");
+    let moved = |from: &str, to: &str| OtherDefault {
+        remote: "origin".into(),
+        from: from.into(),
+        to: to.into(),
+    };
+    let words = moved("main", "develop").told_foreman();
+    for (name, to, restarts_server, times) in [
+        ("kestrel", "develop", false, 1),
+        ("swift", "develop", false, 1),
+        ("heron", "develop", true, 1),
+        ("wren", "trunk", false, 2),
+    ] {
+        if restarts_server {
+            world.restart_server();
+        }
+        world.memory().found = Some(Finding::OtherDefault(moved("main", to)));
+        let job = world.job(name);
+        world.opened(&job, name);
+        assert_eq!(told(&world, &floor), vec![words.as_str(); times], "{name}");
+        assert_eq!(told(&world, &job), [""; 0], "{name}");
+        let unread = world.store.unread(&floor).expect("unread");
+        assert_eq!(unread, vec![Told::Message; times], "{name}");
+    }
+}
+
+#[test]
+fn a_foreman_that_starts_itself_is_told_of_another_default_branch() {
+    let world = World::new();
+    let other = OtherDefault {
+        remote: "origin".into(),
+        from: "main".into(),
+        to: "develop".into(),
+    };
+    world.memory().found = Some(Finding::OtherDefault(other.clone()));
+    let floor = world.floor();
+    world.opened(&floor, "boss");
+    let job = world.job("kestrel");
+    world.opened(&job, "talk");
+    assert_eq!(told(&world, &floor), [other.told_foreman()]);
+}
+
 #[test]
 fn agents_that_start_while_the_remote_is_away_run_and_are_told_once() {
     let mut world = World::new();
@@ -758,17 +815,8 @@ fn agents_that_start_while_the_remote_is_away_run_and_are_told_once() {
         why: "fatal: no route".into(),
         from: Known::Fetched,
     };
-    world.memory().unreached = Some(unreached.clone());
+    world.memory().found = Some(Finding::Unreached(unreached.clone()));
     let (floor, job) = (world.floor(), world.job("kestrel"));
-    let told = |world: &World, agent: &AgentId| -> Vec<String> {
-        let line = world.store.agent(agent).expect("it").conversation_id;
-        let page = world.store.posts(&Caller::Human, line, None, None);
-        page.expect("posts")
-            .posts
-            .into_iter()
-            .map(|p| p.text)
-            .collect()
-    };
     for restarts_server in [false, true] {
         if restarts_server {
             world.restart_server();
@@ -784,7 +832,7 @@ fn agents_that_start_while_the_remote_is_away_run_and_are_told_once() {
             world.session(agent);
         }
     }
-    world.memory().unreached = None;
+    world.memory().found = None;
     let later = world.job("swift");
     world.opened(&later, "talk");
     assert_eq!(told(&world, &later), [""; 0]);

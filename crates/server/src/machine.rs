@@ -4,7 +4,7 @@
 use crate::Folders;
 use crate::engines::{Engines, Runs, Work};
 use crate::settings::SettingsFile;
-use hopper_domain::fleet::{LeftBehind, Unreached};
+use hopper_domain::fleet::{Finding, LeftBehind};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
@@ -58,8 +58,8 @@ pub(crate) trait Machine: Send + Sync {
     fn engine_afresh(&self, name: &str) -> Result<Ready, String>;
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
-    /// Says beside it when the remote gave no answer, so that the copy may be behind.
-    fn make_copy(&self, worksite: &WorksiteKey) -> Result<(CopyRecord, Option<Unreached>), String>;
+    /// Says beside it what there is to say of the remote.
+    fn make_copy(&self, worksite: &WorksiteKey) -> Result<(CopyRecord, Option<Finding>), String>;
     /// Whether the person set that checkouts of a worksite leave some folders out.
     fn has_only_some_folders(&self, worksite: &WorksiteKey) -> bool;
     /// Says what became of it.
@@ -97,12 +97,12 @@ pub(crate) trait Machine: Send + Sync {
     fn forget_kept(&self, repository: &str, kept: &str) -> Result<(), String>;
     /// The folder a foreman works in, made when it is not there: a checkout of its own, or the worksite outside git
     /// and before the first commit.
-    /// Says beside it when it was made now and the remote gave no answer.
+    /// Says beside it what there is to say of the remote, when it was made now.
     fn floor_folder(
         &self,
         worksite: &WorksiteKey,
         floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Unreached>), String>;
+    ) -> Result<(PathBuf, Option<Finding>), String>;
     /// Brings that checkout up to date, unless it would lose something. `may_move` is asked right before.
     fn refresh_floor_folder(
         &self,
@@ -302,7 +302,7 @@ impl Machine for RealMachine {
         set.is_some_and(|set| set.only.is_some())
     }
 
-    fn make_copy(&self, worksite: &WorksiteKey) -> Result<(CopyRecord, Option<Unreached>), String> {
+    fn make_copy(&self, worksite: &WorksiteKey) -> Result<(CopyRecord, Option<Finding>), String> {
         let env = self.env()?;
         let command = self.settings.now().setup.remove(worksite);
         let setup = command.as_ref().map(|command| Setup { command, env: &env });
@@ -310,14 +310,14 @@ impl Machine for RealMachine {
             let repository = git::find_repository(ctx, folder)?;
             git::make_copy(ctx, &repository, folder, setup)
         })
-        .map(|(copy, unreached)| {
+        .map(|(copy, found)| {
             let copy = CopyRecord {
                 path: copy.path.display().to_string(),
                 branch: copy.branch,
                 base: copy.base,
                 subfolder: copy.subfolder,
             };
-            (copy, unreached)
+            (copy, found)
         })
         .map_err(|e| e.message)
     }
@@ -418,7 +418,7 @@ impl Machine for RealMachine {
         &self,
         worksite: &WorksiteKey,
         floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Unreached>), String> {
+    ) -> Result<(PathBuf, Option<Finding>), String> {
         self.at_worksite(worksite, |ctx, folder| {
             git::floor_folder(ctx, folder, floor)
         })
