@@ -92,14 +92,16 @@ ships=(agents/claude-code/recipe/src/lib.rs agents/omp/recipe/src/lib.rs crates/
   crates/host/src/hold.rs
   crates/host/src/run.rs crates/host/src/service.rs crates/host/src/terminals/attach.rs crates/host/src/terminals/mod.rs
   crates/host/src/terminals/wake.rs crates/host/src/terminals/window.rs crates/server/src/machine.rs)
-rust=('crates/*.rs' 'agents/*.rs' ':!crates/host/rig/src/apart.rs' ':!crates/engine/fake/src/terminal.rs')
+rust=('crates/*.rs' 'agents/*.rs' ':!crates/host/rig/src/apart.rs' ':!crates/host/rig/src/built.rs'
+  ':!crates/engine/fake/src/terminal.rs')
 
 # Programs that know nothing of the server, the core or a service.
 harmless='"(git|ps|lsof|id|kill|sleep|sh|/bin/sh)"'
 # This test's own program, and the engine that a test of an engine looked up.
 harmless+='|std::env::current_exe\(\)|program\(\)\.expect'
-# Cargo, to build Hopper, and the two programs that only hold an engine or a terminal's mode.
-harmless+='|env!\("CARGO(_BIN_EXE_hopper-(hold|keys))?"\)|std::env::var_os\("CARGO"\)'
+# The two programs that only hold an engine or a terminal's mode. Cargo is not here: only crates/host/rig/src/built.rs
+# runs it, since a build takes programs away from the tests beside it.
+harmless+='|env!\("CARGO_BIN_EXE_hopper-(hold|keys)"\)'
 # The engines' own `Command` only says what would be started. The two calls are of a test's stand-in with this name.
 says='\s*\{|, EngineError>|::new\((0, ""|code, stderr)\)'
 refuse_in_tests "$how, and nothing else with Command:" \
