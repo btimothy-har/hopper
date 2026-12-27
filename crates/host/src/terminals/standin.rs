@@ -1,6 +1,7 @@
 //! A stand-in for the core: enough of its protocol to test against, and it can be told to misbehave.
 
 use super::{Limits, OWNER, SESSION, Terminals};
+use crate::below::Patience;
 use crate::handover::{FROM, fetch};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -64,7 +65,11 @@ impl Standin {
             limits: Limits {
                 answer: short,
                 ending: short,
-                leaving: Limits::default().leaving,
+                leaving: Patience {
+                    by_itself: short,
+                    asked: short,
+                    killed: Duration::from_secs(10),
+                },
                 asking: short,
                 silence: Duration::from_secs(2),
                 retry: Duration::from_millis(10),

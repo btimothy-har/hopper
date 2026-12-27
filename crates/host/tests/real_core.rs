@@ -239,7 +239,9 @@ fn a_session_ends_with_all_that_runs_below_its_program() {
         "perl -MPOSIX -e 'POSIX::setsid(); open F, \">own\"; print F \"$$\\n\"; close F; sleep 60'";
     let deaf =
         "sh -c 'trap \"\" HUP TERM; echo $$ > deaf; for i in 1 2 3 4 5 6; do sleep 10; done'";
-    let script = format!("set -m; {own} & {deaf} & echo $$ > top; wait");
+    // Nobody who runs has started this one, and it is in the session still.
+    let orphan = deaf.replace("deaf", "orphan");
+    let script = format!("set -m; {own} & {deaf} & ({orphan} &); echo $$ > top; wait");
     core.run(&terminals, &ended, &script);
     let start = Start {
         name: "job-heron",
@@ -260,7 +262,7 @@ fn a_session_ends_with_all_that_runs_below_its_program() {
             std::thread::sleep(Duration::from_millis(20));
         }
     };
-    let below = ["top", "own", "deaf"].map(pid);
+    let below = ["top", "own", "deaf", "orphan"].map(pid);
     let other = pid("beside");
     assert!(below.iter().all(|pid| runs(pid)));
 
