@@ -73,6 +73,7 @@ impl Model {
     }
 }
 
+#[derive(Debug, PartialEq)]
 enum Play {
     Call(String, Value),
     Say(String),
@@ -89,8 +90,12 @@ pub fn words(message: &Value) -> String {
     }
 }
 
-/// The newest script counts, from where the calls since then have come.
+/// The newest script counts, from where the calls since then have come. Without a tool to call it is not the agent who
+/// asks, but omp with a question of its own, such as for a summary of the conversation. A script may be in there too.
 fn play(body: &Value) -> Play {
+    if body["tools"].as_array().is_none_or(Vec::is_empty) {
+        return Play::Say("A summary.".to_owned());
+    }
     let messages = body["messages"].as_array().cloned().unwrap_or_default();
     let newest = messages.iter().enumerate().rev().find_map(|(at, message)| {
         let script = (message["role"] == "user").then(|| Script::find(&words(message)))??;
@@ -149,5 +154,24 @@ fn play(body: &Value) -> Play {
             Play::Call("yield".to_owned(), json!({"data": data}))
         }
         None => Play::Say(said),
+    }
+}
+
+#[test]
+fn a_script_is_played_only_where_there_are_tools() {
+    let step = Step::Call {
+        tool: "bash".to_owned(),
+        arguments: json!({"command": "true"}),
+    };
+    let post = json!({"role": "user", "content": Script::then_say([step], "Done.").words()});
+    let bash = json!({"type": "function", "function": {"name": "bash"}});
+    let call = Play::Call("bash".to_owned(), json!({"command": "true"}));
+    let summary = || Play::Say("A summary.".to_owned());
+    for (tools, answer) in [
+        (json!([bash]), call),
+        (json!([]), summary()),
+        (Value::Null, summary()),
+    ] {
+        assert_eq!(play(&json!({"messages": [post], "tools": tools})), answer);
     }
 }

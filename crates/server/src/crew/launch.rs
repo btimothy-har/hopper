@@ -36,6 +36,20 @@ impl Crew {
         drop(held);
     }
 
+    /// Keeps whether an agent's start waits for its set-up command, and tells open pages.
+    fn set_setting_up(&self, agent: &AgentId, is: bool) {
+        {
+            let mut setting_up = lock(&self.setting_up);
+            if is {
+                setting_up.insert(agent.clone());
+            } else {
+                setting_up.remove(agent);
+            }
+        }
+        // Without the word a page is behind until the next change, which is no reason to stop the start.
+        let _ = self.store.agent_changed(agent, now());
+    }
+
     /// Starts an agent that is to run. The caller holds it.
     fn try_launch(&self, agent: &AgentId) -> Result<(), String> {
         let store = |e: StoreError| words(&e);
@@ -60,12 +74,15 @@ impl Crew {
         };
         // Read afresh at each start, so what the person set meanwhile counts from then on.
         let models = self.models(&record.worksite, (&engine, ready.engine.as_ref()), runs)?;
+        let running = |is| self.set_setting_up(agent, is);
         let (role, cwd) = match &record.person {
             Person::Operator { job, .. } => {
                 let copy = match record.copy {
                     Some(copy) => copy,
                     None => {
-                        let made = self.machine.make_copy(&record.worksite, &job.name);
+                        let made = self
+                            .machine
+                            .make_copy(&record.worksite, &job.name, &running);
                         let (copy, found) = made?;
                         let kept = self.store.keep_copy(&job.id, &copy, found.as_ref(), now());
                         kept.map_err(|e| {
@@ -83,7 +100,9 @@ impl Crew {
                 )
             }
             Person::Foreman { floor_id, .. } => {
-                let made = self.machine.floor_folder(&record.worksite, floor_id)?;
+                let made = self
+                    .machine
+                    .floor_folder(&record.worksite, floor_id, &running)?;
                 if let Some(found) = made.found {
                     let told = self.store.floor_started(agent, &found, now());
                     told.map_err(store)?;

@@ -66,6 +66,7 @@ pub(crate) trait Machine: Send + Sync {
         &self,
         worksite: &WorksiteKey,
         job: &str,
+        running: &dyn Fn(bool),
     ) -> Result<(CopyRecord, Option<Finding>), String>;
     /// Whether the person set that checkouts of a worksite leave some folders out.
     fn has_only_some_folders(&self, worksite: &WorksiteKey) -> bool;
@@ -105,7 +106,12 @@ pub(crate) trait Machine: Send + Sync {
     /// The folder a foreman works in, made when it is not there: a checkout of its own, or the worksite outside git
     /// and before the first commit.
     /// Says beside it what did not go well and does not keep the foreman from the folder.
-    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<FloorFolder, String>;
+    fn floor_folder(
+        &self,
+        worksite: &WorksiteKey,
+        floor: &FloorId,
+        running: &dyn Fn(bool),
+    ) -> Result<FloorFolder, String>;
     /// Brings that checkout up to date, unless it would lose something. `may_move` is asked right before.
     fn refresh_floor_folder(
         &self,
@@ -331,12 +337,20 @@ impl Machine for RealMachine {
         &self,
         worksite: &WorksiteKey,
         job: &str,
+        running: &dyn Fn(bool),
     ) -> Result<(CopyRecord, Option<Finding>), String> {
         let env = self.env()?;
         let command = self.settings.now().setup.remove(worksite);
-        let setup = command
-            .as_ref()
-            .map(|command| (Setup { command, env: &env }, job));
+        let setup = command.as_ref().map(|command| {
+            (
+                Setup {
+                    command,
+                    env: &env,
+                    running,
+                },
+                job,
+            )
+        });
         self.at_worksite(worksite, |ctx, folder| {
             let repository = git::find_repository(ctx, folder)?;
             git::make_copy(ctx, &repository, folder, setup)
@@ -445,12 +459,21 @@ impl Machine for RealMachine {
         })
     }
 
-    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<FloorFolder, String> {
+    fn floor_folder(
+        &self,
+        worksite: &WorksiteKey,
+        floor: &FloorId,
+        running: &dyn Fn(bool),
+    ) -> Result<FloorFolder, String> {
         // A shell that does not answer must not keep the foreman from its folder either.
         let env = self.env();
         let command = self.settings.now().setup.remove(worksite);
         let setup = match (&command, &env) {
-            (Some(command), Ok(env)) => Some(Setup { command, env }),
+            (Some(command), Ok(env)) => Some(Setup {
+                command,
+                env,
+                running,
+            }),
             _ => None,
         };
         let stopping = || told_to_stop(&self.stopping, STOP_HEARD_WITHIN);
