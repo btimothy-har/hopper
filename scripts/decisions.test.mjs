@@ -95,6 +95,15 @@ test("a repository inside this one, and a link to a folder, are passed over", (t
   assert.deepEqual(check(root), []);
 });
 
+test("a path that git still lists and that cannot be looked at is passed over", (t) => {
+  const { root } = repository(t, GOOD);
+  execFileSync(process.execPath, [script, root], { stdio: "pipe" });
+  execFileSync("git", ["-C", root, "add", "--all"]);
+  rmSync(join(root, "code"), { recursive: true });
+  writeFileSync(join(root, "code"), "Now a file, where the folder of code/main.rs was.\n");
+  assert.deepEqual(check(root), []);
+});
+
 for (const [what, path, text, words] of [
   ["two files with one number", "001-again.md", decision(1, "status: active"), /has the number of/],
   ["a field that is not one", "003-x.md", decision(3, "status: active\nowner: me"), /unknown field/],

@@ -112,6 +112,15 @@ function between(root, decisions) {
   return faults;
 }
 
+/** Whether there is a file here to read. A path that cannot be looked at, such as one below a file, has none. */
+function isFile(path) {
+  try {
+    return lstatSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** Every "decision N" in the repository that has no file. */
 function named(root, decisions) {
   const listed = execFileSync("git", ["ls-files", "-coz", "--exclude-standard", "--deduplicate"], {
@@ -123,7 +132,7 @@ function named(root, decisions) {
   for (const file of listed.split("\0")) {
     if (!file || NOT_READ.includes(file)) continue;
     // A repository inside this one is listed as a folder, a link may lead to one, and a deleted file is listed too.
-    if (!lstatSync(join(root, file), { throwIfNoEntry: false })?.isFile()) continue;
+    if (!isFile(join(root, file))) continue;
     const text = readFileSync(join(root, file), "utf8");
     if (text.includes("\0")) continue;
     for (const found of text.matchAll(NAMED)) {
