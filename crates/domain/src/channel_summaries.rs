@@ -2,6 +2,7 @@
 //! and what holds. What a foreman reads in place of older posts is another one, in [`crate::summaries`].
 
 use crate::text::breaks_a_line;
+use crate::{Caller, Refusal};
 
 /// A channel with fewer posts is read faster than a summary of it.
 pub const STARTS_AT: usize = 15;
@@ -77,6 +78,16 @@ pub fn to_read(posts: &[usize]) -> usize {
         left.is_some()
     });
     fits.count().max(1).min(posts.len())
+}
+
+/// Nobody else reads it: a foreman has a summary of its own.
+pub fn may_read(caller: &Caller) -> Result<(), Refusal> {
+    match caller {
+        Caller::Human => Ok(()),
+        _ => Err(Refusal::forbidden(
+            "only the person reads the summary on top of a channel",
+        )),
+    }
 }
 
 /// One line of a summary.

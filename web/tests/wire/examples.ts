@@ -14,6 +14,8 @@ import type {
   Blueprint,
   BlueprintsResponse,
   Change,
+  ChannelSummary,
+  ChannelSummaryResponse,
   CloseReason,
   CodeResponse,
   Conversation,
@@ -962,6 +964,62 @@ export const conversationList = {
     }
   ]
 } satisfies ConversationsResponse;
+
+export const channelSummary = {
+  "context": "The next release is being put together.",
+  "waiting": [
+    {
+      "text": "Shall the release wait for the banner?",
+      "post": 12
+    }
+  ],
+  "recap": [
+    {
+      "text": "The build is green on both systems.",
+      "post": 19
+    }
+  ],
+  "decided": [
+    {
+      "text": "Releases are made on Mondays.",
+      "post": 7
+    }
+  ],
+  "through": 20,
+  "as_of": 1800000000000,
+  "posts_since": 2
+} satisfies ChannelSummary;
+
+export const summaryOfAChannel = {
+  "summary": {
+    "context": "The next release is being put together.",
+    "waiting": [
+      {
+        "text": "Shall the release wait for the banner?",
+        "post": 12
+      }
+    ],
+    "recap": [
+      {
+        "text": "The build is green on both systems.",
+        "post": 19
+      }
+    ],
+    "decided": [
+      {
+        "text": "Releases are made on Mondays.",
+        "post": 7
+      }
+    ],
+    "through": 20,
+    "as_of": 1800000000000,
+    "posts_since": 2
+  }
+} satisfies ChannelSummaryResponse;
+
+export const noSummaryOfAChannel = {
+  "summary": null
+} satisfies ChannelSummaryResponse;
 
 export const posts = {
   "conversation": {
@@ -4859,11 +4917,18 @@ export const changes = [
     "id": 51,
     "at": 1800000000000,
     "worksite": "/work/repo",
-    "type": "read",
+    "type": "summary_changed",
     "conversation_id": 1
   },
   {
     "id": 52,
+    "at": 1800000000000,
+    "worksite": "/work/repo",
+    "type": "read",
+    "conversation_id": 1
+  },
+  {
+    "id": 53,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "receipt",
@@ -4871,14 +4936,14 @@ export const changes = [
     "post_id": 21
   },
   {
-    "id": 53,
+    "id": 54,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "agent_changed",
     "agent_id": "ag_0000000000000002"
   },
   {
-    "id": 54,
+    "id": 55,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "blueprint_changed",
@@ -4894,6 +4959,7 @@ export const changesForms = {
   read: true,
   receipt: true,
   scratchpad_changed: true,
+  summary_changed: true,
   ticket_assigned: true,
   ticket_edited: true,
   ticket_filed: true,
