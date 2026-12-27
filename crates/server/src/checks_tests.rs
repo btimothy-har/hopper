@@ -2,7 +2,7 @@
 
 use super::*;
 use hopper_domain::blueprints::{
-    Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind, Unchecked,
+    Change, Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind, Unchecked,
 };
 use hopper_protocol::{ActOnBlueprint, Blueprint};
 use serde_json::{Value, json};
@@ -177,7 +177,8 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     assert_eq!(ids(&first)["enum"], Value::Null);
     assert_eq!(ids(&work.asked(1))["enum"], json!(["B1"]));
     let second = work.asked(1).prompt;
-    assert!(second.contains("git diff start redrawn"), "{second}");
+    let since = "See what changed since the last look with `git diff drawn redrawn`.";
+    assert!(second.contains(since), "{second}");
     assert!(
         second.contains("- B1: no example (read it). The Operator says: added it\n"),
         "{second}"
@@ -461,4 +462,120 @@ fn a_checker_works_on_the_engine_that_is_set_for_it() {
         work.world.memory().worked,
         ["first", "first", "second checks"]
     );
+}
+
+/// A last build step with two goals and three criteria, of which a first look found one of each to fail, and could not
+/// check one criterion.
+#[test]
+fn a_later_look_is_asked_for_what_did_not_hold() {
+    let work = Work::new(&[StepKind::Build]);
+    let wanted = Change {
+        reason: "more to show".into(),
+        goals: Some(vec!["it sorts".into(), "it filters".into()]),
+        criteria: Some(["one", "two", "three"].map(str::to_owned).to_vec()),
+        ..Change::default()
+    };
+    let changed = work.world.crew.change_blueprint(&work.operator, &wanted);
+    let approve = ActOnBlueprint::Approve {
+        hold: match changed.expect("asks").blueprint.stage {
+            Stage::Held { hold, .. } => hold,
+            other => panic!("not held: {other:?}"),
+        },
+        text: String::new(),
+    };
+    let id = work.blueprint().id;
+    let agreed = work
+        .world
+        .crew
+        .act_on_blueprint(&Caller::Human, id, &approve);
+    agreed.expect("agreed");
+    let judged = |all: &[(usize, &str)]| {
+        let all = all.iter();
+        let all = all.map(|(n, result)| json!({"number": n, "result": result, "how": "seen"}));
+        all.collect::<Vec<_>>()
+    };
+    let report = json!({
+        "criteria": judged(&[(1, "holds"), (2, "fails"), (3, "unchecked")]),
+        "goals": judged(&[(1, "holds"), (2, "fails")]),
+        "breaks": [], "fixes": [],
+    });
+    work.answer(move |_| Ok(report));
+    work.end("built");
+    work.after_check();
+    let first = work.asked(0);
+    assert!(
+        first.prompt.contains("`git diff the-base built`"),
+        "{}",
+        first.prompt
+    );
+    assert!(!first.prompt.contains("last look"), "{}", first.prompt);
+    let fixed = [1, 2].map(|n| (ItemId::Blocking(n), ItemAnswer::Fixed, "done".to_owned()));
+    let noted = work.world.crew.answer_items(&work.operator, &fixed);
+    noted.expect("answers");
+    let fix = |id: &str| json!({"item": id, "fixed": true, "remark": "seen"});
+    let report = json!({
+        "criteria": judged(&[(2, "holds"), (3, "holds")]),
+        "goals": judged(&[(2, "holds")]),
+        "breaks": [], "fixes": [fix("B1"), fix("B2")],
+    });
+    work.answer(move |_| Ok(report));
+    work.end("mended");
+    let after = work.after_check();
+    let second = work.asked(1);
+    let start = "Please check this piece of work: a build. An Operator did it in this folder. See what changed since \
+                 the last look with `git diff built mended`.\n\n## Goals\n\n2. it filters\n\n## Criteria\n\n2. two\n\
+                 3. three\n\n## Goals held at the last look, not to be checked again\n\n1. it sorts\n\n\
+                 ## Held at the last look, not to be checked again\n\n1. one\n\n\
+                 ## Said to be fixed since the last look\n\n";
+    assert!(second.prompt.starts_with(start), "{}", second.prompt);
+    let how = "Run the whole test suite only where a criterion names it. Then list anything else that the changes \
+               since the last look break, also a criterion that held. What held at that look is not checked again. \
+               That is the whole job: no suggestions, and no view on how it was done. Check the goals the same way.\n";
+    assert!(second.prompt.contains(how), "{}", second.prompt);
+    let numbers = |part: &str| {
+        second.schema["properties"][part]["items"]["properties"]["number"]["enum"].clone()
+    };
+    assert_eq!(
+        (numbers("criteria"), numbers("goals")),
+        (json!([2, 3]), json!([2]))
+    );
+    assert_eq!(
+        second.schema["properties"]["criteria"]["description"],
+        "One entry for each criterion, all 2 of them."
+    );
+    assert_eq!(
+        second.schema["properties"]["breaks"]["description"],
+        "What worked at the last look and no longer does, and that you name nowhere else in this answer. What \
+         failed then too is not broken by it. Empty when nothing is."
+    );
+    assert_eq!(after.blueprint.stage, Stage::Finished);
+    let seen = after.blueprint.steps[0].seen.as_ref().expect("a look");
+    let held: Vec<_> = seen
+        .criteria
+        .iter()
+        .map(|one| (one.words.as_str(), one.look))
+        .collect();
+    assert_eq!(held, [("one", 1), ("two", 2), ("three", 2)]);
+}
+
+/// Nothing of a list is left to ask when all of it held, and a form cannot ask for one of no numbers.
+#[test]
+fn a_later_look_with_nothing_left_to_ask_has_no_part_for_it() {
+    let work = Work::new(&[StepKind::Build]);
+    let fault = json!({"wrong": "no example", "how_to_see": "read it", "reproduced": false});
+    work.answer(move |_| Ok(with("breaks", fault)));
+    work.end("built");
+    work.after_check();
+    let fixed = [(ItemId::Blocking(1), ItemAnswer::Fixed, "added".to_owned())];
+    let noted = work.world.crew.answer_items(&work.operator, &fixed);
+    noted.expect("answers");
+    let fixed = json!({"item": "B1", "fixed": true, "remark": "seen"});
+    work.answer(move |_| Ok(json!({"breaks": [], "fixes": [fixed]})));
+    work.end("mended");
+    assert_eq!(work.after_check().blueprint.stage, Stage::Finished);
+    let second = work.asked(1);
+    assert!(!second.prompt.contains("## Criteria"), "{}", second.prompt);
+    assert_eq!(second.schema["properties"]["criteria"], Value::Null);
+    assert_eq!(second.schema["properties"]["goals"], Value::Null);
+    assert_eq!(second.schema["required"], json!(["breaks", "fixes"]));
 }

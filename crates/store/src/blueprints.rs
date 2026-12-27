@@ -370,7 +370,7 @@ impl Store {
     ) -> Result<Option<Blueprint>> {
         self.write(|tx| {
             let row = load(tx, id)?;
-            let Some(next) = rules::look(&row.blueprint.blueprint, check, outcome, used, now)
+            let Some(next) = rules::look(&row.blueprint.blueprint, check, outcome, used, tree, now)
             else {
                 return Ok(None);
             };

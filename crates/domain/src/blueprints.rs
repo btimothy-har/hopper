@@ -3,9 +3,11 @@
 //! One step is open at a time, the first that has not ended. What happens to a blueprint makes a new one from the old.
 //! Only [`look`] can end a step as checked, and it takes what a checker said.
 
+mod later;
 mod notices;
 mod runs;
 
+pub use later::{Held, LastLook, Owed};
 pub use notices::{Mover, Notices, notices, stop_notice};
 pub use runs::{Look, Spent, begin};
 
@@ -114,6 +116,12 @@ pub struct Step {
     pub looks: u32,
     /// Something was done that no checker has seen, or the last one could not check all of it.
     pub look_due: bool,
+    /// What the last look that was taken found out. None before the first one, which is asked for everything.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub seen: Option<LastLook>,
     pub items: Vec<Item>,
     /// Every run of a check of it, the oldest first. One that failed is among them, and one that was cut off.
     #[cfg_attr(feature = "serde", serde(default))]
@@ -615,7 +623,8 @@ fn is_declined(item: &Item) -> bool {
     item.id.is_blocking() && matches!(item.state, ItemState::Declined { .. })
 }
 
-/// Takes what came of check number `check`, at the time `now`. `None` when the blueprint does not wait for it any more.
+/// Takes what came of check number `check`, at the time `now`. `tree` is how the files were that it was about.
+/// `None` when the blueprint does not wait for it any more.
 ///
 /// A report that leaves anything in doubt counts as no report, and no report ever passes a step.
 pub fn look(
@@ -623,6 +632,7 @@ pub fn look(
     check: u32,
     outcome: &Outcome,
     used: &[Used],
+    tree: &str,
     now: i64,
 ) -> Option<Blueprint> {
     if blueprint.stage != (Stage::Checking { check }) {
@@ -633,7 +643,7 @@ pub fn look(
     let lasted = runs::end(&mut blueprint.steps[open], check, used, now);
     let mut after = blueprint.clone();
     let done = match outcome {
-        Outcome::Reported(report) => take_report(&mut after, report),
+        Outcome::Reported(report) => take_report(&mut after, report, tree),
         Outcome::Failed(why) => Err(why.clone()),
     };
     if let Err(why) = done {
@@ -647,13 +657,19 @@ pub fn look(
     Some(after)
 }
 
-fn take_report(blueprint: &mut Blueprint, report: &Report) -> Result<(), String> {
-    let goals = if blueprint.is_last_build() {
-        blueprint.goals.clone()
-    } else {
-        Vec::new()
+fn take_report(blueprint: &mut Blueprint, report: &Report, tree: &str) -> Result<(), String> {
+    let whole = blueprint.is_last_build();
+    let goals = blueprint.goals.clone();
+    let owed = blueprint.owed().ok_or("No step is open")?;
+    let own = |all: &[(usize, &str)]| -> Vec<(usize, String)> {
+        all.iter()
+            .map(|(number, words)| (*number, (*words).to_owned()))
+            .collect()
     };
+    let (asked_criteria, asked_goals) = (own(&owed.criteria), own(&owed.goals));
     let step = blueprint.open().map_err(|e| e.message)?;
+    let goals_now = if whole { goals.clone() } else { Vec::new() };
+    let before = step.seen.take();
     for item in &mut step.items {
         let is_fixed = item.id.is_blocking() && matches!(item.state, ItemState::Fixed { .. });
         let mut said = report.fixes.iter().filter(|fix| fix.item == item.id);
@@ -675,15 +691,22 @@ fn take_report(blueprint: &mut Blueprint, report: &Report) -> Result<(), String>
         }
     }
     let mut unchecked = Vec::new();
-    for (what, all, said) in [
-        ("criterion", step.criteria.clone(), &report.criteria),
-        ("goal", goals, &report.goals),
+    for (what, all, asked, said) in [
+        (
+            "criterion",
+            step.criteria.clone(),
+            &asked_criteria,
+            &report.criteria,
+        ),
+        ("goal", goals_now, &asked_goals, &report.goals),
     ] {
         for (at, criterion) in all.into_iter().enumerate() {
             let number = at + 1;
             let mut about = said.iter().filter(|one| one.number == number);
             let judged = match (about.next(), about.next()) {
                 (Some(judged), None) => judged,
+                // What was not asked may go unsaid. A word against it counts all the same.
+                (None, _) if !asked.iter().any(|(one, _)| *one == number) => continue,
                 (None, _) => return Err(format!("The Checker said nothing about {what} {number}")),
                 (Some(_), Some(_)) => {
                     return Err(format!("The Checker said two things about {what} {number}"));
@@ -719,6 +742,27 @@ fn take_report(blueprint: &mut Blueprint, report: &Report) -> Result<(), String>
     }
     step.looks += 1;
     step.look_due = !unchecked.is_empty();
+    let (criteria_before, goals_before) = before
+        .as_ref()
+        .map_or((&[][..], &[][..]), |last| (&last.criteria, &last.goals));
+    let criteria = later::holding(
+        step,
+        &step.criteria,
+        &asked_criteria,
+        &report.criteria,
+        criteria_before,
+    );
+    let held_goals = if whole {
+        later::holding(step, &goals, &asked_goals, &report.goals, goals_before)
+    } else {
+        Vec::new()
+    };
+    step.seen = Some(LastLook {
+        tree: tree.to_owned(),
+        whole,
+        criteria,
+        goals: held_goals,
+    });
     let looks = step.looks;
     if !step.items.iter().any(Item::must_be_fixed) {
         if unchecked.is_empty() {
@@ -969,6 +1013,7 @@ fn checked_steps(steps: &[NewStep], before: usize) -> Result<Vec<Step>, Refusal>
                 result: None,
                 looks: 0,
                 look_due: step.kind != StepKind::Research,
+                seen: None,
                 items: Vec::new(),
                 checks: Vec::new(),
                 ended: None,

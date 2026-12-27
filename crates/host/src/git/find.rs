@@ -69,7 +69,8 @@ fn top_of(ctx: &Context<'_>, folder: &Path) -> Result<Option<PathBuf>, GitError>
 
 fn cannot_read(folder: &str, said: &str) -> GitError {
     GitError::new(format!(
-        "git cannot read the repository of {folder}: {}",
+        "git cannot read the repository of {folder}: {}. Run `git status` there to see all that git says, then try \
+         again",
         first_line(said)
     ))
 }
@@ -147,6 +148,7 @@ mod tests {
         assert!(refusal(&tree).contains("which has no files checked out"));
         let broken = Intercept::new(|_, _, _| Some(cmd_out(128, "", "fatal: dubious\n")));
         let said = find_repository(&s.ctx(&broken), &s.main_dir).unwrap_err();
-        assert!(said.message.ends_with("fatal: dubious"), "{said}");
+        let why = "fatal: dubious. Run `git status` there to see all that git says, then try again";
+        assert!(said.message.ends_with(why), "{said}");
     }
 }

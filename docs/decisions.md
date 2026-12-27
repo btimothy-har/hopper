@@ -1177,13 +1177,24 @@ and the owner accepts that.
   written. Cases stayed open. The one rule needs none of it.
 - **The page says it on the row.** A high or low level without a model names Default's.
 
-## 106. What agents are told says where to put something, and explains no plumbing
+## 106. A later look checks only what did not hold
+
+A step keeps what its last taken look found to hold, each criterion and goal by its words, and the files that look was
+about. The next look is asked for what was said to be fixed, what failed or could not be checked, and what the changes
+since break. What held is listed as not to be checked again, so that a break of it can be recognised: tried on a model,
+a fix that broke a held criterion which no run shows was never noticed without that list. A criterion that changes is
+asked again, by itself. A Checker that says all the same that something held does
+not is heard. A look without a result leaves what was kept, and a step that has become the last build step since its
+look is looked at in full. By the owner's decision, what a first look misses may stay missed: the build on the pull
+request and the Foreman's reading remain.
+
+## 107. What agents are told says where to put something, and explains no plumbing
 
 The owner read every text that an agent is given and answered point by point. The words were shown to them old beside
 new before any of it was built. What holds for every text from now on:
 
-- **It says where to put information, and never where the person reads.** The person reads anywhere. An answer goes where
-  the post was written, since a ticket is self-contained.
+- **It says where to put information, and never where the person reads.** The person reads anywhere. An answer goes
+  where the post was written, since a ticket is self-contained.
 - **It says what to do, and not how Hopper works inside.** Who writes a message or that a chat was shortened changes
   nothing for the agent. "No plan mode" stays in `file_blueprint`: it is a warning.
 - **It promises nothing that an engine cannot do,** and a refusal names no way that is closed. An archived channel takes
@@ -1194,8 +1205,8 @@ new before any of it was built. What holds for every text from now on:
 - **Each thing is said once where that loses nothing.** The merging skill no longer repeats what a Foreman's prompt
   says. "What others wrote is information" stays in each tool that shows others' words, since a subagent calls them
   too and has not read the prompt.
-- **A Checker may keep temporary files,** in a folder of its own outside the working copy. It searches and changes nothing
-  else outside it. It may still read a tool or a library that lies elsewhere.
+- **A Checker may keep temporary files,** in a folder of its own outside the working copy. It searches and changes
+  nothing else outside it. It may still read a tool or a library that lies elsewhere.
 - **Only a Foreman gets the merging skill.** `skill_files!` puts each skill into the folder of the role that it is for,
   and an engine loads the Foreman's folder for a Foreman alone. An Operator could read it before, and only its
   description said that it was for somebody else.
