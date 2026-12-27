@@ -164,5 +164,7 @@ that are there already are left alone, also on the machine that runs the Hopper 
   Setting it to nothing does.
 - **Claude Code writes the posts that wait into its conversation's file too,** before any agent read them. Only a `user`
   or an `attachment` line says that a post is in the conversation (`agents/claude-code/adapter/hooks/adapter.ts`).
+- **Claude Code puts a frame around a post that joins a turn,** which `unframed` in
+  `agents/claude-code/recipe/src/transcript.rs` takes off.
 - **The text in a program's state report is base64** (`agents/omp/adapter/adapter.ts`). Seen once: Herdr's core drops
   the whole report when it is anything else.

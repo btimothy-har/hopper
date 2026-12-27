@@ -131,7 +131,7 @@ has, the person's plugins and a person who is signed out.
 | Resuming when the folder is gone | By the session file's path, never by its id | By the file's path |
 | Updates | The check at start and updates are off | `DISABLE_AUTOUPDATER=1` |
 | Login shell start-up | The server reads the shell's environment before a start, then starts the agent with no shell (`crates/host/src/shell.rs`) | The same |
-| macOS pop-ups for folder or keychain access | Nothing in Hopper answers one. They could not be caused on purpose | The same |
+| macOS pop-ups for folder or keychain access | Nothing in Hopper answers one. They could not be caused on purpose | Not tried with Claude Code |
 
 An empty cell means that nothing is written here about that stop for that engine, and not that there is none. In omp's
 column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS, and [the headless
