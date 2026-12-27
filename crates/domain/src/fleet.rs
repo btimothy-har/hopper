@@ -215,7 +215,7 @@ pub fn may_ask_again(since_first: Duration) -> bool {
 pub struct SetupFailed {
     /// One line that says how it ended.
     pub why: String,
-    /// It was stopped from outside, so the next start runs it again.
+    /// Hopper was being stopped while it ran, so the next start runs it again.
     pub runs_again: bool,
 }
 

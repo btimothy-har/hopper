@@ -58,7 +58,8 @@ works in a worktree of the default branch, or in the folder in it that matches i
   under `set -u` does not break.
 - The Foreman's start waits for it, since a folder that is half installed is worse than a start that takes longer. One
   that fails or runs past its limit does not keep the Foreman from starting: it is told, and the command is not run
-  again there. One that was stopped from outside, as when the server's service is stopped, runs again at the next start.
+  again there. One that ends badly while Hopper is being stopped, however it ends, runs again at the next start: a
+  service's stop reaches the command too, and a program that is told to stop may end as if it had failed.
 - Files that the command leaves and git does not ignore keep the checkout from being brought up to date (decision 70).
   The Foreman is told so once, when the command has ended. Hopper does not remove them: what a person's own command made
   is not thrown away without their asking.

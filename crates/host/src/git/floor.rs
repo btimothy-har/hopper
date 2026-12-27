@@ -44,6 +44,9 @@ impl FloorFolder {
     }
 }
 
+/// A set-up command, and what says whether Hopper is being stopped. That is asked when the command did not succeed.
+pub type FloorSetup<'a> = (Setup<'a>, &'a dyn Fn() -> bool);
+
 /// Lies in the git folder of a checkout from when its set-up command begins until it ends by itself or by its limit.
 /// One that is found was cut off.
 const SETTING_UP: &str = "hopper-setting-up";
@@ -55,7 +58,7 @@ pub fn floor_folder(
     ctx: &Context<'_>,
     worksite: &Path,
     floor: &FloorId,
-    setup: Option<Setup<'_>>,
+    setup: Option<FloorSetup<'_>>,
 ) -> Result<FloorFolder, GitError> {
     floor_folder_within(ctx, worksite, floor, setup, SETUP_TIMEOUT)
 }
@@ -64,7 +67,7 @@ fn floor_folder_within(
     ctx: &Context<'_>,
     worksite: &Path,
     floor: &FloorId,
-    setup: Option<Setup<'_>>,
+    setup: Option<FloorSetup<'_>>,
     limit: Duration,
 ) -> Result<FloorFolder, GitError> {
     if !is_in_repository(ctx, worksite)? {
@@ -98,7 +101,7 @@ fn floor_folder_within(
     let cut_off = marker.as_ref().is_some_and(|marker| marker.exists());
     let mut setup_failed = None;
     let mut setup_left_files = false;
-    if let Some(setup) = setup.filter(|_| is_new || cut_off) {
+    if let Some((setup, stopping)) = setup.filter(|_| is_new || cut_off) {
         // Without the mark a run that is cut off is not seen again, which is no reason to keep the floor waiting.
         if let Some(marker) = &marker {
             let _ = std::fs::write(marker, "");
@@ -106,8 +109,9 @@ fn floor_folder_within(
         let folders = (path.as_path(), folder.as_path());
         let ran = set_up(ctx, &repository, folders, RunsFor::Foreman, setup, limit);
         setup_failed = ran.err().map(|failed| SetupFailed {
-            why: failed.error.message,
-            runs_again: failed.stopped && marker.is_some(),
+            why: failed.message,
+            // How it ended does not tell: a program that was told to stop ends with any code it likes.
+            runs_again: marker.is_some() && stopping(),
         });
         // What holds up a refresh, asked as the refresh asks it. One that runs again has not left anything yet.
         let ended = !setup_failed
@@ -244,11 +248,22 @@ mod tests {
 
     /// Makes or finds the checkout of a worksite of `main_dir` with a set-up command.
     fn set_up_with(s: &Scratch, floor: &FloorId, command: &str, limit: Duration) -> FloorFolder {
+        set_up_while(s, floor, command, limit, false)
+    }
+
+    fn set_up_while(
+        s: &Scratch,
+        floor: &FloorId,
+        command: &str,
+        limit: Duration,
+        stopping: bool,
+    ) -> FloorFolder {
         let env = [("FROM_THE_SHELL".to_owned(), "yes".to_owned())];
-        let setup = Some(Setup { command, env: &env });
+        let stopping = move || stopping;
+        let setup: FloorSetup<'_> = (Setup { command, env: &env }, &stopping);
         let worksite = s.main_dir.join("areas/team-a");
         let ctx = s.ctx(&SandboxRunner);
-        floor_folder_within(&ctx, &worksite, floor, setup, limit).unwrap()
+        floor_folder_within(&ctx, &worksite, floor, Some(setup), limit).unwrap()
     }
 
     #[test]
@@ -326,18 +341,32 @@ mod tests {
     }
 
     #[test]
-    fn a_set_up_that_is_stopped_from_outside_is_run_again() {
+    fn a_set_up_that_fails_while_hopper_is_stopped_is_run_again() {
         let s = Scratch::new("floor-setup-stopped");
         let limit = Duration::from_secs(20);
-        // As when everything of the server is told to stop at once: the command hears it before the server is gone.
-        let made = set_up_with(&s, &floor(), "kill -TERM $$", limit);
+        // A package manager that is told to stop may end with a failure of its own, as if it had gone wrong by itself.
+        let made = set_up_while(&s, &floor(), "exit 1", limit, true);
         let failed = made.setup_failed.expect("it did not end");
         assert!(failed.runs_again, "{}", failed.why);
         let again = set_up_with(&s, &floor(), "touch again", limit);
         assert_eq!(again.setup_failed, None);
-        assert!(made.path.ancestors().nth(2).unwrap().join("again").exists());
+        let top = made.path.ancestors().nth(2).unwrap();
+        assert!(top.join("again").exists());
         set_up_with(&s, &floor(), "touch third", limit);
-        assert!(!made.path.ancestors().nth(2).unwrap().join("third").exists());
+        assert!(!top.join("third").exists());
+    }
+
+    #[test]
+    fn a_set_up_that_is_killed_while_hopper_goes_on_is_not_run_again() {
+        let s = Scratch::new("floor-setup-killed");
+        let limit = Duration::from_secs(20);
+        // As a step that the system ends for the memory it takes.
+        let made = set_up_with(&s, &floor(), "sh -c 'kill -KILL $$'; exit $?", limit);
+        let failed = made.setup_failed.expect("it failed");
+        assert!(failed.why.contains("(exit 137)"), "{}", failed.why);
+        assert!(!failed.runs_again);
+        set_up_with(&s, &floor(), "touch again", limit);
+        assert!(!made.path.ancestors().nth(2).unwrap().join("again").exists());
     }
 
     #[test]
@@ -476,8 +505,8 @@ mod tests {
         assert_eq!(floor_folder(&ctx, &fresh, &floor()).unwrap(), fresh);
         let env = [];
         let command = "touch ran";
-        let setup = Some(Setup { command, env: &env });
-        let found = super::floor_folder(&ctx, &fresh, &floor(), setup).unwrap();
+        let setup: FloorSetup<'_> = (Setup { command, env: &env }, &|| false);
+        let found = super::floor_folder(&ctx, &fresh, &floor(), Some(setup)).unwrap();
         assert_eq!(found, FloorFolder::plain(fresh.clone()));
         assert!(!fresh.join("ran").exists());
         let refreshed = refresh_floor_folder(&ctx, &fresh, &floor(), &|| true);
@@ -495,8 +524,8 @@ mod tests {
         assert_eq!(floor_folder(&ctx, &plain, &floor()).unwrap(), plain);
         let env = [];
         let command = "touch ran";
-        let setup = Some(Setup { command, env: &env });
-        let found = super::floor_folder(&ctx, &plain, &floor(), setup).unwrap();
+        let setup: FloorSetup<'_> = (Setup { command, env: &env }, &|| false);
+        let found = super::floor_folder(&ctx, &plain, &floor(), Some(setup)).unwrap();
         assert_eq!(found, FloorFolder::plain(plain.clone()));
         assert!(!plain.join("ran").exists());
         assert_eq!(remove_floor_folder(&ctx, &plain, &floor()), None);

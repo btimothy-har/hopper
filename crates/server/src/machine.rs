@@ -18,7 +18,9 @@ use hopper_host::{SystemRandom, shell, unpack};
 use hopper_store::CopyRecord;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::sync::watch;
 
 /// An engine, and the environment its sessions run in.
 #[derive(Clone)]
@@ -146,6 +148,26 @@ pub(crate) struct RealMachine {
     /// Held while the records are read, so that they are handed over once.
     taking: Mutex<()>,
     settings: Arc<SettingsFile>,
+    /// Holds `true` once the server was told to stop.
+    stopping: watch::Receiver<bool>,
+}
+
+/// A signal that stops everything of the server at once reaches a set-up command and the server itself, in no order.
+/// This is how long the server may be behind the command in hearing it.
+const STOP_HEARD_WITHIN: Duration = Duration::from_secs(2);
+
+/// Whether the server was told to stop, waiting for a while for the word of it.
+fn told_to_stop(stopping: &watch::Receiver<bool>, within: Duration) -> bool {
+    let until = Instant::now() + within;
+    loop {
+        if *stopping.borrow() {
+            return true;
+        }
+        if Instant::now() >= until {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 impl RealMachine {
@@ -153,6 +175,7 @@ impl RealMachine {
         folders: &Folders,
         settings: Arc<SettingsFile>,
         engines: Engines,
+        stopping: watch::Receiver<bool>,
     ) -> Result<Self, String> {
         let program = std::env::current_exe().map_err(|e| format!("find this program: {e}"))?;
         let socket = core_socket(|name| std::env::var_os(name)).ok_or("set HOME")?;
@@ -169,6 +192,7 @@ impl RealMachine {
             records: folders.state().join("touched.log"),
             taking: Mutex::new(()),
             settings,
+            stopping,
         })
     }
 
@@ -429,6 +453,8 @@ impl Machine for RealMachine {
             (Some(command), Ok(env)) => Some(Setup { command, env }),
             _ => None,
         };
+        let stopping = || told_to_stop(&self.stopping, STOP_HEARD_WITHIN);
+        let setup = setup.map(|setup| (setup, &stopping as &dyn Fn() -> bool));
         let mut found = self
             .at_worksite(worksite, |ctx, folder| {
                 git::floor_folder(ctx, folder, floor, setup)
@@ -508,5 +534,23 @@ impl Machine for RealMachine {
     fn watch(&self) -> Watching {
         let watch = self.terminals.watch();
         Box::new(move |limit| watch.next(limit))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stop_that_is_heard_late_still_counts() {
+        let (stop, stopping) = watch::channel(false);
+        assert!(!told_to_stop(&stopping, Duration::from_millis(50)));
+        let late = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            stop.send_replace(true);
+            stop
+        });
+        assert!(told_to_stop(&stopping, Duration::from_secs(20)));
+        drop(late.join());
     }
 }
