@@ -490,6 +490,7 @@ mod tests {
             holds: Vec::new(),
             copy: None,
             level: None,
+            checking: None,
         };
         let told = |state, status| {
             let line = job(&agent(state), status, &[]).expect("a job");

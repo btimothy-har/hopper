@@ -121,6 +121,14 @@
   white-space: nowrap;
 }
 
+.sidebar .row-more {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-detail);
+  text-overflow: ellipsis;
+}
+
 .has-unread .row-name {
   font-weight: 700;
 }

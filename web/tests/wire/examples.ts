@@ -1185,7 +1185,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1213,7 +1214,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1241,7 +1243,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1269,7 +1272,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1299,7 +1303,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1328,7 +1333,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1356,7 +1362,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1385,7 +1392,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1414,7 +1422,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1443,7 +1452,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1457,7 +1467,8 @@ export const agents = [
     "since": null,
     "holds": [],
     "copy": null,
-    "level": null
+    "level": null,
+    "checking": null
   }
 ] satisfies Agent[];
 
@@ -2451,7 +2462,8 @@ export const waiting = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     }
   ]
 } satisfies WaitingResponse;
@@ -4406,7 +4418,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4434,7 +4447,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4462,7 +4476,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4490,7 +4505,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4520,7 +4536,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4549,7 +4566,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4577,7 +4595,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4606,7 +4625,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4635,7 +4655,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4664,7 +4685,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -4678,7 +4700,8 @@ export const agentList = {
       "since": null,
       "holds": [],
       "copy": null,
-      "level": null
+      "level": null,
+      "checking": null
     }
   ]
 } satisfies AgentsResponse;
@@ -4721,7 +4744,8 @@ export const agentTerminal = {
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   "session": "run_0000000000000001",
   "socket": "/run/core.sock"

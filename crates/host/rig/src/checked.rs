@@ -80,6 +80,21 @@ impl Work<'_> {
     }
 }
 
+/// What a Foreman reads of its only Job in `list_jobs`.
+fn listed(floor: &Agent<'_>, words: &str) -> Value {
+    floor.tell(&Script::then_say([ours("list_jobs", json!({}))], words));
+    floor.said_once(words);
+    let entries = floor.transcript();
+    let newest = entries.iter().rfind(|entry| entry["kind"] == "returned");
+    let text = newest.and_then(|entry| entry["text"].as_str());
+    let jobs: Value = serde_json::from_str(text.expect("a list")).expect("JSON");
+    let job = jobs.as_array().unwrap_or_else(|| {
+        let all = jobs.as_object().expect("a list or an object").values();
+        all.filter_map(Value::as_array).next().expect("the Jobs")
+    });
+    job[0].clone()
+}
+
 const LAST: usize = 7;
 
 const BY_CALL: (usize, usize) = (1, 0);
@@ -89,7 +104,8 @@ const BY_POST: (usize, usize) = (0, 1);
 /// check once.
 pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     let mut server = rig.serve();
-    server.open_floor(&rig.repository).reaches(READY);
+    let floor = server.open_floor(&rig.repository);
+    floor.reaches(READY);
     let id = server.open_job(&rig.repository, "avocet").id;
     server.agent(&id).reaches(READY);
     let worksite = rig.repository.display().to_string();
@@ -132,6 +148,27 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     let posted = job.tell(&Script::say("what was posted"));
     std::thread::sleep(Duration::from_secs(2));
     assert_eq!(work.told(&job, 1), (0, 0), "{}", job.explain());
+    // It works for as long as its call waits, for whoever asks and in a Foreman's count.
+    let now = job.now();
+    assert_eq!(
+        (&now["state"], &now["checking"]),
+        (&json!("working"), &json!(1))
+    );
+    let seen = listed(&floor, "listed while it waits");
+    assert_eq!(seen["operator"]["state"], "working", "{seen}");
+    assert!(
+        seen["check"]
+            .as_str()
+            .is_some_and(|check| check.starts_with("step 1,")),
+        "{seen}"
+    );
+    let counted = |entry: &Value| {
+        entry["text"]
+            .as_str()
+            .is_some_and(|text| text.contains("Jobs: 1 working"))
+    };
+    let count = || floor.transcript().iter().any(counted).then_some(());
+    until_or("the count of its Jobs", count, || floor.explain());
     work.passes(&server, 1);
     work.hears(&job, 1, BY_CALL);
     job.progress(posted, "taken");
@@ -147,7 +184,16 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     job.tell(&Script::then_say([hand_in(2)], "stopped"));
     work.is_checked(&server, 2);
     job.act("/stop");
-    job.reaches(READY);
+    let rests = job.reaches(READY);
+    assert_eq!(rests["checking"], 2);
+    let seen = listed(&floor, "listed after the stop");
+    assert_eq!(seen["operator"]["state"], "idle", "{seen}");
+    assert!(
+        seen["check"]
+            .as_str()
+            .is_some_and(|check| check.starts_with("step 2,")),
+        "{seen}"
+    );
     work.is_checked(&server, 2);
     work.passes(&server, 2);
     work.hears(&job, 2, BY_POST);

@@ -68,6 +68,7 @@ test("an agent says what it wants, and what can be done with it", () => {
     holds: [],
     copy: null,
     level: null,
+    checking: null,
     ...state,
   });
   const blocked = agent({ state: "blocked", on: "permission", line: "Run make?" });

@@ -81,6 +81,36 @@ test("a Job's page says which look runs and how long each earlier one took", asy
   await expect(about(page)).toContainText("Step 2, look 2: took 12 minutes");
 });
 
+test("a Job that waits for its check shows as working and says which step is checked", async ({
+  page,
+  server,
+}) => {
+  await open(page, server);
+  server.workspace.setState("ag_1", { state: "working" });
+  await expect(about(page)).toContainText("Working");
+  await expect(about(page)).toContainText("Step 2 is being checked");
+
+  // In the list of agents too, and in the panel beside a channel.
+  await page.goto("/#/agents");
+  const list = page.locator(".sidebar").getByRole("link", { name: /kestrel/ });
+  await expect(list).toContainText("Working");
+  await expect(list).toContainText("Step 2 is being checked");
+  await page.goto("/#/channels/1");
+  await page.getByRole("button", { name: /^Agents/ }).click();
+  const row = page.locator(".agents-panel").getByRole("link", { name: /kestrel/ });
+  await expect(row).toContainText("Working");
+  await expect(row.getByText("Step 2 is being checked")).toBeInViewport({ ratio: 1 });
+  await expectToFit(page, "the panel");
+
+  // Its call was cut off, and the check goes on.
+  server.workspace.setState("ag_1", { state: "idle" });
+  await expect(row).toContainText("Idle");
+  await expect(row).toContainText("Step 2 is being checked");
+  const passed = blueprint();
+  server.workspace.keepBlueprint({ ...passed, stage: "working" } as Blueprint);
+  await expect(row).not.toContainText("is being checked");
+});
+
 test("the record of a check opens from the Job's page, and says what it cannot promise", async ({
   page,
   server,

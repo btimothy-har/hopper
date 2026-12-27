@@ -21,6 +21,9 @@ pub struct Agent {
     pub copy: Option<Copy>,
     /// The level that an operator's job was opened with.
     pub level: Option<JobLevel>,
+    /// The step of an operator's blueprint that is being checked, counted from 1. It works meanwhile when it waits for
+    /// that in a call, and is at rest when the call was cut off.
+    pub checking: Option<usize>,
 }
 
 /// `Done` is the end of a turn and not of the work, and no state says that a post was read.

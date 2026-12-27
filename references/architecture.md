@@ -104,7 +104,9 @@ when the conversation was shortened, and `tool` for a tool call.
   session, if at all: that an Operator writes only in its copy is the adapter's to hold.
 - What the server has to know is sent to it. An adapter also keeps state of its own, such as the Claude Code adapter's
   copies for subagents, which is lost with the session.
-- A check that takes minutes answers at once and arrives later as a post.
+- `end_step` answers only when the check of its step is over, which can take an hour. The adapter gives up on a request
+  after four minutes and asks again with the same call. A result that no call waits for arrives as a post
+  (decision 118).
 
 ## Where an agent can stop for a person
 

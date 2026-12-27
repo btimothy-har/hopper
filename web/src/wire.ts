@@ -525,6 +525,8 @@ export type Agent = AgentState & {
   copy: { path: string; branch: string } | null;
   /** How strong a model its job asked for. Only a job has one. */
   level: JobLevel | null;
+  /** The step of its blueprint that is being checked, counted from 1. It is `working` while it waits for that. */
+  checking: number | null;
 };
 
 export interface AgentsResponse {

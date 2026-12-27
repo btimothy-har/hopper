@@ -219,6 +219,10 @@ fn row(job: &Agent) -> [String; 5] {
         AgentState::Ended { why } => format!("ended: {why}"),
         AgentState::Closed { .. } => "closed".to_owned(),
     };
+    let state = match job.checking {
+        Some(step) => format!("{state}, step {step} is being checked"),
+        None => state,
+    };
     [
         job_name(job).unwrap_or_default().to_owned(),
         job.level.map_or("", |level| level.as_str()).to_owned(),
@@ -517,6 +521,7 @@ fn waits_line(who: &str, state: &AgentState) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_start_that_waits_for_the_set_up_command_says_so_in_place_of_starting() {
@@ -525,6 +530,33 @@ mod tests {
         assert_eq!(waits, "Running the worksite's set-up command.");
         let waits = waits_line("kestrel", &AgentState::Starting { line: None });
         assert_eq!(waits, "kestrel is starting.");
+    }
+
+    #[test]
+    fn a_job_says_which_step_is_checked_beside_what_it_does() {
+        let state = |state: AgentState, checking| {
+            let person = json!({"kind": "operator", "agent_id": "ag_0000000000000002",
+                "floor_id": "fl_0000000000000001",
+                "job": {"id": "jb_0000000000000001", "name": "kestrel"}});
+            let [.., shown] = row(&Agent {
+                person: serde_json::from_value(person).expect("an operator"),
+                worksite: worksite_key(Path::new("/work")).expect("a worksite"),
+                conversation_id: 1,
+                state,
+                since: None,
+                holds: Vec::new(),
+                copy: None,
+                level: None,
+                checking,
+            });
+            shown
+        };
+        let working = state(AgentState::Working, Some(2));
+        assert_eq!(working, "working, step 2 is being checked");
+        assert_eq!(state(AgentState::Working, None), "working");
+        // The call was cut off, and the check goes on.
+        let at_rest = state(AgentState::Idle, Some(2));
+        assert_eq!(at_rest, "at rest, step 2 is being checked");
     }
 
     #[test]

@@ -99,6 +99,14 @@ pub(crate) fn open_of(db: &Connection, job: &JobId) -> Result<Option<Row>> {
     Ok(select(db, open, [job.as_str()])?.pop())
 }
 
+/// The step of a job's blueprint that is being checked, counted from 1.
+pub(crate) fn checking_of(db: &Connection, job: &JobId) -> Result<Option<usize>> {
+    let checking = "WHERE p.job_id = ?1 AND p.stage = 'checking'";
+    let row = select(db, checking, [job.as_str()])?.pop();
+    let step = row.and_then(|row| row.blueprint.blueprint.open_step());
+    Ok(step.map(|step| step + 1))
+}
+
 /// The newest blueprint of a job that is over, or 0.
 pub(crate) fn newest_over(db: &Connection, job: &JobId) -> Result<i64> {
     Ok(db
@@ -207,6 +215,11 @@ fn store(
         end,
         now
     ])?;
+    // An agent says which of its steps is being checked.
+    let was_sent = matches!(row.blueprint.blueprint.stage, Stage::Checking { .. });
+    if sent != was_sent {
+        agents::changed(tx, &row.operator, now)?;
+    }
     announce(tx, &row.blueprint.worksite, row.blueprint.id, now)
 }
 

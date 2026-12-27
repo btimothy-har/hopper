@@ -284,6 +284,7 @@ fn agents() -> Vec<Agent> {
             branch: "job/kestrel".into(),
         }),
         level: Some(JobLevel::High),
+        checking: Some(2),
     };
     let mut all: Vec<Agent> = states.map(agent).into();
     all.push(Agent {
@@ -292,6 +293,7 @@ fn agents() -> Vec<Agent> {
         holds: vec![],
         copy: None,
         level: None,
+        checking: None,
         ..agent(AgentState::Idle)
     });
     all

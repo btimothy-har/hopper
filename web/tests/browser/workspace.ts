@@ -153,6 +153,7 @@ export class Workspace {
         since: now,
         copy,
         level: agent.kind === "operator" ? level : null,
+        checking: null,
         state: "idle",
       },
       transcript: [],
@@ -198,7 +199,11 @@ export class Workspace {
     const holds = this.tickets
       .filter((one) => idOf(one.holder) === id)
       .map(({ number, title, state, closed_as }) => ({ number, title, state, closed_as }));
-    return { ...agent, holds } as Agent;
+    const checked = this.blueprints.find(
+      (one) => one.stage === "checking" && idOf(one.operator) === id,
+    );
+    const open = checked?.steps.findIndex((step) => step.ended === null);
+    return { ...agent, holds, checking: open === undefined ? null : open + 1 } as Agent;
   }
 
   /** Keeps a blueprint, in the place of the one with its number. */
@@ -208,6 +213,8 @@ export class Workspace {
     else this.blueprints[at] = blueprint;
     const { id, worksite } = blueprint;
     this.tell({ type: "blueprint_changed", blueprint_id: id, worksite });
+    const agent_id = idOf(blueprint.operator) ?? "ag_0";
+    this.tell({ type: "agent_changed", agent_id, worksite });
   }
 
   private assign(worksite: string, number: number, request: AssignTicket): AssignResponse {

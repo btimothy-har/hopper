@@ -62,6 +62,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 102. [Nothing that an agent says is posted for it](102-nothing-that-an-agent-says-is-posted-for-it.md)
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 115. [Hopper's agents load no MCP servers and no omp extensions](115-hoppers-agents-load-no-mcp-servers-and-no-omp-extensions.md)
+- 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 
 ### agents/claude-code
 
@@ -105,6 +106,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 111. [A person releasing what an agent holds](111-a-person-releasing-what-an-agent-holds.md)
 - 112. [Which machine a worksite is on](112-which-machine-a-worksite-is-on.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
+- 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 
 ### crates/engine
 
@@ -244,6 +246,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
+- 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 
 ### crates/store
 
@@ -266,6 +269,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 91. [Older posts of a channel are folded into one running summary](091-older-posts-of-a-channel-are-folded-into-one-running-summary.md)
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
+- 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 
 ### web
 

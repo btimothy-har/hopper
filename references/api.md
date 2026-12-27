@@ -238,6 +238,9 @@ them again until it does (decision 84). Read it again on every change that says 
   for it, `starting` has a `line` that says so, and `null` otherwise. That is kept in memory only: after a server
   restart in the middle of the command the agent is `ended`.
 - `stop` presses Escape. The state shows whether the turn ended.
+- `checking` is the step of an Operator's blueprint that is being checked, counted from 1, and `null` otherwise. The
+  Operator is `working` while it waits for the result in a call. When that call was cut off, for example by `stop`, it
+  is at rest and the check goes on.
 - Closing a Job ends the session, releases its tickets to the queue and removes the working copy. What was not
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its
   branch goes too when its work has landed on the default branch, and stays otherwise. This can take a while.
