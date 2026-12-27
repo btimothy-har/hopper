@@ -776,3 +776,31 @@ pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
         Err(EngineError::TimedOut)
     );
 }
+
+/// Asks one question that ends and one that is stopped at its limit in the middle of a command, and looks at what each
+/// says it did. `shell` is a call of the engine's own tool.
+pub fn a_question_says_what_was_done_for_it(rig: &Rig, shell: impl Fn(&str) -> Step) {
+    let ask = |command: &str, limit| {
+        let script = Script::then_say([shell("echo pri''nted"), shell(command)], "{}");
+        let answered = rig.engine.run_once(&Once {
+            prompt: script.words(),
+            schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            cwd: Some(rig.folder.join("work")),
+            limit,
+            models: Models::default(),
+        });
+        let record = answered.record;
+        assert!(matches!(&record[0].kind, EntryKind::Told { text } if *text == script.words()));
+        let came_back = |entry: &Entry| matches!(&entry.kind, EntryKind::Returned { text, .. } if text.contains("printed"));
+        assert!(record.iter().any(came_back), "{record:#?}");
+        let started = record.iter().find_map(|entry| match &entry.kind {
+            EntryKind::Called { arguments, .. } if arguments["command"] == command => entry.at,
+            _ => None,
+        });
+        assert!(started.is_some(), "{command}: {record:#?}");
+        answered.answer
+    };
+    assert_eq!(ask("true", rig.patience), Ok(json!({})));
+    let limit = Duration::from_secs(8);
+    assert_eq!(ask("sleep 60", limit), Err(EngineError::TimedOut));
+}

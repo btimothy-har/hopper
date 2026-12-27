@@ -370,7 +370,7 @@ impl Engine for Recipe {
                 return EngineError::Failed(why).into();
             }
         };
-        // omp says what it used only in its record of the conversation.
+        // omp says what it used and did only in its record of the conversation.
         let record = folder.path().join("record");
         let record_arg = record.display().to_string();
         let mut args = vec![
@@ -422,6 +422,7 @@ impl Engine for Recipe {
         Answered {
             answer,
             used: used::read(&record),
+            record: transcript::whole(&record),
         }
     }
 }

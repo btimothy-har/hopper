@@ -1,5 +1,6 @@
 //! Adds up what each model used, from omp's record of a conversation. Subagents have theirs in folders below it.
 
+use crate::transcript::conversations;
 use hopper_engine::Used;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -8,23 +9,14 @@ use std::path::Path;
 /// Nothing for what cannot be read: a check counts with or without this.
 pub fn read(folder: &Path) -> Vec<Used> {
     let mut found = BTreeMap::new();
-    add(folder, &mut found);
-    found.into_values().collect()
-}
-
-fn add(folder: &Path, found: &mut BTreeMap<String, Used>) {
-    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            add(&path, found);
-        } else if path.extension().is_some_and(|end| end == "jsonl") {
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
-            for line in text.lines() {
-                let line: Value = serde_json::from_str(line).unwrap_or_default();
-                count(&line["message"], found);
-            }
+    for path in conversations(folder) {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        for line in text.lines() {
+            let line: Value = serde_json::from_str(line).unwrap_or_default();
+            count(&line["message"], &mut found);
         }
     }
+    found.into_values().collect()
 }
 
 fn count(message: &Value, found: &mut BTreeMap<String, Used>) {

@@ -360,7 +360,9 @@ impl Engine for Recipe {
         let mut args = vec![
             "--print",
             "--output-format",
-            "json",
+            // Each message as it comes, so that a run that is stopped has said what it did.
+            "stream-json",
+            "--verbose",
             "--json-schema",
             &schema,
             "--settings",
@@ -388,11 +390,18 @@ impl Engine for Recipe {
                 ..RunOptions::default()
             },
         );
+        let record = transcript::streamed(&once.prompt, &said.stdout);
         if said.code == TIMED_OUT {
-            return EngineError::TimedOut.into();
+            return Answered {
+                record,
+                ..EngineError::TimedOut.into()
+            };
         }
         // It says what went wrong in the same form.
-        let result: Value = serde_json::from_str(said.stdout.trim()).unwrap_or_default();
+        let lines = said.stdout.lines().rev();
+        let mut lines = lines.filter_map(|line| serde_json::from_str::<Value>(line).ok());
+        let result = lines.find(|line| line["type"] == "result");
+        let result = result.unwrap_or_default();
         let answer = match &result["structured_output"] {
             Value::Null if said.code == 0 => Err(EngineError::Failed(
                 "Claude Code gave no answer that fits the schema".into(),
@@ -406,6 +415,7 @@ impl Engine for Recipe {
         Answered {
             answer,
             used: used(&result),
+            record,
         }
     }
 }

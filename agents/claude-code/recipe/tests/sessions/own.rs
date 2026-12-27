@@ -764,3 +764,17 @@ fn a_turn_may_end_without_a_word() {
     let next = run.server.post(&Script::say("Done.").words());
     assert_eq!(run.end_of(&next).answer.as_deref(), Some("Done."));
 }
+
+#[test]
+fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    hopper_fake_engine::contract::a_question_says_what_was_done_for_it(&rig, shell);
+    let home = rig.folder.join("home/.claude/projects");
+    let kept = std::fs::read_dir(home).map_or(0, Iterator::count);
+    assert_eq!(
+        kept, 0,
+        "nothing of it stays with the person's own conversations"
+    );
+}

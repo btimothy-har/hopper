@@ -3,10 +3,41 @@
 use hopper_engine::lines::{self, milliseconds, text};
 use hopper_engine::{EngineError, Entry, EntryKind, Page, Position};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub fn read(path: &Path, from: Position) -> Result<Page, EngineError> {
     lines::read(path, from, add)
+}
+
+/// Everything in a folder of conversations. Those of subagents are in folders below it.
+pub fn whole(folder: &Path) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    for path in conversations(folder) {
+        let mut from = Position::default();
+        while let Ok(page) = read(&path, from) {
+            entries.extend(page.entries);
+            if page.next == from {
+                break;
+            }
+            from = page.next;
+        }
+    }
+    entries.sort_by_key(|entry| entry.at);
+    entries
+}
+
+/// Every conversation in a folder and in those below it.
+pub fn conversations(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            found.extend(conversations(&path));
+        } else if path.extension().is_some_and(|end| end == "jsonl") {
+            found.push(path);
+        }
+    }
+    found
 }
 
 /// The words of a message, whose content is a text or a list of parts.

@@ -861,3 +861,11 @@ fn the_devils_advocate_only_reads_and_works_with_what_is_set_for_subagents() {
         }
     }
 }
+
+#[test]
+fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
+    let Some((rig, _model)) = support::set_up("") else {
+        return;
+    };
+    hopper_fake_engine::contract::a_question_says_what_was_done_for_it(&rig, shell);
+}
