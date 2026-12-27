@@ -138,7 +138,11 @@ test("what is changed back is no change", async ({ page, server }) => {
   await expect(save(page)).toHaveCount(0);
 });
 
-test("a level of a Job without a model or an effort takes Default's", async ({ page, server }) => {
+test("a level of a Job without a model or an effort takes Default's", async ({
+  page,
+  server,
+  isMobile,
+}) => {
   server.workspace.engines = TWO;
   await page.goto("/#/settings");
   const jobs = area(page, "Jobs");
@@ -154,14 +158,11 @@ test("a level of a Job without a model or an effort takes Default's", async ({ p
     await expect(chosen(of(level))).toHaveText("Model X (same as Default)");
     await expect(chosen(of(level, "effort"))).toHaveText("high (same as Default)");
   }
-  // In sight under each picker, which may cut a long name.
+  // In sight under each picker, which may cut a long name. On a phone, Default's own model is in sight whole as well.
   const [model, effort] = ["Same as Default: Model X", "Same as Default: high"];
-  await expect(jobs.locator(".levels .area-from:visible")).toHaveText([
-    model,
-    effort,
-    model,
-    effort,
-  ]);
+  await expect(jobs.locator(".levels .area-from:visible")).toHaveText(
+    isMobile ? [model, effort, "Model X", model, effort] : [model, effort, model, effort],
+  );
   await of("High").selectOption("Tiny");
   // Only what the model takes can be chosen. What it takes from Default is said as it is.
   await expect(of("High", "effort").locator("option")).toHaveText([
@@ -185,6 +186,101 @@ test("a level of a Job without a model or an effort takes Default's", async ({ p
       },
     },
   });
+});
+
+// Two models that share their first word, as two versions of one family do. A phone cuts the picker to that word.
+const SHARED_FIRST_WORD = [
+  {
+    name: "one",
+    version: "1.2",
+    problem: null,
+    offers: {
+      models: [
+        {
+          name: "atlas/large-5.6",
+          label: "Atlas Large 5.6",
+          group: "atlas",
+          efforts: ["low", "high"],
+        },
+        {
+          name: "atlas/small-5.6",
+          label: "Atlas Small 5.6",
+          group: "atlas",
+          efforts: ["low", "high"],
+        },
+      ],
+      models_problem: null,
+      efforts: ["low", "high"],
+      subagent_model: true,
+      subagent_effort: true,
+    },
+  },
+];
+
+test("a phone shows the full name of each level's own model, which the picker cuts", async ({
+  page,
+  server,
+  isMobile,
+}) => {
+  test.skip(
+    !isMobile,
+    "a desktop picker has the whole name, so the line under it is only for a phone",
+  );
+  const { workspace } = server;
+  workspace.engines = SHARED_FIRST_WORD;
+  workspace.setSettings({
+    models: {
+      one: {
+        ...NONE,
+        job_high: { model: "atlas/large-5.6", effort: null },
+        job_default: { model: "atlas/small-5.6", effort: null },
+      },
+    },
+  });
+  await page.goto("/#/settings");
+  const jobs = area(page, "Jobs");
+  await expect(chosen(jobs.getByLabel("High model"))).toHaveText("Atlas Large 5.6");
+  await expect(chosen(jobs.getByLabel("Default model"))).toHaveText("Atlas Small 5.6");
+  // Each level's line in sight, in the order of the levels: High, Default, then Low, which takes Default's.
+  await expect(jobs.locator(".levels .area-from:visible")).toHaveText([
+    "Atlas Large 5.6",
+    "Same as Default: as set in one",
+    "Atlas Small 5.6",
+    "Same as Default: Atlas Small 5.6",
+    "Same as Default: as set in one",
+  ]);
+  await expectToFit(
+    page,
+    "the levels of a Job on a phone, with two models that share a first word",
+  );
+});
+
+test("a model id the engine does not list stays inside a worksite's dialog on a phone", async ({
+  page,
+  server,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "the line under a picker is only shown on a phone");
+  const { workspace } = server;
+  workspace.engines = TWO;
+  workspace.addWorksite(REPO);
+  const id = "accounts/fireworks/models/qwen3p5-coder";
+  workspace.setSettings({
+    worksite_models: { [REPO]: { one: { ...NONE, job_high: { model: id, effort: null } } } },
+  });
+  await page.goto("/#/settings/worksites");
+  await page.getByRole("button", { name: "Change repo" }).click();
+  const dialog = page.getByRole("dialog", { name: "repo" });
+  const line = dialog.getByRole("region", { name: "Jobs" }).locator(".levels .area-from:visible");
+  await expect(line.first()).toHaveText(id);
+  // A long word that the line cannot break makes the dialog, and then the page, wider than the screen.
+  const wider = (locator: Locator) =>
+    locator.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+  expect(await wider(line.first())).toBe(false);
+  expect(await wider(dialog)).toBe(false);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
 });
 
 test("summaries and subagents get a model of their own only when somebody wants that", async ({
@@ -384,7 +480,8 @@ test("an empty picker of a worksite says in sight where its value comes from", a
   const all = [everywhere, everywhere, engine, engine, usual, usual];
   await expect(words).toHaveText(isMobile ? all : [usual, usual]);
   await jobs.getByLabel("High model").selectOption("Tiny");
-  await expect(words).toHaveText(isMobile ? all.slice(1) : [usual, usual]);
+  // On a phone, the High line shows the model Tiny in full.
+  await expect(words).toHaveText(isMobile ? ["Tiny", ...all.slice(1)] : [usual, usual]);
   // The Default of this worksite is what its other levels take.
   await jobs.getByLabel("Default model").selectOption("Big");
   await expect(chosen(jobs.getByLabel("Low model"))).toHaveText("Big (same as Default)");
