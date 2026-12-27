@@ -3,7 +3,7 @@
 For people and agents alike. What you need to change Hopper is in `references/`; `docs/` is for people who use it.
 
 - Before you change how something behaves, read the decisions of that area: [the index](references/decisions/README.md).
-- Writing or running tests, or one fails: [references/testing.md](references/testing.md).
+- Writing or running tests, trying the web app by hand, or a test fails: [references/testing.md](references/testing.md).
 - Changing how the parts fit, or a word you do not know: [references/architecture.md](references/architecture.md).
 - Anything to do with a release: [references/releasing.md](references/releasing.md).
 
@@ -39,7 +39,8 @@ For people and agents alike. What you need to change Hopper is in `references/`;
 - One write path for each fact, in one transaction, with its change record.
 - Refuse in words that say what to do next, and never repeat back text that someone else wrote.
 - A bug fix starts with a test that fails.
-- No shims for old versions until something has shipped.
+- A release is out. The store and `settings.json` that the last release wrote still open after an upgrade. Beyond that,
+  no shim for an old version unless a decision says so.
 - British spelling in prose. Lines up to 120 characters in prose, 100 in Rust.
 - TypeScript uses pnpm.
 - `Floor` is said only in the code: people read "Foreman".
