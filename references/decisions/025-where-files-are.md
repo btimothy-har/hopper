@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server]
+---
+
 ## 25. Where files are
 
 The key and `settings.json` are in `~/.config/hopper`. The store, its backups, the logs, the lock and the address of the

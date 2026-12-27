@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/server, agents/omp]
+---
+
 ## 64. After a compaction the server says where an agent stands
 
 A summary is written by a model, and forgets. So the server fills a template from its own records, and no model has a

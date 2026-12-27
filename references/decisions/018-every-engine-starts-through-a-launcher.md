@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host]
+---
+
 ## 18. Every engine starts through a launcher
 
 The launcher gives the engine a session without a controlling terminal, so a program that asks for a password on

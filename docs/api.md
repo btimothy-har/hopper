@@ -89,7 +89,7 @@ A worksite starts with one channel, `general`, which cannot be archived.
 - `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
   `job_default`, `job_low`, `checker`, `summary` and `subagents`. `worksite_models` has the same for a worksite, and
   what is `null` there comes from `models`. What is `null` in both of them `job_high` and `job_low` take from
-  `job_default`, and `summary` from `foreman`. Any other `null` leaves it to the engine (decisions 99 and 104).
+  `job_default`, and `summary` from `foreman`. Any other `null` leaves it to the engine (decisions 99 and 105).
 - `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
   when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an
   effort of their own.

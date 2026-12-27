@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, web]
+---
+
 ## 78. Settings can be changed in the browser, but for the way in
 
 The owner asked for a page. `settings.json` stays the one place where settings are, so an editor and the page change the

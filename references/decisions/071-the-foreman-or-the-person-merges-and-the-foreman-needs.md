@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine/prompts, crates/engine/skills]
+---
+
 ## 71. The Foreman or the person merges, and the Foreman needs no yes
 
 By the owner's decision, so that work goes on while they are away. An exception for Operators where there is no remote

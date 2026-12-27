@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/hopper, agents]
+---
+
 ## 83. Claude Code is in the binary, and works only where the settings name it
 
 The owner wants it as a choice in the settings, after a trial in which it took a ticket from filed to landed on a real

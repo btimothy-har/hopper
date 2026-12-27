@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server]
+---
+
 ## 42. An agent whose terminal was lost goes on by itself
 
 After a restart of the machine nobody should have to start ten agents by hand, and none of them did anything wrong. An

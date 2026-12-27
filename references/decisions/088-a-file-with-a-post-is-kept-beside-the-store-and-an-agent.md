@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/store, crates/server]
+---
+
 ## 88. A file with a post is kept beside the store, and an agent opens it by its path
 
 The person sends files and images with a post. An agent works on the same machine and has a tool for reading files, so

@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/server]
+---
+
 ## 32. Two agents cannot remind each other for ever
 
 What Hopper tells an agent in its own words wakes that agent alone, and nobody hears of the answer unless the agent
