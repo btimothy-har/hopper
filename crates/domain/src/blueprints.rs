@@ -4,8 +4,10 @@
 //! Only [`look`] can end a step as checked, and it takes what a checker said.
 
 mod notices;
+mod runs;
 
 pub use notices::{Mover, Notices, notices, stop_notice};
+pub use runs::{Look, Spent, begin};
 
 use crate::text::{at_most, filled};
 use crate::tickets::{TicketNumber, words};
@@ -113,20 +115,29 @@ pub struct Step {
     /// Something was done that no checker has seen, or the last one could not check all of it.
     pub look_due: bool,
     pub items: Vec<Item>,
-    /// Every check of it that came to an end, the oldest first. One that failed is among them.
+    /// Every run of a check of it, the oldest first. One that failed is among them, and one that was cut off.
     #[cfg_attr(feature = "serde", serde(default))]
     pub checks: Vec<Check>,
     /// How it ended. Steps after the open one have not.
     pub ended: Option<Ended>,
 }
 
-/// What one check took.
+/// What one run of a check took. A check that a restarted server runs again has a run for each time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Check {
     pub number: u32,
     /// One entry for each model that worked on it. None when the engine did not say.
     pub used: Vec<Used>,
+    /// None for a check from before times were kept.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub started_at: Option<i64>,
+    /// None while it runs, and for a run that was cut off.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub ended_at: Option<i64>,
+    /// How long it was allowed to take.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub limit_ms: Option<i64>,
 }
 
 /// The tokens that one model read and wrote.
@@ -604,7 +615,7 @@ fn is_declined(item: &Item) -> bool {
     item.id.is_blocking() && matches!(item.state, ItemState::Declined { .. })
 }
 
-/// Takes what came of check number `check`. `None` when the blueprint does not wait for it any more.
+/// Takes what came of check number `check`, at the time `now`. `None` when the blueprint does not wait for it any more.
 ///
 /// A report that leaves anything in doubt counts as no report, and no report ever passes a step.
 pub fn look(
@@ -612,16 +623,14 @@ pub fn look(
     check: u32,
     outcome: &Outcome,
     used: &[Used],
+    now: i64,
 ) -> Option<Blueprint> {
     if blueprint.stage != (Stage::Checking { check }) {
         return None;
     }
     let mut blueprint = blueprint.clone();
     let open = blueprint.open_step()?;
-    blueprint.steps[open].checks.push(Check {
-        number: check,
-        used: used.to_vec(),
-    });
+    let lasted = runs::end(&mut blueprint.steps[open], check, used, now);
     let mut after = blueprint.clone();
     let done = match outcome {
         Outcome::Reported(report) => take_report(&mut after, report),
@@ -629,6 +638,10 @@ pub fn look(
     };
     if let Err(why) = done {
         after = blueprint;
+        let why = match lasted {
+            Some(lasted) => format!("{why} ({lasted})"),
+            None => why,
+        };
         after.hold(Reason::CheckFailed { why });
     }
     Some(after)
@@ -905,7 +918,7 @@ fn apply(blueprint: &mut Blueprint, wanted: &Change) -> Result<(), Refusal> {
     Ok(())
 }
 
-pub fn stop(blueprint: &Blueprint, why: &str) -> Result<Blueprint, Refusal> {
+pub fn stop(blueprint: &Blueprint, why: &str, now: i64) -> Result<Blueprint, Refusal> {
     if blueprint.is_over() {
         return Err(Refusal::conflict("this blueprint is over already"));
     }
@@ -913,6 +926,10 @@ pub fn stop(blueprint: &Blueprint, why: &str) -> Result<Blueprint, Refusal> {
         format!("say in 1 to {MAX_TEXT} characters why it stops")
     })?;
     let mut blueprint = blueprint.clone();
+    // A check that runs now is given up with it, and what it says later is not taken.
+    if let (Stage::Checking { check }, Some(open)) = (&blueprint.stage, blueprint.open_step()) {
+        runs::close(&mut blueprint.steps[open], *check, now);
+    }
     blueprint.stage = Stage::Stopped { why };
     Ok(blueprint)
 }

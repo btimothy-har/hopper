@@ -6,10 +6,10 @@ use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
 use hopper_domain::blueprints::{
     Change, Check, Evidence, Finding, Holding, ItemAnswer, ItemId, ItemState, Judged, Outcome,
-    Report, Seen, Stage, StepKind,
+    Report, Seen, Spent, Stage, StepKind,
 };
 use hopper_domain::tickets::{BlueprintChoice, HandIn, TicketNumber, TicketState};
-use hopper_domain::{AgentId, Caller::Human, JobId, WorksiteKey};
+use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, WorksiteKey};
 use hopper_protocol::*;
 use hopper_store::{Assigned, CopyRecord, Store, WriteEntry};
 
@@ -26,6 +26,47 @@ fn start(store: &Store) -> TicketNumber {
     let number = ready(store, "work");
     moved(store, &operator(1), number, TicketAction::Claim);
     number
+}
+
+/// A store of 0.1.0 in which a check was run, as it was written then.
+#[test]
+fn a_check_from_before_times_were_kept_has_none() {
+    let folder = Folder::new();
+    let old = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../hopper/tests/binary/older/store-0.1.0.db"
+    );
+    std::fs::copy(old, folder.db()).expect("a store");
+    let body = r#"{"goals":["g"],"tickets":[1],"steps":[{"kind":"build","goal":"add","criteria":["c"],
+        "result":"did","looks":1,"look_due":false,"items":[],"checks":[{"number":1,"used":[]}],
+        "ended":{"how":"passed"}}],"stage":"finished","count":1}"#;
+    let (floor, job, agent) = (FloorId::mint(1), JobId::mint(1), AgentId::mint(1));
+    let (floor, job, agent) = (floor.as_str(), job.as_str(), agent.as_str());
+    let db = folder.raw();
+    db.execute_batch(&format!(
+        "INSERT INTO worksites (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+         INSERT INTO floors (id, worksite, created_at) VALUES ('{floor}', '/work/repo', 1);
+         INSERT INTO jobs (id, floor_id, name, created_at) VALUES ('{job}', '{floor}', 'swift', 1);
+         INSERT INTO agents (id, kind, floor_id, job_id, created_at)
+         VALUES ('{agent}', 'operator', '{floor}', '{job}', 1);
+         INSERT INTO blueprints (job_id, stage, body, start_tree, step_tree, created_at, updated_at)
+         VALUES ('{job}', 'finished', '{body}', 'a', 'b', 1, 1);"
+    ))
+    .expect("what it had");
+    drop(db);
+
+    let blueprint = folder.open().blueprint(&Human, 1).expect("reads").blueprint;
+    let run = &blueprint.steps[0].checks[0];
+    assert_eq!(
+        (run.started_at, run.ended_at, run.limit_ms),
+        (None, None, None)
+    );
+    let spent: Vec<Spent> = blueprint
+        .looks(1_000_000)
+        .iter()
+        .map(|one| one.spent)
+        .collect();
+    assert_eq!(spent, [Spent::NotKept]);
 }
 
 fn end(store: &Store, tree: &str) -> Blueprint {
@@ -215,6 +256,9 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
     steps[0].checks.push(Check {
         number: 1,
         used: vec![],
+        started_at: None,
+        ended_at: Some(50),
+        limit_ms: None,
     });
     assert_eq!(steps, held.blueprint.steps);
     assert_eq!(told(&store, &AgentId::mint(1)), [""; 0]);

@@ -68,7 +68,7 @@ fn checked(blueprint: &Blueprint, outcome: &Outcome) -> Blueprint {
     let Stage::Checking { check } = blueprint.stage else {
         panic!("not being checked: {:?}", blueprint.stage);
     };
-    look(blueprint, check, outcome, &[]).expect("it waits for this check")
+    look(blueprint, check, outcome, &[], 0).expect("it waits for this check")
 }
 
 fn end(blueprint: &Blueprint) -> Blueprint {
@@ -161,7 +161,7 @@ fn steps_go_one_after_another_and_only_research_goes_unchecked() {
         (None, &Stage::Finished)
     );
     assert!(end_step(&blueprint, "again", Files::Seen).is_err());
-    assert!(stop(&blueprint, "late").is_err());
+    assert!(stop(&blueprint, "late", 0).is_err());
 }
 
 #[test]
@@ -391,6 +391,9 @@ fn a_second_look_has_to_speak_of_every_fix_once() {
         steps[0].checks.push(Check {
             number: 2,
             used: vec![],
+            started_at: None,
+            ended_at: Some(0),
+            limit_ms: None,
         });
         assert_eq!(after.steps, steps, "only that it was run is kept");
     }
@@ -413,12 +416,65 @@ fn every_check_says_what_it_took_whatever_came_of_it() {
     };
     let first = end(&blueprint(&[StepKind::Build]));
     let failed = Outcome::Failed("x".into());
-    let failed = look(&first, 1, &failed, &[used("a")]).expect("held");
+    let failed = look(&first, 1, &failed, &[used("a")], 0).expect("held");
     let again = verdict(&failed, Verdict::Continue).expect("again");
-    let passed = look(&again, 3, &report(0), &[used("b"), used("c")]).expect("passes");
+    let passed = look(&again, 3, &report(0), &[used("b"), used("c")], 0).expect("passes");
     let checks = [(1, vec![used("a")]), (3, vec![used("b"), used("c")])];
-    let checks = checks.map(|(number, used)| Check { number, used });
+    let checks = checks.map(|(number, used)| Check {
+        number,
+        used,
+        started_at: None,
+        ended_at: Some(0),
+        limit_ms: None,
+    });
     assert_eq!(passed.steps[0].checks, checks);
+}
+
+#[test]
+fn every_run_of_a_check_says_how_long_it_took() {
+    const MINUTE: i64 = 60_000;
+    let first = end(&blueprint(&[StepKind::Build]));
+    let limit = 60 * MINUTE;
+    let running = begin(&first, 1, limit, 0).expect("waited for");
+    let spent = |blueprint: &Blueprint, now| -> Vec<(usize, Spent)> {
+        let looks = blueprint.looks(now).into_iter();
+        looks.map(|run| (run.look, run.spent)).collect()
+    };
+    assert_eq!(
+        spent(&running, 4 * MINUTE),
+        [(1, Spent::Running(4 * MINUTE))]
+    );
+    // The server ended, and the next one runs the same check again.
+    let again = begin(&running, 1, limit, 10 * MINUTE).expect("waited for");
+    let both = [(1, Spent::CutOff), (1, Spent::Running(MINUTE))];
+    assert_eq!(spent(&again, 11 * MINUTE), both);
+    let failed = Outcome::Failed("too slow".into());
+    let held_one = look(&again, 1, &failed, &[], 70 * MINUTE).expect("held");
+    let took = [(1, Spent::CutOff), (1, Spent::Took(limit))];
+    assert_eq!(spent(&held_one, 99 * MINUTE), took);
+    let why = "too slow (it ran for 60 minutes, and the limit is 60 minutes)";
+    assert_eq!(held(&held_one).1, &Reason::CheckFailed { why: why.into() });
+
+    // The next check of the step is its second look, and one that is stopped ends there.
+    let next = verdict(&held_one, Verdict::Continue).expect("again");
+    let running = begin(&next, 3, limit, 100 * MINUTE).expect("waited for");
+    let stopped = stop(&running, "enough", 101 * MINUTE).expect("stops");
+    assert_eq!(spent(&stopped, 200 * MINUTE)[2], (2, Spent::Took(MINUTE)));
+    assert_eq!(begin(&stopped, 3, limit, 0), None);
+    let words = [
+        Spent::Took(59_999),
+        Spent::Running(90_000),
+        Spent::Took(limit),
+    ];
+    let words = words.map(Spent::words);
+    assert_eq!(
+        words,
+        [
+            "took under a minute",
+            "running for 1 minute",
+            "took 60 minutes"
+        ]
+    );
 }
 
 #[test]
@@ -429,13 +485,14 @@ fn a_late_answer_meets_nothing() {
     };
     let failed = checked(&first, &Outcome::Failed("x".into()));
     let again = verdict(&failed, Verdict::Continue).expect("again");
-    assert_eq!(look(&again, check, &report(0), &[]), None);
+    assert_eq!(look(&again, check, &report(0), &[], 0), None);
     assert_eq!(
         look(
-            &stop(&again, "enough").expect("stops"),
+            &stop(&again, "enough", 0).expect("stops"),
             check + 2,
             &report(0),
-            &[]
+            &[],
+            0
         ),
         None
     );
@@ -701,7 +758,7 @@ fn random_work_never_passes_a_step_unseen() {
                         _ => about(&fixes, new),
                     };
                     clean_report &= matches!(outcome, Outcome::Reported(_));
-                    look(&blueprint, blueprint.count, &outcome, &[])
+                    look(&blueprint, blueprint.count, &outcome, &[], 0)
                         .ok_or_else(|| Refusal::conflict("no check"))
                 }
                 6 => {
