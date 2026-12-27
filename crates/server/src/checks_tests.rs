@@ -329,7 +329,7 @@ fn an_answer_does_not_count_when_the_files_cannot_be_put_back() {
     work.end("built");
     let (_, because) = work.held();
     assert!(
-        matches!(&because, Reason::CheckFailed { why } if why == "the disk is full"),
+        matches!(&because, Reason::CheckFailed { why } if why.starts_with("the disk is full (")),
         "{because:?}"
     );
 }
@@ -346,7 +346,57 @@ fn a_new_server_runs_the_checks_that_the_last_one_left() {
     for _ in 0..2 {
         work.answer(|_| Ok(nothing()));
     }
-    assert_eq!(work.after_check().blueprint.stage, Stage::Finished);
+    let finished = work.after_check().blueprint;
+    assert_eq!(finished.stage, Stage::Finished);
+    // The run that was cut off is kept with its start, and the run again has its own start and end.
+    let [cut, again] = &finished.steps[0].checks[..] else {
+        panic!("two runs: {:?}", finished.steps[0].checks);
+    };
+    assert_eq!((cut.number, again.number), (1, 1));
+    assert!(cut.started_at.is_some() && cut.ended_at.is_none());
+    assert!(again.started_at <= again.ended_at && again.started_at.is_some());
+}
+
+#[test]
+fn a_check_keeps_when_it_began_and_ended_and_a_hold_says_how_long_it_ran() {
+    type Plays = fn(&mut Memory) -> Result<Value, EngineError>;
+    let cases: [(Plays, Option<&str>); 3] = [
+        (|_| Ok(nothing()), None),
+        (
+            |_| Err(EngineError::Failed("it crashed".into())),
+            Some("it crashed"),
+        ),
+        (
+            |_| Err(EngineError::TimedOut),
+            Some("the engine did not answer in time"),
+        ),
+    ];
+    for (play, failed) in cases {
+        let work = Work::new(&[StepKind::Build]);
+        let before = crate::now();
+        work.answer(play);
+        work.end("built");
+        let blueprint = work.after_check().blueprint;
+        let [run] = &blueprint.steps[0].checks[..] else {
+            panic!("one run: {:?}", blueprint.steps[0].checks);
+        };
+        let (from, to) = (
+            run.started_at.expect("a start"),
+            run.ended_at.expect("an end"),
+        );
+        assert!(before <= from && from <= to && to <= crate::now());
+        // The limit of the stand-in is 77 seconds.
+        assert_eq!(run.limit_ms, Some(77_000));
+        match (failed, blueprint.stage) {
+            (None, Stage::Finished) => {}
+            (Some(failed), Stage::Held { because, .. }) => {
+                let why =
+                    format!("{failed} (it ran for under a minute, and the limit is 1 minute)");
+                assert_eq!(because, Reason::CheckFailed { why });
+            }
+            (_, stage) => panic!("{stage:?}"),
+        }
+    }
 }
 
 #[test]
@@ -377,7 +427,9 @@ fn a_checker_works_on_the_engine_that_is_set_for_it() {
     work.world.memory().unusable = HashMap::from([("gone".into(), "gone is not there".into())]);
     work.end("built");
     let (hold, because) = work.held();
-    assert!(matches!(&because, Reason::CheckFailed { why } if why == "gone is not there"));
+    assert!(
+        matches!(&because, Reason::CheckFailed { why } if why.starts_with("gone is not there ("))
+    );
     assert!(work.world.memory().asked.is_empty());
 
     set("second");

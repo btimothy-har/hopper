@@ -113,9 +113,21 @@ impl Crew {
                     Err(StoreError::Broken(_)) => std::thread::sleep(PAUSE),
                 }
             };
+            let limit = crew.machine.check_limit();
+            let limit_ms = i64::try_from(limit.as_millis()).unwrap_or(i64::MAX);
+            loop {
+                match crew
+                    .store
+                    .blueprint_check_begins(blueprint, due.check, limit_ms, now())
+                {
+                    Ok(true) => break,
+                    Ok(false) | Err(StoreError::Refused(_)) => return,
+                    Err(StoreError::Broken(_)) => std::thread::sleep(PAUSE),
+                }
+            }
             // A blueprint must never wait for a check that nobody runs any more, whatever went wrong with it.
             let mut used = Vec::new();
-            let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due, &mut used)))
+            let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due, limit, &mut used)))
                 .unwrap_or_else(|_| Err("Hopper itself failed during the check".to_owned()));
             // A checker may try things out in the files, and none of it is the operator's work.
             let back = crew.machine.put_back(&due.copy, &due.end_tree);
@@ -137,7 +149,12 @@ impl Crew {
     }
 
     /// An error is why there is no result. `used` learns what it took either way.
-    fn check(&self, due: &DueCheck, used: &mut Vec<Used>) -> Result<Outcome, String> {
+    fn check(
+        &self,
+        due: &DueCheck,
+        limit: Duration,
+        used: &mut Vec<Used>,
+    ) -> Result<Outcome, String> {
         let files = &due.end_tree;
         // A server that was killed during this check left what its checker tried.
         self.machine.put_back(&due.copy, files)?;
@@ -158,7 +175,7 @@ impl Crew {
                 Some(sub) => path.join(sub),
                 None => path.into(),
             }),
-            limit: self.machine.check_limit(),
+            limit,
             models,
         };
         let answered = engine.run_once(&once);

@@ -15,6 +15,7 @@ import {
   personName,
   terminalCommand,
 } from "../words";
+import { Checks } from "./Checks";
 import { Scratchpad } from "./Scratchpad";
 import { Terminal } from "./Terminal";
 import { Transcript } from "./Transcript";
@@ -95,6 +96,7 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
         )}
       </p>
       {line && <p class="session-line">{line}</p>}
+      {agent.person.kind === "operator" && <Checks key={id} id={id} />}
       {agent.state !== "closed" && (
         <p class="session-line">
           <span class="quiet">Talk to it in a terminal:</span> <code>{terminalCommand(agent)}</code>
