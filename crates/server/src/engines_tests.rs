@@ -117,7 +117,7 @@ fn a_job_keeps_its_level_and_takes_what_the_settings_say_by_then() {
         let Models { own, subagents } = world.memory().models.last().cloned().expect("started");
         [own.model, own.effort, subagents.model].map(Option::unwrap_or_default)
     };
-    assert_eq!(last(&world), ["small", "", "tiny"]);
+    assert_eq!(last(&world), ["small", "much", "tiny"]);
 
     world.memory().settings = settings(r#"{"models": {"first": {"job_low": {"model": "new"}}}}"#);
     world.restart_server();

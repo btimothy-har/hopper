@@ -122,10 +122,11 @@ there already are left alone, also on the machine that runs the Hopper you work 
   that is put together from parts, or in a function of the product.
 - **What leads out is refused.** A home, a folder for state or a socket outside of the test's folders stops the test
   before a program starts, and so do settings that name no port, since a server would then take 7430.
-- **The end of a test.** `crates/host/rig/keeper.sh` stops the core when a test ends, also when it is killed. It refuses
-  an environment that is not the test's own as well. A core that the test did not tell of is stopped too, if its
-  socket is in the test's folders. On Linux a test with the login service shares the person's
-  folder for sockets, and there the keeper leaves such a core.
+- **The end of a test.** `crates/host/rig/keeper.sh` stops the core when a test ends, also when it is killed, and waits
+  until its process is over: a core answers that it stopped a moment before that. It refuses an environment that is not
+  the test's own as well. A core that the test did not tell of is stopped too, if its socket is in the test's folders.
+  On Linux a test with the login service shares the person's folder for sockets, and there the keeper leaves such a
+  core.
 - **No core at all.** The binary's tests, and the web app's without a core, have only git and `/usr/bin:/bin` on the
   `PATH`. In the web app's, that holds for a login shell too. The binary's install tests have the keeper with no core:
   also when such a test is killed, it uninstalls what was installed and removes the folder.
@@ -140,8 +141,9 @@ there already are left alone, also on the machine that runs the Hopper you work 
 - **An omp installed with Nix can stand still at its start,** `omp --version` too. bun lists every folder above the
   program, and `/nix/store` may have more than 100,000 entries. Many omps at once then wait for minutes, and most of the
   tests fail with an empty terminal or `no terminal yet`. Put a copy of omp and bun outside `/nix` first on the `PATH`,
-  or clear the store.
-- **One host test skips part of itself as root,** because root ignores folder permissions. Run it as a normal user too.
+  and make the copy writable (`chmod -R u+w`), or clear the store.
+- **Some host tests skip all or part of themselves as root,** because root ignores folder permissions. Run them as a
+  normal user too.
 - **Don't run `make web` and `make test` at the same time.** Both build `target/debug/hopper`, and a test that starts
   it meanwhile finds no file.
 

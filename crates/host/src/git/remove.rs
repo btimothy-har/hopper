@@ -5,9 +5,11 @@ use super::{
     Context, Git, Repository, TREE_TIMEOUT, WorkingCopy, first_line, io_error_code, private_dir,
     real,
 };
+use hopper_domain::attachments::size_words;
 use hopper_domain::printable_line;
 use std::fs;
 use std::io::ErrorKind;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -251,6 +253,13 @@ fn save_and_remove(
         }
         Err(why) => return stays(why.message),
     }
+    if hides_work(&copy.path, false) {
+        return stays(
+            "a folder in it cannot be read, so no patch can save what is in it: make it readable (`chmod -R u+rwX`, or \
+             undo what else closes it, such as an access list), save what you want to keep, and remove it by hand"
+                .into(),
+        );
+    }
     let inside = Git {
         ctx,
         dir: &copy.path,
@@ -380,12 +389,20 @@ fn save_and_remove(
         .timed(&["worktree", "remove", "--force", &copy_s], TREE_TIMEOUT)
     });
     if removed.code != 0 {
-        let mut res = stays(format!(
-            "git worktree remove failed: {}",
-            first_line(&removed.stderr)
-        ));
-        res.patch_path = saving.then_some(patch_file);
-        return res;
+        // git forgets a copy once it starts to delete it, also when it cannot finish. Then nothing else would clear it.
+        let why = match is_linked_worktree(ctx, repository, &copy.path) {
+            Ok(false) => remove_rest(&copy.path).err(),
+            _ => Some(format!(
+                "git worktree remove failed: {}",
+                first_line(&removed.stderr)
+            )),
+        };
+        if let Some(why) = why {
+            let mut res = stays(why);
+            res.line.push_str(&patched);
+            res.patch_path = saving.then_some(patch_file);
+            return res;
+        }
     }
     let ignored_part = if ignored > 0 {
         format!("; {ignored} ignored file(s) or folder(s) went with it")
@@ -403,6 +420,72 @@ fn save_and_remove(
         branch: (!branch.is_empty()).then_some(branch),
         new_branch,
     }
+}
+
+/// Whether `path` has files that git cannot read. It passes over them without failing, so no patch has them. A folder
+/// closed to its owner is opened to see whether it has any, and closed again before this answers: nothing is changed.
+/// What is gone is not hidden, and a link is not followed. `closed` says that a folder around `path` is closed.
+fn hides_work(path: &Path, closed: bool) -> bool {
+    let denied = |e: std::io::Error| e.kind() == ErrorKind::PermissionDenied;
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) => return denied(e),
+    };
+    if !meta.is_dir() {
+        return closed;
+    }
+    // Listing a folder needs one permission, and reaching what is in it another.
+    let shut = fs::read_dir(path).is_err_and(denied)
+        || fs::symlink_metadata(path.join(".")).is_err_and(denied);
+    let mode = meta.permissions();
+    let open = fs::Permissions::from_mode(mode.mode() | 0o700);
+    if shut && fs::set_permissions(path, open).is_err() {
+        return true;
+    }
+    let hides = match fs::read_dir(path) {
+        Ok(inside) => inside
+            .flatten()
+            .any(|entry| hides_work(&entry.path(), closed || shut)),
+        Err(e) => denied(e),
+    };
+    if shut {
+        let _ = fs::set_permissions(path, mode);
+    }
+    hides
+}
+
+/// Removes what git left of a copy, after making the folders in it writable.
+fn remove_rest(copy: &Path) -> Result<(), String> {
+    open_up(copy);
+    match fs::remove_dir_all(copy) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!(
+            "not all of it could be removed ({}), and git no longer knows it. {} of files are left there: remove that \
+             folder by hand, for example with `chmod -R u+w` on it and then `rm -rf`. If that is refused too, something \
+             in it or around it is locked or belongs to another user",
+            io_error_code(&e),
+            size_words(open_up(copy))
+        )),
+    }
+}
+
+/// Makes every folder at and under `path` writable, and answers with the bytes of the files there. A link is never
+/// followed, so nothing outside `path` is touched.
+fn open_up(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    let mut mode = meta.permissions();
+    if mode.mode() & 0o700 != 0o700 {
+        mode.set_mode(mode.mode() | 0o700);
+        let _ = fs::set_permissions(path, mode);
+    }
+    let inside = fs::read_dir(path).into_iter().flatten().flatten();
+    inside.map(|entry| open_up(&entry.path())).sum()
 }
 
 fn expire_patches(ctx: &Context<'_>, dir: &Path) -> usize {
