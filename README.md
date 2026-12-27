@@ -51,7 +51,7 @@ hopper open    # or work with it in the terminal
 ## Documentation
 
 - [Plan](docs/plan.md): the design, and what is left to do
-- [Decisions](docs/decisions.md): why it works the way it does
+- [Decisions](references/decisions/README.md): why it works the way it does
 - [Working on Hopper](AGENTS.md): layout, checks and glossary
 
 ## Licence

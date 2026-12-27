@@ -107,6 +107,8 @@ export interface OpenSettings {
   models: Record<string, ModelsChoice>;
   worksite_models: Record<WorksiteKey, Record<string, ModelsChoice>>;
   copies: Record<WorksiteKey, CopiesChoice>;
+  /** What runs in every new working copy of a worksite. */
+  setup: Record<WorksiteKey, string>;
   check_minutes: number;
   leftover_days: number;
   backups: number;
@@ -121,7 +123,6 @@ export interface SettingsResponse extends OpenSettings {
   problem: string | null;
   port: number;
   hosts: string[];
-  setup: Record<WorksiteKey, string>;
   /** What the file says and the running server does not do yet. */
   waits_for_restart: string[];
   /** The names of the engines here, which need not be asked for that. The first does what nobody set. */

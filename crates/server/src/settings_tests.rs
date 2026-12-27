@@ -206,6 +206,65 @@ fn what_the_server_would_not_start_with_is_not_written() {
 }
 
 #[test]
+fn a_set_up_command_is_set_changed_and_removed_and_stays_when_not_named() {
+    let folder = Folder::new();
+    folder.write(r#"{"port": 7000, "setup": {"/work/b": "make\nmake seed"}}"#);
+    let settings = folder.open();
+    let worksite = |raw: &str| WorksiteKey::parse(raw).expect("a worksite");
+    let theirs = (worksite("/work/b"), "make\nmake seed".to_owned());
+    let save = |setup| {
+        let mut change = edit(&settings);
+        change.setup = setup;
+        settings.edit(change).expect("written")
+    };
+    for command in ["pnpm install", "pnpm install &&\n  pnpm build"] {
+        let here = (worksite("/work/a"), command.to_owned());
+        let shown = save(Some(BTreeMap::from([here, theirs.clone()])));
+        assert_eq!(shown.setup[&worksite("/work/a")], command);
+        let wanted = json!({"/work/a": command, "/work/b": "make\nmake seed"});
+        assert_eq!(folder.holds(), json!({"port": 7000, "setup": wanted}));
+    }
+    let before = folder.holds();
+    save(None);
+    assert_eq!(folder.holds(), before);
+    save(Some(BTreeMap::from([theirs])));
+    let wanted = json!({"port": 7000, "setup": {"/work/b": "make\nmake seed"}});
+    assert_eq!(folder.holds(), wanted);
+}
+
+#[test]
+fn a_new_set_up_command_is_neither_blank_nor_holds_a_nul() {
+    let folder = Folder::new();
+    // What somebody wrote by hand is theirs, and does not stop a change of another one.
+    let text = r#"{"setup": {"/work/b": " "}}"#;
+    folder.write(text);
+    let settings = folder.open();
+    let worksite = |raw: &str| WorksiteKey::parse(raw).expect("a worksite");
+    let with = |command: &str| {
+        let mut change = edit(&settings);
+        change.setup = Some(BTreeMap::from([
+            (worksite("/work/a"), command.to_owned()),
+            (worksite("/work/b"), " ".to_owned()),
+        ]));
+        settings.edit(change)
+    };
+    for (command, why) in [
+        ("", "cannot be blank"),
+        (" \n\t", "cannot be blank"),
+        ("make\0", "NUL"),
+    ] {
+        let words = with(command).expect_err("refused");
+        let words = words.into_words().expect("words");
+        assert!(words.contains(why), "{command:?}: {words}");
+        let held = fs::read_to_string(folder.file()).expect("a file");
+        assert_eq!(held, text, "{command:?}");
+    }
+    with("make").expect("written");
+    let wanted = json!({"setup": {"/work/a": "make", "/work/b": " "}});
+    assert_eq!(folder.holds(), wanted);
+}
+
+#[test]
 fn a_file_that_cannot_be_read_changes_nothing_and_is_not_written() {
     let folder = Folder::new();
     folder.write(r#"{"backups": 3}"#);
