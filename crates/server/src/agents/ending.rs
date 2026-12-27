@@ -3,6 +3,7 @@
 use super::Running;
 use crate::answer::ApiError;
 use crate::{App, blocking, now};
+use hopper_domain::Caller;
 use hopper_domain::blueprints::came_of;
 use hopper_engine::tools::StepResult;
 use hopper_engine::wire::ToolResult;
@@ -19,6 +20,10 @@ pub(super) async fn end_step(
     let mut changed = app.changed.subscribe();
     let mut signed_out = app.signed_out.subscribe();
     let mut stopping = app.stopping.clone();
+    let Caller::Operator { agent, .. } = &running.caller else {
+        return Err(ApiError::internal("a step of nobody"));
+    };
+    let wait = app.crew.waits.begin(agent);
     let (crew, caller) = (Arc::clone(&app.crew), running.caller.clone());
     let handed_in = blocking(move || match crew.end_step(&caller, step, &result) {
         Ok(blueprint) => Ok(Ok(blueprint)),
@@ -31,6 +36,7 @@ pub(super) async fn end_step(
     };
     loop {
         if let Some(text) = came_of(&blueprint.blueprint, step) {
+            wait.answered();
             return Ok(ToolResult {
                 text,
                 failed: false,

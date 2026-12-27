@@ -32,6 +32,15 @@ pub struct HandedIn {
     pub is_new: bool,
 }
 
+/// How an operator hears of what became of its step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Told {
+    /// Here, by a post.
+    ByPost,
+    /// By the server, which answers a call that waits for it.
+    ByCall,
+}
+
 /// A check that the server has to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DueCheck {
@@ -207,12 +216,13 @@ fn go_on(
     next: &rules::Blueprint,
     (by, text): (Mover, &str),
     tree: &str,
+    how: Told,
     now: i64,
 ) -> Result<Blueprint> {
     store(tx, row, next, tree, now)?;
     let (job, ..) = person(&row.blueprint)?;
     let told = rules::notices(&row.blueprint.blueprint, next, by, job, text);
-    if let Some(text) = told.operator {
+    if let (Some(text), Told::ByPost) = (told.operator, how) {
         news::tell(tx, &row.operator, News::Blueprint, &text, now)?;
     }
     if let Some(text) = told.foreman
@@ -285,7 +295,15 @@ impl Store {
         self.write(|tx| {
             let row = own(tx, caller)?;
             let next = rules::answer_items(&row.blueprint.blueprint, answers)?;
-            go_on(tx, &row, &next, (Mover::Operator, ""), &row.step_tree, now)
+            go_on(
+                tx,
+                &row,
+                &next,
+                (Mover::Operator, ""),
+                &row.step_tree,
+                Told::ByPost,
+                now,
+            )
         })
     }
 
@@ -307,7 +325,15 @@ impl Store {
             };
             match rules::hand_in(&row.blueprint.blueprint, step, result, files)? {
                 rules::HandedIn::Now(next) => Ok(HandedIn {
-                    blueprint: go_on(tx, &row, &next, (Mover::Operator, ""), tree, now)?,
+                    blueprint: go_on(
+                        tx,
+                        &row,
+                        &next,
+                        (Mover::Operator, ""),
+                        tree,
+                        Told::ByPost,
+                        now,
+                    )?,
                     is_new: true,
                 }),
                 rules::HandedIn::Before => Ok(HandedIn {
@@ -327,17 +353,27 @@ impl Store {
         self.write(|tx| {
             let row = own(tx, caller)?;
             let next = rules::change(&row.blueprint.blueprint, wanted)?;
-            go_on(tx, &row, &next, (Mover::Operator, ""), &row.step_tree, now)
+            go_on(
+                tx,
+                &row,
+                &next,
+                (Mover::Operator, ""),
+                &row.step_tree,
+                Told::ByPost,
+                now,
+            )
         })
     }
 
     /// Answers a hold, or stops the blueprint. `tree` is how the files are now, for the step that may begin with it.
+    /// `how` is for a stop: no call waits while a blueprint is held.
     pub fn act_on_blueprint(
         &self,
         caller: &Caller,
         id: i64,
         wanted: &ActOnBlueprint,
         tree: &str,
+        how: Told,
         now: i64,
     ) -> Result<Blueprint> {
         self.write(|tx| {
@@ -353,13 +389,15 @@ impl Store {
                     let next = rules::stop(before, text, now)?;
                     store(tx, &row, &next, tree, now)?;
                     let notice = rules::stop_notice(judge, text.trim());
-                    news::tell(tx, &row.operator, News::Blueprint, &notice, now)?;
+                    if how == Told::ByPost {
+                        news::tell(tx, &row.operator, News::Blueprint, &notice, now)?;
+                    }
                     return Ok(load(tx, id)?.blueprint);
                 }
             };
             let next = rules::answer_hold(before, judge, hold, verdict, text)?;
             let by = (Mover::Judge(judge, verdict), text.trim());
-            go_on(tx, &row, &next, by, tree, now)
+            go_on(tx, &row, &next, by, tree, Told::ByPost, now)
         })
     }
 
@@ -392,6 +430,7 @@ impl Store {
         check: u32,
         (outcome, used): (&Outcome, &[Used]),
         tree: &str,
+        how: Told,
         now: i64,
     ) -> Result<Option<Blueprint>> {
         self.write(|tx| {
@@ -404,8 +443,13 @@ impl Store {
                 tx.prepare_cached("UPDATE blueprints SET seen_tree = ?2 WHERE id = ?1")?
                     .execute(params![id, tree])?;
             }
-            go_on(tx, &row, &next, (Mover::Checker, ""), tree, now).map(Some)
+            go_on(tx, &row, &next, (Mover::Checker, ""), tree, how, now).map(Some)
         })
+    }
+
+    /// Posts to an operator what a call should have told it that went away without the answer.
+    pub fn tell_after_all(&self, operator: &AgentId, text: &str, now: i64) -> Result<()> {
+        self.write(|tx| news::tell(tx, operator, News::Blueprint, text, now))
     }
 
     /// The check a blueprint waits for, if it waits for one.

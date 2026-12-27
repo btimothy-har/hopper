@@ -83,6 +83,17 @@ pub fn post(
     body: &str,
     limit: Duration,
 ) -> io::Result<(u16, String)> {
+    answered(&ask(server, path, key, body, limit)?)
+}
+
+/// The first half of `post`. Shutting the stream down gives up on the answer.
+pub fn ask(
+    server: &str,
+    path: &str,
+    key: &str,
+    body: &str,
+    limit: Duration,
+) -> io::Result<TcpStream> {
     let host = server
         .strip_prefix("http://")
         .ok_or_else(|| broken("an http address"))?;
@@ -94,7 +105,11 @@ pub fn post(
          Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )?;
-    let (first, _, body) = read(&stream)?;
+    Ok(stream)
+}
+
+pub fn answered(stream: &TcpStream) -> io::Result<(u16, String)> {
+    let (first, _, body) = read(stream)?;
     let status = first
         .split(' ')
         .nth(1)

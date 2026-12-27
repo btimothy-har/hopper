@@ -311,6 +311,9 @@ async fn turn_ended(
     running: Running,
     Body(report): Body<TurnEnded>,
 ) -> Result<Json<Value>, ApiError> {
+    if let Caller::Operator { agent, .. } = &running.caller {
+        app.crew.waits.turn_ended(agent);
+    }
     app.store(move |store| {
         let posts: Vec<&str> = report.posts.iter().map(Mark::as_str).collect();
         let ended = Ended {

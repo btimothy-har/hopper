@@ -30,10 +30,13 @@ pub enum Step {
 }
 
 impl Step {
-    /// The shell command that does `Until`, for a model whose engine runs one.
+    /// The shell command that does `Until`, for a model whose engine runs one. It ends after two minutes at the latest,
+    /// so that a test that failed leaves nothing behind.
     pub fn until(path: &Path) -> String {
         let path = path.display();
-        format!("perl -e 'select(undef, undef, undef, 0.1) until -e shift' '{path}'")
+        format!(
+            "perl -e 'for (1..1200) {{ exit if -e $ARGV[0]; select(undef, undef, undef, 0.1) }}' '{path}'"
+        )
     }
 }
 

@@ -67,6 +67,17 @@ impl Server {
         self.child.as_ref().map(Child::id)
     }
 
+    /// As an upgrade does it.
+    pub fn stop(mut self) {
+        let child = self.child.as_mut().expect("a server of the test's own");
+        let pid = child.id().to_string();
+        let sent = std::process::Command::new("kill")
+            .args(["-TERM", &pid])
+            .status();
+        assert!(sent.expect("run kill").success());
+        assert!(child.wait().expect("wait").success());
+    }
+
     /// As a crash or a power cut would.
     pub fn kill(mut self) {
         let child = self.child.as_mut().expect("a server of the test's own");

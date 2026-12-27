@@ -437,3 +437,13 @@ pub fn in_a_workspace(rig: &Rig) {
     opens();
     assert_ne!(lists(&["swift"]), first);
 }
+
+/// A person's terminal on a job, which hands on keys as they are pressed.
+pub(crate) fn opens(rig: &Rig, job: &str) -> Terminal {
+    Gate::new(rig);
+    let terminal = types(rig, &rig.repository, &["open", job]);
+    until("a terminal that hands on keys as they are pressed", || {
+        terminal.is_raw().then_some(())
+    });
+    terminal
+}

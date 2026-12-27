@@ -11,7 +11,7 @@ use hopper_domain::blueprints::{
 use hopper_domain::tickets::{BlueprintChoice, HandIn, TicketNumber, TicketState};
 use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, WorksiteKey};
 use hopper_protocol::*;
-use hopper_store::{Assigned, CopyRecord, Store, StoreError, WriteEntry};
+use hopper_store::{Assigned, CopyRecord, Store, StoreError, Told, WriteEntry};
 
 /// Job 1 holds a ticket and has a working copy.
 fn start(store: &Store) -> TicketNumber {
@@ -84,7 +84,8 @@ fn checked(store: &Store, blueprint: &Blueprint, report: Report, tree: &str) -> 
         panic!("not being checked: {:?}", blueprint.blueprint.stage);
     };
     let outcome = Outcome::Reported(report);
-    let after = store.blueprint_checked(blueprint.id, check, (&outcome, &[]), tree, 50);
+    let after =
+        store.blueprint_checked(blueprint.id, check, (&outcome, &[]), tree, Told::ByPost, 50);
     after.expect("takes it").expect("it waits for this check")
 }
 
@@ -294,11 +295,11 @@ fn a_step_is_not_handed_in_while_a_change_waits_and_answers_with_its_own_hold() 
         hold: hold(&asked),
         text: "no".into(),
     };
-    let refused = store.act_on_blueprint(&Human, filed.id, &refuse, "t", 36);
+    let refused = store.act_on_blueprint(&Human, filed.id, &refuse, "t", Told::ByPost, 36);
     refused.expect("goes on");
     let checking = hand_in().expect("handed in").blueprint;
     let failed = Outcome::Failed("it took too long".into());
-    let held = store.blueprint_checked(checking.id, 2, (&failed, &[]), "t", 50);
+    let held = store.blueprint_checked(checking.id, 2, (&failed, &[]), "t", Told::ByPost, 50);
     let held = held.expect("takes it").expect("due");
     let again = hand_in().expect("an answer");
     assert_eq!((&again.blueprint, again.is_new), (&held, false));
@@ -364,10 +365,10 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
         file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
     let checking = end(&store, "t");
     let failed = Outcome::Failed("it took too long".into());
-    let held = store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", 50);
+    let held = store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", Told::ByPost, 50);
     let held = held.expect("takes it").expect("due");
     assert_eq!(
-        store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", 51),
+        store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", Told::ByPost, 51),
         Ok(None)
     );
     let mut steps = checking.blueprint.steps;
@@ -391,8 +392,9 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
         hold: hold(&held),
         text: String::new(),
     };
-    let answer =
-        |who: &_, what: &ActOnBlueprint| store.act_on_blueprint(who, blueprint.id, what, "now", 60);
+    let answer = |who: &_, what: &ActOnBlueprint| {
+        store.act_on_blueprint(who, blueprint.id, what, "now", Told::ByPost, 60)
+    };
     for stranger in [operator(1), operator(2), foreman(2)] {
         assert_eq!(refused(answer(&stranger, &go_on)), Forbidden);
     }
@@ -400,7 +402,7 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
     assert_eq!(again.blueprint.stage, Stage::Checking { check: 3 });
     // A result of the first check comes too late for the third.
     assert_eq!(
-        store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", 61),
+        store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", Told::ByPost, 61),
         Ok(None)
     );
     assert_eq!(refused(answer(&Human, &go_on)), Conflict);
@@ -417,7 +419,7 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
     let stopped = answer(&Human, &stop).expect("stops");
     assert!(matches!(stopped.blueprint.stage, Stage::Stopped { .. }));
     assert_eq!(
-        store.blueprint_checked(blueprint.id, 3, (&failed, &[]), "t", 70),
+        store.blueprint_checked(blueprint.id, 3, (&failed, &[]), "t", Told::ByPost, 70),
         Ok(None)
     );
     let words = told(&store, &AgentId::mint(1));
@@ -501,6 +503,7 @@ fn a_later_blueprint_is_measured_from_what_the_last_checker_saw() {
             second.id,
             &ActOnBlueprint::Stop { text: "no".into() },
             "half",
+            Told::ByPost,
             61,
         )
         .expect("stops");

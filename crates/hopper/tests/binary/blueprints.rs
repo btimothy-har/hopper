@@ -1,9 +1,10 @@
 //! Blueprints on the built server: an operator's calls, checks in a real repository, and the person's answers.
 
-use crate::machine::{Answer, Home, Server, send, until};
+use crate::machine::{Answer, Home, Server, open, send, until};
 use hopper_domain::{AgentId, Caller, FloorId, JobId, SessionId, TokenId, WorksiteKey};
 use hopper_store::{CopyRecord, NewToken, Store};
 use serde_json::{Value, json};
+use std::net::TcpStream;
 use std::path::Path;
 use std::process::Command;
 use std::thread::JoinHandle;
@@ -113,17 +114,46 @@ impl Job {
     /// The operator hands in a step, and what it is answered comes later.
     fn ends(&self, call: &str, step: usize) -> JoinHandle<Answer> {
         let host = self.server.host.clone();
-        let arguments = json!({"step": step, "result": "I added"});
-        let body =
-            json!({"call": call, "name": "end_step", "arguments": arguments, "by_subagent": false});
+        let body = ending(call, step);
         std::thread::spawn(move || {
             let key = "Authorization: Bearer operator";
             send(&host, "POST", "/agent/v1/tool", &[key], Some(&body)).expect("an answer")
         })
     }
 
-    /// Until a checker runs. The call that had it run must still be open then.
-    fn is_checked(&self, call: &JoinHandle<Answer>) {
+    /// The same, on a connection that the test can cut off.
+    fn ends_on(&self, call: &str, step: usize) -> TcpStream {
+        let key = "Authorization: Bearer operator";
+        let body = ending(call, step);
+        let host = &self.server.host;
+        open(host, "POST", "/agent/v1/tool", &[key], Some(&body)).expect("a connection")
+    }
+
+    fn turn_ends(&self) {
+        let key = "Authorization: Bearer operator";
+        let ended = json!({"turn": "1", "posts": [], "how": "stopped", "answer": null});
+        let host = &self.server.host;
+        let answer = send(host, "POST", "/agent/v1/turn-ended", &[key], Some(&ended));
+        assert_eq!(answer.expect("an answer").json(), json!({}));
+    }
+
+    /// Every post that says something about the operator's blueprint.
+    fn told(&self) -> Vec<String> {
+        let all = self.server.get("/api/v1/agents");
+        let all = all["agents"].as_array().expect("agents");
+        let its = |one: &&Value| one["person"]["kind"] == "operator";
+        let line = &all.iter().find(its).expect("the operator")["conversation_id"];
+        let posts = self
+            .server
+            .get(&format!("/api/v1/conversations/{line}/posts"));
+        let posts = posts["posts"].as_array().expect("posts").iter();
+        posts
+            .map(|post| post["text"].as_str().expect("words").to_owned())
+            .collect()
+    }
+
+    /// Until a checker runs.
+    fn check_runs(&self) {
         until("a check", || {
             let blueprint = self.blueprint();
             let steps = blueprint["steps"].as_array()?.iter();
@@ -132,6 +162,11 @@ impl Job {
                 blueprint["stage"] == "checking" && runs.any(|run| run["ended_at"].is_null());
             runs.then_some(())
         });
+    }
+
+    /// The same, and the call that had it run must still be open then.
+    fn is_checked(&self, call: &JoinHandle<Answer>) {
+        self.check_runs();
         assert!(!call.is_finished(), "answered before the check was over");
     }
 
@@ -398,6 +433,11 @@ fn a_call_that_comes_again_to_a_new_server_hands_in_no_other_step() {
     }
 }
 
+fn ending(call: &str, step: usize) -> Value {
+    let arguments = json!({"step": step, "result": "I added"});
+    json!({"call": call, "name": "end_step", "arguments": arguments, "by_subagent": false})
+}
+
 /// A checker's part that lasts until there is a file. Then it says that all holds, and what the change breaks.
 fn waits(go: &Path, breaks: &[Value]) -> String {
     let holds = json!([{"number": 1, "result": "holds", "how": "read it"}]);
@@ -469,6 +509,67 @@ fn a_step_answers_with_what_came_of_its_check_when_the_blueprint_was_stopped() {
     let answer = call.join().expect("joins").json();
     let words = "Your blueprint was stopped: not needed";
     assert_eq!(answer, json!({"text": words, "failed": false}));
+}
+
+#[test]
+fn a_result_is_told_once() {
+    let job = Job::new();
+    let go = |step: usize| job.home.path(&format!("go-{step}"));
+    let steps = [1, 2, 3, 4, 5].map(|step| waits(&go(step), &[]));
+    job.file_steps(&steps.each_ref().map(String::as_str));
+    let is_over = |step: usize| std::fs::write(go(step), "").expect("a file");
+    let post = |step: usize| {
+        let next = step + 1;
+        format!("Step {step} passed its check. Step {next} is open: see read_blueprint.")
+    };
+    let is_told = |posts: &[String]| {
+        let told = until("a post", || {
+            Some(job.told()).filter(|told| told.len() >= posts.len())
+        });
+        assert_eq!(told, posts);
+    };
+
+    // A call that waits is answered, and that is all.
+    let call = job.ends("waits", 1);
+    job.is_checked(&call);
+    is_over(1);
+    call.join().expect("joins").json();
+
+    // One that is cut off comes again a moment later, and the check was over in between.
+    let call = job.ends_on("again", 2);
+    job.check_runs();
+    drop(call);
+    is_over(2);
+    std::thread::sleep(Duration::from_secs(1));
+    let answer = job.ends("again", 2).join().expect("joins").json();
+    assert_eq!(answer["text"], "Step 2 passed its check. Step 3 is open.");
+
+    // One is still open when the agent's turn ends. Nobody reads what it is answered, so there is a post at once.
+    let call = job.ends("ended", 3);
+    job.is_checked(&call);
+    job.turn_ends();
+    is_over(3);
+    let since = Instant::now();
+    is_told(&[post(3)]);
+    assert!(since.elapsed() < Duration::from_secs(4));
+    call.join().expect("joins");
+
+    // One that is cut off and never comes again.
+    let call = job.ends_on("gone", 4);
+    job.check_runs();
+    drop(call);
+    is_over(4);
+    is_told(&[post(3), post(4)]);
+
+    // A stop is told in the same way.
+    let call = job.ends("stopped", 5);
+    job.is_checked(&call);
+    let stop = json!({"job": "swift", "reason": "not needed"});
+    job.good("foreman", "stop_blueprint", stop);
+    call.join().expect("joins").json();
+    // Longer than any of these could still be posted after all.
+    std::thread::sleep(Duration::from_secs(6));
+    is_told(&[post(3), post(4)]);
 }
 
 #[test]

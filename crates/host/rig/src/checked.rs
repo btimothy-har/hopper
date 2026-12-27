@@ -1,0 +1,206 @@
+use crate::by_hand::opens;
+use crate::{AfterStop, Agent, Rig, Server, until_or};
+use hopper_fake_engine::{Script, Step};
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::time::Duration;
+
+const READY: &[&str] = &["idle", "done"];
+
+fn ours(tool: &str, arguments: Value) -> Step {
+    Step::Call {
+        tool: tool.to_owned(),
+        arguments,
+    }
+}
+
+fn hand_in(step: usize) -> Step {
+    ours("end_step", json!({"step": step, "result": "Did it"}))
+}
+
+/// A blueprint whose checks end when the test says so.
+struct Work<'a> {
+    rig: &'a Rig,
+    job: String,
+}
+
+impl Work<'_> {
+    fn go(&self, step: usize) -> PathBuf {
+        self.rig.folder.join(format!("go-{step}"))
+    }
+
+    fn blueprint(&self, server: &Server) -> Value {
+        server.get("/api/v1/blueprints?over=true")["blueprints"][0].clone()
+    }
+
+    /// Until a checker is at this step, which was handed in once and for which a call waits.
+    fn is_checked(&self, server: &Server, step: usize) {
+        let job = server.agent(&self.job);
+        let look = || {
+            let blueprint = self.blueprint(server);
+            let runs = blueprint["steps"][step - 1]["checks"].as_array()?.clone();
+            (blueprint["stage"] == "checking" && runs.last()?["ended_at"].is_null()).then_some(())
+        };
+        until_or(&format!("a check of step {step}"), look, || job.explain());
+    }
+
+    /// Lets the check end, and waits until its step did.
+    fn passes(&self, server: &Server, step: usize) {
+        std::fs::write(self.go(step), "").expect("a file");
+        let ended = || {
+            let blueprint = self.blueprint(server);
+            (blueprint["steps"][step - 1]["ended"]["how"] == "passed").then_some(())
+        };
+        until_or("the end of the check", ended, || {
+            let blueprint = self.blueprint(server);
+            format!("{} {}", blueprint["stage"], blueprint["because"])
+        });
+    }
+
+    /// How often the operator heard that a step passed: by the answer of a call, and by a post.
+    fn told(&self, job: &Agent<'_>, step: usize) -> (usize, usize) {
+        let words = format!("Step {step} passed its check.");
+        let has = |entry: &&Value| {
+            let text = entry["text"].as_str();
+            text.is_some_and(|text| text.contains(&words))
+        };
+        let entries = job.transcript();
+        let returned = entries.iter().filter(|entry| entry["kind"] == "returned");
+        (
+            returned.filter(has).count(),
+            job.line().iter().filter(has).count(),
+        )
+    }
+
+    fn hears(&self, job: &Agent<'_>, step: usize, wanted: (usize, usize)) {
+        let look = || (self.told(job, step) == wanted).then_some(());
+        until_or(&format!("{wanted:?} for step {step}"), look, || {
+            format!("{:?}\n{}", self.told(job, step), job.explain())
+        });
+    }
+}
+
+const BY_CALL: (usize, usize) = (1, 0);
+const BY_POST: (usize, usize) = (0, 1);
+
+/// An operator hands in steps, and each call is cut off in another way while the step is checked. It hears of each
+/// check once.
+pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
+    let mut server = rig.serve();
+    server.open_floor(&rig.repository).reaches(READY);
+    let id = server.open_job(&rig.repository, "avocet").id;
+    server.agent(&id).reaches(READY);
+    let worksite = rig.repository.display().to_string();
+    let wanted = json!({"worksite": worksite, "title": "T", "body": "Do it.", "key": "1"});
+    let number = &server.post("/api/v1/tickets", &wanted)["number"];
+    let site = worksite.replace('/', "%2F");
+    let act = format!("/api/v1/tickets/{number}/act?worksite={site}");
+    server.post(&act, &json!({"action": "promote"}));
+
+    let work = Work { rig, job: id };
+    let holds = json!([{"number": 1, "result": "holds", "how": "seen"}]);
+    let steps = (1..=5).map(|step| {
+        let mut report = json!({"criteria": holds, "breaks": [], "fixes": []});
+        let mut kind = "design";
+        if step == 5 {
+            // Only the last one is asked about the goals.
+            report["goals"] = holds.clone();
+            kind = "build";
+        }
+        let until = [Step::Until(work.go(step))];
+        let checker = Script::then_say(until, &report.to_string()).words();
+        json!({"kind": kind, "goal": "Do it", "criteria": [checker]})
+    });
+    let steps: Vec<_> = steps.collect();
+    let blueprint = json!({"goals": ["It works"], "tickets": [number], "steps": steps});
+    let claim = json!({"number": number, "action": "claim"});
+    let begins = [
+        ours("act_on_ticket", claim),
+        ours("file_blueprint", blueprint),
+        hand_in(1),
+    ];
+
+    // Somebody types and somebody posts. Both are read after the answer.
+    let job = server.agent(&work.job);
+    job.tell(&Script::then_say(begins, "began"));
+    work.is_checked(&server, 1);
+    let mut terminal = opens(rig, "avocet");
+    terminal.press(&format!("{}\r", Script::say("what was typed").words()));
+    std::thread::sleep(Duration::from_secs(1));
+    let posted = job.tell(&Script::say("what was posted"));
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(work.told(&job, 1), (0, 0), "{}", job.explain());
+    work.passes(&server, 1);
+    work.hears(&job, 1, BY_CALL);
+    job.progress(posted, "taken");
+    until_or(
+        "what was typed",
+        || (job.times_told("what was typed") == 1).then_some(()),
+        || job.explain(),
+    );
+    job.reaches(READY);
+    drop(terminal);
+
+    // The person stops it. The check goes on.
+    job.tell(&Script::then_say([hand_in(2)], "stopped"));
+    work.is_checked(&server, 2);
+    job.act("/stop");
+    job.reaches(READY);
+    work.is_checked(&server, 2);
+    work.passes(&server, 2);
+    work.hears(&job, 2, BY_POST);
+    if after_stop == AfterStop::WaitsForTyping {
+        rig.types_to("job-avocet", &Script::say("typed after the stop").words());
+        job.said_once("typed after the stop");
+    }
+    job.reaches(READY);
+
+    // Its program is started again.
+    job.answers("before the restart");
+    job.tell(&Script::then_say([hand_in(3)], "cut off"));
+    work.is_checked(&server, 3);
+    job.act("/restart");
+    // A call that was cut off may be gone from its conversation, and a stand-in for a model would do its newest script
+    // again then.
+    job.answers("after the restart");
+    work.is_checked(&server, 3);
+    work.passes(&server, 3);
+    work.hears(&job, 3, BY_POST);
+    job.reaches(READY);
+
+    // The server stops, as for an upgrade, and later it is killed. The same call goes on at the next one.
+    let ends: [fn(Server); 2] = [Server::stop, Server::kill];
+    for (step, end) in (4..).zip(ends) {
+        let words = format!("handed in {step}");
+        let job = server.agent(&work.job);
+        job.tell(&Script::then_say([hand_in(step)], &words));
+        work.is_checked(&server, step);
+        end(server);
+        server = rig.serve();
+        work.is_checked(&server, step);
+        work.passes(&server, step);
+        let job = server.agent(&work.job);
+        work.hears(&job, step, BY_CALL);
+        job.said_once(&words);
+    }
+
+    // Longer than a result could still come a second time.
+    std::thread::sleep(Duration::from_secs(6));
+    let job = server.agent(&work.job);
+    for (step, wanted) in (1..).zip([BY_CALL, BY_POST, BY_POST, BY_CALL, BY_CALL]) {
+        assert_eq!(work.told(&job, step), wanted, "step {step}");
+    }
+    let blueprint = work.blueprint(&server);
+    assert_eq!(blueprint["stage"], "finished");
+    // A server that starts again runs the same check again, so a step has one number however often it ran.
+    for (at, step) in blueprint["steps"]
+        .as_array()
+        .expect("steps")
+        .iter()
+        .enumerate()
+    {
+        let runs = step["checks"].as_array().expect("checks").iter();
+        let numbers: Vec<_> = runs.map(|run| run["number"].clone()).collect();
+        assert!(numbers.iter().all(|one| *one == json!(at + 1)), "{step}");
+    }
+}

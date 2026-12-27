@@ -25,7 +25,7 @@ mod worksites;
 
 pub use agents::{AgentRecord, CopyRecord, Run};
 pub use backup::{Restored, restore};
-pub use blueprints::{DueCheck, HandedIn};
+pub use blueprints::{DueCheck, HandedIn, Told};
 pub use changes::Changes;
 pub use deliveries::{Ended, Handed, Next};
 pub use leftovers::Leftover;

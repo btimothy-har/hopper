@@ -13,6 +13,7 @@ use crate::answer::ApiError;
 use crate::engines::Runs;
 use crate::machine::Machine;
 use crate::records::Records;
+use crate::waits::Waits;
 use crate::{now, random};
 use hopper_domain::fleet::{JobLevel, Looked};
 use hopper_domain::reminders::Reminders;
@@ -125,6 +126,7 @@ pub(crate) struct Crew {
     looked: Mutex<HashMap<AgentId, (Looked, bool)>>,
     /// What waits for each foreman. A server that starts again counts from its start.
     reminders: Mutex<HashMap<AgentId, Reminders>>,
+    pub waits: Arc<Waits>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -197,6 +199,7 @@ impl Crew {
             left_open: Mutex::new(HashMap::new()),
             looked: Mutex::new(HashMap::new()),
             reminders: Mutex::new(HashMap::new()),
+            waits: Arc::default(),
         };
         // The first engine is the one there was before a session had a name for it.
         crew.store.name_engine(&crew.machine.first_engine())?;

@@ -12,7 +12,7 @@ use hopper_domain::fleet::Trouble;
 use hopper_domain::tickets::{CloseReason, HandIn};
 use hopper_domain::{AgentId, FloorId, JobId, SessionId};
 use hopper_protocol::*;
-use hopper_store::{Ended, NewToken, Store, StoreError, WriteEntry};
+use hopper_store::{Ended, NewToken, Store, StoreError, Told, WriteEntry};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
@@ -168,7 +168,8 @@ const WRITES: &[Work] = &[
     }),
     ("stop a blueprint", |s| {
         let stop = ActOnBlueprint::Stop { text: "no".into() };
-        s.act_on_blueprint(&Human, 1, &stop, "", 50).map(drop)
+        s.act_on_blueprint(&Human, 1, &stop, "", Told::ByPost, 50)
+            .map(drop)
     }),
     ("add a worksite", |s| {
         let new = AddWorksite {
@@ -189,7 +190,7 @@ const WRITES: &[Work] = &[
     }),
     ("a check fails", |s| {
         let failed = Outcome::Failed("x".into());
-        s.blueprint_checked(2, 1, (&failed, &[]), "tree", 50)
+        s.blueprint_checked(2, 1, (&failed, &[]), "tree", Told::ByPost, 50)
             .map(drop)
     }),
     ("use a link", |s| {
