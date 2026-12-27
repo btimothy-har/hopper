@@ -6,7 +6,8 @@ use hopper_fake_engine::contract;
 use hopper_fake_engine::{Script, Step};
 use hopper_omp::Recipe;
 use hopper_rig::{
-    AfterStop, Binary, Rig, is_running, own_folders, programs_in, server_tests, two_engines, until,
+    AfterStop, Binary, Rig, gone, is_running, own_folders, programs_in, server_tests, two_engines,
+    until,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -28,6 +29,8 @@ fn rig_with(binary: Binary, settings: &str) -> Option<(Rig, Own)> {
     let env: Vec<_> = omp.env.iter().map(|(k, v)| (text(k), text(v))).collect();
     let omp = Arc::new(omp);
     let rig = Rig::new(binary, Recipe::NAME, &env, omp.clone())?;
+    // omp asks gh for the repository's address when it starts. The second name is gh's when Nix has wrapped it.
+    let rig = rig.comes_and_goes(&["gh", ".gh-wrapped"]);
     Some((rig, (model, omp)))
 }
 
@@ -82,8 +85,12 @@ fn a_stopped_agent_leaves_nothing_running_and_goes_on_in_its_conversation() {
                 fs::read_to_string(&file).ok()?.trim().parse().ok()
             }));
         }
+        let stay = rig.that_stay(&job.folder());
+        assert!(!stay.is_empty(), "no program of the agent");
+        assert!(gone(&stay).is_empty(), "{:?} of {stay:?}", gone(&stay));
+        assert!(pids.iter().all(|pid| is_running(*pid)), "{pids:?}");
+        // After the Stop one that only passes through has to be gone too.
         pids.extend(programs_in(&job.folder()));
-        assert!(!pids.is_empty() && pids.iter().all(|pid| is_running(*pid)));
 
         assert_eq!(job.act("/stop")["state"], "stopped");
         let left: Vec<_> = pids.iter().filter(|pid| is_running(**pid)).collect();
