@@ -490,7 +490,6 @@ fn changes() -> Vec<Change> {
             ticket: Some(number),
         },
         ChangeBody::ChannelChanged { conversation_id: 1 },
-        ChangeBody::SummaryChanged { conversation_id: 1 },
         ChangeBody::Read { conversation_id: 1 },
         ChangeBody::Receipt {
             conversation_id: 9,
@@ -500,6 +499,7 @@ fn changes() -> Vec<Change> {
             agent_id: AgentId::mint(2),
         },
         ChangeBody::BlueprintChanged { blueprint_id: 6 },
+        ChangeBody::SummaryChanged { conversation_id: 1 },
     ]
     .into_iter()
     .zip(41..)

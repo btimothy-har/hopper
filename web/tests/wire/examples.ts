@@ -4917,18 +4917,11 @@ export const changes = [
     "id": 51,
     "at": 1800000000000,
     "worksite": "/work/repo",
-    "type": "summary_changed",
-    "conversation_id": 1
-  },
-  {
-    "id": 52,
-    "at": 1800000000000,
-    "worksite": "/work/repo",
     "type": "read",
     "conversation_id": 1
   },
   {
-    "id": 53,
+    "id": 52,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "receipt",
@@ -4936,18 +4929,25 @@ export const changes = [
     "post_id": 21
   },
   {
-    "id": 54,
+    "id": 53,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "agent_changed",
     "agent_id": "ag_0000000000000002"
   },
   {
-    "id": 55,
+    "id": 54,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "blueprint_changed",
     "blueprint_id": 6
+  },
+  {
+    "id": 55,
+    "at": 1800000000000,
+    "worksite": "/work/repo",
+    "type": "summary_changed",
+    "conversation_id": 1
   }
 ] satisfies Change[];
 
