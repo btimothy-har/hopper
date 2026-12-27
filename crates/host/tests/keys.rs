@@ -50,12 +50,13 @@ fn the_terminal_has_its_own_mode_again_however_the_program_ends() {
         let (_ours, theirs) = terminal();
         let before = mode(&theirs);
         let mut program = Command::new(env!("CARGO_BIN_EXE_hopper-keys"));
-        // SAFETY: `signal` may be called between fork and exec, and touches no memory. A test that a shell runs in the
-        // background ignores these two, and hands that on.
+        // SAFETY: `signal` may be called between fork and exec, and touches no memory. A test may run with some
+        // of these ignored, in the background of a shell or under nohup, and hands that on.
         unsafe {
             program.pre_exec(|| {
-                libc::signal(libc::SIGINT, libc::SIG_DFL);
-                libc::signal(libc::SIGQUIT, libc::SIG_DFL);
+                for signal in [libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGTERM] {
+                    libc::signal(signal, libc::SIG_DFL);
+                }
                 Ok(())
             });
         }
