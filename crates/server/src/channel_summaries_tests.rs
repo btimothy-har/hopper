@@ -11,6 +11,8 @@ struct Channel {
     world: World,
     id: i64,
     failed: Failures,
+    /// How often it was said what a run used.
+    used: usize,
 }
 
 impl Channel {
@@ -23,6 +25,7 @@ impl Channel {
             id: id.expect("a channel"),
             world,
             failed: Failures::new(),
+            used: 0,
         }
     }
 
@@ -50,7 +53,10 @@ impl Channel {
 
     /// What goes wrong at the time `at`, and when to look again.
     fn look(&mut self, at: i64) -> (Vec<String>, Option<i64>) {
-        sum_all(&Arc::downgrade(&self.world.crew), &mut self.failed, || at)
+        let crew = Arc::downgrade(&self.world.crew);
+        let round = sum_all(&crew, &mut self.failed, || at);
+        self.used += round.used.len();
+        (round.wrong, round.next)
     }
 
     fn summary(&self) -> Option<ChannelSummary> {
@@ -169,6 +175,7 @@ fn a_run_that_fails_is_made_once_more_and_then_not_until_somebody_posts() {
     assert_eq!(channel.look(again).1, None);
     assert_eq!(channel.look(i64::MAX).1, None);
     assert_eq!(channel.asked().len(), 2, "no third time");
+    assert_eq!(channel.used, 2, "a run that failed was paid for too");
 
     let new = channel.say("more", again);
     channel.answer(Ok(waits("Tea.", "Which tea?", new)));
