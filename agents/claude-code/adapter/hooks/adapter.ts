@@ -448,11 +448,25 @@ async function isolate($: Claude, from: string, name: string): Promise<{ path: s
   return copy;
 }
 
-/** Puts what a subagent did not commit on its branch, which outlives the copy. */
+/** Whether git can say who commits. On a new machine nobody may have told it, and then it refuses to commit. */
+async function knowsWho($: Claude, copy: string): Promise<boolean> {
+  try {
+    return (await git($, copy, "var", "GIT_AUTHOR_IDENT")) !== "";
+  } catch {
+    return false;
+  }
+}
+
+const LEFT = "What a subagent left";
+const NAME = "user.name=Hopper";
+const EMAIL = "user.email=hopper@localhost";
+
+/** Puts what a subagent did not commit on its branch, which outlives the copy. The person commits it, or else Hopper. */
 async function commit($: Claude, copy: string): Promise<void> {
   if ((await git($, copy, "status", "--porcelain")) === "") return;
   await git($, copy, "add", "-A");
-  await git($, copy, "commit", "-q", "-m", "What a subagent left");
+  if (await knowsWho($, copy)) await git($, copy, "commit", "-q", "-m", LEFT);
+  else await git($, copy, "-c", NAME, "-c", EMAIL, "commit", "-q", "-m", LEFT);
 }
 
 /** Takes a copy away when a branch has all of it, and says where its work is. Without any work the branch goes too. */

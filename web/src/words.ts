@@ -249,6 +249,14 @@ export function dayName(at: number, now: number): string {
   return day.format(at);
 }
 
+/** When something was last looked at: the time, and before today the day with it. `short` has the day alone. */
+export function asOf(at: number, now: number): { short: string; whole: string } {
+  if (sameDay(at, now)) return { short: clock(at), whole: clock(at) };
+  const name = dayName(at, now);
+  const short = name === "Yesterday" ? "yesterday" : name;
+  return { short, whole: `${short}, ${clock(at)}` };
+}
+
 export type Spent =
   | { how: "running" | "took"; ms: number }
   /** The server ended while it ran, or the check is from before times were kept. */
