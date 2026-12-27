@@ -17,6 +17,7 @@ mod hosts;
 mod leftovers;
 mod log;
 mod machine;
+mod records;
 mod routes;
 mod settings;
 mod sign_in;
@@ -165,6 +166,7 @@ pub async fn serve(
         Arc::clone(&store),
         Arc::new(machine),
         format!("http://{address}"),
+        records::Records::new(folders.records()),
     )
     .map_err(|e| format!("take up what the last server left: {e}"))?;
     let following = std::thread::spawn({
@@ -174,6 +176,7 @@ pub async fn serve(
     let (clearing, folding) = (Arc::downgrade(&crew), Arc::downgrade(&crew));
     let changes = changed.subscribe();
     let attachments = Arc::new(attachments::Attachments::new(folders.attachments()));
+    let records = Arc::clone(&crew.records);
     let app = App {
         crew,
         attachments: Arc::clone(&attachments),
@@ -189,7 +192,7 @@ pub async fn serve(
     let upkeep = tokio::spawn(backups::keep_up(
         Arc::clone(&store),
         folders.backups(),
-        attachments,
+        (attachments, records),
         Arc::clone(&file),
         Arc::clone(&log),
         stopped.clone(),

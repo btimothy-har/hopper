@@ -776,3 +776,43 @@ pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
         Err(EngineError::TimedOut)
     );
 }
+
+/// Asks one question that ends and one that is stopped at its limit in the middle of a command, and looks at what each
+/// says it did. `shell` is a call of the engine's own tool.
+pub fn a_question_says_what_was_done_for_it(rig: &Rig, shell: impl Fn(&str) -> Step) {
+    let work = rig.folder.join("work");
+    let ask = |command: &str, limit| {
+        let script = Script::then_say([shell("echo pri''nted"), shell(command)], "{}");
+        rig.engine.run_once(&Once {
+            prompt: script.words(),
+            schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            cwd: Some(work.clone()),
+            limit,
+            models: Models::default(),
+        })
+    };
+    let says_both = |command: &str, record: &[Entry]| {
+        assert!(matches!(&record[0].kind, EntryKind::Told { text } if text.contains(command)));
+        let came_back = |entry: &Entry| matches!(&entry.kind, EntryKind::Returned { text, .. } if text.contains("printed"));
+        assert!(record.iter().any(came_back), "{record:#?}");
+        let started = record.iter().find_map(|entry| match &entry.kind {
+            EntryKind::Called { arguments, .. } if arguments["command"] == command => entry.at,
+            _ => None,
+        });
+        assert!(started.is_some(), "{command}: {record:#?}");
+    };
+    let ended = ask("true", rig.patience);
+    assert_eq!(ended.answer, Ok(json!({})));
+    says_both("true", &ended.record);
+
+    // The limit is set before anybody knows how long the engine takes to get to the command. So the command says itself
+    // that it began, and until one did, the question is asked again with twice the limit. The last one is for a hang.
+    let command = "touch began; sleep 600";
+    let limits = [8, 16, 32, 64, 128, 256].map(Duration::from_secs);
+    let stopped = limits.into_iter().find_map(|limit| {
+        let stopped = ask(command, limit);
+        assert_eq!(stopped.answer, Err(EngineError::TimedOut));
+        work.join("began").exists().then_some(stopped)
+    });
+    says_both(command, &stopped.expect("the command never began").record);
+}

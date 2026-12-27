@@ -63,7 +63,7 @@ test("a Job's page says which look runs and how long each earlier one took", asy
   await expect(about(page)).toContainText("Step 1, look 1: its time was not kept");
   await expect(about(page)).toContainText("Step 2, look 1: took 60 minutes");
   await expect(about(page)).toContainText("Step 2, look 2: cut off when the server ended");
-  // The times only.
+  // Nothing of the blueprint itself.
   await expect(about(page)).not.toContainText("The goal stays");
   await expectToFit(page, "the checks");
 
@@ -79,4 +79,38 @@ test("a Job's page says which look runs and how long each earlier one took", asy
   });
   await expect(about(page)).not.toContainText("is being checked");
   await expect(about(page)).toContainText("Step 2, look 2: took 12 minutes");
+});
+
+test("the record of a check opens from the Job's page, and says what it cannot promise", async ({
+  page,
+  server,
+}) => {
+  await open(page, server);
+  const at = Date.now();
+  // The second step's only run that ended.
+  server.workspace.records.set("1/steps/2/checks/1", [
+    { kind: "called", at, call: "a", tool: "Bash", arguments: { command: "cat sum.txt" } },
+    { kind: "returned", at: at + 192_000, call: "a", text: "key: [hidden]", failed: false },
+    { kind: "called", at, call: "b", tool: "Bash", arguments: { command: "sleep 9000" } },
+  ]);
+  await about(page).getByText("How long the checks took").click();
+  await page.getByRole("button", { name: "What it did in step 2, look 1, run 1" }).click();
+
+  const record = page.getByRole("region", { name: "What the Checker did" });
+  await expect(record).toContainText("step 2, look 1");
+  await expect(record).toContainText("One of an unknown form can get through");
+  const calls = record.getByRole("listitem");
+  await expect(calls.first()).toContainText("done, 3m 12s");
+  await expect(calls.last()).toContainText("no answer yet");
+  await calls.first().getByText("Bash").click();
+  await expect(record.getByText("cat sum.txt")).toBeVisible();
+  await expectToFit(page, "a record");
+
+  // This one was cut off when the server ended.
+  await page.getByRole("button", { name: "What it did in step 2, look 2, run 2" }).click();
+  await expect(record.getByRole("alert")).toContainText("There is no record of this check");
+
+  await page.getByRole("button", { name: "Back to the session" }).click();
+  await expect(record).toBeHidden();
+  await expect(page.getByText("Nothing has happened in this session yet.")).toBeVisible();
 });

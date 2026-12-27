@@ -9,6 +9,7 @@ pub mod blueprints;
 pub mod conversations;
 pub mod deliveries;
 pub mod fleet;
+pub mod hiding;
 mod id;
 pub mod leftovers;
 mod people;

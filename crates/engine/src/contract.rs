@@ -115,6 +115,9 @@ pub struct Answered {
     pub answer: Result<Value, EngineError>,
     /// What it took, with an answer or without. Empty when the engine cannot say.
     pub used: Vec<Used>,
+    /// What was said and done for it, oldest first, also when it was stopped at its limit. A call that ran at that
+    /// moment is there. The engine keeps nothing of it. Whatever it saw is in it, secrets included.
+    pub record: Vec<Entry>,
 }
 
 impl From<EngineError> for Answered {
@@ -122,6 +125,7 @@ impl From<EngineError> for Answered {
         Self {
             answer: Err(why),
             used: Vec::new(),
+            record: Vec::new(),
         }
     }
 }
