@@ -158,6 +158,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 18. [Every engine starts through a launcher](018-every-engine-starts-through-a-launcher.md)
 - 57. [The server starts Herdr's core when none runs, and never stops or restarts one](057-the-server-starts-herdrs-core-when-none-runs-and-never-stops.md)
 - 104. [An agent's environment is handed to its launcher, and Herdr's core never gets it](104-an-agents-environment-is-handed-to-its-launcher-and-herdrs.md)
+- 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
 
 ### crates/host/src/git
 
@@ -237,6 +238,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 104. [An agent's environment is handed to its launcher, and Herdr's core never gets it](104-an-agents-environment-is-handed-to-its-launcher-and-herdrs.md)
 - 105. [A level of a Job without a model takes Default's](105-a-level-of-a-job-without-a-model-takes-defaults.md)
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
+- 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
 
 ### crates/store
 

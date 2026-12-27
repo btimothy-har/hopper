@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host, crates/server]
+---
+
 ## 109. The server starts one program at a time
 
 A test of the runner failed on macOS now and then: a shell that printed one word took 2 seconds to answer. It had waited
