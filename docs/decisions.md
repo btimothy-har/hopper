@@ -517,7 +517,20 @@ works in a worktree of the default branch, or in the folder in it that matches i
 - A start that reaches the remote writes that record where there is none, so that a repository made here has it like a
   clone. Like a clone, it then stays with that branch when the remote makes another one its default and keeps the old
   one: new starts, the refresh of a Foreman's checkout, the look whether work has landed and the clean-up of branches
-  all go by the old one, until somebody runs `git remote set-head origin -a`.
+  all go by the old one, until somebody runs `git fetch origin && git remote set-head origin -a`. Without the fetch git
+  refuses, since Hopper fetches the old branch only. Hopper never changes a record that is there: pull requests and
+  open Jobs still aim at the old branch.
+- A start that reached the remote notices such a change. After the fetch it asks which branch is the default, for 10
+  seconds at most, and goes on without an answer. The refresh and the clean-up do not ask. The answer is compared with
+  the branch that the start uses, and not with the record: where the recorded branch is gone from the remote, a start
+  goes on from the new default already, and there is nothing to tell.
+- The Foreman is told of it, also when a Job's start found it, and tells the person. The Operator is not. A Foreman is
+  told once for each change from one branch to another, which the key of the message holds, so a restart does not repeat
+  it, and a new Foreman hears it once too. One gap is accepted: when the default goes back and then moves to the same
+  branch again, and nobody changed the record, the second time is not told.
+- In a clone that holds one branch, as `--single-branch` and `--depth 1` make it, the command that the Foreman passes on
+  fails, since the fetch does not bring the new branch, and the record stays. There `git remote set-branches origin '*'`
+  comes first. From then on such a clone fetches every branch, so the message does not advise it.
 - The repository's set-up command does not run in it. A Foreman reads, and does not build.
 - Outside git it works in the worksite itself. So it does before the first commit, when there is nothing to check out,
   where there is no remote, or the remote is empty or gives no answer. A Foreman has a checkout from its next start
