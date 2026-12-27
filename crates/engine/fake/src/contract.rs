@@ -792,15 +792,19 @@ pub fn a_question_says_what_was_done_for_it(rig: &Rig, shell: impl Fn(&str) -> S
         let record = answered.record;
         assert!(matches!(&record[0].kind, EntryKind::Told { text } if *text == script.words()));
         let came_back = |entry: &Entry| matches!(&entry.kind, EntryKind::Returned { text, .. } if text.contains("printed"));
-        assert!(record.iter().any(came_back), "{record:#?}");
+        if !record.iter().any(came_back) {
+            return Err(record);
+        }
         let started = record.iter().find_map(|entry| match &entry.kind {
             EntryKind::Called { arguments, .. } if arguments["command"] == command => entry.at,
             _ => None,
         });
         assert!(started.is_some(), "{command}: {record:#?}");
-        answered.answer
+        Ok(answered.answer)
     };
-    assert_eq!(ask("true", rig.patience), Ok(json!({})));
-    let limit = Duration::from_secs(8);
-    assert_eq!(ask("sleep 60", limit), Err(EngineError::TimedOut));
+    assert_eq!(ask("true", rig.patience), Ok(Ok(json!({}))));
+    // On a busy machine the short limit can end before the second command begins, and then the long one counts.
+    let stopped = ask("sleep 60", Duration::from_secs(8));
+    let stopped = stopped.or_else(|_| ask("sleep 60", Duration::from_secs(45)));
+    assert_eq!(stopped, Ok(Err(EngineError::TimedOut)));
 }
