@@ -47,8 +47,20 @@ version 19.8.11 of the engine of `hopper-omp`, and no other model. "Old" is the 
 - **What was changed in the instruction:** a point goes only when a later post answers it, and an answer to a detail or
   to one half leaves the rest waiting. What was only asked or proposed is not decided. A promise names the person's own
   post. And before it writes, the model looks for the answer to everything that the person was asked.
-- **What is left:** the one point that does not wait asks who gets the alarm, beside "you talk to Jonas about it". The
-  three wrong posts are the question in place of the person's answer that puts it off, or the other way round.
+- **The words are partly fitted to the two hard channels.** They were written once, after both `office` and `course` had
+  been seen to fail with the old ones, and were not changed after that.
+- **So a ninth channel, `vans`, was run with the final words,** eight tries in one go, and nothing was changed after it.
+  It has half answers of other kinds: a condition that is met later and one that is still open, an answer by somebody
+  who is not the person, a question asked twice and answered once, and two questions that are alike of which one was
+  answered. **None of the 40 things that waited was missing,** nothing else was listed, and every post was right. It is
+  not in the table above, since the old words were never tried on it.
+- **The one point that does not wait,** with the new words: `alarms` 2, try 2, lists "Who gets the holiday alarm from 3
+  to 17 August?" (post 16) beside "talk to Jonas" (post 20), which is the same matter one step on.
+- **The three wrong posts,** with the new words:
+  - `alarms` 2, try 3: talking to Jonas points at 16, the Foreman's question. The key has 20, the person's promise.
+  - `move` 1, try 2: where the mail shall live points at 9, the person's "Let me ask the others first". The key has 8,
+    the question.
+  - `move` 2, try 2: the same point, carried on from the summary before it.
 - **The rest, read by hand** in the first try of each channel with the new words, 166 lines of `recap` and `decided`:
   each rests on a post that is about it. One takes half of what it says from the next post. Three lines in `decided`
   tell of finished work and not of a decision.
@@ -173,3 +185,16 @@ version 19.8.11 of the engine of `hopper-omp`, and no other model. "Old" is the 
 | course 1, try 6 | 4 | 4 | 0 | 0 | 0 | no | 6433 | 15352 | 55 |  |
 | course 1, try 7 | 4 | 4 | 0 | 0 | 0 | no | 6435 | 21958 | 97 |  |
 | course 1, try 8 | 4 | 4 | 0 | 0 | 0 | no | 6437 | 18617 | 68 |  |
+
+### The ninth channel with the final words
+
+| Run | Waits | Listed | Missing | Does not wait | Wrong post | Thrown away | Tokens in | Tokens out | Seconds | What |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| vans 1, try 1 | 5 | 5 | 0 | 0 | 0 | no | 6843 | 21814 | 82 |  |
+| vans 1, try 2 | 5 | 5 | 0 | 0 | 0 | no | 6846 | 34855 | 143 |  |
+| vans 1, try 3 | 5 | 5 | 0 | 0 | 0 | no | 6843 | 11808 | 86 |  |
+| vans 1, try 4 | 5 | 5 | 0 | 0 | 0 | no | 6845 | 13685 | 51 |  |
+| vans 1, try 5 | 5 | 5 | 0 | 0 | 0 | no | 6845 | 10908 | 43 |  |
+| vans 1, try 6 | 5 | 5 | 0 | 0 | 0 | no | 6846 | 15718 | 61 |  |
+| vans 1, try 7 | 5 | 5 | 0 | 0 | 0 | no | 6844 | 16995 | 63 |  |
+| vans 1, try 8 | 5 | 5 | 0 | 0 | 0 | no | 6844 | 14342 | 59 |  |

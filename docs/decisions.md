@@ -1382,9 +1382,11 @@ made-up channels with a key by hand, 53 runs with the first words of the instruc
 | Points there with the wrong post | 12 | 3 |
 | Answers thrown away | 0 | 0 |
 
-The first words lost a question once a part of it was answered. The present ones say that the rest goes on waiting. A run
-read about 6,400 tokens and wrote about 9,700, mostly thinking, in 35 seconds. The channels, each run and what was not
-tried are in [the tries' README](../crates/hopper/examples/summary-tries/README.md).
+The first words lost a question once a part of it was answered. The present ones say that the rest goes on waiting. They
+were written after two of the channels had shown the fault. A ninth channel with half answers of other kinds was then
+run eight times with nothing changed after it: none of the 40 things that waited was missing, and nothing else was
+listed. A run read about 6,400 tokens and wrote about 9,700, mostly thinking, in 35 seconds. The channels, each run and
+what was not tried are in [the tries' README](../crates/hopper/examples/summary-tries/README.md).
 
 ## Open
 
