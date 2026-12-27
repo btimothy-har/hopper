@@ -1358,8 +1358,12 @@ for a program of another test.
     million with the lock.
   - A start holds the lock for 1 to 2.5 milliseconds, and for up to 5.5 beside other tests. Of 96 starts at once, the
     last waited 86 milliseconds for its turn.
-- **No limit on a start:** it goes into the program's folder and loads the program. When the system does not answer
-  there, as with a network disk that is gone, the other starts wait too. A set-up command or a fetch runs outside it.
+- **A start that hangs loses its turn after two seconds.** It goes into the program's folder and loads the program, and
+  the system may not answer there, as with a network disk that is gone. Without a limit that one start would keep every
+  git command, check and agent of every worksite waiting. So the next start takes the turn over, and those after it take
+  turns with that one: all of them together wait two seconds once. The start that hangs has its pipes marked by then, so
+  nobody can inherit them. The old fault could only come back where a start hangs between the two steps themselves. A
+  set-up command or a fetch runs outside a turn.
 - **Why not have each new program close what is not its own:** that holds as well (none of 3 million), and it would
   cover what the lock does not. But it is code between fork and exec, where little is allowed and a mistake hangs a
   start.
