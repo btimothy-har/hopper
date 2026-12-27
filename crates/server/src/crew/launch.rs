@@ -65,10 +65,8 @@ impl Crew {
                 let copy = match record.copy {
                     Some(copy) => copy,
                     None => {
-                        let (copy, unreached) = self.machine.make_copy(&record.worksite)?;
-                        let kept = self
-                            .store
-                            .keep_copy(&job.id, &copy, unreached.as_ref(), now());
+                        let (copy, found) = self.machine.make_copy(&record.worksite)?;
+                        let kept = self.store.keep_copy(&job.id, &copy, found.as_ref(), now());
                         kept.map_err(|e| {
                             let gone = self.machine.remove_copy(&record.worksite, &copy);
                             format!("{}. {gone}", words(&e))
@@ -84,9 +82,9 @@ impl Crew {
                 )
             }
             Person::Foreman { floor_id, .. } => {
-                let (folder, unreached) = self.machine.floor_folder(&record.worksite, floor_id)?;
-                if let Some(unreached) = unreached {
-                    let told = self.store.folder_unreached(agent, &unreached, now());
+                let (folder, found) = self.machine.floor_folder(&record.worksite, floor_id)?;
+                if let Some(found) = found {
+                    let told = self.store.floor_started(agent, &found, now());
                     told.map_err(store)?;
                 }
                 (Role::Foreman, folder)

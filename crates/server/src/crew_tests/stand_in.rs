@@ -162,8 +162,8 @@ pub(super) struct Memory {
     pub(super) news: VecDeque<News>,
     /// Why the next copy cannot be made.
     pub(super) no_copy: Option<String>,
-    /// Set while the remote is away, for every folder that is made then.
-    pub(super) unreached: Option<Unreached>,
+    /// What there is to say of the remote, for every folder that is made now.
+    pub(super) found: Option<Finding>,
     /// The folders that foremen have.
     pub(super) floors: Vec<FloorId>,
     pub(super) unreachable: bool,
@@ -281,7 +281,7 @@ impl Machine for Shared {
         Ok(PathBuf::from("/files"))
     }
 
-    fn make_copy(&self, _: &WorksiteKey) -> Result<(CopyRecord, Option<Unreached>), String> {
+    fn make_copy(&self, _: &WorksiteKey) -> Result<(CopyRecord, Option<Finding>), String> {
         let mut memory = lock(&self.0.0);
         if let Some(why) = memory.no_copy.take() {
             return Err(why);
@@ -295,7 +295,7 @@ impl Machine for Shared {
             base: "refs/heads/main".into(),
             subfolder: None,
         };
-        Ok((copy, memory.unreached.clone()))
+        Ok((copy, memory.found.clone()))
     }
 
     fn remove_copy(&self, _: &WorksiteKey, _: &CopyRecord) -> String {
@@ -380,14 +380,14 @@ impl Machine for Shared {
         &self,
         worksite: &WorksiteKey,
         floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Unreached>), String> {
+    ) -> Result<(PathBuf, Option<Finding>), String> {
         let mut memory = lock(&self.0.0);
         let is_new = !memory.floors.contains(floor);
         if is_new {
             memory.floors.push(floor.clone());
         }
-        let unreached = memory.unreached.clone().filter(|_| is_new);
-        Ok((PathBuf::from(worksite.as_str()), unreached))
+        let found = memory.found.clone().filter(|_| is_new);
+        Ok((PathBuf::from(worksite.as_str()), found))
     }
 
     fn refresh_floor_folder(
