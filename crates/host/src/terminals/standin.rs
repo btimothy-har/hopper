@@ -64,6 +64,7 @@ impl Standin {
             limits: Limits {
                 answer: short,
                 ending: short,
+                leaving: Limits::default().leaving,
                 asking: short,
                 silence: Duration::from_secs(2),
                 retry: Duration::from_millis(10),

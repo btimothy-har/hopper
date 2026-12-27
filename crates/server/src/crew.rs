@@ -163,6 +163,7 @@ impl From<TerminalError> for ApiError {
             | TerminalError::NoAnswer
             | TerminalError::NoProgram
             | TerminalError::Refused(_)
+            | TerminalError::NotSeenToTheEnd(_)
             | TerminalError::Unintelligible(_) => Self::unavailable(message),
         }
     }

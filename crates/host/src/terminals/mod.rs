@@ -22,6 +22,7 @@ pub use keys::KeysAsPressed;
 pub use wake::{CORE_PROGRAM, can_start_core};
 pub use window::{APP_PROGRAM, View, Window, has_pressed_enter, mark_trouble};
 
+use crate::below::{Patience, Tree};
 use crate::handover::{FROM, Handover};
 use hopper_domain::SessionId;
 use serde_json::{Value, json};
@@ -51,6 +52,8 @@ struct Limits {
     answer: Duration,
     /// The core asks a program to stop, then insists, then kills it.
     ending: Duration,
+    /// For what a program leaves behind, once it was told to end. An engine takes up to two seconds to clear up.
+    leaving: Patience,
     /// How long a new terminal may take to ask for its environment. A busy machine is slow to start a program.
     asking: Duration,
     /// The core sends a sign of life every 15 seconds.
@@ -66,6 +69,11 @@ impl Default for Limits {
         Self {
             answer: Duration::from_secs(10),
             ending: Duration::from_secs(30),
+            leaving: Patience {
+                by_itself: Duration::from_secs(3),
+                asked: Duration::from_secs(1),
+                killed: Duration::from_secs(5),
+            },
             asking: Duration::from_secs(30),
             silence: Duration::from_secs(45),
             retry: Duration::from_millis(100),
@@ -172,6 +180,8 @@ pub enum TerminalError {
     CannotStart(String),
     /// The core refused for a reason this version has no word for.
     Refused(String),
+    /// Nobody can say that all below the program has ended.
+    NotSeenToTheEnd(String),
     /// The core speaks in a way this version does not follow.
     Unintelligible(String),
 }
@@ -199,6 +209,9 @@ impl fmt::Display for TerminalError {
             ),
             Self::CannotStart(why) => write!(f, "the program could not be started: {why}"),
             Self::Refused(why) => write!(f, "Herdr's core refused: {why}"),
+            Self::NotSeenToTheEnd(why) => {
+                write!(f, "it is not sure that all of it has ended: {why}. Try again")
+            }
             Self::Unintelligible(what) => write!(
                 f,
                 "Herdr's core answered in a way this version does not know ({what}): update Hopper or Herdr"
@@ -268,13 +281,19 @@ impl Terminals {
         }
     }
 
-    /// Ends a session and forgets its terminal. Ending one that is not there is fine, so this can be repeated.
+    /// Ends a session with all that runs below its program, and forgets its terminal. Ending one that is not there is
+    /// fine, so this can be repeated.
+    ///
+    /// The core ends the program alone, and an engine starts commands that no signal to it reaches. What has let go of
+    /// its parent before this looks is not found, and goes on.
     pub fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
         let mut line = self.connect()?;
         let Some(mut terminal) = self.find(&mut line, session)? else {
             return Ok(());
         };
         if !terminal.has_ended() {
+            let below = terminal.pid.map(Tree::of).transpose();
+            let below = below.map_err(TerminalError::NotSeenToTheEnd)?;
             let asked = json!({ "terminal": terminal.address });
             match line.ask("terminal.kill", asked, self.limits.ending) {
                 Ok(answer) => terminal = Terminal::read(answer)?,
@@ -283,6 +302,10 @@ impl Terminals {
             }
             if !terminal.has_ended() {
                 return Err(TerminalError::Refused("the program is still there".into()));
+            }
+            if let Some(below) = below {
+                let gone = below.end(self.limits.leaving);
+                gone.map_err(TerminalError::NotSeenToTheEnd)?;
             }
         }
         let asked = json!({ "terminal": terminal.address });
