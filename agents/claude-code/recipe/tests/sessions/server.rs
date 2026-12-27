@@ -6,7 +6,7 @@ use hopper_claude_code::Recipe;
 use hopper_fake_engine::contract;
 use hopper_fake_engine::{Script, Step};
 use hopper_rig::{
-    AfterStop, Agent, Binary, Rig, Server, is_running, programs_in, server_tests, until,
+    AfterStop, Agent, Binary, Rig, Server, gone, is_running, programs_in, server_tests, until,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -212,8 +212,12 @@ fn a_stopped_agent_leaves_nothing_running_and_goes_on_in_its_conversation() {
         if !during {
             until("the end of the turn", || says(&last).then_some(()));
         }
+        let stay = rig.that_stay(&job.folder());
+        assert!(!stay.is_empty(), "no program of the agent");
+        assert!(gone(&stay).is_empty(), "{:?} of {stay:?}", gone(&stay));
+        assert!(pids.iter().all(|pid| is_running(*pid)), "{pids:?}");
+        // After the Stop one that only passes through has to be gone too.
         pids.extend(programs_in(&job.folder()));
-        assert!(pids.iter().all(|pid| is_running(*pid)));
 
         assert_eq!(job.act("/stop")["state"], "stopped");
         let left: Vec<_> = pids.iter().filter(|pid| is_running(**pid)).collect();

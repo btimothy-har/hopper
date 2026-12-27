@@ -240,6 +240,12 @@ impl Rig {
         lasting(folder, self.passing)
     }
 
+    /// The programs of an agent that run until somebody ends them, by process id and with their names. One that only
+    /// passes through is not among them, such as the git and the gh that an engine asks for its checkout.
+    pub fn that_stay(&self, folder: &Path) -> Vec<(u32, String)> {
+        that_stay(folder, self.passing)
+    }
+
     /// Changes what the person has set. The server reads that when it starts.
     fn set(&self, name: &str, value: &serde_json::Value) {
         let file = self.home.join("config/settings.json");
@@ -413,6 +419,21 @@ fn lasting(folder: &Path, passing: &[&str]) -> Programs {
         before.clone_from(&now.staying);
         is_same.then_some(now)
     })
+}
+
+fn that_stay(folder: &Path, passing: &[&str]) -> Vec<(u32, String)> {
+    let staying = lasting(folder, passing).staying;
+    let named = named_programs_in(folder);
+    let name = |pid: &u32| named.iter().find(|(its, _)| its == pid)?.1.clone();
+    let with_name = |pid| (pid, name(&pid).unwrap_or_else(|| "ended since".to_owned()));
+    staying.into_iter().map(with_name).collect()
+}
+
+/// Those of these programs that do not run any more.
+#[must_use]
+pub fn gone(programs: &[(u32, String)]) -> Vec<&(u32, String)> {
+    let gone = programs.iter().filter(|(pid, _)| !is_running(*pid));
+    gone.collect()
 }
 
 /// Panics unless each id can be of a process of the test's own. `kill` takes 0 for the group of the test itself, 1 is
