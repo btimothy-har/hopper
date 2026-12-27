@@ -183,8 +183,10 @@
   margin: 0;
 }
 
+/* A model's id has no spaces to break at, so it wraps where it must, and does not run out of its column. */
 .area-from {
   display: none;
+  overflow-wrap: anywhere;
 }
 
 /* A model's name can be longer than any picker here, so whose it is stays in sight. */
