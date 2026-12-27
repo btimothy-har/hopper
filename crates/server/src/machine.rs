@@ -4,7 +4,7 @@
 use crate::Folders;
 use crate::engines::{Engines, Runs, Work};
 use crate::settings::SettingsFile;
-use hopper_domain::fleet::{LeftBehind, Unreached};
+use hopper_domain::fleet::{LeftBehind, SetupFailed, Unreached};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
@@ -435,7 +435,10 @@ impl Machine for RealMachine {
             })
             .map_err(|e| e.message)?;
         if let (Some(_), Err(why)) = (command, env) {
-            found.setup_failed = Some(why);
+            found.setup_failed = Some(SetupFailed {
+                why,
+                runs_again: false,
+            });
         }
         Ok(found)
     }

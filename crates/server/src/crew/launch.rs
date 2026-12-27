@@ -90,8 +90,12 @@ impl Crew {
                     let told = self.store.folder_unreached(agent, &unreached, now());
                     told.map_err(store)?;
                 }
-                if let Some(why) = found.setup_failed {
-                    let told = self.store.folder_not_set_up(agent, &why, now());
+                if let Some(failed) = found.setup_failed {
+                    let told = self.store.folder_not_set_up(agent, &failed, now());
+                    told.map_err(store)?;
+                }
+                if found.setup_left_files {
+                    let told = self.store.folder_holds_setup_files(agent, now());
                     told.map_err(store)?;
                 }
                 (Role::Foreman, found.path)

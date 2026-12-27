@@ -5,6 +5,7 @@ use crate::engines::Runs;
 use crate::machine::{Ready, Watching};
 use crate::records::Records;
 use hopper_domain::blueprints::Used;
+use hopper_domain::fleet::SetupFailed;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
     Answered, Can, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel, Page,
@@ -164,8 +165,10 @@ pub(super) struct Memory {
     pub(super) no_copy: Option<String>,
     /// The name of the job of each copy that was asked for.
     pub(super) copied_for: Vec<String>,
-    /// Why the set-up command fails in every checkout that is made then.
-    pub(super) setup_fails: Option<String>,
+    /// How the set-up command fails in every checkout that is made then.
+    pub(super) setup_fails: Option<SetupFailed>,
+    /// Set when it leaves files that git does not ignore in every checkout that is made then.
+    pub(super) setup_leaves_files: bool,
     /// Set while the remote is away, for every folder that is made then.
     pub(super) unreached: Option<Unreached>,
     /// The folders that foremen have.
@@ -395,6 +398,7 @@ impl Machine for Shared {
             path: PathBuf::from(worksite.as_str()),
             unreached: memory.unreached.clone().filter(|_| is_new),
             setup_failed: memory.setup_fails.clone().filter(|_| is_new),
+            setup_left_files: memory.setup_leaves_files && is_new,
         })
     }
 

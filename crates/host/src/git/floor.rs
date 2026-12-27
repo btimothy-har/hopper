@@ -13,7 +13,7 @@ use super::{
     first_line, private_dir, remove_copy,
 };
 use hopper_domain::FloorId;
-use hopper_domain::fleet::{LeftBehind, Unreached, Unsaved};
+use hopper_domain::fleet::{LeftBehind, SetupFailed, Unreached, Unsaved};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -27,8 +27,10 @@ pub struct FloorFolder {
     pub path: PathBuf,
     /// It was made now, and the remote gave no answer.
     pub unreached: Option<Unreached>,
-    /// The set-up command ran now and failed.
-    pub setup_failed: Option<String>,
+    /// The set-up command ran now and did not succeed.
+    pub setup_failed: Option<SetupFailed>,
+    /// The set-up command ran now and left files that git does not ignore, which holds the checkout where it is.
+    pub setup_left_files: bool,
 }
 
 impl FloorFolder {
@@ -37,11 +39,13 @@ impl FloorFolder {
             path,
             unreached: None,
             setup_failed: None,
+            setup_left_files: false,
         }
     }
 }
 
-/// Lies in the git folder of a checkout while its set-up command runs. One that is still there was cut off.
+/// Lies in the git folder of a checkout from when its set-up command begins until it ends by itself or by its limit.
+/// One that is found was cut off.
 const SETTING_UP: &str = "hopper-setting-up";
 
 /// The folder a floor over `worksite` works in: its own checkout, or the folder in it that matches the worksite. It is
@@ -93,6 +97,7 @@ fn floor_folder_within(
     let marker = setting_up(ctx, &path);
     let cut_off = marker.as_ref().is_some_and(|marker| marker.exists());
     let mut setup_failed = None;
+    let mut setup_left_files = false;
     if let Some(setup) = setup.filter(|_| is_new || cut_off) {
         // Without the mark a run that is cut off is not seen again, which is no reason to keep the floor waiting.
         if let Some(marker) = &marker {
@@ -100,15 +105,28 @@ fn floor_folder_within(
         }
         let folders = (path.as_path(), folder.as_path());
         let ran = set_up(ctx, &repository, folders, RunsFor::Foreman, setup, limit);
-        setup_failed = ran.err().map(|error| error.message);
+        setup_failed = ran.err().map(|failed| SetupFailed {
+            why: failed.error.message,
+            runs_again: failed.stopped && marker.is_some(),
+        });
+        // What holds up a refresh, asked as the refresh asks it. One that runs again has not left anything yet.
+        let ended = !setup_failed
+            .as_ref()
+            .is_some_and(|failed| failed.runs_again);
+        let status = Git { ctx, dir: &path }.timed(&["status", "--porcelain"], TREE_TIMEOUT);
+        setup_left_files = ended && status.code == 0 && !status.stdout.trim().is_empty();
     }
-    if let Some(marker) = &marker {
+    let runs_again = setup_failed
+        .as_ref()
+        .is_some_and(|failed| failed.runs_again);
+    if let Some(marker) = marker.filter(|_| !runs_again) {
         let _ = std::fs::remove_file(marker);
     }
     Ok(FloorFolder {
         path: folder,
         unreached,
         setup_failed,
+        setup_left_files,
     })
 }
 
@@ -253,7 +271,8 @@ mod tests {
         );
 
         // Found again, and brought up to date, it is not run again.
-        assert_eq!(set_up_with(&s, &floor(), command, limit), made);
+        assert_eq!(set_up_with(&s, &floor(), command, limit).path, made.path);
+        assert_eq!(fs::read_to_string(top.join("seen")).unwrap(), seen);
         fs::remove_file(top.join("seen")).unwrap();
         commit_file(&s.peer, "b.txt", "two");
         run_git(&s.peer, &["push", "-q", "origin", "main"]);
@@ -277,13 +296,48 @@ mod tests {
         ] {
             let floor = FloorId::mint(number);
             let made = set_up_with(&s, &floor, command, Duration::from_millis(200));
-            let said = made.setup_failed.expect("it failed");
-            assert!(said.ends_with(why), "{said}");
+            let failed = made.setup_failed.expect("it failed");
+            assert!(failed.why.ends_with(why), "{}", failed.why);
+            assert!(!failed.runs_again);
             assert!(made.path.ancestors().nth(2).unwrap().join("made").exists());
             // It is not run again.
             let again = set_up_with(&s, &floor, "exit 1", Duration::from_secs(20));
             assert_eq!(again.setup_failed, None);
         }
+    }
+
+    #[test]
+    fn a_set_up_that_leaves_files_git_does_not_ignore_says_so_once() {
+        let s = Scratch::new("floor-setup-left");
+        let limit = Duration::from_secs(20);
+        // What a repository ignores is no matter: it holds no refresh up.
+        let exclude = s.main_dir.join(".git/info/exclude");
+        fs::write(exclude, "installed\n").unwrap();
+        for (number, command, left) in [
+            (1, "touch installed", false),
+            (2, "touch new-file", true),
+            (3, "echo more >> a.txt; exit 1", true),
+        ] {
+            let floor = FloorId::mint(number);
+            let made = set_up_with(&s, &floor, command, limit);
+            assert_eq!(made.setup_left_files, left, "{command}");
+            assert!(!set_up_with(&s, &floor, command, limit).setup_left_files);
+        }
+    }
+
+    #[test]
+    fn a_set_up_that_is_stopped_from_outside_is_run_again() {
+        let s = Scratch::new("floor-setup-stopped");
+        let limit = Duration::from_secs(20);
+        // As when everything of the server is told to stop at once: the command hears it before the server is gone.
+        let made = set_up_with(&s, &floor(), "kill -TERM $$", limit);
+        let failed = made.setup_failed.expect("it did not end");
+        assert!(failed.runs_again, "{}", failed.why);
+        let again = set_up_with(&s, &floor(), "touch again", limit);
+        assert_eq!(again.setup_failed, None);
+        assert!(made.path.ancestors().nth(2).unwrap().join("again").exists());
+        set_up_with(&s, &floor(), "touch third", limit);
+        assert!(!made.path.ancestors().nth(2).unwrap().join("third").exists());
     }
 
     #[test]

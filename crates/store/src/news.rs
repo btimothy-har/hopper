@@ -3,7 +3,7 @@
 use crate::conversations::{self, Audience, NewPost};
 use crate::{Result, Store, unreadable};
 use hopper_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
-use hopper_domain::fleet::{LeftBehind, Unreached, setup_failed_told};
+use hopper_domain::fleet::{LeftBehind, SETUP_LEFT_FILES, SetupFailed, Unreached};
 use hopper_domain::{Actor, AgentId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -145,9 +145,14 @@ impl Store {
         self.write(|tx| tell(tx, agent, News::Folder, &unreached.told_foreman(), now))
     }
 
-    /// Tells a foreman that the set-up command failed in its checkout.
-    pub fn folder_not_set_up(&self, agent: &AgentId, why: &str, now: i64) -> Result<()> {
-        self.write(|tx| tell(tx, agent, News::Folder, &setup_failed_told(why), now))
+    /// Tells a foreman that the set-up command did not succeed in its checkout.
+    pub fn folder_not_set_up(&self, agent: &AgentId, failed: &SetupFailed, now: i64) -> Result<()> {
+        self.write(|tx| tell(tx, agent, News::Folder, &failed.told_foreman(), now))
+    }
+
+    /// Tells a foreman that the set-up command left files that hold its checkout where it is.
+    pub fn folder_holds_setup_files(&self, agent: &AgentId, now: i64) -> Result<()> {
+        self.write(|tx| tell(tx, agent, News::Folder, SETUP_LEFT_FILES, now))
     }
 
     /// Tells a foreman again of what waits for it.

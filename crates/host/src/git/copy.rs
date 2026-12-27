@@ -49,6 +49,17 @@ pub(super) enum RunsFor<'a> {
     Foreman,
 }
 
+/// A set-up command that did not succeed.
+pub(super) struct NotSetUp {
+    pub error: GitError,
+    /// Somebody stopped it from outside, as a server that stops does: it did not get to say how it went.
+    pub stopped: bool,
+}
+
+/// How a command ends that was sent SIGHUP, SIGINT, SIGQUIT, SIGKILL or SIGTERM. One that ran past its limit does not
+/// end so: it has a code of its own.
+const STOPPED: [i32; 5] = [129, 130, 131, 137, 143];
+
 /// Makes a working copy of `repository` for work in `folder`, which is the repository or a folder inside it.
 ///
 /// It is cut from the default branch as the remote has it now, or from the local one when there is no
@@ -89,7 +100,8 @@ fn make_copy_within(
             let runs_for = RunsFor::Job { name, branch };
             let work_dir = work_dir(&copy.path, copy.subfolder.as_deref());
             let folders = (copy.path.as_path(), work_dir.as_path());
-            set_up(ctx, repository, folders, runs_for, setup, limit)?;
+            let ran = set_up(ctx, repository, folders, runs_for, setup, limit);
+            ran.map_err(|failed| failed.error)?;
         }
         start_branch(ctx, &copy)?;
         Ok((copy, start.unreached))
@@ -149,7 +161,7 @@ pub(super) fn set_up(
     runs_for: RunsFor<'_>,
     setup: Setup<'_>,
     limit: Duration,
-) -> Result<(), GitError> {
+) -> Result<(), NotSetUp> {
     let (job, branch, foreman) = match runs_for {
         RunsFor::Job { name, branch } => (name, branch, ""),
         RunsFor::Foreman => ("", "", "1"),
@@ -185,10 +197,13 @@ pub(super) fn set_up(
         .chars()
         .take(200)
         .collect();
-    Err(GitError::new(format!(
-        "the repository's set-up command failed (exit {}): {said}",
-        out.code
-    )))
+    Err(NotSetUp {
+        stopped: STOPPED.contains(&out.code),
+        error: GitError::new(format!(
+            "the repository's set-up command failed (exit {}): {said}",
+            out.code
+        )),
+    })
 }
 
 /// Puts the copy on its new branch, where it is now. No hook runs, and a branch that exists is left alone.
