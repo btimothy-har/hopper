@@ -18,6 +18,8 @@ use std::time::Duration;
 
 const ADAPTER: &str = "claude-code/adapter";
 const FOREMAN_PROMPT: &str = "claude-code/foreman-prompt.md";
+/// A plugin with the skills that only a Foreman gets. Their names start with its name, `hopper-foreman:`.
+const FOREMAN_SKILLS: &str = "claude-code/foreman";
 
 /// Hopper's subagent. It works with what is set for subagents, or with its agent's model.
 static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
@@ -283,6 +285,10 @@ impl Engine for Recipe {
                 contents: include_bytes!("../../adapter/hooks/adapter.ts"),
             },
             File {
+                path: "claude-code/foreman/.claude-plugin/plugin.json",
+                contents: include_bytes!("../foreman-plugin.json"),
+            },
+            File {
                 path: FOREMAN_PROMPT,
                 contents: hopper_engine::FOREMAN_PROMPT.as_bytes(),
             },
@@ -291,7 +297,11 @@ impl Engine for Recipe {
                 contents: DEVILS_ADVOCATE.as_bytes(),
             },
         ];
-        let skills = skill_files!("claude-code/adapter", include_bytes!("../driving.md"));
+        let skills = skill_files!(
+            every: "claude-code/adapter",
+            foreman: "claude-code/foreman",
+            driving: include_bytes!("../driving.md")
+        );
         own.into_iter().chain(skills).collect()
     }
 
@@ -328,7 +338,10 @@ impl Engine for Recipe {
         env.push((SUBAGENT_MODEL.to_owned(), model.unwrap_or_default()));
         env.push((SUBAGENT_EFFORT.to_owned(), effort.unwrap_or_default()));
         let prompt = match launch.role {
-            Role::Foreman => file(FOREMAN_PROMPT),
+            Role::Foreman => {
+                args.extend(["--plugin-dir".to_owned(), file(FOREMAN_SKILLS)]);
+                file(FOREMAN_PROMPT)
+            }
             Role::Operator => String::new(),
         };
         env.push((PROMPT.to_owned(), prompt));

@@ -10,34 +10,35 @@ pub const BROWSER_CHECKS: &[u8] = include_bytes!("../skills/browser-checks/SKILL
 /// What the subagent is told. The recipe puts its engine's head before it.
 pub const DEVILS_ADVOCATE: &str = include_str!("../subagents/devils-advocate.md");
 
-/// The skills as files in the folder `$parent`, with the engine's own `$driving` beside the one that sends to it.
+/// The skills as files, each in the folder of the role that it is for: `every` has what all agents get, and `foreman`
+/// what a Foreman gets besides. The engine's own `$driving` is beside the skill that sends to it.
 #[macro_export]
 macro_rules! skill_files {
-    ($parent:literal, $driving:expr) => {
+    (every: $every:literal, foreman: $foreman:literal, driving: $driving:expr) => {
         [
             $crate::File {
-                path: concat!($parent, "/skills/writing-tests/SKILL.md"),
+                path: concat!($every, "/skills/writing-tests/SKILL.md"),
                 contents: $crate::skills::WRITING_TESTS,
             },
             $crate::File {
-                path: concat!($parent, "/skills/pull-request/SKILL.md"),
+                path: concat!($every, "/skills/pull-request/SKILL.md"),
                 contents: $crate::skills::PULL_REQUEST,
             },
             $crate::File {
-                path: concat!($parent, "/skills/publishing/SKILL.md"),
+                path: concat!($every, "/skills/publishing/SKILL.md"),
                 contents: $crate::skills::PUBLISHING,
             },
             $crate::File {
-                path: concat!($parent, "/skills/merging/SKILL.md"),
-                contents: $crate::skills::MERGING,
-            },
-            $crate::File {
-                path: concat!($parent, "/skills/browser-checks/SKILL.md"),
+                path: concat!($every, "/skills/browser-checks/SKILL.md"),
                 contents: $crate::skills::BROWSER_CHECKS,
             },
             $crate::File {
-                path: concat!($parent, "/skills/browser-checks/driving.md"),
+                path: concat!($every, "/skills/browser-checks/driving.md"),
                 contents: $driving,
+            },
+            $crate::File {
+                path: concat!($foreman, "/skills/merging/SKILL.md"),
+                contents: $crate::skills::MERGING,
             },
         ]
     };
@@ -65,5 +66,26 @@ mod tests {
                 serde_json::from_str(about.expect("its name first")).expect("one text in quotes");
             assert!(about.contains("Use "), "{name}: {about}");
         }
+    }
+
+    /// Only a Foreman merges.
+    #[test]
+    fn merging_is_the_one_skill_for_a_foreman_only() {
+        let files = skill_files!(every: "every", foreman: "foreman", driving: b"");
+        let of = |role: &str| -> Vec<&str> {
+            let paths = files.iter().filter_map(|file| {
+                let path = file.path.strip_prefix(role)?.strip_prefix("/skills/")?;
+                path.strip_suffix("/SKILL.md")
+            });
+            paths.collect()
+        };
+        assert_eq!(of("foreman"), ["merging"]);
+        let every = [
+            "writing-tests",
+            "pull-request",
+            "publishing",
+            "browser-checks",
+        ];
+        assert_eq!(of("every"), every);
     }
 }
