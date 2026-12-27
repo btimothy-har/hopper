@@ -88,7 +88,7 @@ export function AreaFields({
   const picker = (
     role: Role,
     field: keyof ModelChoice,
-    { part, label }: { part?: Part | undefined; label?: string },
+    { part, label, level }: { part?: Part | undefined; label?: string; level?: boolean },
   ) => {
     const value = mine[role][field];
     const { word, from, under } = inherited(role, field, part);
@@ -129,6 +129,12 @@ export function AreaFields({
         {!value && (worksite || word) && (
           <span class={`field-hint area-from${under ? " area-usual" : ""}`} aria-hidden="true">
             {under ?? from}
+          </span>
+        )}
+        {/* A level's own model, whole, since the picker cuts it on a phone. Two models can share their first word. */}
+        {level && field === "model" && value && (
+          <span class="field-hint area-from" aria-hidden="true">
+            {inWords(engine, { ...UNSET, model: value })}
           </span>
         )}
       </>
@@ -178,7 +184,9 @@ export function AreaFields({
           {area.rows.map(({ role, name: level }) => (
             <Fragment key={role}>
               <span class="levels-name">{level}</span>
-              <span class="field">{picker(role, "model", { label: `${level} model` })}</span>
+              <span class="field">
+                {picker(role, "model", { label: `${level} model`, level: true })}
+              </span>
               <span class="field">
                 {picker(role, "effort", { label: `${level} effort` }) ?? none}
               </span>
