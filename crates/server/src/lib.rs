@@ -162,7 +162,10 @@ pub async fn serve(
         let changed = changed.clone();
         move || changed.send_modify(|n| *n += 1)
     });
-    let machine = machine::RealMachine::new(folders, Arc::clone(&file), engines)?;
+    let machine = {
+        let stopped = stopped.clone();
+        machine::RealMachine::new(folders, Arc::clone(&file), engines, stopped)?
+    };
     let crew = crew::Crew::new(
         Arc::clone(&store),
         Arc::new(machine),

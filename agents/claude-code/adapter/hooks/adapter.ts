@@ -2,7 +2,7 @@
 // Node: everything outside is reached through `$`, which only functions at the top level of this file may be given.
 //
 // It only passes things along: posts into turns, answers and tool calls out. What it has to remember outlives it in the
-// conversation or in the server. docs/engines.md describes the requests, and crates/engine their shapes.
+// conversation or in the server. references/engines.md describes the requests, and crates/engine their shapes.
 
 // ---- What the server says and hears ----
 

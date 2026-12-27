@@ -46,7 +46,7 @@ impl Drop for Installed<'_> {
     }
 }
 
-/// What docs/plan.md asks of an upgrade: installs, works on a ticket, upgrades meanwhile, loses
+/// What references/releasing.md asks of an upgrade: installs, works on a ticket, upgrades meanwhile, loses
 /// nothing, and uninstalls.
 pub fn upgrade(rig: &Rig) {
     if !has_service(rig) {

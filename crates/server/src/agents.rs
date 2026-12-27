@@ -1,4 +1,4 @@
-//! What a running session says to the server, and what it is told. `docs/engines.md` describes the exchange.
+//! What a running session says to the server, and what it is told. `references/engines.md` describes the exchange.
 //!
 //! A session repeats a request until it is answered, so each of these can come twice. Nothing here answers with a
 //! refusal that asking again would not change, except that the session was ended.
