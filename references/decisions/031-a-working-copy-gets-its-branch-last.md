@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host/src/git]
+---
+
 ## 31. A working copy gets its branch last
 
 A copy is checked out on no branch, the repository's set-up command runs in it, and only then does the branch start. A

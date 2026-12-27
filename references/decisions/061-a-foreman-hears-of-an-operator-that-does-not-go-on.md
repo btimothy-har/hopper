@@ -1,3 +1,9 @@
+---
+status: active
+areas: [crates/domain, crates/server]
+amended_by: [86]
+---
+
 ## 61. A Foreman hears of an Operator that does not go on
 
 The person need not have the web app open. So Hopper tells the Foreman, in its direct line and counted like every other

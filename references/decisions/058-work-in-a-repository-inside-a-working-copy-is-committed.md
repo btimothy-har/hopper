@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host/src/git]
+---
+
 ## 58. Work in a repository inside a working copy is committed there
 
 Git records a repository inside another one, such as a submodule, only as the commit it is at. So neither a saved patch

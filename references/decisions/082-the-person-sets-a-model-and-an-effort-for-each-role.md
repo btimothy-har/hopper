@@ -1,3 +1,9 @@
+---
+status: active
+areas: [crates/server, crates/engine, agents, web]
+amended_by: [99]
+---
+
 ## 82. The person sets a model and an effort for each role, and a Job has a level
 
 The owner chose the roles: Foreman, Job high, Job default, Job low, Checker and Subagents, each with a model and an

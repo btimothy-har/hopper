@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host/src/git, crates/server]
+---
+
 ## 73. What agents leave in a repository goes 30 days after somebody last used it
 
 Jobs and agents leave branches and worktrees behind, and nobody clears them away. An agent that does could step on work

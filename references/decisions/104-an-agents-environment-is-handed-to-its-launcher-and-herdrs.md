@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host, crates/server]
+---
+
 ## 104. An agent's environment is handed to its launcher, and Herdr's core never gets it
 
 Herdr's core writes what a terminal was started with to its state and keeps it there for as long as the terminal is

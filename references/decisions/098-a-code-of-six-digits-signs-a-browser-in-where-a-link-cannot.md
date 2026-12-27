@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/server, crates/hopper]
+---
+
 ## 98. A code of six digits signs a browser in where a link cannot reach it
 
 A link opens in whichever browser the phone picks, and inside another app that is the wrong one. So `hopper code` prints

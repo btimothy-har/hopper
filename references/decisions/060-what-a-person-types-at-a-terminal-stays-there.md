@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, agents]
+---
+
 ## 60. What a person types at a terminal stays there
 
 Copying it would fill the conversations with half sentences.

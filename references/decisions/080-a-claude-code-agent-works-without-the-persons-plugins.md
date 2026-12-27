@@ -1,3 +1,8 @@
+---
+status: active
+areas: [agents/claude-code]
+---
+
 ## 80. A Claude Code agent works without the person's plugins, and with a fixed list of tools
 
 The trial on a real model showed agents that were offered the person's own plugins, a chart tool and notifications to

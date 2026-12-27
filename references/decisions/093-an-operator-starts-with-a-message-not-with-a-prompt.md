@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/engine, crates/server]
+---
+
 ## 93. An Operator starts with a message, not with a prompt
 
 An Operator's prompt told it everything before it had anything to do. Now nothing of ours is in its system prompt, on

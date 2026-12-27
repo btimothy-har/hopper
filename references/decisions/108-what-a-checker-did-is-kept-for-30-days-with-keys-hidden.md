@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/server, agents]
+---
+
 ## 108. What a Checker did is kept for 30 days, with keys hidden
 
 macOS asked the owner to let "hopper" into something, and nobody could say which agent had set that off: a check left
