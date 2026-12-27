@@ -24,8 +24,9 @@ point that is left over does not wait. "May" in a key is something that can be l
 
 ## 28 December 2026
 
-DeepSeek V4.1 Flash 1214 through OpenRouter at high effort (`openrouter/deepseek/deepseek-v4.1-flash-1214`), in
-version 19.8.11 of the engine of `hopper-omp`, and no other model. "Old" is the instruction as it was agreed at first. "New" has the three changes below.
+DeepSeek V4.1 Flash 1214 through OpenRouter at high effort (`openrouter/deepseek/deepseek-v4.1-flash-1214`), in version
+19.8.11 of the engine of `hopper-omp`, and no other model. "Old" is the instruction as it was agreed at first. "New" has
+the four additions below.
 
 | | Old | New |
 | --- | --- | --- |
