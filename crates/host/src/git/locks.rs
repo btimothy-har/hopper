@@ -37,6 +37,12 @@ pub(super) fn with_fetch_lock<T>(repo_main: &Path, f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// Whether somebody holds the fetch lock of a repository.
+#[cfg(test)]
+pub(super) fn is_fetching(repo_main: &Path) -> bool {
+    lock_for(&FETCH_LOCKS, repo_main).try_lock().is_err()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

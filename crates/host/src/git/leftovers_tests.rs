@@ -1,6 +1,6 @@
 use super::*;
-use crate::git::test_support::{SandboxRunner, Scratch, commit_file, run_git};
-use crate::git::{close_copy, make_copy};
+use crate::git::close_copy;
+use crate::git::test_support::{SandboxRunner, Scratch, commit_file, make_copy, run_git};
 
 const LONG: Duration = Duration::from_secs(1_000_000_000);
 

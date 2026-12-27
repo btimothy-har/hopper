@@ -57,6 +57,7 @@ impl Repo {
         let ctx = Context {
             runner: &SystemRunner,
             random: &SystemRandom,
+            pause: &std::thread::sleep,
             now: SystemTime::now(),
             copies: repo.root.join("copies"),
             checkout: Checkout::default(),

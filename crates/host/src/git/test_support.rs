@@ -1,6 +1,6 @@
 //! Real repositories in a temporary folder, and runners that watch or fake git.
 
-use super::{Checkout, Context, GitError, Repository, WorkingCopy, make_copy};
+use super::{Checkout, Context, GitError, Repository, Setup, WorkingCopy};
 use crate::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
 use crate::{Random, SystemRandom};
 use std::collections::VecDeque;
@@ -137,6 +137,16 @@ pub(crate) fn commit_file(dir: &Path, rel: &str, text: &str) -> String {
     run_git(dir, &["rev-parse", "HEAD"])
 }
 
+/// A copy whose remote answers, or whose test does not mind.
+pub(super) fn make_copy(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    folder: &Path,
+    setup: Option<Setup<'_>>,
+) -> Result<WorkingCopy, GitError> {
+    super::make_copy(ctx, repository, folder, setup).map(|(copy, _)| copy)
+}
+
 pub(super) struct Scratch {
     pub(super) root: PathBuf,
     pub(super) copies: PathBuf,
@@ -216,6 +226,7 @@ impl Scratch {
         Context {
             runner,
             random,
+            pause: &|_| {},
             now: fixed_time(),
             copies: self.copies.clone(),
             checkout: Checkout::default(),

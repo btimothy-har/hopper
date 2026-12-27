@@ -184,6 +184,7 @@ impl RealMachine {
         work(&Context {
             runner: &SystemRunner,
             random: &SystemRandom,
+            pause: &std::thread::sleep,
             now: SystemTime::now(),
             copies: self.copies.clone(),
             checkout,
@@ -294,7 +295,7 @@ impl Machine for RealMachine {
             let repository = git::find_repository(ctx, folder)?;
             git::make_copy(ctx, &repository, folder, setup)
         })
-        .map(|copy| CopyRecord {
+        .map(|(copy, _)| CopyRecord {
             path: copy.path.display().to_string(),
             branch: copy.branch,
             base: copy.base,
@@ -399,6 +400,7 @@ impl Machine for RealMachine {
         self.at_worksite(worksite, |ctx, folder| {
             git::floor_folder(ctx, folder, floor)
         })
+        .map(|(folder, _)| folder)
         .map_err(|e| e.message)
     }
 

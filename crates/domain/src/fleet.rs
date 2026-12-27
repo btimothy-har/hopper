@@ -3,6 +3,7 @@
 use crate::text::one_line;
 use crate::tickets::words;
 use crate::{Caller, FloorId, Refusal, WorksiteKey};
+use std::time::Duration;
 
 const MAX_NAME: usize = 40;
 /// What agents call the foreman where they name a job otherwise.
@@ -191,6 +192,36 @@ pub fn look_due(last: Option<Looked>, rests_since: Option<i64>, now: i64) -> boo
     last.is_none_or(|last| last.rests_since != rests_since || now - last.at >= LOOK_EVERY_MS)
 }
 
+/// The pauses between the tries of a start to reach the remote. A drop mostly lasts seconds.
+const PAUSES: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(5)];
+/// When no new try begins any more. A remote that hangs has used this up with its first one.
+const PATIENCE: Duration = Duration::from_secs(15);
+
+/// How long a start pauses before it asks a remote again that gave no answer, after so many tries and since the first
+/// one began. `None` when it goes on without the remote.
+pub fn ask_again_after(tries: usize, since_first: Duration) -> Option<Duration> {
+    let pause = *PAUSES.get(tries.checked_sub(1)?)?;
+    (since_first + pause < PATIENCE).then_some(pause)
+}
+
+/// Work that started without its remote, since that gave no answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreached {
+    pub remote: String,
+    /// What git said, in one line.
+    pub why: String,
+    pub from: Known,
+}
+
+/// What such work starts from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Known {
+    /// What was fetched last of the remote's default branch.
+    Fetched,
+    /// This local branch, since nothing was ever fetched.
+    Local(String),
+}
+
 /// What a checkout would lose if it followed the default branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unsaved {
@@ -287,6 +318,22 @@ fn short(name: &str) -> String {
 mod tests {
     use super::*;
     use crate::{AgentId, JobId, RefusalKind};
+
+    #[test]
+    fn a_remote_without_an_answer_is_asked_three_times_and_never_after_fifteen_seconds() {
+        let after = |tries, ms| ask_again_after(tries, Duration::from_millis(ms));
+        let seconds = |n| Some(Duration::from_secs(n));
+        for (what, pause, expected) in [
+            ("one that fails at once", after(1, 0), seconds(2)),
+            ("and again", after(2, 2_100), seconds(5)),
+            ("after the third try", after(3, 7_200), None),
+            ("the last moment", after(2, 9_999), seconds(5)),
+            ("a try that would begin too late", after(2, 10_000), None),
+            ("one that hangs", after(1, 120_000), None),
+        ] {
+            assert_eq!(pause, expected, "{what}");
+        }
+    }
 
     #[test]
     fn jobs_are_counted_by_how_they_are() {

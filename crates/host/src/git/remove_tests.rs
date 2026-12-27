@@ -1,5 +1,4 @@
 use super::*;
-use crate::git::make_copy;
 use crate::git::test_support::*;
 use crate::run::CommandRunner;
 use std::collections::BTreeMap;

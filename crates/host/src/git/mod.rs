@@ -83,6 +83,8 @@ pub struct Checkout {
 pub struct Context<'a> {
     pub runner: &'a dyn CommandRunner,
     pub random: &'a dyn Random,
+    /// Waits before a remote that gave no answer is asked again.
+    pub pause: &'a (dyn Fn(Duration) + Sync),
     pub now: SystemTime,
     /// The folder that holds every working copy and saved patch, one folder per repository label.
     pub copies: PathBuf,

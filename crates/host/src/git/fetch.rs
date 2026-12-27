@@ -2,7 +2,9 @@ use super::branches::ask;
 use super::locks::with_fetch_lock;
 use super::{Context, Git, GitError, NETWORK_TIMEOUT, Repository, first_line};
 use crate::run::CommandOutput;
+use hopper_domain::fleet::{Known, Unreached, ask_again_after};
 use hopper_domain::printable_line;
+use std::time::Instant;
 
 type Env<'a> = [(&'a str, String)];
 
@@ -21,9 +23,100 @@ pub fn has_remote(ctx: &Context<'_>, repository: &Repository) -> Result<bool, Gi
     }
 }
 
-/// The ref that new work starts from: the remote's default branch, fetched now, or local `main` or `master` when the
-/// repository has no remote called `origin`.
+/// Why the remote's default branch was not fetched.
+enum Unfetched {
+    /// The remote gave no answer, and git said this. It may give one a moment later.
+    NoAnswer(String),
+    /// Asking again would not help. The words say what does.
+    Refused(GitError),
+}
+
+impl From<GitError> for Unfetched {
+    fn from(error: GitError) -> Self {
+        Self::Refused(error)
+    }
+}
+
+impl Unfetched {
+    fn into_error(self, repository: &Repository) -> GitError {
+        match self {
+            Self::NoAnswer(why) => not_fetched(repository, &why),
+            Self::Refused(error) => error,
+        }
+    }
+}
+
+/// Where new work starts.
+pub(super) struct Start {
+    /// The full ref.
+    pub base: String,
+    /// Set when the remote gave no answer, so that this may be behind it.
+    pub unreached: Option<Unreached>,
+}
+
+/// Where a job starts. A remote that gives no answer is asked again for a few seconds, and then the job starts from what
+/// is known here. One that answers and has no default branch refuses the job: the first branch pushed to an empty
+/// remote may become its default, and that would be the job's own.
+pub(super) fn start_of_job(ctx: &Context<'_>, repository: &Repository) -> Result<Start, GitError> {
+    patient_start(ctx, repository).map_err(|error| error.into_error(repository))
+}
+
+/// Where a foreman starts: as a job does, and without a default branch at the remote from what is known here too, since
+/// it can help the person with that.
+pub(super) fn start_of_floor(
+    ctx: &Context<'_>,
+    repository: &Repository,
+) -> Result<Start, GitError> {
+    patient_start(ctx, repository).or_else(|error| {
+        let git = Git {
+            ctx,
+            dir: &repository.main,
+        };
+        let (base, _) = known_here(&git).ok_or_else(|| error.into_error(repository))?;
+        let unreached = None;
+        Ok(Start { base, unreached })
+    })
+}
+
+fn patient_start(ctx: &Context<'_>, repository: &Repository) -> Result<Start, Unfetched> {
+    let begun = Instant::now();
+    let mut tries = 0;
+    let why = loop {
+        match newest(ctx, repository) {
+            Ok(base) => {
+                let unreached = None;
+                return Ok(Start { base, unreached });
+            }
+            Err(Unfetched::NoAnswer(why)) => {
+                tries += 1;
+                // Nobody holds the fetch lock now, so others get their turn meanwhile.
+                match ask_again_after(tries, begun.elapsed()) {
+                    Some(pause) => (ctx.pause)(pause),
+                    None => break why,
+                }
+            }
+            Err(refused) => return Err(refused),
+        }
+    };
+    let git = Git {
+        ctx,
+        dir: &repository.main,
+    };
+    let Some((base, from)) = known_here(&git) else {
+        return Err(Unfetched::NoAnswer(why));
+    };
+    let remote = "origin".to_owned();
+    let unreached = Some(Unreached { remote, why, from });
+    Ok(Start { base, unreached })
+}
+
+/// The newest default branch: the remote's, fetched now, or local `main` or `master` when the repository has no remote
+/// called `origin`. The remote is asked once.
 pub(super) fn start_point(ctx: &Context<'_>, repository: &Repository) -> Result<String, GitError> {
+    newest(ctx, repository).map_err(|error| error.into_error(repository))
+}
+
+fn newest(ctx: &Context<'_>, repository: &Repository) -> Result<String, Unfetched> {
     with_fetch_lock(&repository.main, || {
         let git = Git {
             ctx,
@@ -31,7 +124,7 @@ pub(super) fn start_point(ctx: &Context<'_>, repository: &Repository) -> Result<
         };
         match has_remote(ctx, repository)? {
             true => fetched_default_branch(&git, repository),
-            false => local_default_branch(&git, repository),
+            false => Ok(local_default_branch(&git, repository)?),
         }
     })
 }
@@ -46,19 +139,42 @@ pub(super) fn known_start_point(
             ctx,
             dir: &repository.main,
         };
-        let known = recorded_default_branch(&git).map(|name| format!("refs/remotes/origin/{name}"));
-        known
-            .filter(|name| git.run(&["show-ref", "--verify", "--quiet", name]).code == 0)
-            .ok_or(error)
+        known_default_branch(&git).ok_or(error)
     })
 }
 
+/// What work can start from without the remote.
+fn known_here(git: &Git<'_>) -> Option<(String, Known)> {
+    if let Some(fetched) = known_default_branch(git) {
+        return Some((fetched, Known::Fetched));
+    }
+    let local = local_branch(git)?;
+    let name = local.trim_start_matches("refs/heads/").to_owned();
+    Some((local, Known::Local(name)))
+}
+
+/// What was fetched last of the remote's default branch. A remote that was added by hand has no record of which that is.
+fn known_default_branch(git: &Git<'_>) -> Option<String> {
+    let usual = ["main", "master"].map(str::to_owned);
+    let mut names = recorded_default_branch(git).into_iter().chain(usual);
+    names.find_map(|name| {
+        let fetched = format!("refs/remotes/origin/{name}");
+        exists(git, &fetched).then_some(fetched)
+    })
+}
+
+fn exists(git: &Git<'_>, name: &str) -> bool {
+    git.run(&["show-ref", "--verify", "--quiet", name]).code == 0
+}
+
 fn local_default_branch(git: &Git<'_>, repository: &Repository) -> Result<String, GitError> {
-    ["refs/heads/main", "refs/heads/master"]
-        .into_iter()
-        .find(|name| git.run(&["show-ref", "--verify", "--quiet", name]).code == 0)
-        .map(str::to_owned)
-        .ok_or_else(|| nothing_local(git, repository).unwrap_or_else(|error| error))
+    local_branch(git).ok_or_else(|| nothing_local(git, repository).unwrap_or_else(|error| error))
+}
+
+fn local_branch(git: &Git<'_>) -> Option<String> {
+    let usual = ["refs/heads/main", "refs/heads/master"];
+    let found = usual.into_iter().find(|name| exists(git, name));
+    found.map(str::to_owned)
 }
 
 /// Why a repository without an `origin` has nothing to start from, and what helps.
@@ -92,12 +208,12 @@ fn nothing_at_origin(
     git: &Git<'_>,
     repository: &Repository,
     quiet: &Env<'_>,
-) -> Result<GitError, GitError> {
+) -> Result<GitError, Unfetched> {
     let shown = shown(repository);
     let heads = ["ls-remote", "--heads", "origin"];
     let heads = git.exec(&heads, Some(NETWORK_TIMEOUT), quiet);
     if heads.code != 0 {
-        return Err(not_fetched(repository, &heads));
+        return Err(no_answer(&heads));
     }
     Ok(GitError::new(if !heads.stdout.trim().is_empty() {
         format!(
@@ -139,7 +255,7 @@ fn shown(repository: &Repository) -> String {
     printable_line(&repository.main.to_string_lossy())
 }
 
-fn fetched_default_branch(git: &Git<'_>, repository: &Repository) -> Result<String, GitError> {
+fn fetched_default_branch(git: &Git<'_>, repository: &Repository) -> Result<String, Unfetched> {
     // Nobody is there to answer a prompt, so ssh must fail instead of asking.
     let quiet = [(
         "GIT_SSH_COMMAND",
@@ -149,30 +265,35 @@ fn fetched_default_branch(git: &Git<'_>, repository: &Repository) -> Result<Stri
     let recorded = recorded_default_branch(git);
     let mut branch = match &recorded {
         Some(branch) => branch.clone(),
-        None => match ask_default_branch(git, repository, &quiet)? {
+        None => match ask_default_branch(git, &quiet)? {
             Some(branch) => branch,
-            None => return Err(nothing_at_origin(git, repository, &quiet)?),
+            None => return Err(nothing_at_origin(git, repository, &quiet)?.into()),
         },
     };
     let mut fetched = fetch(git, &branch, &quiet);
     // The remote may have renamed or lost its default branch since this clone recorded it.
-    if fetched.code != 0
-        && recorded.is_some()
-        && fetched.stderr.contains("couldn't find remote ref")
-    {
-        match ask_default_branch(git, repository, &quiet)? {
+    if recorded.is_some() && lacks_branch(&fetched) {
+        match ask_default_branch(git, &quiet)? {
             Some(current) if current != branch => {
                 branch = current;
                 fetched = fetch(git, &branch, &quiet);
             }
             Some(_) => {}
-            None => return Err(nothing_at_origin(git, repository, &quiet)?),
+            None => return Err(nothing_at_origin(git, repository, &quiet)?.into()),
         }
     }
+    if lacks_branch(&fetched) {
+        return Err(not_fetched(repository, &first_line(&fetched.stderr)).into());
+    }
     if fetched.code != 0 {
-        return Err(not_fetched(repository, &fetched));
+        return Err(no_answer(&fetched));
     }
     Ok(format!("refs/remotes/origin/{branch}"))
+}
+
+/// Whether the remote answered that it has no such branch.
+fn lacks_branch(fetched: &CommandOutput) -> bool {
+    fetched.code != 0 && fetched.stderr.contains("couldn't find remote ref")
 }
 
 fn ssh_command(git: &Git<'_>) -> String {
@@ -194,18 +315,14 @@ fn recorded_default_branch(git: &Git<'_>) -> Option<String> {
     (recorded.code == 0 && !branch.is_empty()).then(|| branch.to_owned())
 }
 
-fn ask_default_branch(
-    git: &Git<'_>,
-    repository: &Repository,
-    quiet: &Env<'_>,
-) -> Result<Option<String>, GitError> {
+fn ask_default_branch(git: &Git<'_>, quiet: &Env<'_>) -> Result<Option<String>, Unfetched> {
     let asked = git.exec(
         &["ls-remote", "--symref", "origin", "HEAD"],
         Some(NETWORK_TIMEOUT),
         quiet,
     );
     if asked.code != 0 {
-        return Err(not_fetched(repository, &asked));
+        return Err(no_answer(&asked));
     }
     Ok(asked
         .stdout
@@ -240,13 +357,16 @@ fn fetch(git: &Git<'_>, branch: &str, quiet: &Env<'_>) -> CommandOutput {
 }
 
 /// git's own first line says why, and all that it says may be long, so the person is told how to see it.
-fn not_fetched(repository: &Repository, output: &CommandOutput) -> GitError {
+fn not_fetched(repository: &Repository, why: &str) -> GitError {
     GitError::new(format!(
-        "git could not fetch from origin: {}. Run `git fetch origin` in {} to see all that git says. If origin \
+        "git could not fetch from origin: {why}. Run `git fetch origin` in {} to see all that git says. If origin \
          cannot be reached, look at its address, your connection and your sign-in there. Then try again",
-        first_line(&output.stderr),
         shown(repository)
     ))
+}
+
+fn no_answer(output: &CommandOutput) -> Unfetched {
+    Unfetched::NoAnswer(first_line(&output.stderr))
 }
 
 fn failed(command: &str, output: &CommandOutput) -> GitError {

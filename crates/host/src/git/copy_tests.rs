@@ -1,14 +1,16 @@
 use super::*;
 use crate::Random;
 use crate::git::NETWORK_TIMEOUT;
-use crate::git::test_support::*;
+use crate::git::locks::is_fetching;
+use crate::git::test_support::{make_copy, *};
 use crate::git::{Checkout, floor_folder, has_remote, remove_copy};
 use crate::run::{CommandRunner, RunOptions};
 use hopper_domain::FloorId;
+use hopper_domain::fleet::Known;
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
-use std::sync::Barrier;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Barrier, Mutex};
 use std::thread;
 
 #[test]
@@ -90,7 +92,7 @@ fn a_repository_with_an_origin_has_a_remote_and_a_broken_answer_is_no_no() {
 }
 
 #[test]
-fn start_point_handles_ls_remote_errors_hook_cleanup_and_local_fallbacks() {
+fn a_start_asks_the_remote_in_quiet_cleans_up_after_a_hook_and_falls_back_to_local_names() {
     let s = Scratch::new("startpt");
     run_git(&s.main_dir, &["remote", "set-head", "origin", "-d"]);
     let ls_trace = Intercept::new(|_, _, _| None);
@@ -106,27 +108,16 @@ fn start_point_handles_ls_remote_errors_hook_cleanup_and_local_fallbacks() {
                 .any(|(k, v)| k == "GIT_SSH_COMMAND" && v.contains("-o BatchMode=yes"))
     }));
 
-    let fail_ls = Intercept::new(|p, a, _| {
-        (p == "git" && a.contains(&"ls-remote"))
-            .then(|| cmd_out(128, "", "warning: noise\nfatal: auth refused\n"))
-    });
-    assert!(
-        s.make(&fail_ls, &s.main_dir)
-            .unwrap_err()
-            .message
-            .starts_with("git could not fetch from origin: fatal: auth refused. ")
-    );
-
-    let fail_fetch = Intercept::new(|p, a, _| {
-        (p == "git" && a.contains(&"fetch"))
-            .then(|| cmd_out(128, "", "warning: retrying\nfatal: remote down\n"))
-    });
-    assert!(
-        s.make(&fail_fetch, &s.main_dir)
-            .unwrap_err()
-            .message
-            .starts_with("git could not fetch from origin: fatal: remote down. ")
-    );
+    for (asks, said) in [("ls-remote", "auth refused"), ("fetch", "remote down")] {
+        let fails = Intercept::new(|p, a, _| {
+            (p == "git" && a.contains(&asks))
+                .then(|| cmd_out(128, "", &format!("warning: noise\nfatal: {said}\n")))
+        });
+        let repository = s.repository("alpha");
+        let made = crate::git::make_copy(&s.ctx(&fails), &repository, &s.main_dir, None);
+        let unreached = made.unwrap().1.expect("it gave no answer");
+        assert_eq!(unreached.why, format!("fatal: {said}"));
+    }
 
     // Real failing post-checkout hook leaves no folder and no worktree registration.
     let hooks = s.root.join("fail-hooks");
@@ -185,12 +176,126 @@ fn with_empty_origin(s: &Scratch) {
     run_git(&s.main_dir, &add);
 }
 
+/// Where a floor's checkout and a job's copy start, by their commit, and what each is told of the remote. `pause` runs
+/// before a remote is asked again.
+fn starts(s: &Scratch, pause: &(dyn Fn(Duration) + Sync)) -> [(String, Option<Unreached>); 2] {
+    let ctx = Context {
+        pause,
+        ..s.ctx(&SandboxRunner)
+    };
+    let (floor, of_floor) = floor_folder(&ctx, &s.main_dir, &FloorId::mint(7)).unwrap();
+    let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
+    let (copy, of_job) = made.unwrap();
+    let head = |folder: &Path| run_git(folder, &["rev-parse", "HEAD"]);
+    [(head(&floor), of_floor), (head(&copy.path), of_job)]
+}
+
+fn unreached(s: &Scratch, from: Known) -> Option<Unreached> {
+    let origin = s.origin.display();
+    Some(Unreached {
+        remote: "origin".into(),
+        why: format!("fatal: '{origin}' does not appear to be a git repository"),
+        from,
+    })
+}
+
+#[test]
+fn a_remote_that_comes_back_during_a_start_is_not_missed() {
+    let s = Scratch::new("drop");
+    let newest = commit_file(&s.peer, "b.txt", "two");
+    run_git(&s.peer, &["push", "-q", "origin", "main"]);
+    let away = s.root.join("away");
+    for pauses in [1, 2] {
+        fs::rename(&s.origin, &away).unwrap();
+        let left = Mutex::new(pauses);
+        let comes_back = |_| {
+            let mut left = left.lock().unwrap();
+            *left -= 1;
+            if *left == 0 {
+                fs::rename(&away, &s.origin).unwrap();
+            }
+        };
+        let ctx = Context {
+            pause: &comes_back,
+            ..s.ctx(&SandboxRunner)
+        };
+        let floor = floor_folder(&ctx, &s.main_dir, &FloorId::mint(pauses)).unwrap();
+        assert_eq!(run_git(&floor.0, &["rev-parse", "HEAD"]), newest);
+        assert_eq!(floor.1, None, "after {pauses}");
+
+        run_git(
+            &s.main_dir,
+            &["update-ref", "refs/remotes/origin/main", "main"],
+        );
+        fs::rename(&s.origin, &away).unwrap();
+        *left.lock().unwrap() = pauses;
+        let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
+        let (copy, unreached) = made.unwrap();
+        assert_eq!(run_git(&copy.path, &["rev-parse", "HEAD"]), newest);
+        assert_eq!(unreached, None, "after {pauses}");
+        run_git(
+            &s.main_dir,
+            &["update-ref", "refs/remotes/origin/main", "main"],
+        );
+    }
+}
+
+#[test]
+fn a_remote_that_stays_away_leaves_what_was_fetched_last() {
+    let s = Scratch::new("stays-away");
+    let known = run_git(&s.main_dir, &["rev-parse", "HEAD"]);
+    commit_file(&s.main_dir, "b.txt", "not pushed");
+    fs::rename(&s.origin, s.root.join("away")).unwrap();
+    let paused = Mutex::new(Vec::new());
+    let found = starts(&s, &|pause| paused.lock().unwrap().push(pause.as_secs()));
+    let expected = (known, unreached(&s, Known::Fetched));
+    assert_eq!(found, [expected.clone(), expected]);
+    assert_eq!(paused.into_inner().unwrap(), [2, 5, 2, 5]);
+}
+
+#[test]
+fn a_remote_that_was_never_fetched_and_is_away_leaves_the_local_default_branch() {
+    let s = Scratch::new("never-fetched");
+    run_git(&s.main_dir, &["remote", "remove", "origin"]);
+    let origin = s.origin.to_str().unwrap();
+    run_git(&s.main_dir, &["remote", "add", "origin", origin]);
+    let local = commit_file(&s.main_dir, "b.txt", "not pushed");
+    run_git(&s.main_dir, &["switch", "-qc", "topic"]);
+    commit_file(&s.main_dir, "c.txt", "something else");
+    fs::rename(&s.origin, s.root.join("away")).unwrap();
+    let expected = (local, unreached(&s, Known::Local("main".into())));
+    assert_eq!(starts(&s, &|_| {}), [expected.clone(), expected]);
+}
+
+#[test]
+fn others_reach_the_repository_while_a_start_waits_for_its_remote() {
+    let s = Scratch::new("pause");
+    fs::rename(&s.origin, s.root.join("away")).unwrap();
+    let held = Mutex::new(Vec::new());
+    let look = |_| held.lock().unwrap().push(is_fetching(&s.main_dir));
+    starts(&s, &look);
+    assert_eq!(held.into_inner().unwrap(), [false; 4]);
+}
+
 /// Why neither a job nor a floor can start, with the repository's path as `REPO`.
 fn refusal(s: &Scratch) -> String {
     let job = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
     let floor = floor_folder(&s.ctx(&SandboxRunner), &s.main_dir, &FloorId::mint(7));
     assert_eq!(floor.unwrap_err().message, job);
-    job.replace(s.main_dir.to_str().unwrap(), "REPO")
+    in_words(s, &job)
+}
+
+/// Why a job cannot start where a floor does, from this commit and without a word about the remote.
+fn refusal_of_job(s: &Scratch, floor_at: &str) -> String {
+    let (folder, unreached) =
+        floor_folder(&s.ctx(&SandboxRunner), &s.main_dir, &FloorId::mint(7)).unwrap();
+    assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), floor_at);
+    assert_eq!(unreached, None);
+    in_words(s, &s.make(&SandboxRunner, &s.main_dir).unwrap_err().message)
+}
+
+fn in_words(s: &Scratch, why: &str) -> String {
+    why.replace(s.main_dir.to_str().unwrap(), "REPO")
 }
 
 /// Runs what a refusal names, and answers with what a copy is cut from afterwards.
@@ -281,9 +386,9 @@ fn a_remote_that_is_not_called_origin_has_to_be_renamed() {
 fn an_origin_that_nothing_was_pushed_to_needs_a_push() {
     let s = fresh("unpushed");
     with_empty_origin(&s);
-    commit_file(&s.main_dir, "a.txt", "one");
+    let local = commit_file(&s.main_dir, "a.txt", "one");
     assert_eq!(
-        refusal(&s),
+        refusal_of_job(&s, &local),
         "nothing was pushed to the origin of REPO yet, and work starts from its default branch. Push that branch \
          with `git push origin BRANCH`, then try again"
     );
@@ -295,10 +400,10 @@ fn an_origin_that_nothing_was_pushed_to_needs_a_push() {
 fn an_origin_without_a_default_branch_has_to_be_told_which_one_it_is() {
     let s = fresh("no-default");
     with_empty_origin(&s);
-    commit_file(&s.main_dir, "a.txt", "one");
+    let local = commit_file(&s.main_dir, "a.txt", "one");
     run_git(&s.main_dir, &["push", "-q", "origin", "main:trunk"]);
     assert_eq!(
-        refusal(&s),
+        refusal_of_job(&s, &local),
         "the origin of REPO has branches but does not say which is its default. Choose the one that work starts from \
          with `git fetch origin BRANCH:refs/remotes/origin/BRANCH && git remote set-head origin BRANCH`, then try again"
     );
@@ -368,9 +473,8 @@ fn commits_on_no_branch_need_one() {
 }
 
 #[test]
-fn an_origin_that_cannot_be_reached_is_named_with_what_git_said() {
+fn an_origin_that_cannot_be_reached_is_named_when_there_is_nothing_here_either() {
     let s = fresh("away");
-    commit_file(&s.main_dir, "a.txt", "one");
     let away = ["remote", "add", "origin", "/nowhere/x.git"];
     run_git(&s.main_dir, &away);
     assert_eq!(
@@ -570,6 +674,7 @@ fn make_with(s: &Scratch, command: &str, limit: Duration) -> Result<WorkingCopy,
         Some(setup),
         limit,
     )
+    .map(|(copy, _)| copy)
 }
 
 #[test]
