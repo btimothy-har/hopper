@@ -14,6 +14,12 @@ and `conflict://1` for a conflict in a file outside.
 - **The adapter asks omp's own `WriteTool` and `EditTool` which files a call changes,** and judges each by its real
   path. omp hands both to an extension, and `touchedFiles` answers without writing anything. Hopper repeats none of
   omp's rules about paths, since a copy of them would soon be out of date.
+- **A link is followed as the system follows it,** also one to a file that is not there yet. For `notes.zip:a.txt` and
+  `data.sqlite:table`, where omp writes inside of a file, that file is judged too. A path that goes back up over a part
+  that it names, such as `dir/../a.txt`, is refused as one that names no file: when `dir` is a link, omp names another
+  file than it writes.
+- **An edit is asked about in two modes,** the one of the settings and `replace`. With a model of Cursor's, omp runs
+  edits in `replace` whatever the settings say, and the call is not marked.
 - **`local://`, `proc://` and `agent://` go through.** They are notes, jobs and messages, and no files of anybody's.
 - **`ssh://`, `cfg://` and `vault://` are refused** as any file outside: another machine, omp's settings, the person's
   vault.
@@ -26,15 +32,40 @@ and `conflict://1` for a conflict in a file outside.
 - **When omp cannot be asked, every change to a file is refused,** and the agent is told to end its turn and say so. An
   update of omp that takes these classes away stops an Operator's file tools where everybody sees it, and does not open
   the guard. The session tests fail then too.
+- **`ast_edit`, `tts` and the writing actions of `lsp` are refused.** omp's classes for them do not name the files.
+  Which actions of `lsp` write is omp's own answer too, from its `LspTool`. If that cannot be asked, `lsp` is refused
+  as a whole. **The price:** an Operator cannot rename a symbol across files or rewrite code by pattern, not even inside
+  its own copy. It makes such a change with `edit`, file by file, which is slower. It cannot preview a rename or list
+  `code_actions` either, since omp counts both as writing. Looking code up goes on. Bringing these back inside the
+  copy, by judging the paths that such a call is given, is work of its own.
+- **All of this holds before the server has answered too** (decision 122).
 - **Subagents take the same way,** each with the copy of its own allowed as before.
 - **A Foreman has no guard,** so nothing is asked and nothing refused.
 
+omp's tools that can change a file, from the tool list of omp 19.8.15, which has the same names as that of 19.8.11:
+
+| Tool | On without a setting | For an Operator |
+| --- | --- | --- |
+| `write`, `edit` | yes | judged by the file |
+| `ast_edit` | yes | refused |
+| `lsp`: all but the actions that omp calls reading | yes | refused |
+| `tts`, which writes a sound file to a path | no | refused, only read from the code |
+| `bash`, `eval`, `debug`, which run programs or code | yes | the shell's limit (decision 47) |
+| `github`, `gitlab`, which check out a branch with git | no | not looked at, as in the shell. Only read from the code |
+| `learn`, `manage_skill`, which write omp's own skills | no | not looked at, only read from the code |
+| `generate_image`, which saves to the temporary folder | no | allowed there anyway, only read from the code |
+
+While the shell is on, omp offers `ast_edit` and `lsp` as commands in it and not in the model's list of tools. It tells
+the adapter of them by name all the same, and the refusal is what the command prints.
+
 Known limits:
 
-- The shell gets around it, as decision 47 says, and so does `eval`. omp also lends the shell some tools of its own as
-  commands. One of them, `ast_edit`, rewrites files. It took a file outside and prepared the change, which a second
-  command would have made. That one was not run.
+- The shell gets around the guard, as decision 47 says. So does code in `eval`, with its own `write()` too. A tool of
+  omp's that is called from there is held as any other.
+- A second name of a file outside (a hard link) looks like a file of the copy.
+- With a model of Cursor's, omp deletes files by a way of its own, which tells no adapter. That is only read from the
+  code, as is its bridge for edits. No such model was tried, and the test holds omp's `edit` to `replace` instead.
 - In the edit mode `magic`, omp names the files as in the others. What another model then makes of the words was not
   tried, since the tests have none.
 - Writes to `ssh://` and `vault://` were not tried without the guard. By omp's code both can write.
-- No model has read the words of the three new refusals.
+- No model has read the words of the four new refusals.

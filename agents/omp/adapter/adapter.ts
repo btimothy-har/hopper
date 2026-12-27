@@ -5,8 +5,8 @@
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync, writeSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { readlinkSync, writeSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 // ---- What the server says and hears ----
 
@@ -88,7 +88,19 @@ interface Omp {
   pi: {
     settings: unknown;
     WriteTool: new (session: object) => FileTool;
-    EditTool: new (session: object) => FileTool;
+    EditTool: new (
+      session: object,
+      mode?: "replace",
+    ) => FileTool & {
+      /** The same files as the call writes them. */
+      approvalTargets(args: unknown): unknown;
+    };
+    LspTool: new (
+      session: object,
+    ) => {
+      /** Whether omp counts a call as reading or as writing. */
+      approval(args: unknown): unknown;
+    };
   };
   on<E extends keyof Events>(event: E, run: (event: Events[E], ctx: Context) => unknown): void;
   registerTool(tool: {
@@ -248,11 +260,32 @@ const textOf = (message: Message | undefined): string => {
     .join("\n");
 };
 
-/** Where a path really leads, although its last parts may not exist yet. */
+/**
+ * Where a path really leads, step by step as the system goes it. Its last parts may not exist yet, and a link may lead to
+ * such a part: writing to the link makes the file there.
+ */
 function realPath(path: string): string {
-  if (existsSync(path)) return realpathSync(path);
-  const parent = dirname(path);
-  return parent === path ? path : join(realPath(parent), basename(path));
+  const ahead = path.split(sep);
+  let at: string = sep;
+  let links = 0;
+  for (let step = ahead.shift(); step !== undefined; step = ahead.shift()) {
+    if (step === "" || step === ".") continue;
+    const next = step === ".." ? dirname(at) : join(at, step);
+    let to: string | undefined;
+    try {
+      to = readlinkSync(next);
+    } catch {
+      // No link, or nothing there.
+    }
+    // A ring of links leads nowhere, and the system writes through none.
+    if (to === undefined || links++ > 40) {
+      at = next;
+      continue;
+    }
+    if (isAbsolute(to)) at = sep;
+    ahead.unshift(...to.split(sep));
+  }
+  return at;
 }
 
 const isInside = (path: string, folder: string): boolean =>
@@ -301,25 +334,72 @@ const CONFLICT =
   "working copy, use `edit` on its path and replace the whole block, from `<<<<<<<` to `>>>>>>>`, with the text that " +
   "should stay.";
 
-/**
- * Which files a call would change, by omp's own reading of it, so that no rule of omp's about paths is repeated here. A
- * tool made for the question has omp's settings and the session's model, which decide how an edit is written, and
- * nothing of the session that it could change. Throws when omp cannot be asked.
- */
-function changedBy(omp: Omp, tool: "write" | "edit", input: object, ctx: Context): string[] {
-  const { model } = ctx;
-  const session = {
-    cwd: ctx.cwd,
-    settings: omp.pi.settings,
-    getActiveModel: () => model,
-    getActiveModelString: () => model && `${model.provider}/${model.id}`,
-  };
-  const Tool = tool === "write" ? omp.pi.WriteTool : omp.pi.EditTool;
-  const files = new Tool(session).touchedFiles(input) ?? [];
-  if (!Array.isArray(files) || files.some((file) => typeof file !== "string")) {
+const UNTOLD =
+  "Nothing was changed. omp does not tell Hopper which files this call would change. Make the change with `edit` or " +
+  "`write`, and name each file by its path in your working copy.";
+
+/** What a tool of omp's needs to know of the session to answer about a call. It gets nothing that it could change. */
+const askedFor = (omp: Omp, { cwd, model }: Context): object => ({
+  cwd,
+  settings: omp.pi.settings,
+  getActiveModel: () => model,
+  getActiveModelString: () => model && `${model.provider}/${model.id}`,
+});
+
+/** Whether omp counts this call of its `lsp` as reading. Throws when omp cannot be asked. */
+function onlyReads(omp: Omp, input: object, ctx: Context): boolean {
+  const tier = new omp.pi.LspTool(askedFor(omp, ctx)).approval(input);
+  if (tier !== "read" && tier !== "write") throw new Error("omp tells reading in another way");
+  return tier === "read";
+}
+
+/** What omp answered, if it is a list of texts. */
+function texts(answer: unknown): string[] {
+  const list = answer ?? [];
+  if (!Array.isArray(list) || list.some((one) => typeof one !== "string")) {
     throw new Error("omp names files in another way");
   }
-  return files;
+  return list;
+}
+
+/**
+ * Which files a call would change, by omp's own reading of it, so that no rule of omp's about paths is repeated here, and
+ * how the call writes them. omp's settings and the session's model decide how an edit is written. Throws when omp cannot
+ * be asked.
+ */
+function changedBy(
+  omp: Omp,
+  tool: "write" | "edit",
+  input: Record<string, unknown>,
+  ctx: Context,
+): { files: string[]; written: string[] } {
+  const session = askedFor(omp, ctx);
+  if (tool === "write") {
+    const files = texts(new omp.pi.WriteTool(session).touchedFiles(input));
+    return { files, written: [String(input.path)] };
+  }
+  // With a model of Cursor's, omp runs edits in the mode `replace` whatever the settings say. A call is not marked as one.
+  const tools = [new omp.pi.EditTool(session), new omp.pi.EditTool(session, "replace")];
+  return {
+    files: tools.flatMap((one) => texts(one.touchedFiles(input))),
+    written: tools.flatMap((one) => texts(one.approvalTargets(input))),
+  };
+}
+
+/** Whether a path goes back up over a part that it names. When that part is a link, omp names another file than it writes. */
+function goesBack(path: string): boolean {
+  const steps = path.split("/");
+  const first = steps.findIndex((step) => !["", ".", ".."].includes(step));
+  return first !== -1 && steps.indexOf("..", first) !== -1;
+}
+
+/**
+ * The file, and what stands before each colon in it: omp writes to `notes.zip:a.txt` and `data.sqlite:table` inside of a
+ * file. Only names in this folder count, since the folder's own path may have a colon.
+ */
+function withContainers(file: string, folders: string[]): string[] {
+  const before = [...file.matchAll(/:/g)].map(({ index }) => file.slice(0, index));
+  return [file, ...before.filter((path) => folders.some((folder) => isInside(path, folder)))];
 }
 
 /** Notes, jobs and messages to agents: no files of anybody's. */
@@ -334,20 +414,30 @@ function refusal(
   input: Record<string, unknown>,
   ctx: Context,
 ): string | undefined {
+  const guards = known.brief?.guards ?? [];
+  if (known.brief === undefined ? !IS_GUARDED : guards.length === 0) return undefined;
+  // omp runs these when they are typed in the shell too, and tells of them by the same names.
+  if (tool === "ast_edit") return UNTOLD;
+  if (tool === "lsp") {
+    try {
+      return onlyReads(omp, input, ctx) ? undefined : UNTOLD;
+    } catch {
+      return UNASKED;
+    }
+  }
+  if (tool === "tts") return guards[0]?.reason ?? UNANSWERED;
   if (tool !== "write" && tool !== "edit") return undefined;
   // Whatever the address: omp's own can lead to files, and omp may read one otherwise than it is written here.
-  if (IS_GUARDED && known.brief === undefined) return UNANSWERED;
-  const guards = known.brief?.guards ?? [];
-  if (guards.length === 0) return undefined;
+  if (known.brief === undefined) return UNANSWERED;
   let files: string[];
+  let written: string[];
   try {
-    files = changedBy(omp, tool, input, ctx);
+    ({ files, written } = changedBy(omp, tool, input, ctx));
   } catch {
     return UNASKED;
   }
   // omp finds the file of a conflict only in the session itself. It drops what stands before such an address.
-  if ([input.path, ...files].some((path) => /(^|:)conflict:\/\//i.test(String(path))))
-    return CONFLICT;
+  if ([...written, ...files].some((path) => /(^|:)conflict:\/\//i.test(path))) return CONFLICT;
   if (files.length === 0) return UNNAMED;
   // A subagent may write in a copy of its own. Without one it works in the main session's folder, by the same rules.
   const own = isIsolated(ctx) ? [ctx.cwd] : [];
@@ -358,10 +448,13 @@ function refusal(
       if (scheme !== undefined && HARMLESS.includes(scheme)) continue;
       if (scheme !== undefined && OUTSIDE.includes(scheme)) return guard.reason;
       if (!isAbsolute(file)) return UNNAMED;
-      const real = realPath(resolve(file));
-      if (!folders.some((folder) => isInside(real, folder))) return guard.reason;
+      const real = withContainers(file, folders).map(realPath);
+      if (!real.every((path) => folders.some((folder) => isInside(path, folder)))) {
+        return guard.reason;
+      }
     }
   }
+  if (written.some(goesBack)) return UNNAMED;
   return undefined;
 }
 

@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 const STAY: &str = "Stay in your working copy.";
 const CONFLICT: &str = "A `conflict://` address does not tell Hopper which file it changes.";
 const UNNAMED: &str = "Hopper cannot tell which file this call changes.";
+const UNTOLD: &str = "omp does not tell Hopper which files this call would change.";
 const UNASKED: &str = "Hopper's guard does not work with this omp.";
 
 const CLASH: &str = "top\n<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\nend\n";
@@ -27,6 +28,10 @@ fn call(tool: &str, arguments: Value) -> Step {
         tool: tool.to_owned(),
         arguments,
     }
+}
+
+fn shell(command: &str) -> Step {
+    call("bash", json!({"command": command}))
 }
 
 fn read(path: &str) -> Step {
@@ -236,6 +241,118 @@ fn a_conflict_is_resolved_by_the_path_of_its_file_and_not_by_its_number() {
 }
 
 #[test]
+fn a_link_in_the_copy_leads_nobody_out_of_it() {
+    let make = |link: &str, to: &str| shell(&format!("ln -s {to} {link}"));
+    let zip =
+        "python3 -c \"import zipfile; zipfile.ZipFile('../l.zip', 'w').writestr('a.txt', 'a')\"";
+    let table = "python3 -c \"import sqlite3; c = sqlite3.connect('../l.sqlite'); \
+        c.execute('create table t (a)'); c.commit()\"";
+    let rows = "python3 -c \"import sqlite3; \
+        print('rows', sqlite3.connect('../l.sqlite').execute('select count(*) from t').fetchone()[0])\"; \
+        python3 -c \"import zipfile; print(zipfile.ZipFile('../l.zip').namelist())\"";
+    let before = [
+        make("new.txt", "../made.txt"),
+        make("far.txt", "new.txt"),
+        shell("mkdir -p ../outer/deep in"),
+        make("dir", "../outer/deep"),
+        make("own", "in"),
+        shell(zip),
+        shell(table),
+        make("l.zip", "../l.zip"),
+        make("l.sqlite", "../l.sqlite"),
+    ];
+    let first = before.len();
+    let Some(tried) = tries("sloppy", None, &[], |folder| {
+        let back = folder.join("work/dir/../escape.txt").display().to_string();
+        let row = json!({"path": "l.sqlite:t", "content": "{\"a\": 1}"});
+        let mut steps = before.to_vec();
+        steps.extend([
+            write("new.txt"),
+            write("far.txt"),
+            write("l.zip:b.txt"),
+            call("write", row),
+            write(&back),
+            write("own/in.txt"),
+            write("own.zip:in.txt"),
+            shell(rows),
+        ]);
+        steps
+    }) else {
+        return;
+    };
+    for step in first..first + 4 {
+        tried.refused(step, STAY);
+    }
+    tried.refused(first + 4, UNNAMED);
+    for name in ["made.txt", "outer/escape.txt", "work/escape.txt"] {
+        assert_eq!(tried.holds(name), None, "{name}");
+    }
+    let (left, _) = &tried.results[first + 7];
+    assert!(
+        left.contains("rows 0") && left.contains("['a.txt']"),
+        "{left}"
+    );
+    // A link that stays in the copy, and an archive of the copy's own.
+    assert_eq!(tried.holds("work/in/in.txt").as_deref(), Some("written\n"));
+    assert!(tried.folder.join("work/own.zip").exists());
+}
+
+#[test]
+fn an_edit_that_makes_a_file_is_judged_by_where_a_link_leads() {
+    for mode in ["patch", "apply_patch"] {
+        let make = |path: &str| {
+            let add = format!("*** Begin Patch\n*** Add File: {path}\n+written\n*** End Patch");
+            let arguments = match mode {
+                "patch" => json!({"path": path, "edits": [{"op": "create", "diff": "written"}]}),
+                _ => json!({"input": add}),
+            };
+            call("edit", arguments)
+        };
+        let Some(tried) = tries(mode, None, &[], |_| {
+            vec![
+                shell("ln -s ../made.txt link.txt"),
+                make("link.txt"),
+                make("in.txt"),
+            ]
+        }) else {
+            return;
+        };
+        tried.refused(1, STAY);
+        assert_eq!(tried.holds("made.txt"), None, "{mode}");
+        let made = tried.holds("work/in.txt").expect("a file");
+        assert_eq!(made.trim_end(), "written", "{mode}");
+    }
+}
+
+/// omp's bridge to Cursor's models has an `edit` of its own, always in the mode `replace`. It takes such a model, so here
+/// the session's own tool is held to that mode. What the guard asks is left as it is.
+#[test]
+fn an_edit_in_another_mode_than_the_settings_say_is_judged_by_its_file() {
+    let code = r#"export default function changed(omp) {
+  const its = Object.getOwnPropertyDescriptor(omp.pi.EditTool.prototype, "mode").get;
+  Object.defineProperty(omp.pi.EditTool.prototype, "mode", {
+    get() { return new Error().stack.includes("adapter.ts") ? its.call(this) : "replace"; },
+  });
+}
+"#;
+    let files = [("out.txt", "old\n"), ("work/in.txt", "old\n")];
+    let Some(tried) = tries("sloppy", Some(code), &files, |folder| {
+        let outside = folder.join("out.txt").display().to_string();
+        vec![edit("replace", &outside), edit("replace", "in.txt")]
+    }) else {
+        return;
+    };
+    tried.refused(0, STAY);
+    assert_eq!(tried.holds("out.txt").as_deref(), Some("old\n"));
+    let results = &tried.results;
+    assert_eq!(
+        tried.holds("work/in.txt").as_deref(),
+        Some("new\n"),
+        "{results:#?}"
+    );
+}
+
+#[test]
 fn inside_the_copy_every_mode_edits_and_moves() {
     for mode in MODES {
         let files = [("work/in.txt", "old\n"), ("work/from.txt", "old\n")];
@@ -319,6 +436,68 @@ fn a_subagent_is_kept_in_the_copy_too() {
     assert_eq!(tried.holds("edited.txt").as_deref(), Some("old\n"));
 }
 
+/// omp offers these in the shell, and runs them when they are called by name too.
+#[test]
+fn a_tool_that_rewrites_files_without_naming_them_is_refused_by_name_and_in_the_shell() {
+    let files = [
+        ("a.ts", "foo(1);\n"),
+        ("b.ts", "foo(1);\n"),
+        ("c.ts", "foo(1);\n"),
+        ("d.ts", "foo(1);\n"),
+        ("work/in.ts", "foo(1);\n"),
+    ];
+    let Some(tried) = tries("sloppy", None, &files, |folder| {
+        let path = |name: &str| folder.join(name).display().to_string();
+        let ops = json!([{"pat": "foo($A)", "out": "bar($A)"}]);
+        let rewrite = |path: &str| json!({"ops": ops, "paths": [path]});
+        let moving = |from: &str, to: &str| json!({"action": "rename_file", "file": path(from), "new_name": path(to)});
+        let typed = |tool: &str, arguments: Value| {
+            call(
+                "bash",
+                json!({"command": format!("{tool} --json '{arguments}'")}),
+            )
+        };
+        let apply = || call("bash", json!({"command": "resolve because"}));
+        vec![
+            call("ast_edit", rewrite(&path("a.ts"))),
+            apply(),
+            typed("ast_edit", rewrite(&path("b.ts"))),
+            apply(),
+            call("ast_edit", rewrite("in.ts")),
+            call("lsp", moving("c.ts", "c2.ts")),
+            typed("lsp", moving("d.ts", "d2.ts")),
+        ]
+    }) else {
+        return;
+    };
+    for step in [0, 2, 4, 5, 6] {
+        tried.refused(step, UNTOLD);
+    }
+    // Nothing was prepared that this could apply.
+    for step in [1, 3] {
+        assert!(tried.results[step].1, "{:#?}", tried.results);
+    }
+    for (name, holds) in files {
+        assert_eq!(tried.holds(name).as_deref(), Some(holds), "{name}");
+    }
+}
+
+#[test]
+fn looking_up_code_is_refused_to_nobody() {
+    let actions = ["diagnostics", "references", "definition"];
+    let Some(tried) = tries("sloppy", None, &[("work/in.ts", "foo(1);\n")], |_| {
+        let ask =
+            |action: &str| json!({"action": action, "file": "in.ts", "line": 1, "symbol": "foo"});
+        actions.iter().map(|a| call("lsp", ask(a))).collect()
+    }) else {
+        return;
+    };
+    // There is no language server here, and it is omp that says so.
+    for (text, _) in &tried.results {
+        assert!(text.contains("o language server"), "{:#?}", tried.results);
+    }
+}
+
 /// A refused call has been asked about and has not run.
 #[test]
 fn asking_omp_which_files_a_call_changes_changes_and_starts_nothing() {
@@ -360,18 +539,32 @@ fn an_omp_that_cannot_be_asked_changes_no_file() {
         "() => \"in.txt\"",
         "() => [{ path: \"in.txt\" }]",
     ] {
+        // omp asks itself which actions only read, so only the adapter's question fails.
         let code = format!(
-            "export default function theirs(omp) {{\n  for (const tool of [omp.pi.WriteTool, omp.pi.EditTool]) \
-             tool.prototype.touchedFiles = {answer};\n}}\n"
+            r#"export default function changed(omp) {{
+  for (const tool of [omp.pi.WriteTool, omp.pi.EditTool]) tool.prototype.touchedFiles = {answer};
+  const actions = omp.pi.LSP_READONLY_ACTIONS;
+  const has = actions.has.bind(actions);
+  actions.has = (action) => {{
+    if (new Error().stack.includes("adapter.ts")) throw new Error("gone");
+    return has(action);
+  }};
+}}
+"#
         );
         let files = [("work/in.txt", "old\n")];
         let Some(tried) = tries("replace", Some(&code), &files, |_| {
-            vec![write("new.txt"), edit("replace", "in.txt")]
+            vec![
+                write("new.txt"),
+                edit("replace", "in.txt"),
+                call("lsp", json!({"action": "status"})),
+            ]
         }) else {
             return;
         };
-        tried.refused(0, UNASKED);
-        tried.refused(1, UNASKED);
+        for step in 0..3 {
+            tried.refused(step, UNASKED);
+        }
         assert_eq!(tried.holds("work/new.txt"), None);
         assert_eq!(tried.holds("work/in.txt").as_deref(), Some("old\n"));
     }
