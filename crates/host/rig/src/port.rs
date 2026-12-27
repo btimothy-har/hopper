@@ -29,12 +29,19 @@ impl Port {
 
     /// The first pair from `start` on that nobody holds, going on at the lowest after the highest.
     pub fn claim_from(start: u16) -> Self {
+        Self::claim_seen(start, &mut |_| {})
+    }
+
+    /// The same, showing each listener that it makes while it has it, so that a test can have a program keep a copy.
+    pub(crate) fn claim_seen(start: u16, seen: &mut dyn FnMut(&TcpListener)) -> Self {
         let at = (start - FIRST) / 2;
         let mut pairs = (0..PAIRS).map(|step| FIRST + 2 * ((at + step) % PAIRS));
         let found = pairs.find_map(|number| {
-            let claim = listen(number + 1)?;
-            // Let go at once, for the server.
-            listen(number)?;
+            let claim = is_free(number + 1, seen).then(|| bind(number + 1, seen))??;
+            // For the server, which is to listen on it, so nothing here does after it was asked about.
+            if !is_free(number, seen) {
+                return None;
+            }
             Some(Self {
                 number,
                 _claim: claim,
@@ -48,19 +55,31 @@ impl Port {
     }
 }
 
-/// `None` where somebody else listens.
-fn listen(port: u16) -> Option<TcpListener> {
-    let bind = || match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
-        Ok(listener) => Some(listener),
-        Err(why) if why.kind() == ErrorKind::AddrInUse => None,
-        Err(why) => panic!("listen on port {port}: {why}"),
-    };
+/// Whether nobody listens on this port. It listens there itself for a moment, and asks only afterwards: macOS marks a
+/// socket to be closed on exec only after it is made, so a program that another thread starts in between keeps a copy,
+/// and listens there for as long as it lives.
+fn is_free(port: u16, seen: &mut dyn FnMut(&TcpListener)) -> bool {
     // Held on this address by another, such as a rig's claim, which is not to be asked: nobody there takes a call.
-    drop(bind()?);
+    let Some(listener) = bind(port, seen) else {
+        return false;
+    };
+    drop(listener);
     // macOS binds this address beside a program that listens on all of them, so ask whether anybody answers.
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    match TcpStream::connect_timeout(&address, Duration::from_secs(1)) {
-        Err(why) if why.kind() == ErrorKind::ConnectionRefused => bind(),
-        _ => None,
+    matches!(
+        TcpStream::connect_timeout(&address, Duration::from_secs(1)),
+        Err(why) if why.kind() == ErrorKind::ConnectionRefused
+    )
+}
+
+/// `None` where somebody else listens.
+fn bind(port: u16, seen: &mut dyn FnMut(&TcpListener)) -> Option<TcpListener> {
+    match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
+        Ok(listener) => {
+            seen(&listener);
+            Some(listener)
+        }
+        Err(why) if why.kind() == ErrorKind::AddrInUse => None,
+        Err(why) => panic!("listen on port {port}: {why}"),
     }
 }

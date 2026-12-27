@@ -658,14 +658,17 @@ export class Workspace {
       id,
       worksite,
       read_through,
-      unread: posts.filter((post) => post.id > read_through && post.author.kind !== "human").length,
+      // As the store counts it: a change of state is not unread, and neither is the person's own word.
+      unread: posts.filter(
+        (post) => post.id > read_through && post.author.kind !== "human" && post.change === null,
+      ).length,
       unanswered: 0,
     };
     if ("channel" in about) {
       return { ...shared, kind: "channel", name: about.channel, archived_at: about.archived_at };
     }
     if ("direct" in about) return { ...shared, kind: "direct", agent: about.direct };
-    const { number, title, state } = this.ticket(worksite, about.ticket);
-    return { ...shared, kind: "ticket", number, title, state };
+    const { number, title, state, parent } = this.ticket(worksite, about.ticket);
+    return { ...shared, kind: "ticket", number, title, state, parent };
   }
 }
