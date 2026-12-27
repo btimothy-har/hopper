@@ -16,6 +16,9 @@ use std::path::PathBuf;
 pub const SERVER_VARIABLE: &str = "HOPPER_SERVER";
 /// The session's key, in the adapter's environment.
 pub const KEY_VARIABLE: &str = "HOPPER_KEY";
+/// `1` in the adapter's environment where the agent gets a [`Guard`]. An engine goes on without the server's answer
+/// after a while, and the adapter knows by this that it must refuse to write until the answer is there.
+pub const GUARDED_VARIABLE: &str = "HOPPER_GUARDED";
 
 /// Takes [`Opened`] and answers with [`Brief`].
 pub const SESSION: &str = "/agent/v1/session";

@@ -71,6 +71,25 @@ pub enum Role {
     Operator,
 }
 
+impl Role {
+    /// Whether the server gives it a guard. What an adapter is told before the server answers hangs on this too.
+    #[must_use]
+    pub const fn is_guarded(self) -> bool {
+        match self {
+            Self::Operator => true,
+            // Its prompt says that it changes no files, and nothing refuses it.
+            Self::Foreman => false,
+        }
+    }
+
+    /// The value of [`GUARDED_VARIABLE`](crate::wire::GUARDED_VARIABLE). Never left out, since the server's own
+    /// environment may have one.
+    #[must_use]
+    pub fn guarded(self) -> String {
+        if self.is_guarded() { "1" } else { "" }.to_owned()
+    }
+}
+
 /// One of an engine's own files, by its path inside the folder that the server unpacks to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct File {
