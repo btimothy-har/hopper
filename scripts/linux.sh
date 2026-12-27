@@ -24,13 +24,20 @@ running() {
   podman ps --quiet --filter "label=$label"
 }
 
+# Every image that this made, by its name, or by its id where it has none: two working copies that build at once leave
+# one of the two without a name, which only its label tells from other people's.
+ours() {
+  podman images --filter "label=$label" --format '{{.Repository}} {{.Tag}} {{.ID}}' |
+    awk '{ print ($1 == "<none>" ? $3 : $1 ":" $2) }'
+}
+
 case ${1:-run} in
   clean)
     [[ -z $(running) ]] || fail "a run is going on. Wait for it to end, then run make linux-clean again"
     for each in $(podman ps --all --quiet --filter "label=$label"); do
       podman rm "$each" >/dev/null
     done
-    for each in $(podman images --format '{{.Repository}}:{{.Tag}}' "$image"); do
+    for each in $(ours); do
       podman rmi "$each" >/dev/null
       echo "removed the image $each"
     done
@@ -58,6 +65,10 @@ name=hopper-linux-$$-$RANDOM
 login=$(mktemp)
 end() {
   podman rm --force --time 0 "$name" >/dev/null 2>&1 || true
+  # An image that lost its name to a build beside this one. The last run to end removes it.
+  for each in $(ours); do
+    [[ $each == *:* ]] || podman rmi "$each" >/dev/null 2>&1 || true
+  done
   rm -f "$login"
 }
 trap end EXIT
@@ -77,7 +88,7 @@ if ! podman image exists "$image:$made_of"; then
     --tag "$image:$made_of" --file crates/host/linux/Containerfile crates/host
 fi
 # An image of other versions would stay for good. One that a run still uses is not removed, and goes another time.
-for each in $(podman images --format '{{.Repository}}:{{.Tag}}' "$image"); do
+for each in $(ours); do
   [[ $each == "$image:$made_of" ]] || podman rmi "$each" >/dev/null 2>&1 || true
 done
 

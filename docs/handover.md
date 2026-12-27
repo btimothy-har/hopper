@@ -152,6 +152,9 @@ tried with Docker.
 | The image `localhost/hopper-linux` | 2.1 GB | Rust, Node, git, a browser and the pinned core. Built anew when one of their versions changes, and the old one is removed |
 | The volume `hopper-linux-cache` | 0.25 GB | What cargo and pnpm downloaded. It grows as dependencies move on |
 
+Two working copies that build the image at once make two for a moment, and the spare one is removed when the last of
+their runs ends.
+
 The container and the build output in it are gone after each run, also one that failed or was stopped with Ctrl-C. A
 run whose script was killed outright ends by itself within an hour. After a Ctrl-C while the image is built, the build
 may go on for a few minutes in podman's machine, and then its container is gone. The base image, `debian:trixie-slim` of about
