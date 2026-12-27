@@ -41,7 +41,18 @@ impl Crew {
             (None, Sight::Lost(Some(why))) => AgentState::Failed { line: why.clone() },
             (None, _) => AgentState::Unknown,
         };
+        let unfinished = lock(&self.unfinished).get(&record.id).cloned();
         let (state, since) = match record.run {
+            // Neither what its terminal said last nor that it is stopped is true yet.
+            Run::Running {
+                stopping: Some(_), ..
+            } if unfinished.is_some() => (
+                match unfinished.flatten() {
+                    Some(line) => AgentState::Failed { line },
+                    None => AgentState::Unknown,
+                },
+                None,
+            ),
             Run::Preparing => {
                 let is_setting_up = lock(&self.setting_up).contains(&record.id);
                 let line = is_setting_up.then(|| SETTING_UP_LINE.to_owned());
@@ -104,6 +115,9 @@ impl Crew {
             Run::Preparing => return Status::Starting,
             Run::Ended { .. } | Run::Closed { .. } => return Status::Ended,
             Run::Stopped { .. } => return Status::Stopped,
+            Run::Running {
+                stopping: Some(_), ..
+            } if lock(&self.unfinished).contains_key(&record.id) => return Status::Unseen,
             Run::Running {
                 session, opened, ..
             } => (session, *opened),

@@ -25,6 +25,9 @@ pub enum Step {
     Delegate { tool: String, arguments: Value },
     /// Writes a file with the engine's own tool.
     Write(PathBuf),
+    /// Leaves a command running in a session of its own, which no polite signal ends. It ends by itself after two
+    /// minutes.
+    Leave,
 }
 
 impl Script {
