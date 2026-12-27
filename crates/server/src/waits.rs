@@ -1,12 +1,24 @@
 //! Which agents wait in a call for the result of a check. Whoever has a result asks here whether to post it as well.
 
-use hopper_domain::AgentId;
+use hopper_domain::{AgentId, TokenId};
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-/// An adapter that lost its connection asks again within three seconds. Until then its call counts as waiting.
+/// An adapter that lost its connection asks again within three seconds. Until then its call counts as waiting. For as
+/// long, an answer may not have been read yet.
 const GRACE: Duration = Duration::from_secs(5);
+
+/// What became of the last answer. That it was sent does not say that the agent read it.
+#[derive(Debug, Default)]
+enum Last {
+    #[default]
+    Read,
+    /// Given then, to this session, and the agent has done nothing since.
+    Sent(Instant, TokenId),
+    /// The turn was cut off right after it.
+    Lost,
+}
 
 #[derive(Default)]
 struct Calls {
@@ -15,6 +27,7 @@ struct Calls {
     begun: u64,
     /// How many were answered with a result.
     answered: u64,
+    last: Last,
     /// When one ended without an answer that may come again.
     cut_off: Option<Instant>,
 }
@@ -36,7 +49,17 @@ pub(crate) struct Waits {
 pub(crate) struct Wait {
     waits: Arc<Waits>,
     agent: AgentId,
+    session: TokenId,
     number: u64,
+}
+
+/// What became of the answer that somebody waited for.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Answer {
+    Read,
+    /// Nothing says otherwise, if this session still runs.
+    Sent(TokenId),
+    Lost,
 }
 
 /// How many answers there had been when somebody was seen waiting.
@@ -54,7 +77,7 @@ impl Waits {
         done
     }
 
-    pub fn begin(self: &Arc<Self>, agent: &AgentId) -> Wait {
+    pub fn begin(self: &Arc<Self>, agent: &AgentId, session: &TokenId) -> Wait {
         let number = self.change(agent, |calls| {
             calls.begun += 1;
             calls.waiting.push(calls.begun);
@@ -63,15 +86,32 @@ impl Waits {
         Wait {
             waits: Arc::clone(self),
             agent: agent.clone(),
+            session: session.clone(),
             number,
         }
     }
 
     /// The agent's turn is over, so no call of it waits any more, whatever the connection says.
-    pub fn turn_ended(&self, agent: &AgentId) {
+    pub fn turn_ended(&self, agent: &AgentId, is_cut_off: bool) {
         self.change(agent, |calls| {
+            if let Last::Sent(at, _) = &calls.last {
+                calls.last = if is_cut_off && at.elapsed() < GRACE {
+                    Last::Lost
+                } else {
+                    Last::Read
+                };
+            }
             calls.waiting.clear();
             calls.cut_off = None;
+        });
+    }
+
+    /// The agent does something else, so it has read what it was answered.
+    pub fn goes_on(&self, agent: &AgentId) {
+        self.change(agent, |calls| {
+            if let Last::Sent(..) = calls.last {
+                calls.last = Last::Read;
+            }
         });
     }
 
@@ -83,34 +123,57 @@ impl Waits {
     /// Whether a call of the agent waits. Takes a moment when one was cut off just now.
     pub fn waiting(&self, agent: &AgentId) -> Option<Before> {
         self.look(agent, |calls| {
-            (!calls.waiting.is_empty()).then_some(Before(calls.answered))
+            let waits = !calls.waiting.is_empty();
+            if waits {
+                Look::Found(Before(calls.answered))
+            } else {
+                calls.grace().map_or(Look::Nothing, Look::Again)
+            }
         })
     }
 
-    /// Whether a call that was seen waiting got its answer. Waits until it has, or until it is gone for good.
-    pub fn was_answered(&self, agent: &AgentId, before: Before) -> bool {
-        let answered = |calls: &Calls| (calls.answered > before.0).then_some(());
-        self.look(agent, answered).is_some()
+    /// What a call that was seen waiting came to. Waits until that is known.
+    pub fn answer(&self, agent: &AgentId, before: Before) -> Answer {
+        let found = self.look(agent, |calls| {
+            if calls.answered == before.0 {
+                return if calls.waiting.is_empty() {
+                    calls.grace().map_or(Look::Nothing, Look::Again)
+                } else {
+                    // It says when it ends.
+                    Look::Again(Duration::MAX)
+                };
+            }
+            match &calls.last {
+                Last::Read => Look::Found(Answer::Read),
+                Last::Lost => Look::Found(Answer::Lost),
+                Last::Sent(at, session) => match GRACE.checked_sub(at.elapsed()) {
+                    Some(left) => Look::Again(left),
+                    None => Look::Found(Answer::Sent(session.clone())),
+                },
+            }
+        });
+        found.unwrap_or(Answer::Lost)
     }
 
-    /// `None` once there is nothing and no call waits or may come again.
-    fn look<T>(&self, agent: &AgentId, find: impl Fn(&Calls) -> Option<T>) -> Option<T> {
+    fn look<T>(&self, agent: &AgentId, find: impl Fn(&Calls) -> Look<T>) -> Option<T> {
         let mut of = self.lock();
         loop {
-            let calls = of.get(agent)?;
-            if let Some(found) = find(calls) {
-                return Some(found);
-            }
-            // One that waits says when it ends, and one that was cut off may come again only so long.
-            let most = if calls.waiting.is_empty() {
-                calls.grace()?
-            } else {
-                Duration::MAX
+            let most = match find(of.get(agent)?) {
+                Look::Found(found) => return Some(found),
+                Look::Nothing => return None,
+                Look::Again(most) => most,
             };
             let woken = self.changed.wait_timeout(of, most);
             of = woken.unwrap_or_else(PoisonError::into_inner).0;
         }
     }
+}
+
+enum Look<T> {
+    Found(T),
+    Nothing,
+    /// When something changes, or after so long.
+    Again(Duration),
 }
 
 impl Wait {
@@ -120,6 +183,7 @@ impl Wait {
             // The turn may have ended without it, and then nobody reads the answer.
             if calls.leaves(self.number) {
                 calls.answered += 1;
+                calls.last = Last::Sent(Instant::now(), self.session.clone());
             }
         });
     }
@@ -148,29 +212,50 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_call_that_went_away_without_its_answer_does_not_count_as_answered() {
+    fn an_answer_counts_only_when_its_agent_went_on_after_it() {
         let (waits, agent) = (Arc::new(Waits::default()), AgentId::mint(1));
+        let session = TokenId::mint(1);
         assert_eq!(waits.waiting(&agent), None);
+        let seen = || {
+            let wait = waits.begin(&agent, &session);
+            (wait, waits.waiting(&agent).expect("it waits"))
+        };
 
-        let wait = waits.begin(&agent);
-        let before = waits.waiting(&agent).expect("it waits");
+        let (wait, before) = seen();
         wait.answered();
-        assert!(waits.was_answered(&agent, before));
         // It is over, so the next result has nobody who waits.
         assert_eq!(waits.waiting(&agent), None);
+        waits.goes_on(&agent);
+        waits.turn_ended(&agent, true);
+        assert_eq!(waits.answer(&agent, before), Answer::Read);
 
-        // The turn ends after somebody was seen waiting. What the open connection is answered then, nobody reads.
-        let wait = waits.begin(&agent);
-        let before = waits.waiting(&agent).expect("it waits");
-        waits.turn_ended(&agent);
+        let (wait, before) = seen();
         wait.answered();
-        assert!(!waits.was_answered(&agent, before));
+        waits.turn_ended(&agent, false);
+        assert_eq!(waits.answer(&agent, before), Answer::Read);
 
-        // One that is cut off after it was seen, and comes again in time.
-        let wait = waits.begin(&agent);
-        let before = waits.waiting(&agent).expect("it waits");
+        // The turn is stopped at the moment of the answer.
+        let (wait, before) = seen();
+        wait.answered();
+        waits.turn_ended(&agent, true);
+        assert_eq!(waits.answer(&agent, before), Answer::Lost);
+
+        // It was over before. What the open connection is answered then, nobody reads.
+        let (wait, before) = seen();
+        waits.turn_ended(&agent, true);
+        wait.answered();
+        assert_eq!(waits.answer(&agent, before), Answer::Lost);
+
+        // One is cut off after it was seen, and comes again in time.
+        let (wait, before) = seen();
         drop(wait);
-        waits.begin(&agent).answered();
-        assert!(waits.was_answered(&agent, before));
+        waits.begin(&agent, &session).answered();
+        waits.goes_on(&agent);
+        assert_eq!(waits.answer(&agent, before), Answer::Read);
+
+        // Nothing is heard of the agent afterwards.
+        let (wait, before) = seen();
+        wait.answered();
+        assert_eq!(waits.answer(&agent, before), Answer::Sent(session));
     }
 }

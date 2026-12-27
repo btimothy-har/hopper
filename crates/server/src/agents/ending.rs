@@ -23,7 +23,7 @@ pub(super) async fn end_step(
     let Caller::Operator { agent, .. } = &running.caller else {
         return Err(ApiError::internal("a step of nobody"));
     };
-    let wait = app.crew.waits.begin(agent);
+    let wait = app.crew.waits.begin(agent, &running.token);
     let (crew, caller) = (Arc::clone(&app.crew), running.caller.clone());
     let handed_in = blocking(move || match crew.end_step(&caller, step, &result) {
         Ok(blueprint) => Ok(Ok(blueprint)),

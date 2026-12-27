@@ -312,7 +312,8 @@ async fn turn_ended(
     Body(report): Body<TurnEnded>,
 ) -> Result<Json<Value>, ApiError> {
     if let Caller::Operator { agent, .. } = &running.caller {
-        app.crew.waits.turn_ended(agent);
+        let is_cut_off = matches!(report.how, Ending::Stopped | Ending::Failed);
+        app.crew.waits.turn_ended(agent, is_cut_off);
     }
     app.store(move |store| {
         let posts: Vec<&str> = report.posts.iter().map(Mark::as_str).collect();
@@ -356,6 +357,9 @@ async fn tool(
         Err(text) => ToolResult { text, failed: true },
         Ok(offered::Call::EndStep(wanted)) => ending::end_step(app, running, wanted).await?,
         Ok(wanted) => {
+            if let Caller::Operator { agent, .. } = &running.caller {
+                app.crew.waits.goes_on(agent);
+            }
             blocking(move || {
                 let from = tools::From {
                     session: &running.session,

@@ -129,9 +129,9 @@ impl Job {
         open(host, "POST", "/agent/v1/tool", &[key], Some(&body)).expect("a connection")
     }
 
-    fn turn_ends(&self) {
+    fn turn_ends(&self, how: &str) {
         let key = "Authorization: Bearer operator";
-        let ended = json!({"turn": "1", "posts": [], "how": "stopped", "answer": null});
+        let ended = json!({"turn": "1", "posts": [], "how": how, "answer": null});
         let host = &self.server.host;
         let answer = send(host, "POST", "/agent/v1/turn-ended", &[key], Some(&ended));
         assert_eq!(answer.expect("an answer").json(), json!({}));
@@ -547,7 +547,7 @@ fn a_result_is_told_once() {
     // One is still open when the agent's turn ends. Nobody reads what it is answered, so there is a post at once.
     let call = job.ends("ended", 3);
     job.is_checked(&call);
-    job.turn_ends();
+    job.turn_ends("stopped");
     is_over(3);
     let since = Instant::now();
     is_told(&[post(3)]);
@@ -570,6 +570,48 @@ fn a_result_is_told_once() {
     // Longer than any of these could still be posted after all.
     std::thread::sleep(Duration::from_secs(6));
     is_told(&[post(3), post(4)]);
+}
+
+#[test]
+fn a_result_is_posted_after_all_when_the_turn_was_stopped_as_it_was_answered() {
+    let job = Job::new();
+    let go = |step: usize| job.home.path(&format!("go-{step}"));
+    let steps = [1, 2, 3, 4].map(|step| waits(&go(step), &[]));
+    job.file_steps(&steps.each_ref().map(String::as_str));
+    let answered = |step: usize| {
+        let call = job.ends(&format!("end-{step}"), step);
+        job.is_checked(&call);
+        std::fs::write(go(step), "").expect("a file");
+        call.join().expect("joins").json();
+    };
+    // The agent goes on after the first and is stopped then. With the second one its turn is over as it should be.
+    answered(1);
+    job.good("operator", "read_blueprint", json!({}));
+    job.turn_ends("stopped");
+    answered(2);
+    job.turn_ends("finished");
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(job.told(), [""; 0]);
+
+    // Somebody stops it at the moment of the answer, so nobody can say whether the agent has it.
+    answered(3);
+    job.turn_ends("stopped");
+    let told = until("a post", || {
+        Some(job.told()).filter(|told| !told.is_empty())
+    });
+    let words = "Step 3 passed its check. Step 4 is open: see read_blueprint.";
+    assert_eq!(told, [words]);
+
+    // Its session ends at that moment, and no turn does.
+    answered(4);
+    let store = Store::open(&job.home.path("state/hopper.db")).expect("open");
+    store
+        .agent_ended(&AgentId::mint(2), "it was closed", 9)
+        .expect("ends");
+    let told = until("a second post", || {
+        Some(job.told()).filter(|told| told.len() > 1)
+    });
+    assert!(told[1].starts_with("Step 4 passed its check."), "{told:?}");
 }
 
 #[test]

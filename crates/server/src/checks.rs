@@ -6,7 +6,7 @@ use crate::crew::Crew;
 use crate::engines::{Runs, Work};
 use crate::machine::Ready;
 use crate::now;
-use crate::waits::Before;
+use crate::waits::{Answer, Before};
 use hopper_domain::blueprints::{
     Change, Evidence, Finding, Fix, Holding, Item, ItemAnswer, ItemId, ItemState, Judge, Judged,
     Mover, NewStep, Outcome, Report, Seen, Stage, Used, notices, record_name, stop_notice,
@@ -76,6 +76,8 @@ impl Crew {
             .store
             .end_blueprint_step(who, (step, result), &files, now())?;
         Ok(if done.is_new {
+            // The same call again would not be new, so this one comes after whatever was answered before.
+            self.waits.goes_on(own(who)?);
             self.checking(done.blueprint)
         } else {
             done.blueprint
@@ -114,14 +116,20 @@ impl Crew {
             };
             let (crew, operator) = (Arc::clone(self), operator.clone());
             let notice = stop_notice(judge, text.trim());
-            std::thread::spawn(move || crew.post_unless_answered(&operator, before, &notice));
+            std::thread::spawn(move || crew.post_unless_read(&operator, before, &notice));
         }
         Ok(self.checking(after))
     }
 
-    /// For when a call was seen waiting: it may still be cut off before it has its answer.
-    fn post_unless_answered(&self, operator: &AgentId, before: Before, text: &str) {
-        if self.waits.was_answered(operator, before) {
+    /// For when a call was seen waiting: it may still be cut off before its agent has read the answer.
+    fn post_unless_read(&self, operator: &AgentId, before: Before, text: &str) {
+        let is_read = match self.waits.answer(operator, before) {
+            Answer::Read => true,
+            Answer::Lost => false,
+            // An agent that thinks is as quiet as one that is gone, and the session tells them apart.
+            Answer::Sent(session) => self.store.still_valid(&session, now()).unwrap_or(true),
+        };
+        if is_read {
             return;
         }
         while matches!(
@@ -209,7 +217,7 @@ impl Crew {
             };
             let told = notices(&due.blueprint.blueprint, &after, Mover::Checker, "", "");
             if let (Some(operator), Some(before), Some(text)) = (operator, waiting, told.operator) {
-                crew.post_unless_answered(operator, before, &text);
+                crew.post_unless_read(operator, before, &text);
             }
         });
     }
