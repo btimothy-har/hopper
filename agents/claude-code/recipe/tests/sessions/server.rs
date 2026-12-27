@@ -1,44 +1,42 @@
 //! Real Claude Code in the built server, in real terminals that nobody is attached to.
 
 use crate::support;
-use crate::support::model::THE_LAST;
+use crate::support::model::{Model, THE_LAST};
 use hopper_claude_code::Recipe;
-use hopper_fake_engine::contract;
 use hopper_fake_engine::{Script, Step};
 use hopper_rig::{
     AfterStop, Agent, Binary, Rig, Server, is_running, programs_in, server_tests, until,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// With Claude Code's own folder.
-fn rig() -> Option<(Rig, Arc<contract::Rig>)> {
-    let (own, _) = support::set_up(&json!({}))?;
+/// With the model that all of its agents ask.
+fn rig() -> Option<(Rig, Model)> {
+    let (own, model) = support::set_up(&json!({}))?;
     let text = |value: &std::ffi::OsStr| value.to_str().expect("text").to_owned();
     let env: Vec<_> = own.env.iter().map(|(k, v)| (text(k), text(v))).collect();
     // A server that the system keeps running knows only what a login shell and the person's files say.
-    let model = env
+    let asks = env
         .iter()
         .filter(|(name, _)| name.starts_with("ANTHROPIC_"));
-    let model: BTreeMap<_, _> = model.cloned().collect();
+    let asks: BTreeMap<_, _> = asks.cloned().collect();
     let settings = own.folder.join("home/.claude/settings.json");
-    std::fs::write(settings, json!({ "env": model }).to_string()).expect("settings");
-    let own = Arc::new(own);
-    let rig = Rig::new(Binary::AsItShips, Recipe::NAME, &env, own.clone())?;
+    std::fs::write(settings, json!({ "env": asks }).to_string()).expect("settings");
+    let known_to = own.folder.join("home/.claude.json");
+    let rig = Rig::new(Binary::AsItShips, Recipe::NAME, &env, Arc::new(own))?;
     // On a Mac it keeps the machine awake with a helper that it starts and ends by itself.
     let rig = rig.comes_and_goes(&["caffeinate"]);
     // The person trusts their repository and the test's folder. Nothing says so for the copies of a repository.
-    let file = own.folder.join("home/.claude.json");
-    let known = std::fs::read_to_string(&file).expect("what it knows");
+    let known = std::fs::read_to_string(&known_to).expect("what it knows");
     let mut known: Value = serde_json::from_str(&known).expect("JSON");
     for folder in [&rig.repository, &rig.folder] {
         known["projects"][folder.display().to_string()] = json!({"hasTrustDialogAccepted": true});
     }
-    std::fs::write(file, known.to_string()).expect("a file");
-    Some((rig, own))
+    std::fs::write(known_to, known.to_string()).expect("a file");
+    Some((rig, model))
 }
 
 server_tests!(rig, AfterStop::WaitsForTyping);
@@ -55,7 +53,7 @@ const COMMIT: &str = "echo new > new.txt; git add new.txt; \
 
 #[test]
 fn a_closed_job_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
-    let Some((rig, _own)) = rig() else {
+    let Some((rig, _model)) = rig() else {
         return;
     };
     let server = rig.serve();
@@ -138,7 +136,7 @@ fn pid_in(file: &Path) -> u32 {
 
 #[test]
 fn an_agent_works_until_what_it_left_running_has_ended_and_a_closed_job_leaves_nothing() {
-    let Some((rig, _own)) = rig() else {
+    let Some((rig, _model)) = rig() else {
         return;
     };
     let server = rig.serve();
@@ -180,7 +178,7 @@ fn an_agent_works_until_what_it_left_running_has_ended_and_a_closed_job_leaves_n
 /// The person's Stop during a turn and between turns, each with a command and a subagent beside it.
 #[test]
 fn a_stopped_agent_leaves_nothing_running_and_goes_on_in_its_conversation() {
-    let Some((rig, _own)) = rig() else {
+    let Some((rig, _model)) = rig() else {
         return;
     };
     let server = rig.serve();
@@ -231,6 +229,137 @@ fn a_stopped_agent_leaves_nothing_running_and_goes_on_in_its_conversation() {
     }
 }
 
+/// The copies of subagents in a Job's folder.
+fn copies(job: &Agent<'_>) -> Vec<PathBuf> {
+    let folder = job.folder().join(".claude/worktrees");
+    let inside = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    let paths = inside.map(|entry| entry.path());
+    paths.filter(|path| path.is_dir()).collect()
+}
+
+/// The branch that a copy is on, which has the copy's name.
+fn branch_of(copy: &Path) -> String {
+    let name = copy.file_name().and_then(|name| name.to_str());
+    format!("worktree-{}", name.expect("a name"))
+}
+
+/// Restarts a Job, sees that it does nothing by itself, and answers with what it reads together with its next post.
+fn read_after_a_restart(job: &Agent<'_>, model: &Model, words: &str) -> String {
+    let folder = job.folder().display().to_string();
+    // Its Foreman asks the same model.
+    let asked = || {
+        let all = model
+            .requests()
+            .into_iter()
+            .map(|request| request.to_string());
+        all.filter(|request| request.contains(&folder))
+            .collect::<Vec<_>>()
+    };
+    let before = asked().len();
+    job.act("/restart");
+    job.reaches(&["idle", "done"]);
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(asked().len(), before, "a turn that nobody asked for");
+    job.answers(words);
+    asked()[before..].concat()
+}
+
+#[test]
+fn what_a_subagent_had_not_committed_when_its_agent_was_ended_waits_on_a_branch() {
+    let Some((rig, model)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+
+    for (case, in_a_turn, is_stopped) in [
+        ("stopped in a turn", true, true),
+        ("stopped between turns", false, true),
+        ("restarted in a turn", true, false),
+    ] {
+        let file = |name: &str| rig.folder.join(format!("{name} {case}"));
+        let half = format!("echo half > half.txt; {}", lasting(300, &file("its")));
+        let mut steps = vec![subagent(&half)];
+        if in_a_turn {
+            steps.push(shell(&lasting(300, &file("own"))));
+        }
+        let last = format!("handed out, {case}");
+        job.tell(&Script::then_say(steps, &last));
+        pid_in(&file("its"));
+        if in_a_turn {
+            pid_in(&file("own"));
+        } else {
+            let says = |entry: &Value| entry["text"] == last;
+            until("the end of the turn", || {
+                job.transcript().iter().any(says).then_some(())
+            });
+        }
+        let copies_then = copies(&job);
+        let [copy] = &copies_then[..] else {
+            panic!("{case}: {copies_then:?}");
+        };
+        if is_stopped {
+            job.act("/stop");
+        }
+        let read = read_after_a_restart(&job, &model, &format!("back again, {case}"));
+
+        let branch = branch_of(copy);
+        assert!(
+            read.contains(&format!("git merge --squash {branch}")),
+            "{case}"
+        );
+        let git = |args: &[&str]| rig.git(&rig.repository, args);
+        assert_eq!(
+            git(&["show", &format!("{branch}:half.txt")]).trim(),
+            "half",
+            "{case}"
+        );
+        assert_eq!(copies(&job), Vec::<PathBuf>::new(), "{case}");
+    }
+}
+
+#[test]
+fn only_a_copy_whose_work_cannot_be_committed_stays_and_the_agent_is_told_where() {
+    let Some((rig, model)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    let [idle, busy] = ["idle", "busy"].map(|name| rig.folder.join(name));
+    let half = format!("echo half > half.txt; {}", lasting(300, &busy));
+    let steps = [subagent(&lasting(300, &idle)), subagent(&half)];
+    job.tell(&Script::then_say(steps, "handed out"));
+    pid_in(&idle);
+    pid_in(&busy);
+    job.act("/stop");
+    let (changed, unchanged): (Vec<_>, Vec<_>) = copies(&job)
+        .into_iter()
+        .partition(|copy| copy.join("half.txt").exists());
+    let ([changed], [unchanged]) = (&changed[..], &unchanged[..]) else {
+        panic!("{changed:?} {unchanged:?}");
+    };
+    // As a git that was killed in the middle of a commit leaves it.
+    let own = rig.git(changed, &["rev-parse", "--absolute-git-dir"]);
+    std::fs::write(Path::new(own.trim()).join("index.lock"), "").expect("a lock");
+
+    let read = read_after_a_restart(&job, &model, "back again");
+    assert!(read.contains(&format!("What it changed is only in {}", changed.display())));
+    assert_eq!(copies(&job), std::slice::from_ref(changed));
+    assert!(changed.join("half.txt").exists());
+    let id = unchanged
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a name");
+    let id = id.trim_start_matches("agent-");
+    assert!(!read.contains(&format!("Your subagent {id}")));
+    let branches = rig.git(&rig.repository, &["branch", "--format=%(refname:short)"]);
+    assert!(!branches.contains(&branch_of(unchanged)), "{branches}");
+}
+
 fn ours(tool: &str, arguments: Value) -> Step {
     Step::Call {
         tool: tool.to_owned(),
@@ -270,7 +399,7 @@ fn step_ends(job: &Agent<'_>) -> Vec<(String, bool)> {
 
 #[test]
 fn a_step_does_not_end_while_something_still_runs() {
-    let Some((rig, _own)) = rig() else {
+    let Some((rig, _model)) = rig() else {
         return;
     };
     let server = rig.serve();

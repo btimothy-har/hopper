@@ -210,6 +210,7 @@ let prompt: string | undefined;
 let folder = "";
 let conversation = "";
 let fetching = false;
+let leftIsPutAway: Promise<unknown> = Promise.resolve();
 
 /** Posts that were handed to Claude Code and have not entered a turn. */
 const holding = new Map<string, string>();
@@ -318,7 +319,8 @@ async function open($: Claude): Promise<void> {
   if (brief.state) await write($, brief.state);
   if (fetching) return;
   fetching = true;
-  fetchPosts($).catch(() => {});
+  // The turn of the first post reads where the work of cut off subagents is.
+  leftIsPutAway.then(() => fetchPosts($)).catch(() => {});
 }
 
 /** Waits for the conversation that follows one that was left, since nothing tells of its start. */
@@ -339,6 +341,9 @@ async function start($: Claude): Promise<void> {
   subagents.effort = (await $.env.get("HOPPER_SUBAGENT_EFFORT")) || undefined;
   const path = await $.env.get("HOPPER_PROMPT");
   if (path) prompt = await $.fs.read(path, { offset: 0, length: (await $.fs.stat(path)).size });
+  folder = await $.session.cwd();
+  // Work is saved also while no server answers. Outside git there is none.
+  leftIsPutAway = putAwayLeft($).catch(() => {});
   await open($);
 }
 
@@ -428,8 +433,13 @@ async function git($: Claude, cwd: string, ...args: string[]): Promise<string> {
   return stdout.trim();
 }
 
-/** The commit that each copy began at, by the copy's path. */
-const began = new Map<string, string>();
+/** The copies that this session made. */
+const made = new Set<string>();
+
+/** Where the copies are made for whoever works in `from`. The recipe says the same to the server. */
+async function copiesIn($: Claude, from: string): Promise<string> {
+  return `${await git($, from, "rev-parse", "--show-toplevel")}/.claude/worktrees`;
+}
 
 /**
  * Makes a subagent's copy where Claude Code makes them for an ordinary repository. In a git worktree, as every agent of
@@ -437,14 +447,13 @@ const began = new Map<string, string>();
  */
 async function isolate($: Claude, from: string, name: string): Promise<{ path: string }> {
   const flat = name.replaceAll("/", "+");
-  const parent = `${await git($, from, "rev-parse", "--show-toplevel")}/.claude/worktrees`;
+  const parent = await copiesIn($, from);
   const copy = { path: `${parent}/${flat}`, vcs: "hopper", branch: `worktree-${flat}` };
-  if (began.has(copy.path)) return copy;
-  const start = await git($, from, "rev-parse", "HEAD");
+  if (made.has(copy.path)) return copy;
   // Or the copies would pass for changes of the agent's.
   await $.fs.write(`${parent}/.gitignore`, "*\n");
-  await git($, from, "worktree", "add", "-q", "-b", copy.branch, copy.path, start);
-  began.set(copy.path, start);
+  await git($, from, "worktree", "add", "-q", "-b", copy.branch, copy.path, "HEAD");
+  made.add(copy.path);
   return copy;
 }
 
@@ -469,15 +478,24 @@ async function commit($: Claude, copy: string): Promise<void> {
   else await git($, copy, "-c", NAME, "-c", EMAIL, "commit", "-q", "-m", LEFT);
 }
 
+/** Whether a copy has a commit that would be lost with its branch. Other subagents' branches can go at any moment too. */
+async function hasWork($: Claude, copy: string): Promise<boolean> {
+  const agents = await git($, folder, "rev-parse", "HEAD");
+  const kept = [agents, "--exclude=worktree-*", "--branches", "--remotes"];
+  const argv = ["git", "rev-list", "-n1", "HEAD", "--not", ...kept];
+  const { exitCode, stdout } = await $.process.run(argv, { cwd: copy });
+  return exitCode !== 0 || stdout.trim() !== "";
+}
+
 /** Takes a copy away when a branch has all of it, and says where its work is. Without any work the branch goes too. */
 async function put($: Claude, copy: string): Promise<string | undefined> {
   try {
     await commit($, copy);
     const branch = await git($, copy, "symbolic-ref", "--short", "HEAD");
+    const isUnchanged = !(await hasWork($, copy));
     // Twice, since Claude Code may not have unlocked it yet.
-    const isUnchanged = (await git($, copy, "rev-parse", "HEAD")) === began.get(copy);
     await git($, folder, "worktree", "remove", "--force", "--force", copy);
-    began.delete(copy);
+    made.delete(copy);
     if (isUnchanged) {
       await git($, folder, "branch", "-q", "-D", branch);
       return undefined;
@@ -500,6 +518,27 @@ async function putAwayOf($: Claude, agentId: string): Promise<string | undefined
   if (isIts || commands.some((id) => started.get(id) === agentId)) return undefined;
   copies.delete(agentId);
   return put($, copy);
+}
+
+/**
+ * Puts away the copies of subagents that were cut off with an earlier session, and tells the agent without starting a
+ * turn. That session had no time for it, or no warning. Nothing of it runs any more, and only the disk knows of them.
+ */
+async function putAwayLeft($: Claude): Promise<void> {
+  const start = `worktree ${await copiesIn($, folder)}/agent-`;
+  const listed = await git($, folder, "worktree", "list", "--porcelain");
+  for (const line of listed.split("\n").filter((each) => each.startsWith(start))) {
+    const copy = line.slice("worktree ".length);
+    // Somebody at the terminal can be quicker than this.
+    if (made.has(copy)) continue;
+    const where = await put($, copy);
+    if (where === undefined) continue;
+    await write(
+      $,
+      `Your subagent ${line.slice(start.length)} had not finished when your program was ended, and it does not go on, ` +
+        `so its work may be half done. ${where}`,
+    );
+  }
 }
 
 // ---- What goes on beside the turn ----
