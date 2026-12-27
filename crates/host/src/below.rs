@@ -5,11 +5,12 @@
 //! go of both by the time somebody looks is not found.
 
 use crate::run::{CommandRunner, RunOptions, SystemRunner};
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-/// When a program started, as the system writes it. An id is given to another program once its own has ended, and the
-/// two together never are.
+/// When a program started, as the system writes it. Linux counts from the start of the machine, so there it says which
+/// start of it that was. An id is given to another program once its own has ended, and the two together never are.
 type Born = String;
 
 /// Every program that runs, by its id.
@@ -54,6 +55,24 @@ impl Tree {
         }
         tree.grow(&running);
         Ok(tree)
+    }
+
+    /// For another process to end later. An id is worth nothing without the start beside it.
+    pub(crate) fn to_text(&self) -> String {
+        json!(self.0).to_string()
+    }
+
+    pub(crate) fn from_text(text: &str) -> Result<Self, String> {
+        let noted = serde_json::from_str(text);
+        noted
+            .map(Self)
+            .map_err(|_| "what was noted of its programs cannot be read".to_owned())
+    }
+
+    /// Notes what those in it have started since. It has to happen before they end: nothing leads to it afterwards.
+    pub(crate) fn follow(&mut self) -> Result<(), String> {
+        self.grow(&running()?);
+        Ok(())
     }
 
     pub(crate) fn add(&mut self, other: Self) {
@@ -155,14 +174,21 @@ fn session_of(id: libc::pid_t) -> libc::pid_t {
 /// One that is dead and that nobody has waited for does not count.
 fn running() -> Result<Running, String> {
     if cfg!(target_os = "linux") {
-        let all = std::fs::read_dir("/proc").map_err(|e| format!("/proc cannot be read: {e}"))?;
+        let unreadable = |e| format!("/proc cannot be read: {e}");
+        let all = std::fs::read_dir("/proc").map_err(unreadable)?;
+        let boot =
+            std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map_err(unreadable)?;
         // One that ends while this looks has no file any more.
         let stats = all.flatten().filter_map(|entry| {
             let id = entry.file_name().to_str()?.parse().ok()?;
             Some((id, std::fs::read_to_string(entry.path().join("stat")).ok()?))
         });
         return Ok(stats
-            .filter_map(|(id, stat)| Some((id, of_stat(&stat)?)))
+            .filter_map(|(id, stat)| {
+                let mut program = of_stat(&stat)?;
+                program.born = format!("{} {}", boot.trim(), program.born);
+                Some((id, program))
+            })
             .collect());
     }
     let options = RunOptions {
@@ -233,6 +259,27 @@ mod tests {
         child.kill().expect("kill");
         child.wait().expect("wait");
         assert!(still_runs);
+    }
+
+    #[test]
+    fn what_one_process_noted_another_one_ends() {
+        let (mut child, id) = sleeper();
+        let noted = Tree::of(id).expect("a look").to_text();
+        let mut told = Tree::from_text(&noted).expect("what was noted");
+        // The test is its parent, and has to wait for it before it is gone.
+        let waited = std::thread::spawn(move || child.wait());
+        assert_eq!(told.end(SHORT), Ok(()));
+        assert!(!waited.join().expect("a wait").expect("wait").success());
+        assert!(Tree::from_text("[1]").is_err());
+
+        // The same id at another start, such as after another boot, is of another program.
+        let (mut other, id) = sleeper();
+        let text = json!({ id.to_string(): "another boot" }).to_string();
+        let mut told = Tree::from_text(&text).expect("what was noted");
+        assert_eq!(told.end(SHORT), Ok(()));
+        assert!(other.try_wait().expect("a look").is_none());
+        other.kill().expect("kill");
+        other.wait().expect("wait");
     }
 
     /// An agent can have Hopper end agents, itself among them.
