@@ -1551,3 +1551,39 @@ fn a_foreman_is_refused_nothing_before_the_server_has_answered_and_gets_its_rule
     };
     assert_eq!((wrote[0], wrote[1], refused, rules), (true, true, 0, 1));
 }
+
+/// What is refused until the server has answered are the agent's own writes, not the saving that its start does.
+#[test]
+fn what_a_subagent_left_is_saved_at_a_start_before_the_server_has_answered() {
+    let Some((mut rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    rig.role = Role::Operator;
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let copy = work.join(".claude/worktrees/agent-a1");
+    let at = copy.display().to_string();
+    git(
+        &work,
+        &["worktree", "add", "-q", "-b", "worktree-agent-a1", &at],
+    );
+    std::fs::write(copy.join("half.txt"), "half").expect("a file");
+    let server = StandIn::start();
+    server.set_down(true);
+    let mut run = rig.run(server, None);
+    until(&run, "the end of the copy", || !copy.exists());
+    assert!(run.server.heard().is_empty(), "the server has answered");
+    let saved = ("worktree-agent-a1".to_owned(), "A\thalf.txt".to_owned());
+    assert_eq!(left(&work), [saved]);
+
+    run.server.set_down(false);
+    let post = run.server.post(&Script::say("Read it.").words());
+    run.end_of(&post);
+    let read = model
+        .requests()
+        .into_iter()
+        .find(|request| !is_judge(request));
+    let read = read.expect("a turn").to_string();
+    let merge = "git merge --squash worktree-agent-a1";
+    assert_eq!(read.matches(merge).count(), 1, "{read}");
+}
