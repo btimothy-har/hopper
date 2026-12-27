@@ -48,6 +48,10 @@ pub enum ChangeBody {
     ChannelChanged {
         conversation_id: i64,
     },
+    /// A new summary for the person took the place of the last one of a channel.
+    SummaryChanged {
+        conversation_id: i64,
+    },
     /// The person read a conversation, perhaps on another screen.
     Read {
         conversation_id: i64,

@@ -104,6 +104,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 110. [Claiming a ticket that is assigned to another Job](110-claiming-a-ticket-that-is-assigned-to-another-job.md)
 - 111. [A person releasing what an agent holds](111-a-person-releasing-what-an-agent-holds.md)
 - 112. [Which machine a worksite is on](112-which-machine-a-worksite-is-on.md)
+- 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 
 ### crates/engine
 
@@ -160,6 +161,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 57. [The server starts Herdr's core when none runs, and never stops or restarts one](057-the-server-starts-herdrs-core-when-none-runs-and-never-stops.md)
 - 104. [An agent's environment is handed to its launcher, and Herdr's core never gets it](104-an-agents-environment-is-handed-to-its-launcher-and-herdrs.md)
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
+- 119. [A leash starts before its program](119-a-leash-starts-before-its-program.md)
 
 ### crates/host/src/git
 
@@ -186,6 +188,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 10. [The TypeScript shapes are written by hand and checked by examples](010-the-typescript-shapes-are-written-by-hand-and-checked-by.md)
 - 11. [The live feed always says where it stands first](011-the-live-feed-always-says-where-it-stands-first.md)
 - 34. [A mention is an agent's id and never its name](034-a-mention-is-an-agents-id-and-never-its-name.md)
+- 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 
 ### crates/server
 
@@ -240,6 +243,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 105. [A level of a Job without a model takes Default's](105-a-level-of-a-job-without-a-model-takes-defaults.md)
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
+- 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 
 ### crates/store
 
@@ -261,6 +265,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 88. [A file with a post is kept beside the store, and an agent opens it by its path](088-a-file-with-a-post-is-kept-beside-the-store-and-an-agent.md)
 - 91. [Older posts of a channel are folded into one running summary](091-older-posts-of-a-channel-are-folded-into-one-running-summary.md)
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
+- 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 
 ### web
 

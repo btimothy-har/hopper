@@ -19,8 +19,9 @@ pub use agents::{
 pub use blueprints::{ActOnBlueprint, Blueprint, BlueprintsResponse};
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
-    Attachment, Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead,
-    OpenChannel, Post, PostsResponse, Progress, Receipt, WritePost,
+    Attachment, ChannelSummary, ChannelSummaryResponse, Conversation, ConversationKind,
+    ConversationsResponse, EditChannel, MarkRead, OpenChannel, Post, PostsResponse, Progress,
+    Receipt, WritePost,
 };
 pub use people::{JobRef, Person};
 pub use scratchpad::{EntriesResponse, Entry};

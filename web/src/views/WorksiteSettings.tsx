@@ -203,10 +203,13 @@ export function WorksiteDialog({
         label="Set-up command"
         hint={
           "Runs on the machine that Hopper runs on, as you, with your login shell's variables, in each new " +
-          "working copy of this worksite. /bin/sh runs it at the top of the copy for at most ten minutes; " +
-          "if it fails, the Job does not start. It also gets HOPPER_COPY (the copy), HOPPER_WORK_DIR (the " +
-          "folder the Job works in), HOPPER_BRANCH (the Job's branch) and HOPPER_MAIN (your own checkout). " +
-          "Leave it empty to run nothing."
+          "working copy of this worksite, and in a Foreman's checkout when that is made. /bin/sh runs it at " +
+          "the top of the copy or checkout for at most ten minutes. If it fails, a Job does not start; a " +
+          "Foreman starts all the same and is told. It also gets HOPPER_COPY (the copy or checkout), " +
+          "HOPPER_WORK_DIR (the folder in it that is worked in), HOPPER_MAIN (your own checkout), " +
+          "HOPPER_BRANCH and HOPPER_JOB (the Job's branch and name) and HOPPER_FOREMAN (1 for a Foreman). " +
+          "What does not apply is empty. Files it leaves that git does not ignore keep a Foreman's checkout " +
+          "from being brought up to date. Leave it empty to run nothing."
         }
       >
         <textarea

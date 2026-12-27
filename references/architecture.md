@@ -74,7 +74,7 @@ one mechanism then covers every engine, and a person can still look inside.
 ## The engine contract
 
 Hopper supports Claude Code and omp alike. A scripted fake engine is for the tests (`crates/engine/fake`).
-[The engines' text](../docs/engines.md) has what a running session says to the server.
+[The engines' text](engines.md) has what a running session says to the server.
 
 The recipe implements `Engine` (`crates/engine/src/contract.rs`) and is linked into the binary. It is a small crate in
 the engine's own folder, and outside that folder only the crate's name says which engine it is.
@@ -87,7 +87,7 @@ the engine's own folder, and outside that folder only the crate's name says whic
 | `files` | The files its sessions read |
 | `command` | The program, settings and files that start or resume a session. Herdr runs it |
 | `transcript` | Entries in Hopper's own format, for the session view |
-| `run_once` | A prompt and a JSON schema, for a check or the summary of a channel. Answers with a result that fits, or an error |
+| `run_once` | A prompt and a JSON schema, for a check or either summary of a channel. Answers with a result that fits, or an error |
 
 The adapter runs inside the session and asks the server. The server never calls it, so a session opens no port. It
 sends `session` at the start and whenever the conversation changes, and gets the role's tools, guards and prompt text.
@@ -135,7 +135,7 @@ has, the person's plugins and a person who is signed out.
 
 An empty cell means that nothing is written here about that stop for that engine, and not that there is none. In omp's
 column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS, and [the headless
-proof](../docs/headless-proof.md) has what happened.
+proof](headless-proof.md) has what happened.
 
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow
 keys.
@@ -152,6 +152,9 @@ keys.
 - **File:** what the person sends with a post. Its bytes are beside the store. They go 30 days after their last use,
   and not while a ticket that is not closed has the file (decision 88).
 - **Summary:** what the older posts of a channel come to, for its Foremen. The posts stay (decision 91).
+- **Channel summary:** what the person sees when they come back to a channel: what waits on them, what happened and what
+  was decided. Each is written anew by a run of its own and takes the place of the last one (decision 116). No page of
+  the web app shows it yet.
 - **Scratchpad:** private to the Foreman. The person can read it from that agent's page.
 - **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
   can.
