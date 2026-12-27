@@ -74,23 +74,23 @@ pub fn assign(
     }
     let job = request.job;
     if !job.open {
-        return Err(Refusal::conflict(format!("job {} is closed", job.id)));
+        return Err(Refusal::conflict(format!("Job {} is closed", job.id)));
     }
     if !job.in_worksite {
         return Err(Refusal::invalid(format!(
-            "job {} works in another worksite than ticket {number}",
+            "Job {} works in another worksite than ticket {number}",
             job.id
         )));
     }
     if caller.floor().is_some_and(|floor| *floor != job.floor) {
         return Err(Refusal::forbidden(
-            "a foreman may assign tickets only to its own jobs",
+            "a Foreman may assign tickets only to its own Jobs",
         ));
     }
     check_same_floor(ticket, caller)?;
     if ticket.standing == Standing::New {
         return Err(Refusal::conflict(format!(
-            "ticket {number} is new: promote it to ready first"
+            "ticket {number} is new: promote it first"
         )));
     }
     if let Some(hold) = ticket.standing.hold() {
@@ -164,6 +164,6 @@ fn check_may_assign(caller: &Caller) -> Result<(), Refusal> {
     if caller.runs_the_board() {
         Ok(())
     } else {
-        Err(Refusal::forbidden("an operator may not assign tickets"))
+        Err(Refusal::forbidden("an Operator may not assign tickets"))
     }
 }

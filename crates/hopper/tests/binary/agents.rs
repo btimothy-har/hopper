@@ -489,7 +489,7 @@ fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
         (
             "post",
             json!({"channel": "general", "text": "hi"}),
-            "operator",
+            "Operator",
         ),
         ("list_channels", json!({}), "no such tool"),
         ("rm", json!({}), "no such tool"),
@@ -682,7 +682,7 @@ fn a_foreman_written_to_in_a_ticket_is_told_to_answer_there() {
         );
         assert_eq!(crew.heard(words), 1);
     };
-    let hint = "The person reads your answer there, not in this chat: write it with post.";
+    let hint = "(Answer it there with post, and not in this chat.)";
     // Its direct line is that chat.
     post(line_of(&server, &foreman()), "in the line");
     assert_eq!(crew.heard(hint), 0);

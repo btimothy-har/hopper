@@ -20,6 +20,8 @@ const ADAPTER: &str = "omp/adapter.ts";
 const SESSION: &str = "omp/session.yml";
 const FOREMAN: &str = "omp/foreman.yml";
 const FOREMAN_PROMPT: &str = "omp/foreman-prompt.md";
+/// The folder with the skills that only a Foreman gets.
+const FOREMAN_SKILLS: &str = "omp/foreman";
 const SUBAGENTS: &str = "omp/subagents.ts";
 const SUBAGENTS_CODE: &str = include_str!("../../adapter/subagents.ts");
 const SUBAGENT_EFFORT: &str = "omp/subagent-effort.yml";
@@ -273,7 +275,7 @@ impl Engine for Recipe {
                 contents: DEVILS_ADVOCATE.as_bytes(),
             },
         ];
-        let skills = skill_files!("code", include_bytes!("../driving.md"));
+        let skills = skill_files!(every: "code", foreman: "omp/foreman", driving: include_bytes!("../driving.md"));
         own.into_iter()
             .chain(skills)
             .chain(rules::files())
@@ -305,6 +307,8 @@ impl Engine for Recipe {
                 file(FOREMAN),
                 "--system-prompt-template".to_owned(),
                 file(FOREMAN_PROMPT),
+                "--plugin-dir".to_owned(),
+                file(FOREMAN_SKILLS),
             ]),
             Role::Operator => {}
         }

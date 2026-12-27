@@ -22,7 +22,7 @@ pub fn check_worksite(caller: &Caller, worksite: &WorksiteKey) -> Result<(), Ref
         Ok(())
     } else {
         Err(Refusal::forbidden(
-            "an operator reaches only the tickets of its own worksite",
+            "an Operator reaches only the tickets of its own worksite",
         ))
     }
 }
@@ -71,7 +71,7 @@ pub fn may_edit(caller: &Caller, worksite: &WorksiteKey, only_labels: bool) -> R
     check_worksite(caller, worksite)?;
     if !only_labels && !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "an operator may change a ticket's labels only",
+            "an Operator may change a ticket's labels only",
         ));
     }
     Ok(())

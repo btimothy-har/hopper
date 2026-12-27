@@ -14,7 +14,7 @@ use hopper_host::terminals::{End, News, Session, State};
 use hopper_protocol::{JobRef, Person};
 use hopper_store::{AgentRecord, Run, StoreError, TicketFilter};
 use std::collections::HashMap;
-use std::sync::{Arc, MutexGuard, TryLockError};
+use std::sync::{Arc, TryLockError};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
@@ -176,14 +176,15 @@ impl Crew {
         let (crew, agent) = (Arc::clone(self), agent.clone());
         std::thread::spawn(move || {
             std::thread::sleep(pause);
-            let mine = crew.lock_of(&agent);
-            crew.look_after(&agent, &session, lock(&mine));
+            let mine = crew.locks_of(&agent);
+            let _looking = mine.look.take();
+            crew.look_after(&agent, &session);
         });
     }
 
-    /// Deals with a session that seems to be gone. What was heard may be older than what the last one who held the agent
-    /// did, so both sides are asked again.
-    fn look_after(&self, agent: &AgentId, session: &SessionId, held: MutexGuard<'_, ()>) {
+    /// Deals with a session that seems to be gone. The caller holds the agent's `look`, and what was heard may be older
+    /// than what the last one who held it did, so both sides are asked again.
+    fn look_after(self: &Arc<Self>, agent: &AgentId, session: &SessionId) {
         let Ok(record) = self.store.agent(agent) else {
             return;
         };
@@ -204,13 +205,15 @@ impl Crew {
                     End::Exited(0) => String::new(),
                     _ => self.last_line(session),
                 };
-                self.ended(agent, held, &format!("{}{last}", why_it_ended(end)));
+                let why = printable_line(&format!("{}{last}", why_it_ended(end)));
+                // Also when the store fails now: the next news of all sessions has it looked after again.
+                let _ = self.store.agent_ended(agent, &why, now());
             }
             // The machine or what holds the terminals was restarted. The agent did nothing wrong, so it goes on.
             None | Some(State::Gone(End::Lost)) => {
                 let _ = self.machine.end(session);
                 if self.store.run_again(&Caller::Human, agent, now()).is_ok() {
-                    self.launch(agent, held);
+                    self.launch_soon(agent);
                 }
             }
             Some(_) => {}

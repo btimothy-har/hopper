@@ -32,72 +32,70 @@ const BEGINNINGS: [&str; 22] = [
 /// As short as a key of a known form may be, its beginning included.
 const SHORTEST: usize = 16;
 
-/// What a word of a name ends with when the name's value is a key, such as `PGPASSWORD` and `authtoken`.
-const TELLING: [&str; 17] = [
-    "token",
+/// Wherever one of these stands in a name, its value is a key, and nothing else in the name changes that. `auth` and
+/// `cred` are strong too, and have a rule of their own, since `author` and `credit` say nothing of a key.
+const STRONG: [&str; 7] = [
     "secret",
-    "secrets",
     "password",
-    "passwords",
     "passwd",
     "passphrase",
-    "credential",
-    "credentials",
-    "cred",
-    "creds",
-    "authorization",
-    "apikey",
-    "apikeys",
-    "authkey",
-    "secretkey",
-    "privatekey",
+    "pwd",
+    "token",
+    "private",
 ];
-/// What a longer name ends with when its value is a key. Alone these are the folder a shell is in, a test that passed,
-/// or any key at all.
-const TELLING_LAST: [&str; 8] = ["key", "keys", "pass", "pwd", "pat", "auth", "psk", "jwt"];
-/// Words that end like one of those and are none of them.
-const OTHERS: [&str; 8] = [
-    "oldpwd", "bypass", "compass", "monkey", "hotkey", "turkey", "hockey", "donkey",
+/// A word of a name that is one of these, or ends with one, says that the value is a key.
+const WEAK: [&str; 4] = ["key", "keys", "pass", "pw"];
+/// The same, for what is too short to look for at the end of a word.
+const WEAK_ALONE: [&str; 3] = ["pat", "psk", "jwt"];
+/// Words that end like a weak one and are none.
+const OTHERS: [&str; 7] = [
+    "bypass", "compass", "monkey", "hotkey", "turkey", "hockey", "donkey",
 ];
-/// What a name ends with that is about a key, and whose value is none: `TOKEN_COUNT` or `PASSWORD_FILE`.
+/// What a name with a weak word ends with when its value is no key, such as `SSH_KEY_PATH`.
 const ABOUT: [&str; 18] = [
     "count", "limit", "length", "size", "total", "used", "usage", "file", "path", "dir", "type",
     "name", "id", "ttl", "timeout", "expires", "expiry", "columns",
 ];
 
-/// Whether the name of a variable, a field or an option says that its value is a key. In doubt it does, since a value
-/// that is hidden for nothing costs less than a key that is shown.
+/// Whether the name of a variable, a field or an option says that its value is a key. It is a guess that leans one way:
+/// a value that is hidden for nothing costs less than a key that is shown.
 pub fn names_a_key(name: &str) -> bool {
-    let mut words = words(name);
-    // `PASSWORD_2` is another password.
-    while words.last().is_some_and(|word| word.chars().all(is_digit)) {
-        words.pop();
-    }
-    let Some(last) = words.last().map(String::as_str) else {
-        return false;
-    };
-    if ABOUT.contains(&last) {
+    // The folders of a shell. Hidden wherever they turn up, they would take the paths out of a whole record.
+    if name == "PWD" || name == "OLDPWD" {
         return false;
     }
-    let is_variable = !name.chars().any(|c| c.is_ascii_lowercase());
-    let ends_so = |word: &str| TELLING_LAST.iter().any(|end| word.ends_with(end));
-    let says_so = match last {
-        "tokens" => is_variable && !words.iter().any(|word| word == "max" || word == "min"),
-        last if words.len() == 1 && TELLING_LAST.contains(&last) => false,
-        last if TELLING_LAST.contains(&last) => true,
-        // Written together, as in `SSHPASS`.
-        last => is_variable && ends_so(last) && !OTHERS.contains(&last),
+    let words = words(name);
+    let is_strong = |word: &String| {
+        STRONG.iter().any(|strong| word.contains(strong))
+            || word
+                .replace("authoriz", "auth")
+                .replace("author", "")
+                .contains("auth")
+            || word.contains("credential")
+            || word.ends_with("cred")
+            || word.ends_with("creds")
     };
-    // Something may come after it, as in `SECRET_KEY_BASE`.
-    says_so
-        || words
+    let is_weak = |word: &String| {
+        let word = word.as_str();
+        WEAK_ALONE.contains(&word)
+            || WEAK.iter().any(|weak| word.ends_with(weak)) && !OTHERS.contains(&word)
+    };
+    let is_about = words
+        .last()
+        .is_some_and(|last| ABOUT.contains(&last.as_str()));
+    words.iter().any(is_strong) || !is_about && words.iter().any(is_weak)
+}
+
+/// Whether `value` is a key, going by the name it has. A number is left alone, such as a count of tokens, or of tests
+/// that passed. Nothing is counted in passwords and secrets, so a number there is one.
+pub fn is_a_key(name: &str, value: &str) -> bool {
+    let is_number = value.chars().all(is_digit);
+    let never_counts = |word: &String| {
+        ["password", "passwd", "passphrase", "secret", "pwd"]
             .iter()
-            .any(|word| TELLING.iter().any(|end| word.ends_with(end)))
-        || is_variable
-            && words
-                .iter()
-                .skip(1)
-                .any(|word| word == "key" || word == "keys")
+            .any(|one| word.contains(one))
+    };
+    names_a_key(name) && (!is_number || words(name).iter().any(never_counts))
 }
 
 /// `openaiApiKey`, `OPENAI_API_KEY` and `openai-api-key` have the same words.
@@ -270,12 +268,14 @@ fn named(text: &str) -> Found {
         let inner = &rest[quote..];
         let end = quoted(inner, rest[..quote].chars().last()?, quote - 1);
         let is_variable = inner.starts_with(['$', '{']);
-        return (end >= 4 && !is_variable).then_some((at + quote, end));
+        let is_key = end >= 4 && !is_variable && is_a_key(name, &inner[..end]);
+        return is_key.then_some((at + quote, end));
     }
     // A variable as a shell sets it, or as `env` prints it, where anything but a space may be in the value.
     if is_shell && name.chars().all(|c| !c.is_ascii_lowercase()) {
         let end = length(rest, |c| !c.is_whitespace() && !"\"'`\\".contains(c));
-        return (end > 0 && !rest.starts_with('$')).then_some((at, end));
+        let is_key = end > 0 && !rest.starts_with('$') && is_a_key(name, &rest[..end]);
+        return is_key.then_some((at, end));
     }
     let end = length(rest, |c| {
         !c.is_whitespace() && !"\"'`,;&|<>()[]{}\\$".contains(c)
@@ -285,7 +285,7 @@ fn named(text: &str) -> Found {
     let is_key = end >= 4 && value.contains(is_digit)
         || is_option && end >= 4
         || end >= 8 && !value.contains("::") && !rest[end..].starts_with(['(', '<']);
-    is_key.then_some((at, end))
+    (is_key && is_a_key(name, value)).then_some((at, end))
 }
 
 #[cfg(test)]
@@ -363,84 +363,47 @@ mod tests {
     }
 
     #[test]
-    fn names_say_it_in_many_ways() {
-        for name in [
-            "PGPASSWORD",
-            "DB_PASS",
-            "SECRET_KEY_BASE",
-            "MYSQL_PWD",
-            "API_KEYS",
-            "DB_PASSWORD",
-            "OPENAI_API_KEY",
-            "OPENAI_KEY_PROD",
-            "openaiApiKey",
-            "accessToken",
-            "authtoken",
-            "client-secret",
-            "API_TOKENS",
-            "Password",
-            "AWS_SECRET_ACCESS_KEY",
-            "PASSWORD_2",
-            // A word that says what a value is about counts only at the end.
-            "FILE_ENCRYPTION_KEY",
-            "URL_SIGNING_KEY",
-            "UPLOAD_URL_SECRET",
-            "NAME_COM_API_TOKEN",
-            "MAX_API_KEY",
-            // Common ones that write words together or cut them short.
-            "SSHPASS",
-            "SMTP_USERPASS",
-            "TS_AUTHKEY",
-            "AWS_SECRETKEY",
-            "MASTERKEY",
-            "DB_CREDS",
-            "GCP_CRED",
-            "MYSQLPWD",
-            "NPM_AUTH",
-            "WIFI_PSK",
-            "SESSION_JWT",
-            "PASSWORD_SALT",
-            "GH_PAT",
-            "GITHUB_TOKEN",
-            "HF_TOKEN",
-            "KUBECONFIG_SECRET",
-            "TWILIO_AUTH_TOKEN",
-            "VAULT_TOKEN_1",
-            "STRIPE_SECRET",
-            "aws_secret_access_key",
-            "x-api-key",
-            "secretKey",
-            "db-pass",
-        ] {
+    fn a_name_that_may_be_of_a_key_counts_as_one() {
+        // A strong word hides wherever it stands, and a weak one as a word or at the end of one.
+        let strong = "\
+            VAULT_SECRET_ID secret_id API_TOKENS_PROD DOCKER_AUTH_CONFIG _auth \
+            _authToken PGPASSWORD PASSWORD_FILE PASSWORD_2 PASSWORD_SALT \
+            SECRET_KEY_BASE MYSQL_PWD MYSQLPWD OLD_PWD pwd UPLOAD_URL_SECRET \
+            NAME_COM_API_TOKEN TOKEN_COUNT MAX_TOKENS tokens accessToken authtoken \
+            client-secret TS_AUTHKEY NPM_AUTH oauth Authorization DB_CREDS GCP_CRED \
+            CREDENTIALS_JSON SSH_PRIVATE_KEY_PATH privateKey AWS_SECRETKEY \
+            SSH_AUTH_SOCK";
+        let weak = "\
+            key KEYS PASS DB_PW LDAP_BIND_PW dbpass accesskey DB_PASS SSHPASS \
+            API_KEYS OPENAI_API_KEY OPENAI_KEY_PROD openaiApiKey x-api-key \
+            FILE_ENCRYPTION_KEY URL_SIGNING_KEY MASTERKEY WIFI_PSK SESSION_JWT \
+            GH_PAT";
+        let neither = "\
+            PWD OLDPWD SSH_KEY_PATH AWS_ACCESS_KEY_ID primary_key_columns KEYBOARD \
+            monkey compass BYPASS HOTKEY author GIT_AUTHOR_NAME XAUTHORITY credit \
+            HOPPER_REQUIRE_CORE PATH";
+        for name in strong.split_whitespace().chain(weak.split_whitespace()) {
             assert!(names_a_key(name), "{name}");
+            let said = hide(&format!("{name}=correct-horse-1 x"), &[]);
+            assert_eq!(said, format!("{name}=[hidden] x"));
         }
-        for name in [
-            "PWD",
-            "OLDPWD",
-            "PASS",
-            "key",
-            "KEYS",
-            "max_tokens",
-            "MAX_TOKENS",
-            "TOKEN_COUNT",
-            "SSH_KEY_PATH",
-            "PASSWORD_FILE",
-            "primary_key_columns",
-            "KEYBOARD",
-            "monkey",
-            "compass",
-            "BYPASS",
-            "HOTKEY",
-            "AWS_ACCESS_KEY_ID",
-            "SSH_AUTH_SOCK",
-            "XAUTHORITY",
-            "GIT_AUTHOR_NAME",
-            "HOPPER_REQUIRE_CORE",
-            "tokens",
-            "",
-        ] {
+        for name in neither.split_whitespace() {
             assert!(!names_a_key(name), "{name}");
         }
+    }
+
+    #[test]
+    fn a_number_is_left_alone_but_for_a_password() {
+        for text in [
+            "MAX_TOKENS=4096",
+            "tokens: 1234567890",
+            "\"token_count\": \"4096\"",
+            "PASS: 1234",
+        ] {
+            assert_eq!(hide(text, &[]), text);
+        }
+        assert_eq!(hide("DB_PASSWORD=12345678", &[]), "DB_PASSWORD=[hidden]");
+        assert!(is_a_key("MYSQL_PWD", "1234") && !is_a_key("MAX_TOKENS", "4096"));
     }
 
     #[test]

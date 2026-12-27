@@ -113,12 +113,13 @@ impl Holder {
         }
     }
 
-    /// How a refusal names the holder. Ids only: a job's name is text an agent chose.
+    /// How a refusal names the holder. Never by a Job's name, which is text an agent chose, nor by an id, which no tool
+    /// takes.
     pub(crate) fn describe(&self) -> String {
         match self {
             Self::Human => "the person".to_owned(),
-            Self::Foreman { floor, .. } => format!("the foreman of {floor}"),
-            Self::Operator { job, .. } => format!("job {job}"),
+            Self::Foreman { .. } => "the Foreman".to_owned(),
+            Self::Operator { .. } => "a Job: read_ticket says which".to_owned(),
         }
     }
 }

@@ -159,17 +159,13 @@ fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
         reason: match role {
             Role::Operator => "You change files only in your own working copy, or in the temporary folder.",
             Role::Foreman => {
-                "A foreman changes no files. File a ticket and assign it to a job, or give small work to a \
-                 subagent in an isolated copy."
+                "A Foreman changes no files. File a ticket and assign it to a Job, or, where there is a remote, \
+                 give small work to a subagent in a copy of its own."
             }
         }
         .to_owned(),
     }
 }
-
-/// Said with the number of updates that wait.
-const READ_LATER: &str =
-    "Finish with the person first, news can wait. Then read them with read_posts.";
 
 async fn next(
     State(app): State<App>,
@@ -212,7 +208,7 @@ async fn next(
                 if let Some(jobs) = jobs_line(app.clone(), running.caller.clone()).await? {
                     line = format!("{line}. {jobs}");
                 }
-                let line = format!("{line}. {READ_LATER}");
+                let line = format!("{line}. {}", deliveries::read_later(&about));
                 let line = Delivery::new(mark, "from Hopper", &line);
                 return Ok(Json(Next::Post(line)));
             }
@@ -275,11 +271,11 @@ fn name(person: &Person) -> String {
     match person {
         Person::Human => "the person".to_owned(),
         Person::Program => "Hopper".to_owned(),
-        Person::Foreman { .. } => "the foreman".to_owned(),
+        Person::Foreman { .. } => "the Foreman".to_owned(),
         // An agent may have chosen the name, and this line has to stay one line.
         Person::Operator { job, .. } => {
             let plain = job.name.chars().filter(|c| !c.is_control());
-            format!("the operator of {}", plain.collect::<String>())
+            format!("the Operator of {}", plain.collect::<String>())
         }
     }
 }
@@ -369,4 +365,19 @@ async fn tool(
         }
     };
     Ok(Json(result))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_foreman_that_writes_a_file_is_told_when_a_subagent_may() {
+        let Guard::WritesOnlyIn { reason, .. } = guard(Role::Foreman, None);
+        assert_eq!(
+            reason,
+            "A Foreman changes no files. File a ticket and assign it to a Job, or, where there is a remote, give small \
+             work to a subagent in a copy of its own."
+        );
+    }
 }

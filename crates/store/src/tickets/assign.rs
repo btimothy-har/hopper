@@ -273,7 +273,7 @@ fn job(db: &Connection, id: &JobId, worksite: &WorksiteKey) -> Result<JobFacts> 
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })
         .optional()?
-        .ok_or_else(|| Refusal::not_found("there is no such job"))?;
+        .ok_or_else(|| Refusal::not_found("there is no such Job"))?;
     Ok(JobFacts {
         id: id.clone(),
         floor: stored::floor_id(&floor)?,

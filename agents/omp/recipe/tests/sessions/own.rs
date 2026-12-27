@@ -739,7 +739,13 @@ fn skills_of_the_person(rig: &Rig) {
         std::fs::write(path, text).expect("a file");
     };
     let skill = |name: &str, about: &str| format!("---\nname: {name}\ndescription: {about}\n---\n");
-    for name in ["writing-tests", "pull-request", "browser-checks", "stripes"] {
+    for name in [
+        "writing-tests",
+        "pull-request",
+        "browser-checks",
+        "merging",
+        "stripes",
+    ] {
         let path = plugin.join("skills").join(name).join("SKILL.md");
         write(path, &skill(name, "from-a-plugin"));
     }
@@ -768,6 +774,31 @@ fn skills_of_the_person(rig: &Rig) {
 }
 
 #[test]
+fn only_a_foreman_has_the_skill_for_merging() {
+    for (role, merging) in [(Role::Foreman, 1), (Role::Operator, 0)] {
+        let Some((mut rig, model)) = support::set_up("") else {
+            return;
+        };
+        rig.role = role;
+        play(rig, &Script::say("Done."));
+        let turns = turns(&model);
+        let messages = turns[0]["messages"].as_array().expect("messages");
+        let system = messages.iter().filter(|m| m["role"] == "system");
+        let system: String = system.map(words).collect();
+        let offered = |name: &str| system.matches(&format!("- {name}: Use ")).count();
+        assert_eq!(offered("merging"), merging, "{role:?}: {system}");
+        for name in [
+            "writing-tests",
+            "pull-request",
+            "publishing",
+            "browser-checks",
+        ] {
+            assert_eq!(offered(name), 1, "{role:?}, {name}: {system}");
+        }
+    }
+}
+
+#[test]
 fn an_agent_has_one_skill_of_each_name() {
     let Some((rig, model)) = support::set_up("") else {
         return;
@@ -792,12 +823,9 @@ fn an_agent_has_one_skill_of_each_name() {
         let same = named.filter(|(one, _)| one.rsplit('/').next() == Some(name));
         same.map(|(_, about)| about).collect()
     };
-    for ours in ["writing-tests", "browser-checks"] {
+    for ours in ["writing-tests", "browser-checks", "merging"] {
         let found = offered(ours);
-        assert!(
-            found.len() == 1 && found[0].starts_with("Use when"),
-            "{skills}"
-        );
+        assert!(found.len() == 1 && found[0].starts_with("Use "), "{skills}");
     }
     assert_eq!(offered("pull-request"), ["the-persons-own"], "{skills}");
     // The plugin is there, and its other skill stays.

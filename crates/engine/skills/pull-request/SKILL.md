@@ -10,7 +10,6 @@ The repository's own rules and its template for pull requests come first.
 ## In the person's name
 
 - Read the publishing skill before you publish anything. It says when to ask first and how to sign.
-- A Foreman or the person merges, never an Operator.
 
 ## Before you write
 

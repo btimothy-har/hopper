@@ -229,7 +229,9 @@ them again until it does (decision 84). Read it again on every change that says 
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its
   branch goes too when its work has landed on the default branch, and stays otherwise. This can take a while.
 - Without an answer from the terminals, `stop`, `keys`, `screen`, `restart` and `close` are refused with `503` and
-  change nothing. While an agent is just being started or closed, the last two are refused with `409`.
+  change nothing. While an agent is just being started or closed, the last two are refused with `409`. While Hopper
+  looks whether the agent's session is gone, they wait for that for up to 10 seconds. After that they are refused with
+  `503` and change nothing.
 - An agent whose terminal was lost, for example with a restart of the machine, starts again by itself. One whose program
   ended does not. One whose engine has not called yet is `starting` for as long as its program runs, and `since` says
   from when.

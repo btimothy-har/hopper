@@ -46,7 +46,7 @@ fn a_null_parent_differs_from_no_parent_field() {
 #[test]
 fn ids_are_checked_while_reading() {
     let wrong = read::<AssignTicket>(json!({"job_id": "kestrel-42"})).expect_err("not an id");
-    assert!(wrong.contains("not a job id"), "{wrong}");
+    assert!(wrong.contains("not a Job id"), "{wrong}");
     assert!(!wrong.contains("kestrel"), "{wrong}");
     let job = JobId::mint(7);
     let right: AssignTicket = read(json!({"job_id": job.as_str()})).expect("an id");

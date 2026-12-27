@@ -601,7 +601,7 @@ async fn scratchpad(
 ) -> Answer<EntriesResponse> {
     app.store(move |store| match store.agent(&id)?.person {
         Person::Foreman { floor_id, .. } => store.all_entries(&who.caller, &floor_id),
-        _ => Err(Refusal::conflict("only a foreman has a scratchpad").into()),
+        _ => Err(Refusal::conflict("only a Foreman has a scratchpad").into()),
     })
     .await
     .map(Json)

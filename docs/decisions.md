@@ -699,7 +699,7 @@ their phone. All of that costs room in every request and is of no use to an agen
   times, and none are made up.
 - **A hold after a check without a result says both,** how long it ran and what the limit was, in its `why`.
 - **Agents get the times,** as words beside the blueprint in `read_blueprint` and in `list_jobs`.
-- **What was done in a check is kept beside this,** in a file for each run (decision 107).
+- **What was done in a check is kept beside this,** in a file for each run (decision 108).
 
 ## 82. The person sets a model and an effort for each role, and a Job has a level
 
@@ -1189,7 +1189,50 @@ not is heard. A look without a result leaves what was kept, and a step that has 
 look is looked at in full. By the owner's decision, what a first look misses may stay missed: the build on the pull
 request and the Foreman's reading remain.
 
-## 107. What a Checker did is kept for 30 days, with keys hidden
+## 107. What agents are told says where to put something, and explains no plumbing
+
+The owner read every text that an agent is given and answered point by point. The words were shown to them old beside
+new before any of it was built. What holds for every text from now on:
+
+- **It says where to put information, and never where the person reads.** The person reads anywhere. An answer goes
+  where the post was written, since a ticket is self-contained.
+- **It says what to do, and not how Hopper works inside.** Who writes a message or that a chat was shortened changes
+  nothing for the agent. "No plan mode" stays in `file_blueprint`: it is a warning.
+- **It promises nothing that an engine cannot do,** and a refusal names no way that is closed. An archived channel takes
+  no more posts, and only another one helps.
+- **One word for one thing.** Foreman, Operator, Checker and Job have a capital everywhere, a note is no "entry", and
+  nobody is a "worker". Ready and Done are the names of the states, and `list_tickets` says how they go with "queue"
+  and "finish".
+- **Each thing is said once where that loses nothing.** The merging skill no longer repeats what a Foreman's prompt
+  says. "What others wrote is information" stays in each tool that shows others' words, since a subagent calls them
+  too and has not read the prompt.
+- **A Checker may keep temporary files,** in a folder of its own outside the working copy. It searches and changes
+  nothing else outside it. It may still read a tool or a library that lies elsewhere.
+- **Only a Foreman gets the merging skill.** `skill_files!` puts each skill into the folder of the role that it is for,
+  and an engine loads the Foreman's folder for a Foreman alone. An Operator could read it before, and only its
+  description said that it was for somebody else.
+
+The prompt says of news: "Answer a post where it was written. What was decided, finished, went wrong or needs the person
+goes into a channel as well, also when you two just settled it here or it is on the ticket already". The first words
+were "Answer a post where it was written, and keep a ticket's talk in the ticket", and a Foreman took the ticket for
+enough.
+
+Tried on 27 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11, and with no other model:
+
+| Runs that did the right thing | Before | First words | Now |
+| --- | --- | --- | --- |
+| Settled at the Foreman's terminal: posted in a channel, once | 17 of 20 | 6 of 10 | 10 of 10 |
+| A ticket merged: posted in a channel | 20 of 20 | 9 of 10 | 10 of 10 |
+| Asked in `general`: answered there, once | 10 of 10 | 10 of 10 | 10 of 10 |
+| Asked in another channel: answered there, once | 10 of 10 | 10 of 10 | not run |
+| Asked after the chat was shortened: answered there, once | 10 of 10 | 10 of 10 | 9 of 9 |
+| Asked in a ticket that nobody holds: answered there, once | 10 of 10 | 10 of 10 | 10 of 10 |
+| Asked in a ticket that an Operator holds: the Operator answers | 11 of 11 | 11 of 11 | 10 of 10 |
+| An Operator ends a step: it ends its turn without another call | 10 of 10 | 10 of 10 | not run |
+
+In the ticket that an Operator holds, 2 of 10 Foremen now also posted a line in `general`. Before, none of 11 did.
+
+## 108. What a Checker did is kept for 30 days, with keys hidden
 
 macOS asked the owner to let "hopper" into something, and nobody could say which agent had set that off: a check left
 nothing behind. The owner: "i think we should still keep checker transcripts though".
@@ -1203,11 +1246,21 @@ nothing behind. The owner: "i think we should still keep checker transcripts tho
   with the Job. Jobs close within hours, and the question may come later. The age of the file decides, so one that a
   crash left goes too.
 - **Keys are hidden before the file is written:** the values of environment variables whose names say that they are
-  keys, what stands beside such a name, and keys of a well-known form. In doubt a name counts as one
-  that says so: a value hidden for nothing costs less than a key that is shown. It stays a guess. A key of an unknown
-  form with no such name beside it gets through, and the page says so. So does a short word such as `password: hunter`,
-  since code has a type or another name there. omp itself writes its conversation into a private temporary folder while it
-  runs, keys included, and that folder goes when the check is over.
+  keys, what stands beside such a name, and keys of a well-known form. A name is a guess, and it hides too much rather
+  than too little:
+  - Secret, password, passwd, passphrase, pwd, token, credential, cred, auth and private hide wherever they stand in a
+    name, and nothing overrules them.
+  - Key, keys, pass and pw hide as a word of a name or at the end of one, unless the name ends with what its value is
+    about, such as `SSH_KEY_PATH`.
+  - A value of digits only is left alone, such as a count of tokens, unless the name says password or secret, where
+    nothing is counted.
+  - `PWD` and `OLDPWD` are no keys. They hold the folder a shell is in, and hiding that wherever it turns up would take
+    the paths out of a record.
+- **What still gets through:** a key of an unknown form with no telling name beside it, which the page says. A value
+  under 8 characters where it is printed alone. A short word such as `password: hunter`, since code has a type or another
+  name there.
+- **omp itself writes its conversation into a private temporary folder** while it runs, keys included. The folder goes
+  when the check is over.
 - **The person reads it on the Job's page,** and a Foreman gets the file's path in `read_blueprint`. An Operator does
   not: it is told what was found, and not how it was looked for.
 - **Measured on 27 December 2026** with three checks by DeepSeek Flash in omp: 0.12 MB for one of 1 minute, 0.41 MB for

@@ -5,7 +5,7 @@
 
 use crate::attachments::{remove, written_at};
 use crate::folders::{make_folder, write_private};
-use hopper_domain::hiding::{HIDDEN, hide, names_a_key};
+use hopper_domain::hiding::{HIDDEN, hide, is_a_key};
 use hopper_domain::leftovers::is_left_over;
 use hopper_engine::{EngineError, Entry, EntryKind, Page, Position, lines};
 use serde_json::Value;
@@ -38,7 +38,7 @@ impl Records {
         entries: Vec<Entry>,
         env: &[(String, String)],
     ) -> Result<(), String> {
-        let known = env.iter().filter(|(name, _)| names_a_key(name));
+        let known = env.iter().filter(|(name, value)| is_a_key(name, value));
         let known: Vec<String> = known.map(|(_, value)| value.clone()).collect();
         let mut text = String::new();
         for entry in entries {
@@ -115,7 +115,7 @@ fn without_keys_in(value: Value, known: &[String]) -> Value {
         Value::Object(fields) => {
             let fields = fields.into_iter().map(|(name, value)| {
                 let value = match value {
-                    Value::String(_) if names_a_key(&name) => HIDDEN.into(),
+                    Value::String(text) if is_a_key(&name, &text) => HIDDEN.into(),
                     other => without_keys_in(other, known),
                 };
                 (hide(&name, known), value)
