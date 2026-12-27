@@ -1,0 +1,193 @@
+/* What lies on top of a channel's posts, and the posts take the rest. */
+.channel-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.channel-body > .from-the-end {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.summary {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  /* The posts stay in sight under it, however much waits. */
+  max-height: 62%;
+  border-bottom: 1px solid var(--border);
+  background: var(--list);
+}
+
+.summary-lost {
+  flex: none;
+  margin: 0;
+  padding: calc(0.25rem * var(--room)) calc(1.25rem * var(--room));
+  border-bottom: 1px solid var(--border);
+  background: var(--list);
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.summary-fold {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(0.5rem * var(--room));
+  min-height: calc(2.75rem * var(--control-room));
+  padding: calc(0.25rem * var(--room)) calc(1.25rem * var(--room));
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.summary-fold:hover,
+.summary-points button:hover {
+  background: var(--hover);
+}
+
+.summary-fold:focus-visible,
+.summary-points button:focus-visible {
+  outline-offset: -2px;
+}
+
+.summary .icon {
+  flex: none;
+  width: calc(1rem * var(--text-scale));
+  height: calc(1rem * var(--text-scale));
+  color: var(--muted);
+}
+
+.summary [aria-expanded="false"] .icon {
+  transform: rotate(-90deg);
+}
+
+.summary .waits {
+  color: var(--accent);
+}
+
+.summary-short {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.summary-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 calc(0.5rem * var(--room));
+}
+
+.summary-first {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-detail);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary-context {
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+
+.summary-as-of {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.summary-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 calc(1.25rem * var(--room)) calc(0.5rem * var(--room));
+  font-size: var(--text-detail);
+  /* A shadow at an edge that has more behind it: what is cut off must not look like all of it. */
+  background:
+    linear-gradient(var(--list) 40%, transparent) top / 100% calc(2rem * var(--room)) no-repeat
+    local,
+    linear-gradient(transparent, var(--list) 60%) bottom / 100% calc(2rem * var(--room)) no-repeat
+    local,
+    linear-gradient(rgb(0 0 0 / 22%), transparent) top / 100% calc(0.625rem * var(--room)) no-repeat
+    scroll,
+    linear-gradient(transparent, rgb(0 0 0 / 22%)) bottom / 100% calc(0.625rem * var(--room))
+    no-repeat scroll;
+}
+
+.summary-body h2 {
+  margin: calc(0.5rem * var(--room)) 0 calc(0.125rem * var(--room));
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.summary-body p {
+  margin: calc(0.25rem * var(--room)) 0;
+}
+
+.summary-body .summary-as-of {
+  text-align: right;
+}
+
+.summary-decided {
+  display: flex;
+  align-items: center;
+  gap: calc(0.25rem * var(--room));
+  margin-top: calc(0.25rem * var(--room));
+}
+
+.summary-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary-points button {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(0.5rem * var(--room));
+  width: 100%;
+  padding: calc(0.1875rem * var(--room)) 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.summary-points li + li {
+  border-top: 1px solid var(--border);
+}
+
+.leads {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* The post that a point of the summary led to. */
+.post-list li[aria-current] > .post {
+  background: var(--selected);
+  box-shadow: inset 0.25rem 0 var(--accent);
+}
+
+@media (max-width: 47.99rem) {
+  .summary-fold,
+  .summary-body,
+  .summary-lost {
+    padding-inline: calc(0.75rem * var(--room));
+  }
+
+  .summary-points button {
+    align-items: center;
+    min-height: calc(2.25rem * var(--control-room));
+  }
+}

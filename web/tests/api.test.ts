@@ -62,6 +62,9 @@ test("each change is read again by the answers it can alter", () => {
   ) => changes.filter((change) => query.touchedBy(change, held)).map((change) => change.id);
   // The posts in the examples are those of ticket 4, conversation 9.
   expect(touching(queries.posts(9), { ...posts, posts: [] })).toEqual([41, 42, 43, 44, 45, 49, 52]);
+  // In the examples, 48 is a post in channel 1 and 55 its new summary.
+  expect(touching(queries.summary(1), { summary: null })).toEqual([48, 55]);
+  expect(touching(queries.posts(1), { ...posts, posts: [] })).not.toContain(55);
   expect(touching(queries.ticket("/work/repo", 7), ticketDetail)).toEqual([41, 42, 43, 44, 45]);
   expect(touching(queries.ticket("/work/other", 7), ticketDetail)).toEqual([]);
   const agents = changes.filter((one) => one.type === "agent_changed").map((one) => one.id);

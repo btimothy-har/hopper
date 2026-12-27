@@ -30,8 +30,8 @@ Files can go with a post (decision 88). The older posts of a channel are folded 
 (decision 91). One Foreman on DeepSeek V4.1 Flash answered from such a summary. A fold that fails was only seen with
 stand-in models.
 
-A channel has a summary for the person too (decision 116). The server writes it and the web app can read it, and no page
-shows it yet. It was tried on made-up channels with one model, and on no real channel.
+A channel has a summary for the person too (decision 116). The server writes it, and a banner on top of the channel's
+page shows it. It was tried on made-up channels with one model, and on no real channel.
 
 Agents of both engines are told of the code rules in `crates/engine/rules` (decision 89). In Claude Code an edit
 waits for Haiku, 1 to 3 seconds in ten edits on the real model. They have five skills and a devil's advocate as
