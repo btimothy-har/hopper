@@ -229,6 +229,8 @@ test("a channel opens at its first unread post, also when its summary comes late
 
 test("a summary that could not be read is not taken for none", async ({ page, server }) => {
   server.workspace.summarise(CHANNEL, PARTS);
+  // Once the feed is there the page reads everything again by itself, and here the button is to do it.
+  await page.route("**/api/v1/changes*", (route) => route.abort());
   const summary = "**/api/v1/channels/1/summary";
   await page.route(summary, (route) => route.abort());
   await page.goto("/#/channels/1");
