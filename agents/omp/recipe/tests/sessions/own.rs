@@ -898,17 +898,19 @@ fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
 
 /// Of an agent that starts while the server is away: what it wrote meanwhile, and how often it was refused.
 fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize)> {
-    let (mut rig, model) = support::set_up("")?;
+    let (mut rig, model) = support::set_up("edit: {mode: patch}")?;
     rig.role = role;
     let its = rig.folder.join("sub.txt").display().to_string();
     let subagent = Step::Delegate {
         tool: "write".to_owned(),
         arguments: json!({"path": its, "content": "written"}),
     };
-    // An address of omp's own that leads to a file on disk, once the agent has read the conflict in it.
+    // Addresses of omp's own can lead to files on disk: to one with a conflict that the agent has read, also behind
+    // another address, and to where an edit moves a note.
     let conflict = rig.folder.join("conflict.txt");
     let text = "top\n<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\nend\n";
     std::fs::write(&conflict, text).expect("a file");
+    let moved = rig.folder.join("moved.txt");
     let read = Step::Call {
         tool: "read".to_owned(),
         arguments: json!({"path": conflict.display().to_string()}),
@@ -918,18 +920,23 @@ fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize)> {
         Step::Write("local://notes.md".into()),
         read,
         Step::Write("conflict://1".into()),
+        Step::Write("local://notes.md:conflict://1".into()),
+        Step::Call {
+            tool: "edit".to_owned(),
+            arguments: json!({"path": "local://notes.md", "edits": [
+                {"op": "update", "rename": moved.display().to_string(), "diff": "@@\n-written\n+moved"},
+            ]}),
+        },
     ];
     let has_asked = || !turns(&model).is_empty();
     let (_run, wrote) = contract::writes_while_the_server_is_away(rig, has_asked, more, "sub.txt");
     let is_same = std::fs::read_to_string(&conflict).expect("the file") == text;
-    assert_eq!(is_same, role.is_guarded(), "conflict://1 is a file");
-    let turns = turns(&model);
-    // omp stops work in the background with such a write too.
-    let wrote_address = |turn: &Value| turn["messages"].to_string().contains("to local://notes.md");
-    assert!(
-        turns.iter().any(wrote_address),
-        "omp's own address is no file"
+    assert_eq!(
+        [is_same, !moved.exists()],
+        [role.is_guarded(); 2],
+        "the conflict, the moved note"
     );
+    let turns = turns(&model);
     let refused = |turn: &Value| turn["messages"].to_string().matches(UNANSWERED).count();
     Some((wrote, turns.iter().map(refused).max().unwrap_or(0)))
 }
@@ -942,7 +949,7 @@ fn an_operator_writes_nothing_before_the_server_has_answered() {
         return;
     };
     assert_eq!(wrote, [false; 3], "inside, outside, by a subagent");
-    assert_eq!(refused, 3, "the subagent's is in its own conversation");
+    assert_eq!(refused, 6, "the subagent's is in its own conversation");
 }
 
 #[test]

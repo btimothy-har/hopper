@@ -12,6 +12,13 @@ Operator then wrote outside its copy on both.
 - **The recipe tells the adapter that its agent is guarded,** with `HOPPER_GUARDED=1`. Until the server has answered,
   the adapter refuses the engine's own tools for writing files, also to subagents. Which roles are guarded is said once,
   in `Role::is_guarded`, and the server's answer hangs on the same.
+- **In omp that is every `write` and every `edit`, whatever the address.** Some of omp's own addresses lead to files:
+  `conflict://1` does, and so does `local://notes.md:conflict://1`, whose beginning omp drops after the adapter has seen
+  it. An edit of a note can move it to a path outside. Certain beats clever for a state that is rare and ends when the
+  server answers. Known limits, for that time:
+  - An Operator cannot cancel a job in the background with a write to `proc://<id>/kill`, nor write `local://` notes.
+  - It and its subagents cannot send each other messages with a write to `agent://…`.
+  - The refusal speaks of a file also where none was meant.
 - **A Foreman is refused nothing,** as before. A Checker has no adapter, asks the server nothing and has no guard, so
   there is nothing for it to wait for.
 - **The turn itself is not refused.** Reading does no harm, and a server that is away should not lock a person out of

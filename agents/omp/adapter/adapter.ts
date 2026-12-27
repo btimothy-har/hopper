@@ -282,14 +282,11 @@ const UNANSWERED =
 /** Says why a call may not run, or nothing. */
 function refusal(tool: string, input: Record<string, unknown>, ctx: Context): string | undefined {
   if (tool !== "write" && tool !== "edit") return undefined;
+  // Whatever the address: omp's own can lead to files, and omp may read one otherwise than it is written here.
+  if (IS_GUARDED && known.brief === undefined) return UNANSWERED;
   const paths = [input.path, ...(Array.isArray(input.paths) ? input.paths : [])].filter(
     (path): path is string => typeof path === "string",
   );
-  if (IS_GUARDED && known.brief === undefined) {
-    // omp's notes, and its jobs, which such a write stops. Others of its addresses, as `conflict://1`, lead to files.
-    const isNoFile = paths.length > 0 && paths.every((path) => /^(local|proc):\/\//i.test(path));
-    return isNoFile ? undefined : UNANSWERED;
-  }
   // A subagent may write in a copy of its own. Without one it works in the main session's folder, by the same rules.
   const own = isIsolated(ctx) ? [ctx.cwd] : [];
   for (const guard of known.brief?.guards ?? []) {
