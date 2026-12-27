@@ -1106,6 +1106,71 @@ fn after_escape_the_agent_reads_of_a_copy_whose_saving_was_cut_off() {
     );
 }
 
+/// A Foreman then works in the worksite itself, and may go into a repository below it. Its subagent's copy stays there.
+#[test]
+fn after_escape_an_agent_outside_git_reads_of_the_copy_of_its_subagent() {
+    let settings = json!({"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}});
+    let Some((mut rig, model)) = support::set_up(&settings) else {
+        return;
+    };
+    rig.role = Role::Foreman;
+    let work = rig.folder.join("work");
+    std::fs::remove_dir_all(work.join(".git")).expect("a folder outside git");
+    let below = work.join("below");
+    std::fs::create_dir(&below).expect("a folder");
+    git(&below, &["init", "-q"]);
+    let them = ["-c", "user.name=Them", "-c", "user.email=them@example.com"];
+    let start = ["commit", "-q", "--allow-empty", "-m", "Start"];
+    git(&below, &[&them[..], &start[..]].concat());
+    let known_to = rig.folder.join("home/.claude.json");
+    let known = std::fs::read_to_string(&known_to).expect("what it knows");
+    let mut known: Value = serde_json::from_str(&known).expect("JSON");
+    known["projects"][below.display().to_string()] = json!({"hasTrustDialogAccepted": true});
+    std::fs::write(known_to, known.to_string()).expect("a file");
+    let its = rig.folder.join("tmp").join("its");
+    let half = format!("echo half > half.txt; {}", endless(&its));
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([shell(&half)], "Did it.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let mut run = rig.start();
+    let steps = [shell("cd below"), call("Agent", task)];
+    let post = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    pid_in(&run, &its);
+    let before = model.requests().len();
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "a turn that nobody asked for"
+    );
+
+    run.types(&Script::say("As you say.").words());
+    let next = || {
+        let mut requests = model.requests().into_iter().skip(before);
+        requests.find(|request| request.to_string().contains("half.txt"))
+    };
+    until(&run, "a turn", || next().is_some());
+    let read = next().expect("a turn").to_string();
+    let copies = git(&below, &["worktree", "list", "--porcelain"]);
+    let copy = copies
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .nth(1);
+    let copy = copy.expect("its copy");
+    assert_eq!(
+        read.matches(&format!("is only in {copy}")).count(),
+        1,
+        "{read}"
+    );
+}
+
 /// Whatever the person set for their own commits may refuse this one, or leave a part of the work out.
 #[test]
 fn what_a_subagent_left_is_committed_whatever_is_set_for_commits() {

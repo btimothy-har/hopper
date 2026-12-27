@@ -707,7 +707,9 @@ async function stopAll($: Claude): Promise<void> {
   for (const id of commands) started.delete(id);
   for (const id of [...copies.keys()]) await putAwayOf($, id);
   // Escape can cut off the saving too, and then nobody reads the report. So a copy that is still there is told of.
-  const left = await copiesBelow($, await copiesIn($, folder)).catch(() => []);
+  // Where the agent's folder is outside git, none is found from here, and the rest is told all the same.
+  const listed = copiesIn($, folder).then((parent) => copiesBelow($, parent));
+  const left = await listed.catch(() => []);
   const isLeft = (id: string) => left.some((copy) => nameOf(copy) === `agent-${id}`);
   const untold = [...saved].filter(
     ([id]) => !answered.has(id) || (answered.get(id) === "report" && isLeft(id)),

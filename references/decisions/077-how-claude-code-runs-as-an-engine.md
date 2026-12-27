@@ -44,8 +44,9 @@ decision 82 says.
     copy, and the note counts them.
   - **A copy that cannot be saved stays,** such as one where a killed git left its lock. The agent, or the note, says
     where. A copy inside it, of a subagent's own subagent, keeps the one around it too. When Escape cuts off the
-    saving itself, the adapter asks git which copies are still there, and tells of them.
-  - **Three limits after Escape** lose no work and are left to #125, which wants one rule by what git has in place of
+    saving itself, the adapter asks git which copies are still there, and tells of them. Where the agent's own folder
+    is outside git, it finds none that way, and tells only of those whose subagent had not reported.
+  - **Four limits after Escape** lose no work and are left to #125, which wants one rule by what git has in place of
     tracking who read what:
     - A subagent's own subagent may have finished before. Its work is on its branch, but only the subagent that Escape
       ended had read of it, so the agent is not told. The same holds for Stop.
@@ -53,6 +54,9 @@ decision 82 says.
       more after a later Escape, as if it had not finished when the turn was stopped.
     - When Escape comes between the start of a subagent beside the turn and the answer of that call, its branch may be
       told of twice. This was not tried.
+    - Where an agent waits for its subagents, a copy that could not be saved, and that the agent has read of, is told of
+      once more after a later Escape, as if its subagent had not finished. That holds for as long as the copy is there,
+      also when the agent has committed and merged its work by hand. What is on the disk is told of whatever was read.
 - **Doubt keeps a subagent's branch.** Telling of a branch with nothing left to merge costs a glance, and deleting one
   wrongly costs work. The adapter deletes only the branch that it made with the copy. It must be untouched or in the
   history of another branch that the agent is on, and checked out nowhere. On Close it goes once its work has landed, by
