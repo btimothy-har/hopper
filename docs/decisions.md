@@ -1326,6 +1326,37 @@ nothing behind. The owner: "i think we should still keep checker transcripts tho
   one of 4 minutes, and 0.54 MB for one that was stopped after 9.
 - **A check that the server's end cut off has none.** The check runs again, and that run has one.
 
+## 109. A channel has a summary for the person, written by a run of its own
+
+The owner wants to see on top of a channel what it is about when they come back to it: "it needs to have something like
+recap/context/decided/waits". The summary that Foremen read (decision 91) has other readers and stands for old posts
+only, so this one is a run of its own, with its own instruction and its own tables. Nobody but the person reads it.
+
+- **Four parts:** `context` in one sentence, what is `waiting` on the person, a `recap` of the newest stretch in at most
+  6 points, and what was `decided` and still holds in at most 12. A line has at most 120 characters, and each point
+  names the one post that it rests on. `waiting` has no limit, since a cut would hide something that waits.
+- **When:** once a channel has 15 posts, whoever wrote them, something is new since the last summary, and nobody has
+  posted for three minutes. How far the person has read plays no part.
+- **One thread watches all channels.** The store says which one is due, or when the next one will be, so there is no
+  timer for each. It looks again after every change and when that time comes. Runs go one after another. After an
+  upgrade each open channel with 15 posts is due at once, so the first start costs at least one run for each.
+- **Written anew each time** from the last one and the posts after it, the newest included. One run reads 60,000
+  characters of posts at most, so a longer past takes several, the oldest first.
+- **"As of" is when the posts were read,** not when the model was done. A post that comes in during the run is then
+  counted as one since, and is not older than a summary that does not have it.
+- **Who writes it:** the engine that works as the Foreman there, on the model for summaries (decision 99), with no tool
+  and no folder, in five minutes at most. The log says for each run what it used.
+- **The form is asked for twice and checked once more:** by a JSON schema with the limits in it, and in words at the end
+  of the instruction, which asks for lines under 100 characters. The store checks each answer when it writes it, so an
+  unchecked one cannot be kept. The order within a part is the server's, by the number of the post.
+- **One fault throws the whole answer away,** such as a line that is too long or a post that is not in the channel.
+  Dropping only the point that has it could make something that waits vanish without a word.
+- **When a run fails,** the last good summary stays with its time. The run is made once more after ten minutes, and
+  then not until somebody posts. A restart of the server allows it again.
+- **An archived channel keeps its last one** and gets no other until it is back.
+
+RESULTS
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed: an assignment is guidance, not a lock. A test named

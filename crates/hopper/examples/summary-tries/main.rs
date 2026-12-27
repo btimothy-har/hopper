@@ -19,7 +19,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// How many tries run at once.
-const AT_ONCE: usize = 6;
+const AT_ONCE: usize = 9;
 /// The run itself may take five minutes.
 const COMES_WITHIN: Duration = Duration::from_secs(6 * 60);
 const HOUR: i64 = 60 * 60 * 1000;
