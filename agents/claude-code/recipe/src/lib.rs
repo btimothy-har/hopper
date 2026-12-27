@@ -3,7 +3,7 @@
 mod code_rules;
 mod transcript;
 
-use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
+use hopper_engine::wire::{GUARDED_VARIABLE, KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
     Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, OfferedModel, Once,
     Page, Position, Role, Used, skill_files, skills,
@@ -335,6 +335,7 @@ impl Engine for Recipe {
             .to_vec();
         env.push((SERVER_VARIABLE.to_owned(), launch.server.clone()));
         env.push((KEY_VARIABLE.to_owned(), launch.key.reveal().to_owned()));
+        env.push((GUARDED_VARIABLE.to_owned(), launch.role.guarded()));
         // Empty where nothing is set, since the server's own environment may have a value.
         let ModelChoice { model, effort } = launch.models.subagents.clone();
         env.push((SUBAGENT_MODEL.to_owned(), model.unwrap_or_default()));
@@ -431,6 +432,35 @@ impl Engine for Recipe {
             answer,
             used: used(&result),
             record,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hopper_engine::Models;
+
+    #[test]
+    fn the_adapter_is_told_whether_its_agent_is_guarded() {
+        for role in [Role::Foreman, Role::Operator] {
+            let launch = Launch {
+                session: hopper_domain::SessionId::mint(1),
+                role,
+                cwd: "/work".into(),
+                files: "/files".into(),
+                resume: None,
+                server: String::new(),
+                key: hopper_engine::wire::Key::new("k"),
+                models: Models::default(),
+            };
+            let command = Recipe::new("claude", vec![])
+                .command(&launch)
+                .expect("a command");
+            let mut env = command.env.iter();
+            let told = env.find(|(name, _)| name == GUARDED_VARIABLE);
+            let told = told.map(|(_, value)| value == "1");
+            assert_eq!(told, Some(role.is_guarded()), "{role:?}");
         }
     }
 }

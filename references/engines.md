@@ -43,6 +43,9 @@ asking. The address and the key are in `HOPPER_SERVER` and `HOPPER_KEY`. An adap
 commands the agent runs, so that `env` does not print it into the conversation. That is tidiness and no protection: the
 agent runs as the same user and could find it, so the server lets a key do only what its agent may.
 
+An engine waits for its adapter's start for 30 to 40 seconds and then takes turns without the server's answer. With
+`HOPPER_GUARDED=1` the adapter refuses to write files until the answer is there (decision 122).
+
 | Path under `/agent/v1/` | Takes | Answers with |
 | --- | --- | --- |
 | `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: what the server adds to the system prompt, if anything, its tools and guards, and where the agent stands if it goes on |
