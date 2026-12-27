@@ -198,3 +198,11 @@ fn an_agent_without_a_model_says_so_and_its_post_waits_for_one() {
     floor.progress(post, "taken");
     floor.said_once("at last");
 }
+
+#[test]
+#[ignore = "an experiment of ticket 75"]
+fn try75() {
+    if let Some((rig, _own)) = rig() {
+        hopper_rig::try75(&rig, "omp", AfterStop::TakesPosts);
+    }
+}

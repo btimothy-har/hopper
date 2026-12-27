@@ -338,7 +338,17 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             crew.answer_items(caller, &answers)?;
             Ok("Noted. End the step again once every item has an answer.".to_owned())
         }
-        Call::EndStep(result) => Ok(goes_on(&crew.end_step(caller, &result)?)),
+        // Only without a wait of its own: `super::tool` takes it otherwise.
+        Call::EndStep(wanted) => {
+            let mut blueprint = crew.end_step(caller, &wanted.result)?;
+            while crate::waits::mode() == "memory"
+                && matches!(blueprint.blueprint.stage, Stage::Checking { .. })
+            {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                blueprint = store.blueprint(caller, blueprint.id)?;
+            }
+            Ok(goes_on(&blueprint))
+        }
         Call::ChangeBlueprint(wanted) => Ok(goes_on(&crew.change_blueprint(caller, &wanted)?)),
         Call::AnswerHold(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
@@ -399,6 +409,36 @@ fn goes_on(blueprint: &Blueprint) -> String {
         }
         Stage::Finished => "The blueprint is finished, so finish its tickets.".to_owned(),
         Stage::Stopped { .. } => "The blueprint is over.".to_owned(),
+    }
+}
+
+/// What came of a step that was handed in.
+pub(super) fn came_of(blueprint: &Blueprint, step: usize) -> String {
+    let number = step + 1;
+    let blueprint = &blueprint.blueprint;
+    if blueprint
+        .steps
+        .get(step)
+        .is_some_and(|step| step.ended.is_some())
+    {
+        let next = match (&blueprint.stage, blueprint.open_step()) {
+            (Stage::Finished, _) | (_, None) => {
+                "The blueprint is finished, so finish its tickets.".to_owned()
+            }
+            (_, Some(open)) => format!("Step {} is open.", open + 1),
+        };
+        return format!("Step {number} passed its check. {next}");
+    }
+    match &blueprint.stage {
+        Stage::Held { .. } => format!(
+            "The check of step {number} is over, and the blueprint is held until your Foreman answers. It was told, so \
+             do not ask it as well. End your turn: the answer starts the next one."
+        ),
+        Stage::Stopped { why } => format!("Your blueprint was stopped: {why}"),
+        _ => format!(
+            "The check of step {number} found something. See read_blueprint, answer every open item with \
+             answer_items, and end the step again."
+        ),
     }
 }
 

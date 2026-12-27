@@ -1,0 +1,80 @@
+
+running 1 test
+TRY75 1798388860166 test: ==== claude-code, stop, a check of 20 s, step passed: true ====
+TRY75 1798388860416 server: act_on_ticket toolu_1 arrives
+TRY75 1798388860525 server: file_blueprint toolu_2 arrives
+TRY75 1798388860717 server: end_step toolu_3 arrives
+TRY75 1798388860717 server: toolu_3 waits
+TRY75 1798388863014 test: stop is pressed
+TRY75 1798388863020 server: toolu_3 waits no longer
+TRY75 1798388863057 test: hopper jobs says:
+JOB     LEVEL    TICKETS  WORKSITE    STATE
+avocet  default  ##1      repository  at rest
+
+TRY75 1798388863057 test: the API says "idle"
+TRY75 1798388863058 test: waits for the person: 0 agents
+TRY75 1798388863059 test: its terminal shows:
+ ▐▛███▛█   Claude Code v2.1.355
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /…/target/try75/v1/TEMP
+
+
+› Prompt from the hopper plugin
+❯ [post_f73713b672e0251b from the person, in your direct line]
+  PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blue
+  print","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY
+  {\"steps\":[{\"wait\":20000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\"
+  :1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY
+  {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":
+  1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[],\\\"goals\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"resul
+  t\\\":\\\"holds\\\"}]}\"}"],"goal":"Build
+  it","kind":"build"}],"tickets":[1]}}},{"call":{"tool":"end_step","arguments":{"result":"Did
+  it","step":1}}}],"say":"went on"}
+  [end of post_f73713b672e0251b]
+
+⏺ hopper - act_on_ticket (MCP)(action: "claim", number: 1)
+  ⎿  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without o
+     ne nobody checks your work.
+
+⏺ hopper - file_blueprint (MCP)(goals: ["It works"], steps: [{"criteria":["PLAY {\"steps\":[{\"wait\":20000}],\"say\":\"
+                               {\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"resul
+                               t\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw
+                               it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"break
+                               s\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"
+                               holds\\\"}],\\\"fixes\\\":[],\\\"goals\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\
+                               \"result\\\":\\\"holds\\\"}]}\"}"],"goal":"Build it","kind":"build"}], tickets: [1])
+  ⎿  Filed. Step 1 is open.
+
+⏺ hopper - end_step (MCP)(result: "Did it", step: 1)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ don't ask on (shift+tab to cycle) · ← for agents                                               ◐ medium · /effort
+TRY75 1798388882610 server: check 1 is over, tells by post: true
+TRY75 1798388882667 test: the check is over: stage "working", steps ended [String("passed"), Null]
+TRY75 1798388890672 test: 8 s after the check the API says "idle"
+TRY75 1798388899917 test: at the end, 39 s in: stage "working"
+  step "Draw it": ended "passed", runs of a check 1
+  step "Build it": ended null, runs of a check 0
+  | told  [post_f73713b672e0251b from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY {\"steps\":[{\"wait\":20000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"res
+  | called mcp__hopper__act_on_ticket 
+  | returned  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobody checks your work.
+  | called mcp__hopper__file_blueprint 
+  | returned  Filed. Step 1 is open.
+  | called mcp__hopper__end_step 
+  | returned  FAILED The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.
+  | told  [Request interrupted by user for tool use]
+  | told  PLAY {"steps":[],"say":"typed after"}
+  | told  [post_ac39ad0b7a77cea7 from Hopper, in your direct line]
+  |     Step 1 passed its check. Step 2 is open: see read_blueprint.
+  |     [end of post_ac39ad0b7a77cea7]
+  | said  typed after
+TRY75 1798388899925 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"s
+  > "program" "taken": Step 1 passed its check. Step 2 is open: see read_blueprint.
+test server::try75 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 42.99s
+

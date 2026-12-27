@@ -1,0 +1,39 @@
+
+running 1 test
+TRY75 1798388969908 test: ==== omp, dies, a check of 5 s, step passed: false ====
+TRY75 1798388970337 server: act_on_ticket call_7 arrives
+TRY75 1798388970367 server: file_blueprint call_8 arrives
+TRY75 1798388970727 server: end_step call_10 arrives
+TRY75 1798388978694 server: check 1 is over, tells by post: true
+TRY75 1798388978737 server: dies with its answer
+TRY75 1798388978738 test: the server died with its answer
+TRY75 1798388978747 test: the server is back
+TRY75 1798388978940 server: end_step call_10 arrives
+TRY75 1798388985504 server: check 2 is over, tells by post: true
+TRY75 1798388995623 test: the check is over: stage "finished", steps ended [String("passed"), String("passed")]
+TRY75 1798388995624 test: at the end, 25 s in: stage "finished"
+  step "Draw it": ended "passed", runs of a check 1
+  step "Build it": ended "passed", runs of a check 1
+  | told  [post_9be63cd54319e6fc from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"resu
+  | called act_on_ticket 
+  | returned  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobody checks your work.
+  | called file_blueprint 
+  | returned  Filed. Step 1 is open.
+  | called end_step 
+  | returned  The blueprint is finished, so finish its tickets.
+  | told  [post_514d37dc2b1d673e from Hopper, in your direct line]
+  |     Step 1 passed its check. Step 2 is open: see read_blueprint.
+  |     [end of post_514d37dc2b1d673e]
+  | told  [post_8d32ad034adc31ad from Hopper, in your direct line]
+  |     Step 2 passed its check. The blueprint is finished, so finish its tickets.
+  |     [end of post_8d32ad034adc31ad]
+  | said  went on
+TRY75 1798388995631 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"s
+  > "program" "taken": Step 1 passed its check. Step 2 is open: see read_blueprint.
+  > "program" "taken": Step 2 passed its check. The blueprint is finished, so finish its tickets.
+test server::try75 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 29.72s
+

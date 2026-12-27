@@ -1,0 +1,92 @@
+
+running 1 test
+TRY75 1798389084796 test: ==== claude-code, seen, a check of 25 s, step passed: true ====
+TRY75 1798389085009 server: act_on_ticket toolu_1 arrives
+TRY75 1798389085047 server: file_blueprint toolu_2 arrives
+TRY75 1798389085127 server: end_step toolu_3 arrives
+TRY75 1798389085127 server: toolu_3 waits
+TRY75 1798389087224 test: hopper jobs says:
+JOB     LEVEL    TICKETS  WORKSITE    STATE
+avocet  default  ##1      repository  working
+
+TRY75 1798389087225 test: the API says "working"
+TRY75 1798389087228 test: waits for the person: 0 agents
+TRY75 1798389087229 test: its terminal shows:
+ ▐▛███▛█   Claude Code v2.1.355
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /…/target/try75/v3/TEMP
+
+
+› Prompt from the hopper plugin
+❯ [post_fecaeafcb60b225f from the person, in your direct line]
+  PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blue
+  print","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY
+  {\"steps\":[{\"wait\":25000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\"
+  :1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY
+  {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":
+  1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[],\\\"goals\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"resul
+  t\\\":\\\"holds\\\"}]}\"}"],"goal":"Build
+  it","kind":"build"}],"tickets":[1]}}},{"call":{"tool":"end_step","arguments":{"result":"Did
+  it","step":1}}}],"say":"went on"}
+  [end of post_fecaeafcb60b225f]
+
+⏺ hopper - act_on_ticket (MCP)(action: "claim", number: 1)
+  ⎿  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without o
+     ne nobody checks your work.
+
+⏺ hopper - file_blueprint (MCP)(goals: ["It works"], steps: [{"criteria":["PLAY {\"steps\":[{\"wait\":25000}],\"say\":\"
+                               {\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"resul
+                               t\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw
+                               it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"break
+                               s\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"
+                               holds\\\"}],\\\"fixes\\\":[],\\\"goals\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\
+                               \"result\\\":\\\"holds\\\"}]}\"}"],"goal":"Build it","kind":"build"}], tickets: [1])
+  ⎿  Filed. Step 1 is open.
+
+⏺ hopper - end_step (MCP)(result: "Did it", step: 1)
+
+✳ Flummoxing… (2s · ↓ 30 tokens)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ don't ask on (shift+tab to cycle) · esc to interrupt · ← for agents                            ◐ medium · /effort
+TRY75 1798389087357 server: list_jobs toolu_5 arrives
+TRY75 1798389111713 server: check 1 is over, tells by post: false
+TRY75 1798389111714 server: toolu_3 is answered: Step 1 passed its check. Step 2 is open.
+TRY75 1798389111714 server: toolu_3 waits no longer
+TRY75 1798389111768 test: the check is over: stage "working", steps ended [String("passed"), Null]
+  | told  [post_f01a4c4a842a2a88 from Hopper]
+  |     2 updates: 1 ticket filed, 1 put into the queue. Jobs: 1 idle. Finish with the person first, news can wait. Then read them with read_posts.
+  |     [end of post_f01a4c4a842a2a88]
+  | said  There is no script.
+  | told  [post_ad2169a7cf81f904 from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"list_jobs","arguments":{}}}],"say":"looked"}
+  |     [end of post_ad2169a7cf81f904]
+  | called mcp__hopper__list_jobs 
+  | returned  [{"blueprint":{"check":1,"stage":"checking"},"check":"step 1, look 1, running for under a minute","holds":[{"closed_as":null,"number":1,"state":"claimed","title":"T"}],"job":"avocet","level":"default","operator":{"for_minutes":0,"state":"working"},"working_copy":{"branch":"job/20261227-163123-3f092cb8d5cb54c3","path":"/COPY/target/try75/v3/TEMP"}}]
+  | said  looked
+  | told  [post_6bfe39de7fdbc3e8 from Hopper]
+  |     3 updates: 1 ticket filed, 1 put into the queue, 1 claimed. Jobs: 1 working. Finish with the person first, news can wait. Then read them with read_posts.
+  |     [end of post_6bfe39de7fdbc3e8]
+  | said  looked
+TRY75 1798389111778 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"list_jobs","arguments":{}}}],"say":"looked"}
+TRY75 1798389115781 test: at the end, 30 s in: stage "working"
+  step "Draw it": ended "passed", runs of a check 1
+  step "Build it": ended null, runs of a check 0
+  | told  [post_fecaeafcb60b225f from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY {\"steps\":[{\"wait\":25000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"res
+  | called mcp__hopper__act_on_ticket 
+  | returned  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobody checks your work.
+  | called mcp__hopper__file_blueprint 
+  | returned  Filed. Step 1 is open.
+  | called mcp__hopper__end_step 
+  | returned  Step 1 passed its check. Step 2 is open.
+  | said  went on
+TRY75 1798389115786 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"s
+test server::try75 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 34.07s
+

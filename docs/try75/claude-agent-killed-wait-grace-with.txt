@@ -1,0 +1,27 @@
+
+running 1 test
+TRY75 1798389294031 test: ==== claude-code, agent-killed, a check of 1 s, step passed: true ====
+TRY75 1798389294294 server: act_on_ticket toolu_0 arrives
+TRY75 1798389294347 server: file_blueprint toolu_2 arrives
+TRY75 1798389294464 server: end_step toolu_3 arrives
+TRY75 1798389294465 server: toolu_3 waits
+TRY75 1798389296657 test: the agent's program is killed
+TRY75 1798389296841 server: toolu_3 waits no longer
+TRY75 1798389300862 server: check 1 is over, tells by post: true
+TRY75 1798389300945 test: the check is over: stage "held", steps ended [Null, Null]
+TRY75 1798389304957 test: at the end, 10 s in: stage "held"
+  step "Draw it": ended null, runs of a check 1
+  step "Build it": ended null, runs of a check 0
+  | told  [post_0271bac5f24fdf75 from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY {\"steps\":[{\"wait\":1000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"resu
+  | called mcp__hopper__act_on_ticket 
+  | returned  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobody checks your work.
+  | called mcp__hopper__file_blueprint 
+  | returned  Filed. Step 1 is open.
+  | said  No response requested.
+TRY75 1798389304967 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"s
+test server::try75 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 14.53s
+

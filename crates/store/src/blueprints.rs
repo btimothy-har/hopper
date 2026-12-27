@@ -191,9 +191,25 @@ fn go_on(
     tree: &str,
     now: i64,
 ) -> Result<Blueprint> {
+    go_on_telling(tx, row, next, (by, text), tree, true, now)
+}
+
+/// `tells` is false when a call of the operator's waits for this and answers with it.
+fn go_on_telling(
+    tx: &Transaction<'_>,
+    row: &Row,
+    next: &rules::Blueprint,
+    (by, text): (Mover, &str),
+    tree: &str,
+    tells: bool,
+    now: i64,
+) -> Result<Blueprint> {
     store(tx, row, next, tree, now)?;
     let (job, ..) = person(&row.blueprint)?;
-    let told = rules::notices(&row.blueprint.blueprint, next, by, job, text);
+    let mut told = rules::notices(&row.blueprint.blueprint, next, by, job, text);
+    if !tells {
+        told.operator = None;
+    }
     if let Some(text) = told.operator {
         news::tell(tx, &row.operator, News::Blueprint, &text, now)?;
     }
@@ -280,6 +296,17 @@ impl Store {
         tree: &str,
         now: i64,
     ) -> Result<Blueprint> {
+        self.hand_in_step(caller, result, None, tree, now)
+    }
+
+    pub fn hand_in_step(
+        &self,
+        caller: &Caller,
+        result: &str,
+        call: Option<&str>,
+        tree: &str,
+        now: i64,
+    ) -> Result<Blueprint> {
         self.write(|tx| {
             let row = own(tx, caller)?;
             let files = if row.seen_tree.as_deref() == Some(tree) {
@@ -287,7 +314,10 @@ impl Store {
             } else {
                 Files::Unseen
             };
-            let next = rules::end_step(&row.blueprint.blueprint, result, files)?;
+            let mut next = rules::end_step(&row.blueprint.blueprint, result, files)?;
+            if let Some(open) = row.blueprint.blueprint.open_step() {
+                next.steps[open].handed_in = call.map(str::to_owned);
+            }
             go_on(tx, &row, &next, (Mover::Operator, ""), tree, now)
         })
     }
@@ -368,6 +398,18 @@ impl Store {
         tree: &str,
         now: i64,
     ) -> Result<Option<Blueprint>> {
+        self.blueprint_checked_telling(id, check, (outcome, used), tree, true, now)
+    }
+
+    pub fn blueprint_checked_telling(
+        &self,
+        id: i64,
+        check: u32,
+        (outcome, used): (&Outcome, &[Used]),
+        tree: &str,
+        tells: bool,
+        now: i64,
+    ) -> Result<Option<Blueprint>> {
         self.write(|tx| {
             let row = load(tx, id)?;
             let Some(next) = rules::look(&row.blueprint.blueprint, check, outcome, used, tree, now)
@@ -378,7 +420,7 @@ impl Store {
                 tx.prepare_cached("UPDATE blueprints SET seen_tree = ?2 WHERE id = ?1")?
                     .execute(params![id, tree])?;
             }
-            go_on(tx, &row, &next, (Mover::Checker, ""), tree, now).map(Some)
+            go_on_telling(tx, &row, &next, (Mover::Checker, ""), tree, tells, now).map(Some)
         })
     }
 

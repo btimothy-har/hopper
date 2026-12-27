@@ -16,6 +16,7 @@ use axum::Json;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::routing::{MethodRouter, post};
+use hopper_domain::blueprints::Stage;
 use hopper_domain::scratchpad::MAX_STANDING;
 use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Caller, FloorId, SessionId, TokenId, deliveries, fleet};
@@ -310,6 +311,12 @@ async fn turn_ended(
     running: Running,
     Body(report): Body<TurnEnded>,
 ) -> Result<Json<Value>, ApiError> {
+    // Its turn is over, so no call of it waits any more, whatever its connection says.
+    if let Caller::Operator { agent, .. } = &running.caller
+        && crate::waits::ends_with_turn()
+    {
+        app.crew.waits.leave(agent);
+    }
     app.store(move |store| {
         let posts: Vec<&str> = report.posts.iter().map(Mark::as_str).collect();
         let ended = Ended {
@@ -342,12 +349,72 @@ async fn where_it_stands(app: App, running: Running) -> Result<Option<String>, A
     blocking(move || recap::of(&app, &running)).await
 }
 
+/// Stays open until the step was checked. A server that stops hangs up, and the session asks again.
+async fn end_step(
+    app: App,
+    running: Running,
+    (wanted, call): (offered::StepResult, String),
+) -> Result<Json<ToolResult>, ApiError> {
+    let Caller::Operator { agent, .. } = running.caller.clone() else {
+        return Err(ApiError::forbidden("only an Operator has a blueprint"));
+    };
+    let mut changed = app.changed.subscribe();
+    let mut stopping = app.stopping.clone();
+    let _waits = app.crew.waits.enter(&agent, &call);
+    let (crew, who, key) = (
+        std::sync::Arc::clone(&app.crew),
+        running.caller.clone(),
+        hopper_store::call_key(&running.session, &call),
+    );
+    let handed = blocking(move || {
+        let done = crew.hand_in_step(&who, (wanted.step, &wanted.result, &key));
+        done.map(Ok).or_else(|error| error.into_words().map(Err))
+    })
+    .await?;
+    let handed = match handed {
+        Ok(handed) => handed,
+        Err(text) => {
+            crate::waits::say!("{call} is refused: {text}");
+            return Ok(Json(ToolResult { text, failed: true }));
+        }
+    };
+    let id = handed.blueprint.id;
+    loop {
+        changed.borrow_and_update();
+        let who = running.caller.clone();
+        let now = app.store(move |store| store.blueprint(&who, id)).await?;
+        let waits = matches!(now.blueprint.stage, Stage::Checking { .. })
+            && now.blueprint.steps[handed.step].ended.is_none();
+        if !waits {
+            let text = tools::came_of(&now, handed.step);
+            crate::waits::dies_here();
+            crate::waits::say!("{call} is answered: {text}");
+            return Ok(Json(ToolResult {
+                text,
+                failed: false,
+            }));
+        }
+        tokio::select! {
+            _ = changed.changed() => {}
+            _ = stopping.wait_for(|stop| *stop) => {
+                crate::waits::say!("{call} is hung up on, since the server stops");
+                return Err(ApiError::unavailable("Hopper stops: ask again"));
+            }
+        }
+    }
+}
+
 async fn tool(
     State(app): State<App>,
     running: Running,
     Body(call): Body<ToolCall>,
 ) -> Result<Json<ToolResult>, ApiError> {
     let read = offered::read(running.role(), &call);
+    crate::waits::say!("{} {} arrives", call.name, call.call);
+    if let (Ok(offered::Call::EndStep(wanted)), "wait") = (&read, crate::waits::mode()) {
+        return end_step(app, running, (wanted.clone(), call.call)).await;
+    }
+    let is_end = call.name == "end_step";
     let result = match read {
         Err(text) => ToolResult { text, failed: true },
         Ok(wanted) => {
@@ -363,5 +430,8 @@ async fn tool(
             .await?
         }
     };
+    if is_end && !result.failed {
+        crate::waits::dies_here();
+    }
     Ok(Json(result))
 }

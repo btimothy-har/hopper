@@ -67,6 +67,35 @@ impl Server {
         self.child.as_ref().map(Child::id)
     }
 
+    /// TRY75: as an upgrade does. Answers with how long it took.
+    pub(crate) fn stop(mut self) -> Duration {
+        let child = self.child.as_mut().expect("a server of the test's own");
+        let since = Instant::now();
+        let mut kill = std::process::Command::new("kill");
+        assert!(
+            kill.args(["-TERM", &child.id().to_string()])
+                .status()
+                .expect("run kill")
+                .success()
+        );
+        while child.try_wait().expect("wait").is_none() {
+            if since.elapsed() > Duration::from_secs(45) {
+                child.kill().expect("kill");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        since.elapsed()
+    }
+
+    /// TRY75: waits until it ended by itself.
+    pub(crate) fn ends(mut self) {
+        self.child
+            .as_mut()
+            .expect("a server of the test's own")
+            .wait()
+            .expect("wait");
+    }
+
     /// As a crash or a power cut would.
     pub fn kill(mut self) {
         let child = self.child.as_mut().expect("a server of the test's own");

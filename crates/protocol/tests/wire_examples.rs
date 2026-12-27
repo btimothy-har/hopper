@@ -326,6 +326,7 @@ fn transcript() -> Vec<TranscriptEntry> {
 fn blueprint(stage: Stage) -> Blueprint {
     let text = || "It breaks on an empty queue.".to_owned();
     let step = |kind, ended| Step {
+        handed_in: None,
         kind,
         goal: "Show the queue in order".into(),
         criteria: vec!["The first ticket is on top".into()],

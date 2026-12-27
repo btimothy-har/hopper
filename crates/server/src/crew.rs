@@ -125,6 +125,7 @@ pub(crate) struct Crew {
     looked: Mutex<HashMap<AgentId, (Looked, bool)>>,
     /// What waits for each foreman. A server that starts again counts from its start.
     reminders: Mutex<HashMap<AgentId, Reminders>>,
+    pub(crate) waits: crate::waits::Waits,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -197,6 +198,7 @@ impl Crew {
             left_open: Mutex::new(HashMap::new()),
             looked: Mutex::new(HashMap::new()),
             reminders: Mutex::new(HashMap::new()),
+            waits: crate::waits::Waits::default(),
         };
         // The first engine is the one there was before a session had a name for it.
         crew.store.name_engine(&crew.machine.first_engine())?;

@@ -25,6 +25,12 @@ use std::time::Duration;
 /// How long to wait before the store is asked again to take a result.
 const PAUSE: Duration = Duration::from_secs(5);
 
+/// A step that a call handed in, and how its blueprint is now.
+pub struct HandedIn {
+    pub blueprint: Blueprint,
+    pub step: usize,
+}
+
 impl Crew {
     fn copy_of(&self, operator: &AgentId) -> Result<CopyRecord, ApiError> {
         let copy = self.store.agent(operator)?.copy;
@@ -67,6 +73,67 @@ impl Crew {
         let files = self.files_of(own(who)?)?;
         let blueprint = self.store.end_blueprint_step(who, result, &files, now())?;
         Ok(self.checking(blueprint))
+    }
+
+    /// Hands the open step in, or finds the one that this call handed in before.
+    pub fn hand_in_step(
+        self: &Arc<Self>,
+        who: &Caller,
+        (step, result, call): (Option<usize>, &str, &str),
+    ) -> Result<HandedIn, ApiError> {
+        if let Ok(last) = self.store.blueprint_of(who, own(who)?) {
+            let steps = &last.blueprint.steps;
+            let open = last.blueprint.open_step();
+            let is_checked = matches!(last.blueprint.stage, Stage::Checking { .. });
+            let by_id = crate::waits::keeps_ids()
+                .then(|| {
+                    steps
+                        .iter()
+                        .position(|one| one.handed_in.as_deref() == Some(call))
+                })
+                .flatten();
+            let by_step = step.map(|step| step - 1);
+            let at = open.unwrap_or(steps.len());
+            match (by_id, by_step) {
+                (Some(step), _) => {
+                    return Ok(HandedIn {
+                        blueprint: last,
+                        step,
+                    });
+                }
+                (_, Some(step)) if step < at => {
+                    return Ok(HandedIn {
+                        blueprint: last,
+                        step,
+                    });
+                }
+                (_, Some(step)) if step > at => {
+                    return Err(Refusal::conflict(format!(
+                        "step {} is open, not {}",
+                        at + 1,
+                        step + 1
+                    ))
+                    .into());
+                }
+                _ if is_checked => {
+                    return Ok(HandedIn {
+                        blueprint: last,
+                        step: at,
+                    });
+                }
+                _ => {}
+            }
+        }
+        let files = self.files_of(own(who)?)?;
+        let before = self.store.blueprint_of(who, own(who)?)?;
+        let step = before.blueprint.open_step().unwrap_or(0);
+        let blueprint = self
+            .store
+            .hand_in_step(who, result, Some(call), &files, now())?;
+        Ok(HandedIn {
+            blueprint: self.checking(blueprint),
+            step,
+        })
     }
 
     pub fn act_on_blueprint(
@@ -137,13 +204,19 @@ impl Crew {
             // A checker may try things out in the files, and none of it is the operator's work.
             let back = crew.machine.put_back(&due.copy, &due.end_tree);
             let outcome = back.and(done).unwrap_or_else(Outcome::Failed);
+            let tells = match &due.blueprint.operator {
+                Person::Operator { agent_id, .. } => !crew.waits.has_soon(agent_id),
+                _ => true,
+            };
+            crate::waits::say!("check {} is over, tells by post: {tells}", due.check);
             let take = || {
                 let at = now();
-                crew.store.blueprint_checked(
+                crew.store.blueprint_checked_telling(
                     blueprint,
                     due.check,
                     (&outcome, &used),
                     &due.end_tree,
+                    tells,
                     at,
                 )
             };

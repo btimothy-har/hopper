@@ -1,0 +1,91 @@
+
+running 1 test
+TRY75 1798389294657 test: ==== omp, plain, a check of 22 s, step passed: true ====
+TRY75 1798389294875 server: act_on_ticket call_7 arrives
+TRY75 1798389294898 server: file_blueprint call_8 arrives
+TRY75 1798389295404 server: end_step call_10 arrives
+TRY75 1798389295404 server: call_10 waits
+TRY75 1798389297722 test: hopper jobs says:
+JOB     LEVEL    TICKETS  WORKSITE    STATE
+avocet  default  ##1      repository  working
+
+TRY75 1798389297723 test: the API says "working"
+TRY75 1798389297724 test: waits for the person: 0 agents
+TRY75 1798389297725 test: its terminal shows:
+
+                         Tip: No native tool_calling? Inference provider botches parsing them?
+                              `PI_DIALECT=glm|kimi|anthropic…` rolls it locally for them!
+
+
+ [post_679b5c923dc7f16b from the person, in your direct line]
+ PLAY
+ {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint"
+ ,"arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY
+ {"steps":[{"wait":22000}],"say":"{\"breaks\":[],\"criteria\":[{\"how\":\"seen\",\"number\":1,\"result\":\"holds\"}],\"
+ fixes\":[]}"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY
+ {"steps":[{"wait":5000}],"say":"{\"breaks\":[],\"criteria\":[{\"how\":\"seen\",\"number\":1,\"result\":\"holds\"}],\"f
+ ixes\":[],\"goals\":[{\"how\":\"seen\",\"number\":1,\"result\":\"holds\"}]}"}"],"goal":"Build
+ it","kind":"build"}],"tickets":[1]}}},{"call":{"tool":"end_step","arguments":{"result":"Did
+ it","step":1}}}],"say":"went on"}
+ [end of post_679b5c923dc7f16b]
+
+
+
+ ✔ act on ticket
+  └─ action="claim", number=1
+ Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobo…
+ ⟦⌃O: Expand⟧
+
+
+
+ ✔ file blueprint
+  └─ goals=[1 items], steps=[2 items], tickets=[1 items]
+ Filed. Step 1 is open.
+ ⟦⌃O: Expand⟧
+
+
+
+ ⣽ end step
+  └─ result="Did it", step=1
+
+
+  ⎋ Working…
+ π > ◒ m > 🌳 …sitory/20261227-163453-bbd44ba4eca34974 > ⑂ job/20261227-163453-bbd44ba4eca34974 ▶─0.1%────────╎─┃──200K─
+╰─
+TRY75 1798389299401 server: call_10 waits no longer
+TRY75 1798389299603 server: end_step call_10 arrives
+TRY75 1798389299604 server: call_10 waits
+TRY75 1798389303603 server: call_10 waits no longer
+TRY75 1798389304005 server: end_step call_10 arrives
+TRY75 1798389304005 server: call_10 waits
+TRY75 1798389308005 server: call_10 waits no longer
+TRY75 1798389308807 server: end_step call_10 arrives
+TRY75 1798389308807 server: call_10 waits
+TRY75 1798389312807 server: call_10 waits no longer
+TRY75 1798389314410 server: end_step call_10 arrives
+TRY75 1798389314410 server: call_10 waits
+TRY75 1798389318409 server: call_10 waits no longer
+TRY75 1798389321411 server: end_step call_10 arrives
+TRY75 1798389321412 server: call_10 waits
+TRY75 1798389321461 server: check 1 is over, tells by post: false
+TRY75 1798389321463 server: call_10 is answered: Step 1 passed its check. Step 2 is open.
+TRY75 1798389321463 server: call_10 waits no longer
+TRY75 1798389321477 test: the check is over: stage "working", steps ended [String("passed"), Null]
+TRY75 1798389325484 test: at the end, 30 s in: stage "working"
+  step "Draw it": ended "passed", runs of a check 1
+  step "Build it": ended null, runs of a check 0
+  | told  [post_679b5c923dc7f16b from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY {\"steps\":[{\"wait\":22000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"res
+  | called act_on_ticket 
+  | returned  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobody checks your work.
+  | called file_blueprint 
+  | returned  Filed. Step 1 is open.
+  | called end_step 
+  | returned  Step 1 passed its check. Step 2 is open.
+  | said  went on
+TRY75 1798389325488 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"s
+test server::try75 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 34.72s
+

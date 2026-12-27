@@ -260,3 +260,11 @@ fn a_step_does_not_end_while_something_still_runs() {
     let last = &step_ends(&job)[2];
     assert!(!last.1 && last.0.contains("being checked"), "{last:?}");
 }
+
+#[test]
+#[ignore = "an experiment of ticket 75"]
+fn try75() {
+    if let Some((rig, _own)) = rig() {
+        hopper_rig::try75(&rig, "claude-code", AfterStop::WaitsForTyping);
+    }
+}

@@ -21,6 +21,7 @@ mod phase_2;
 mod phase_3;
 mod search;
 mod server;
+mod try75;
 mod two_engines;
 mod upgrade;
 
@@ -34,6 +35,7 @@ pub use own_folders::own_folders;
 pub use phase_2::phase_2;
 pub use phase_3::{AfterStop, phase_3};
 pub use server::{Agent, Answer, Server};
+pub use try75::try75;
 pub use two_engines::two_engines;
 pub use upgrade::upgrade;
 
@@ -327,7 +329,13 @@ impl Rig {
     }
 
     pub fn serve(&self) -> Server {
-        let command = self.command(&self.program);
+        let mut command = self.command(&self.program);
+        if let Ok(how) = std::env::var("TRY75") {
+            command.env("TRY75", how);
+        }
+        if self.folder.join("dies").exists() {
+            command.env("TRY75_DIE", self.folder.join("died").display().to_string());
+        }
         Server::start(command, &self.home, |pid| self.keeper.minds(pid))
     }
 }

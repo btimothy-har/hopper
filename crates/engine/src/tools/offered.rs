@@ -360,6 +360,7 @@ fn own_blueprint() -> [Tool; 5] {
             "Says that the open step is done, which has it checked. Change no files after it, and end your turn.",
             json!({
                 "result": {"type": "string", "description": "What you did, and how you know that each criterion holds."},
+                "step": {"type": "integer", "minimum": 1, "description": "Which step, by its number."},
             }),
             &["result"],
             false,

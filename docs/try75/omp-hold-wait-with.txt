@@ -1,0 +1,89 @@
+
+running 1 test
+TRY75 1798388915371 test: ==== omp, hold, a check of 15 s, step passed: true ====
+TRY75 1798388915715 server: act_on_ticket call_7 arrives
+TRY75 1798388915740 server: file_blueprint call_8 arrives
+TRY75 1798388916655 server: end_step call_10 arrives
+TRY75 1798388916655 server: call_10 waits
+TRY75 1798388918842 test: hopper jobs says:
+JOB     LEVEL    TICKETS  WORKSITE    STATE
+avocet  default  ##1      repository  working
+
+TRY75 1798388918843 test: the API says "working"
+TRY75 1798388918844 test: waits for the person: 0 agents
+TRY75 1798388918847 test: its terminal shows:
+                        auth-gateway` fronts it as a drop-in proxy any OpenAI-compatible client
+                                                        can hit
+
+
+
+ [post_ebfaedb0fe4032cf from the person, in your direct line]
+ PLAY
+ {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint"
+ ,"arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY
+ {"steps":[{"wait":15000}],"say":"{\"breaks\":[],\"criteria\":[{\"how\":\"seen\",\"number\":1,\"result\":\"unchecked\"}
+ ],\"fixes\":[]}"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY
+ {"steps":[{"wait":5000}],"say":"{\"breaks\":[],\"criteria\":[{\"how\":\"seen\",\"number\":1,\"result\":\"holds\"}],\"f
+ ixes\":[],\"goals\":[{\"how\":\"seen\",\"number\":1,\"result\":\"holds\"}]}"}"],"goal":"Build
+ it","kind":"build"}],"tickets":[1]}}},{"call":{"tool":"end_step","arguments":{"result":"Did
+ it","step":1}}}],"say":"went on"}
+ [end of post_ebfaedb0fe4032cf]
+
+
+
+ ✔ act on ticket
+  └─ action="claim", number=1
+ Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobo…
+ ⟦⌃O: Expand⟧
+
+
+
+ ✔ file blueprint
+  └─ goals=[1 items], steps=[2 items], tickets=[1 items]
+ Filed. Step 1 is open.
+ ⟦⌃O: Expand⟧
+
+
+
+ ⣟ end step
+  └─ result="Did it", step=1
+
+
+  ⎋ Working…
+ π > ◒ m > 🌳 …sitory/20261227-162833-0b96e620b99b7e6a > ⑂ job/20261227-162833-0b96e620b99b7e6a ▶─0.1%────────╎─┃──200K─
+╰─
+TRY75 1798388935211 server: check 1 is over, tells by post: false
+TRY75 1798388935212 server: call_10 is answered: The check of step 1 is over, and the blueprint is held until your Foreman answers. It was told, so do not ask it as well. End your turn: the answer starts the next one.
+TRY75 1798388935212 server: call_10 waits no longer
+TRY75 1798388935213 test: the check is over: stage "held", steps ended [Null, Null]
+TRY75 1798388944281 test: at the end, 28 s in: stage "working"
+  step "Draw it": ended "approved", runs of a check 1
+  step "Build it": ended null, runs of a check 0
+  | told  [post_ebfaedb0fe4032cf from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY {\"steps\":[{\"wait\":15000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"unchecked\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\
+  | called act_on_ticket 
+  | returned  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobody checks your work.
+  | called file_blueprint 
+  | returned  Filed. Step 1 is open.
+  | called end_step 
+  | returned  The check of step 1 is over, and the blueprint is held until your Foreman answers. It was told, so do not ask it as well. End your turn: the answer starts the next one.
+  | said  went on
+  | told  [post_30dd07d4db3e2d2b from Hopper, in your direct line]
+  |     The person approved at step 1:
+  |     
+  |     It may pass.
+  |     
+  |     Step 2 is open: see read_blueprint.
+  |     [end of post_30dd07d4db3e2d2b]
+  | said  went on
+TRY75 1798388944287 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"s
+  > "program" "taken": The person approved at step 1:
+
+It may pass.
+
+Step 2 is open: see read_blueprint.
+test server::try75 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 32.60s
+

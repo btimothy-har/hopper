@@ -126,6 +126,12 @@ pub struct Step {
     /// Every run of a check of it, the oldest first. One that failed is among them, and one that was cut off.
     #[cfg_attr(feature = "serde", serde(default))]
     pub checks: Vec<Check>,
+    /// TRY75: the call that handed it in last.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub handed_in: Option<String>,
     /// How it ended. Steps after the open one have not.
     pub ended: Option<Ended>,
 }
@@ -1016,6 +1022,7 @@ fn checked_steps(steps: &[NewStep], before: usize) -> Result<Vec<Step>, Refusal>
                 seen: None,
                 items: Vec::new(),
                 checks: Vec::new(),
+                handed_in: None,
                 ended: None,
             })
         })

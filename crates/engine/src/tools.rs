@@ -41,7 +41,7 @@ pub enum Call {
     ReadBlueprint(Option<String>),
     FileBlueprint(FileBlueprint),
     AnswerItems(Vec<ItemReply>),
-    EndStep(String),
+    EndStep(StepResult),
     ChangeBlueprint(Change),
     AnswerHold(AnswerHold),
     StopBlueprint(StopBlueprint),
@@ -258,7 +258,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         READ_BLUEPRINT => fits(arguments).map(|OneJob { job }| Call::ReadBlueprint(Some(job))),
         FILE_BLUEPRINT => fits(arguments).map(Call::FileBlueprint),
         ANSWER_ITEMS => fits(arguments).map(|Replies { answers }| Call::AnswerItems(answers)),
-        END_STEP => fits(arguments).map(|StepResult { result }| Call::EndStep(result)),
+        END_STEP => fits(arguments).map(Call::EndStep),
         CHANGE_BLUEPRINT => fits(arguments).map(Call::ChangeBlueprint),
         ANSWER_HOLD => fits(arguments).map(Call::AnswerHold),
         STOP_BLUEPRINT => fits(arguments).map(Call::StopBlueprint),
@@ -308,10 +308,13 @@ struct Replies {
     answers: Vec<ItemReply>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct StepResult {
-    result: String,
+pub struct StepResult {
+    pub result: String,
+    /// Counted from 1.
+    #[serde(default)]
+    pub step: Option<usize>,
 }
 
 /// Takes out the blank fields that a call does not need. Models fill in what they mean to leave out, and a

@@ -1,0 +1,83 @@
+
+running 1 test
+TRY75 1798389017608 test: ==== omp, talk, a check of 25 s, step passed: true ====
+TRY75 1798389017746 server: act_on_ticket call_7 arrives
+TRY75 1798389017761 server: file_blueprint call_8 arrives
+TRY75 1798389018246 server: end_step call_10 arrives
+TRY75 1798389018246 server: call_10 waits
+TRY75 1798389022509 test: a line is typed
+TRY75 1798389025513 test: a post is written
+TRY75 1798389029525 test: hopper jobs says:
+JOB     LEVEL    TICKETS  WORKSITE    STATE
+avocet  default  ##1      repository  working
+
+TRY75 1798389029526 test: the API says "working"
+TRY75 1798389029526 test: waits for the person: 0 agents
+TRY75 1798389029527 test: its terminal shows:
+
+ [post_79d22f3490cb4b33 from the person, in your direct line]
+ PLAY
+ {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint"
+ ,"arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY
+ {"steps":[{"wait":25000}],"say":"{\"breaks\":[],\"criteria\":[{\"how\":\"seen\",\"number\":1,\"result\":\"holds\"}],\"
+ fixes\":[]}"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY
+ {"steps":[{"wait":5000}],"say":"{\"breaks\":[],\"criteria\":[{\"how\":\"seen\",\"number\":1,\"result\":\"holds\"}],\"f
+ ixes\":[],\"goals\":[{\"how\":\"seen\",\"number\":1,\"result\":\"holds\"}]}"}"],"goal":"Build
+ it","kind":"build"}],"tickets":[1]}}},{"call":{"tool":"end_step","arguments":{"result":"Did
+ it","step":1}}}],"say":"went on"}
+ [end of post_79d22f3490cb4b33]
+
+
+
+ ✔ act on ticket
+  └─ action="claim", number=1
+ Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobo…
+ ⟦⌃O: Expand⟧
+
+
+
+ ✔ file blueprint
+  └─ goals=[1 items], steps=[2 items], tickets=[1 items]
+ Filed. Step 1 is open.
+ ⟦⌃O: Expand⟧
+
+
+
+ ⡿ end step
+  └─ result="Did it", step=1
+
+
+ Steering · 1
+   1. PLAY {"steps":[],"say":"answers what was typed"}
+   └ ⌥↑ to edit
+
+  ⎋ Working…
+ π > ◒ m > 🌳 …sitory/20261227-163016-fe0ef9921b5d30ed > ⑂ job/20261227-163016-fe0ef9921b5d30ed ▶─0.1%────────╎─┃──200K─
+╰─
+TRY75 1798389045475 server: check 1 is over, tells by post: false
+TRY75 1798389045476 server: call_10 is answered: Step 1 passed its check. Step 2 is open.
+TRY75 1798389045476 server: call_10 waits no longer
+TRY75 1798389045676 test: the check is over: stage "working", steps ended [String("passed"), Null]
+TRY75 1798389054690 test: at the end, 37 s in: stage "working"
+  step "Draw it": ended "passed", runs of a check 1
+  step "Build it": ended null, runs of a check 0
+  | told  [post_79d22f3490cb4b33 from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY {\"steps\":[{\"wait\":25000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"res
+  | called act_on_ticket 
+  | returned  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobody checks your work.
+  | called file_blueprint 
+  | returned  Filed. Step 1 is open.
+  | called end_step 
+  | returned  Step 1 passed its check. Step 2 is open.
+  | told  PLAY {"steps":[],"say":"answers what was typed"}
+  | told  [post_cb9e1109c16254a2 from the person, in your direct line]
+  |     PLAY {"steps":[],"say":"answers the post"}
+  |     [end of post_cb9e1109c16254a2]
+  | said  answers the post
+TRY75 1798389054698 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"s
+  > "human" "taken": PLAY {"steps":[],"say":"answers the post"}
+test server::try75 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 40.45s
+
