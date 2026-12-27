@@ -3,7 +3,7 @@ use std::fmt;
 
 /// The folder that a floor, its tickets and its scratchpad belong to: a normalised absolute path, compared byte for
 /// byte. The rules never touch the disk with it. Which machine the folder is on is still an open decision, see
-/// `docs/decisions.md`.
+/// `references/decisions/open.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(
     feature = "serde",
