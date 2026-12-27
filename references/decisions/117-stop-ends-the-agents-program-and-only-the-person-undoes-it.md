@@ -28,11 +28,14 @@ until somebody typed at its terminal.
   is in that note and what descends from it, and then writes that the agent is stopped. It starts nothing and looks for
   nothing else. After another boot nothing in the note counts as running.
   - Until that is done, the page says "Unknown", and "Failed" with the reason once a try did not succeed. It is tried
-    again every 5 seconds.
+    again every 5 seconds, and another press of Stop does not call it done earlier.
   - A Stop that is refused while the server lives is taken back, so no later server goes on with it.
   - Without the note, the next server said that something other than Hopper had ended the program, which are the words
-    that a Foreman reopens on, or it started the agent again. Tried on 28 December 2026. Restart and Close have no such
-    note yet.
+    that a Foreman reopens on, or it started the agent again. Tried on 28 December 2026.
+- **A server that dies inside a Restart or a Close leaves it undone.** They have no such note yet. Tried on the same day
+  with a real core, with the server killed while a command that ignores polite signals was still running: after both, the
+  next server said that something other than Hopper had ended the program, and that command ran on. The Job of the Close
+  stayed open, with its folder.
 - **A Foreman is told that the person did it,** once, and is not reminded of that Job. `list_jobs` says "stopped by the
   person", and "ended" stays for a program that ended without them. It is asked to leave the Job and its tickets alone.
 - **No tool refuses a Foreman here.** `reopen_job` would start the agent, and `close_job` closes its Job. A Foreman's

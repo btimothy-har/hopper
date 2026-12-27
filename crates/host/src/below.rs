@@ -69,6 +69,12 @@ impl Tree {
             .map_err(|_| "what was noted of its programs cannot be read".to_owned())
     }
 
+    /// Notes what those in it have started since. It has to happen before they end: nothing leads to it afterwards.
+    pub(crate) fn follow(&mut self) -> Result<(), String> {
+        self.grow(&running()?);
+        Ok(())
+    }
+
     pub(crate) fn add(&mut self, other: Self) {
         self.0.extend(other.0);
     }

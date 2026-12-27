@@ -328,6 +328,12 @@ fn an_agent_whose_stop_is_not_finished_is_neither_at_work_nor_stopped() {
     world.memory().not_ended = Some("7 still runs".into());
     world.all();
     fails("7 still runs");
+    // The person presses Stop again, and it is still not over.
+    world.memory().not_ended = Some("8 still runs".into());
+    let refused = world.crew.stop(&Caller::Human, &job);
+    let refused = refused.expect_err("not all ended").into_words();
+    assert!(refused.expect("words").contains("8 still runs"));
+    fails("7 still runs");
     world.all();
     world.reaches(&job, &AgentState::Stopped);
     assert_eq!(told_of_it(&world).len(), 1);

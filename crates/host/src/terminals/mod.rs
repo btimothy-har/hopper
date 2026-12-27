@@ -297,12 +297,16 @@ impl Terminals {
         Ok(below.to_text())
     }
 
-    /// Ends a session as [`Self::end`] does, with what was noted of it before, also by a process that is gone. It takes no
-    /// look of its own at what runs below the program.
+    /// Ends a session as [`Self::end`] does, with what was noted of it before, also by a process that is gone. What it
+    /// ends beside that descends from what was noted: it takes no look of its own at the program.
     pub fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError> {
         let below = Tree::from_text(noted).map_err(TerminalError::NotSeenToTheEnd)?;
         self.left().entry(session.clone()).or_default().add(below);
-        self.end_with(session, |_| Ok(Tree::default()))
+        self.end_with(session, |_| {
+            let mut below = self.left().get(session).cloned().unwrap_or_default();
+            below.follow()?;
+            Ok(below)
+        })
     }
 
     /// Ends a session with all that runs below its program, and forgets its terminal. Ending one that is not there is
@@ -317,7 +321,8 @@ impl Terminals {
     fn end_with(
         &self,
         session: &SessionId,
-        look: fn(libc::pid_t) -> Result<Tree, String>,
+        // Asked right before the program is ended.
+        look: impl Fn(libc::pid_t) -> Result<Tree, String>,
     ) -> Result<(), TerminalError> {
         let mut line = self.connect()?;
         let terminal = self.find(&mut line, session)?;

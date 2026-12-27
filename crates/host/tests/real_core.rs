@@ -227,6 +227,43 @@ fn runs(pid: &str) -> bool {
     words.next().is_some() && !words.next().is_some_and(|stat| stat.starts_with('Z'))
 }
 
+/// The id that a program wrote into this file.
+fn said_in(core: &Core, name: &str) -> String {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let said = std::fs::read_to_string(core.folder.join(name)).unwrap_or_default();
+        if said.ends_with('\n') {
+            return said.trim().to_owned();
+        }
+        assert!(Instant::now() < end, "{name} never said who it is");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The server that noted it died before it ended anything, and the program went on meanwhile.
+#[test]
+fn a_session_that_was_noted_ends_with_what_its_program_started_since() {
+    let Some(core) = Core::start("bn") else {
+        return;
+    };
+    let session = SessionId::mint(1);
+    // It ends by itself after a minute.
+    let late = "perl -MPOSIX -e 'POSIX::setsid(); $SIG{$_} = \"IGNORE\" for qw(HUP INT TERM); \
+                open F, \">late\"; print F \"$$\\n\"; close F; sleep 60'";
+    let script = format!("echo $$ > top; while [ ! -e go ]; do sleep 0.1; done; {late} & wait");
+    let first = core.terminals("one");
+    core.run(&first, &session, &script);
+    let top = said_in(&core, "top");
+    let noted = first.note(&session).unwrap();
+    drop(first);
+    std::fs::write(core.folder.join("go"), "").unwrap();
+    let late = said_in(&core, "late");
+
+    core.terminals("one").end_noted(&session, &noted).unwrap();
+    assert!(!runs(&top));
+    assert!(!runs(&late), "what it started after the note runs on");
+}
+
 #[test]
 fn a_session_ends_with_all_that_runs_below_its_program() {
     let Some(core) = Core::start("bh") else {
@@ -251,17 +288,7 @@ fn a_session_ends_with_all_that_runs_below_its_program() {
         env: &[("PATH".into(), "/usr/bin:/bin".into())].into(),
     };
     terminals.start(&start).unwrap();
-    let pid = |name: &str| {
-        let end = Instant::now() + Duration::from_secs(20);
-        loop {
-            let said = std::fs::read_to_string(core.folder.join(name)).unwrap_or_default();
-            if said.ends_with('\n') {
-                return said.trim().to_owned();
-            }
-            assert!(Instant::now() < end, "{name} never said who it is");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    };
+    let pid = |name: &str| said_in(&core, name);
     let below = ["top", "own", "deaf", "orphan"].map(pid);
     let other = pid("beside");
     assert!(below.iter().all(|pid| runs(pid)));

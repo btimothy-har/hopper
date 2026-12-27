@@ -433,7 +433,8 @@ impl Crew {
             }
             let ended = self.machine.end_noted(session, &noted);
             // The program can be gone although not all went well. It is stopped then, and never one that ended by itself.
-            if ended.is_ok() || !self.may_run(session) {
+            // What another server left stays with its note until all of it is gone, since that is tried again.
+            if ended.is_ok() || (is_new && !self.may_run(session)) {
                 self.store.stop_agent(who, agent, now())?;
             } else if is_new {
                 self.store.stop_failed(agent)?;
