@@ -6,7 +6,8 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 ## Where it stands
 
 Phases 1 to 5 are built, and so are install, upgrade and uninstall. Release 0.1.0 is public, by the owner's decision
-ahead of the end of phase 6, acceptance, which is under way. [AGENTS.md](../AGENTS.md) says what goes in each folder.
+ahead of the end of phase 6, acceptance, which is under way. Release 0.2.0 is prepared: its version is set and its notes
+are in [releases/0.2.0.md](releases/0.2.0.md). [AGENTS.md](../AGENTS.md) says what goes in each folder.
 
 | Tried | Where |
 | --- | --- |
@@ -35,7 +36,12 @@ talk about prompts.
 
 ## Next step
 
-The acceptance checklist in [plan.md](plan.md). Still open there: a planted bug on a real model (2),
+Release 0.2.0: the tag, once the owner has said yes to its commit, and then the draft that the owner publishes.
+
+- **How notes reach a release:** `release.yml` writes only how to install and check it. After the tag, the draft's notes
+  are replaced by hand from `docs/releases/<version>.md`. Making the workflow read that file is open.
+
+Then the acceptance checklist in [plan.md](plan.md). Still open there: a planted bug on a real model (2),
 the night (3), the guesses (4), a real phone (5) and the owner's try (9). Item 6 passes with trial
 versions.
 
