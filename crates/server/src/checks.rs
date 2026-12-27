@@ -125,9 +125,13 @@ impl Crew {
     fn post_unless_read(&self, operator: &AgentId, before: Before, text: &str) {
         let is_read = match self.waits.answer(operator, before) {
             Answer::Read => true,
-            Answer::Lost => false,
+            Answer::Never => false,
+            Answer::CutOff(given) => self.has_answer(operator, &given.call),
             // An agent that thinks is as quiet as one that is gone, and the session tells them apart.
-            Answer::Sent(session) => self.store.still_valid(&session, now()).unwrap_or(true),
+            Answer::Sent(given) => {
+                let runs = self.store.still_valid(&given.session, now());
+                runs.unwrap_or(true) || self.has_answer(operator, &given.call)
+            }
         };
         if is_read {
             return;

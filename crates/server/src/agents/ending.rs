@@ -2,6 +2,7 @@
 
 use super::Running;
 use crate::answer::ApiError;
+use crate::waits::Given;
 use crate::{App, blocking, now};
 use hopper_domain::Caller;
 use hopper_domain::blueprints::came_of;
@@ -14,6 +15,7 @@ use std::sync::Arc;
 pub(super) async fn end_step(
     app: App,
     running: Running,
+    call: String,
     StepResult { step, result }: StepResult,
 ) -> Result<ToolResult, ApiError> {
     // Watching starts before reading, so a result in between is seen by one of the two.
@@ -23,7 +25,13 @@ pub(super) async fn end_step(
     let Caller::Operator { agent, .. } = &running.caller else {
         return Err(ApiError::internal("a step of nobody"));
     };
-    let wait = app.crew.waits.begin(agent, &running.token);
+    let wait = app.crew.waits.begin(
+        agent,
+        Given {
+            session: running.token.clone(),
+            call,
+        },
+    );
     let (crew, caller) = (Arc::clone(&app.crew), running.caller.clone());
     let handed_in = blocking(move || match crew.end_step(&caller, step, &result) {
         Ok(blueprint) => Ok(Ok(blueprint)),

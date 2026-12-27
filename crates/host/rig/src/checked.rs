@@ -80,6 +80,8 @@ impl Work<'_> {
     }
 }
 
+const LAST: usize = 7;
+
 const BY_CALL: (usize, usize) = (1, 0);
 const BY_POST: (usize, usize) = (0, 1);
 
@@ -99,10 +101,10 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
 
     let work = Work { rig, job: id };
     let holds = json!([{"number": 1, "result": "holds", "how": "seen"}]);
-    let steps = (1..=5).map(|step| {
+    let steps = (1..=LAST).map(|step| {
         let mut report = json!({"criteria": holds, "breaks": [], "fixes": []});
         let mut kind = "design";
-        if step == 5 {
+        if step == LAST {
             // Only the last one is asked about the goals.
             report["goals"] = holds.clone();
             kind = "build";
@@ -149,11 +151,14 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     work.is_checked(&server, 2);
     work.passes(&server, 2);
     work.hears(&job, 2, BY_POST);
-    if after_stop == AfterStop::WaitsForTyping {
-        rig.types_to("job-avocet", &Script::say("typed after the stop").words());
-        job.said_once("typed after the stop");
-    }
-    job.reaches(READY);
+    let takes_posts_again = |job: &Agent<'_>, words: &str| {
+        if after_stop == AfterStop::WaitsForTyping {
+            rig.types_to("job-avocet", &Script::say(words).words());
+            job.said_once(words);
+        }
+        job.reaches(READY);
+    };
+    takes_posts_again(&job, "typed after the stop");
 
     // Its program is started again.
     job.answers("before the restart");
@@ -184,10 +189,28 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
         job.said_once(&words);
     }
 
+    // It has read the answer and is at work with the engine's own tools when the person stops it or starts it again.
+    for (step, act) in [(6, "/stop"), (LAST, "/restart")] {
+        let job = server.agent(&work.job);
+        let file = job.folder().join(format!("own-{step}.txt"));
+        let at_work = [hand_in(step), Step::Write(file.clone()), Step::Wait(60_000)];
+        job.tell(&Script::then_say(at_work, "not said"));
+        work.is_checked(&server, step);
+        work.passes(&server, step);
+        until_or("a file", || file.exists().then_some(()), || job.explain());
+        job.act(act);
+        job.reaches(READY);
+        if act == "/stop" {
+            takes_posts_again(&job, "typed after another stop");
+        }
+    }
+
     // Longer than a result could still come a second time.
-    std::thread::sleep(Duration::from_secs(6));
+    std::thread::sleep(Duration::from_secs(9));
     let job = server.agent(&work.job);
-    for (step, wanted) in (1..).zip([BY_CALL, BY_POST, BY_POST, BY_CALL, BY_CALL]) {
+    for (step, wanted) in (1..).zip([
+        BY_CALL, BY_POST, BY_POST, BY_CALL, BY_CALL, BY_CALL, BY_CALL,
+    ]) {
         assert_eq!(work.told(&job, step), wanted, "step {step}");
     }
     let blueprint = work.blueprint(&server);

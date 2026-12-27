@@ -9,15 +9,23 @@ use std::time::{Duration, Instant};
 /// long, an answer may not have been read yet.
 const GRACE: Duration = Duration::from_secs(5);
 
+/// An answer, by the call that it was for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Given {
+    pub session: TokenId,
+    /// As its conversation names it too.
+    pub call: String,
+}
+
 /// What became of the last answer. That it was sent does not say that the agent read it.
 #[derive(Debug, Default)]
 enum Last {
     #[default]
     Read,
-    /// Given then, to this session, and the agent has done nothing since.
-    Sent(Instant, TokenId),
+    /// The server has heard nothing of the agent since.
+    Sent(Instant, Given),
     /// The turn was cut off right after it.
-    Lost,
+    CutOff(Given),
 }
 
 #[derive(Default)]
@@ -49,7 +57,7 @@ pub(crate) struct Waits {
 pub(crate) struct Wait {
     waits: Arc<Waits>,
     agent: AgentId,
-    session: TokenId,
+    given: Given,
     number: u64,
 }
 
@@ -57,9 +65,12 @@ pub(crate) struct Wait {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Answer {
     Read,
-    /// Nothing says otherwise, if this session still runs.
-    Sent(TokenId),
-    Lost,
+    /// Nothing says otherwise, if its session still runs.
+    Sent(Given),
+    /// Only the conversation says whether the agent has it.
+    CutOff(Given),
+    /// There was none.
+    Never,
 }
 
 /// How many answers there had been when somebody was seen waiting.
@@ -77,7 +88,7 @@ impl Waits {
         done
     }
 
-    pub fn begin(self: &Arc<Self>, agent: &AgentId, session: &TokenId) -> Wait {
+    pub fn begin(self: &Arc<Self>, agent: &AgentId, given: Given) -> Wait {
         let number = self.change(agent, |calls| {
             calls.begun += 1;
             calls.waiting.push(calls.begun);
@@ -86,7 +97,7 @@ impl Waits {
         Wait {
             waits: Arc::clone(self),
             agent: agent.clone(),
-            session: session.clone(),
+            given,
             number,
         }
     }
@@ -94,9 +105,9 @@ impl Waits {
     /// The agent's turn is over, so no call of it waits any more, whatever the connection says.
     pub fn turn_ended(&self, agent: &AgentId, is_cut_off: bool) {
         self.change(agent, |calls| {
-            if let Last::Sent(at, _) = &calls.last {
+            if let Last::Sent(at, given) = &calls.last {
                 calls.last = if is_cut_off && at.elapsed() < GRACE {
-                    Last::Lost
+                    Last::CutOff(given.clone())
                 } else {
                     Last::Read
                 };
@@ -145,14 +156,14 @@ impl Waits {
             }
             match &calls.last {
                 Last::Read => Look::Found(Answer::Read),
-                Last::Lost => Look::Found(Answer::Lost),
-                Last::Sent(at, session) => match GRACE.checked_sub(at.elapsed()) {
+                Last::CutOff(given) => Look::Found(Answer::CutOff(given.clone())),
+                Last::Sent(at, given) => match GRACE.checked_sub(at.elapsed()) {
                     Some(left) => Look::Again(left),
-                    None => Look::Found(Answer::Sent(session.clone())),
+                    None => Look::Found(Answer::Sent(given.clone())),
                 },
             }
         });
-        found.unwrap_or(Answer::Lost)
+        found.unwrap_or(Answer::Never)
     }
 
     fn look<T>(&self, agent: &AgentId, find: impl Fn(&Calls) -> Look<T>) -> Option<T> {
@@ -183,7 +194,7 @@ impl Wait {
             // The turn may have ended without it, and then nobody reads the answer.
             if calls.leaves(self.number) {
                 calls.answered += 1;
-                calls.last = Last::Sent(Instant::now(), self.session.clone());
+                calls.last = Last::Sent(Instant::now(), self.given.clone());
             }
         });
     }
@@ -214,10 +225,13 @@ mod tests {
     #[test]
     fn an_answer_counts_only_when_its_agent_went_on_after_it() {
         let (waits, agent) = (Arc::new(Waits::default()), AgentId::mint(1));
-        let session = TokenId::mint(1);
+        let given = Given {
+            session: TokenId::mint(1),
+            call: "one".to_owned(),
+        };
         assert_eq!(waits.waiting(&agent), None);
         let seen = || {
-            let wait = waits.begin(&agent, &session);
+            let wait = waits.begin(&agent, given.clone());
             (wait, waits.waiting(&agent).expect("it waits"))
         };
 
@@ -238,24 +252,25 @@ mod tests {
         let (wait, before) = seen();
         wait.answered();
         waits.turn_ended(&agent, true);
-        assert_eq!(waits.answer(&agent, before), Answer::Lost);
+        let cut_off = Answer::CutOff(given.clone());
+        assert_eq!(waits.answer(&agent, before), cut_off);
 
         // It was over before. What the open connection is answered then, nobody reads.
         let (wait, before) = seen();
         waits.turn_ended(&agent, true);
         wait.answered();
-        assert_eq!(waits.answer(&agent, before), Answer::Lost);
+        assert_eq!(waits.answer(&agent, before), Answer::Never);
 
         // One is cut off after it was seen, and comes again in time.
         let (wait, before) = seen();
         drop(wait);
-        waits.begin(&agent, &session).answered();
+        waits.begin(&agent, given.clone()).answered();
         waits.goes_on(&agent);
         assert_eq!(waits.answer(&agent, before), Answer::Read);
 
         // Nothing is heard of the agent afterwards.
         let (wait, before) = seen();
         wait.answered();
-        assert_eq!(waits.answer(&agent, before), Answer::Sent(session));
+        assert_eq!(waits.answer(&agent, before), Answer::Sent(given));
     }
 }

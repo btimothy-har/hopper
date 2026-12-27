@@ -7,6 +7,7 @@ use hopper_engine::wire::Reference;
 use hopper_engine::{EngineError, EntryKind, Position};
 use hopper_protocol::{Said, TranscriptEntry, TranscriptResponse};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::time::Duration;
 
 impl Crew {
     pub fn transcript(
@@ -46,6 +47,24 @@ impl Crew {
         })
     }
 
+    /// Whether an agent's conversation has the answer to this call. An engine writes down that it gave up on one, too,
+    /// and may take a moment for either. Without a word of it, the agent does not have it.
+    pub fn has_answer(&self, agent: &AgentId, wanted: &str) -> bool {
+        for _ in 0..LOOKS {
+            let entries = self.transcript(agent, None).map(|page| page.entries);
+            let mut newest = entries.into_iter().flatten().rev();
+            let returned = newest.find_map(|entry| match entry.said {
+                Said::Returned { call, failed, .. } if call == wanted => Some(!failed),
+                _ => None,
+            });
+            if let Some(is_there) = returned {
+                return is_there;
+            }
+            std::thread::sleep(LOOK);
+        }
+        false
+    }
+
     /// What was done in one run of a check. Steps and the runs of a step are counted from 1.
     pub fn record_of_check(
         &self,
@@ -74,6 +93,10 @@ impl Crew {
         })
     }
 }
+
+/// How often, and how far apart, a conversation is read for what an engine is about to write down.
+const LOOKS: u32 = 8;
+const LOOK: Duration = Duration::from_millis(250);
 
 const NO_RECORD: &str = "There is no record of this check. It still runs, or the server ended while \
                          it ran, or its record was cleared away for its age, or it is from before \

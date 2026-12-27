@@ -355,7 +355,9 @@ async fn tool(
     let read = offered::read(running.role(), &call);
     let result = match read {
         Err(text) => ToolResult { text, failed: true },
-        Ok(offered::Call::EndStep(wanted)) => ending::end_step(app, running, wanted).await?,
+        Ok(offered::Call::EndStep(wanted)) => {
+            ending::end_step(app, running, call.call, wanted).await?
+        }
         Ok(wanted) => {
             if let Caller::Operator { agent, .. } = &running.caller {
                 app.crew.waits.goes_on(agent);

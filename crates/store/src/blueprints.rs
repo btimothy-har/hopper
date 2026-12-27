@@ -2,7 +2,7 @@
 //! whoever could not know.
 
 use crate::{
-    CopyRecord, Result, Store, StoreError, agents, changes, fleet, news, people, stored,
+    CopyRecord, Result, Run, Store, StoreError, agents, changes, fleet, news, people, stored,
     unreadable, worksites,
 };
 use hopper_domain::blueprints::{
@@ -447,9 +447,15 @@ impl Store {
         })
     }
 
-    /// Posts to an operator what a call should have told it that went away without the answer.
+    /// Posts to an operator what a call should have told it that went away without the answer. Nobody reads what a
+    /// closed one is told.
     pub fn tell_after_all(&self, operator: &AgentId, text: &str, now: i64) -> Result<()> {
-        self.write(|tx| news::tell(tx, operator, News::Blueprint, text, now))
+        self.write(|tx| match agents::one(tx, operator)?.run {
+            Run::Closed { .. } => Ok(()),
+            Run::Preparing | Run::Running { .. } | Run::Ended { .. } => {
+                news::tell(tx, operator, News::Blueprint, text, now)
+            }
+        })
     }
 
     /// The check a blueprint waits for, if it waits for one.
