@@ -9,7 +9,8 @@ use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
 use hopper_host::git::{
-    self, Checkout, Cleared, Context, GitError, Recording, Removed, Repository, Setup, WorkingCopy,
+    self, Checkout, Cleared, Context, FloorFolder, GitError, Recording, Removed, Repository, Setup,
+    WorkingCopy,
 };
 use hopper_host::run::SystemRunner;
 use hopper_host::terminals::{Key, News, Session, Start, TerminalError, Terminals, core_socket};
@@ -59,7 +60,11 @@ pub(crate) trait Machine: Send + Sync {
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
     /// Says beside it when the remote gave no answer, so that the copy may be behind.
-    fn make_copy(&self, worksite: &WorksiteKey) -> Result<(CopyRecord, Option<Unreached>), String>;
+    fn make_copy(
+        &self,
+        worksite: &WorksiteKey,
+        job: &str,
+    ) -> Result<(CopyRecord, Option<Unreached>), String>;
     /// Whether the person set that checkouts of a worksite leave some folders out.
     fn has_only_some_folders(&self, worksite: &WorksiteKey) -> bool;
     /// Says what became of it.
@@ -97,12 +102,8 @@ pub(crate) trait Machine: Send + Sync {
     fn forget_kept(&self, repository: &str, kept: &str) -> Result<(), String>;
     /// The folder a foreman works in, made when it is not there: a checkout of its own, or the worksite outside git
     /// and before the first commit.
-    /// Says beside it when it was made now and the remote gave no answer.
-    fn floor_folder(
-        &self,
-        worksite: &WorksiteKey,
-        floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Unreached>), String>;
+    /// Says beside it what did not go well and does not keep the foreman from the folder.
+    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<FloorFolder, String>;
     /// Brings that checkout up to date, unless it would lose something. `may_move` is asked right before.
     fn refresh_floor_folder(
         &self,
@@ -302,10 +303,16 @@ impl Machine for RealMachine {
         set.is_some_and(|set| set.only.is_some())
     }
 
-    fn make_copy(&self, worksite: &WorksiteKey) -> Result<(CopyRecord, Option<Unreached>), String> {
+    fn make_copy(
+        &self,
+        worksite: &WorksiteKey,
+        job: &str,
+    ) -> Result<(CopyRecord, Option<Unreached>), String> {
         let env = self.env()?;
         let command = self.settings.now().setup.remove(worksite);
-        let setup = command.as_ref().map(|command| Setup { command, env: &env });
+        let setup = command
+            .as_ref()
+            .map(|command| (Setup { command, env: &env }, job));
         self.at_worksite(worksite, |ctx, folder| {
             let repository = git::find_repository(ctx, folder)?;
             git::make_copy(ctx, &repository, folder, setup)
@@ -414,15 +421,23 @@ impl Machine for RealMachine {
         })
     }
 
-    fn floor_folder(
-        &self,
-        worksite: &WorksiteKey,
-        floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Unreached>), String> {
-        self.at_worksite(worksite, |ctx, folder| {
-            git::floor_folder(ctx, folder, floor)
-        })
-        .map_err(|e| e.message)
+    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<FloorFolder, String> {
+        // A shell that does not answer must not keep the foreman from its folder either.
+        let env = self.env();
+        let command = self.settings.now().setup.remove(worksite);
+        let setup = match (&command, &env) {
+            (Some(command), Ok(env)) => Some(Setup { command, env }),
+            _ => None,
+        };
+        let mut found = self
+            .at_worksite(worksite, |ctx, folder| {
+                git::floor_folder(ctx, folder, floor, setup)
+            })
+            .map_err(|e| e.message)?;
+        if let (Some(_), Err(why)) = (command, env) {
+            found.setup_failed = Some(why);
+        }
+        Ok(found)
     }
 
     fn refresh_floor_folder(

@@ -4,7 +4,9 @@ use super::follow::STOPPING;
 use super::*;
 use crate::engines::Work;
 use hopper_domain::blueprints::{Change, NewStep, Stage, StepKind};
-use hopper_domain::fleet::{Known, LOOK_EVERY_MS, LeftBehind, Status, Unreached, Unsaved};
+use hopper_domain::fleet::{
+    Known, LOOK_EVERY_MS, LeftBehind, Status, Unreached, Unsaved, setup_failed_told,
+};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::tickets::CloseReason;
 use hopper_engine::{EngineError, Once};
@@ -786,6 +788,32 @@ fn agents_that_start_while_the_remote_is_away_run_and_are_told_once() {
     let later = world.job("swift");
     world.opened(&later, "talk");
     assert_eq!(told(&world, &later), [""; 0]);
+}
+
+#[test]
+fn a_foreman_whose_set_up_failed_starts_and_is_told_once() {
+    let world = World::new();
+    world.memory().setup_fails = Some("the command failed (exit 3): no packages".into());
+    let floor = world.floor();
+    world.opened(&floor, "talk");
+    let told = || -> Vec<String> {
+        let line = world.store.agent(&floor).expect("it").conversation_id;
+        let page = world.store.posts(&Caller::Human, line, None, None);
+        let posts = page.expect("posts").posts;
+        posts.into_iter().map(|post| post.text).collect()
+    };
+    let words = setup_failed_told("the command failed (exit 3): no packages");
+    assert_eq!(told(), std::slice::from_ref(&words));
+    world.crew.restart(&Caller::Human, &floor).expect("restart");
+    world.session(&floor);
+    assert_eq!(told(), [words]);
+
+    world.job("kestrel");
+    let job = world.job("swift");
+    world.opened(&job, "talk");
+    let mut copied = world.memory().copied_for.clone();
+    copied.sort();
+    assert_eq!(copied, ["kestrel", "swift"]);
 }
 
 #[test]

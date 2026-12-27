@@ -4,7 +4,7 @@ use crate::git::NETWORK_TIMEOUT;
 use crate::git::fetch::start_point;
 use crate::git::locks::{is_fetching, with_fetch_lock};
 use crate::git::test_support::{make_copy, *};
-use crate::git::{Checkout, floor_folder, has_remote, remove_copy};
+use crate::git::{Checkout, has_remote, remove_copy};
 use crate::run::{CommandRunner, RunOptions};
 use hopper_domain::FloorId;
 use hopper_domain::fleet::Known;
@@ -189,6 +189,16 @@ fn with_empty_origin(s: &Scratch) {
     let empty = s.root.join("empty.git");
     let add = ["remote", "add", "origin", empty.to_str().unwrap()];
     run_git(&s.main_dir, &add);
+}
+
+/// A floor's folder where nothing is to be set up.
+fn floor_folder(
+    ctx: &Context<'_>,
+    worksite: &Path,
+    floor: &FloorId,
+) -> Result<(PathBuf, Option<Unreached>), GitError> {
+    let found = crate::git::floor_folder(ctx, worksite, floor, None)?;
+    Ok((found.path, found.unreached))
 }
 
 /// Where a floor's checkout and a job's copy start, by their commit, and what each is told of the remote. `pause` runs
@@ -1011,7 +1021,7 @@ fn make_with(s: &Scratch, command: &str, limit: Duration) -> Result<WorkingCopy,
         &s.ctx(&SandboxRunner),
         &s.repository("alpha"),
         &s.main_dir.join("areas/team-a"),
-        Some(setup),
+        Some((setup, "kestrel")),
         limit,
     )
     .map(|(copy, _)| copy)
@@ -1023,7 +1033,7 @@ fn a_setup_command_runs_in_the_copy_before_its_branch_exists() {
     let command = concat!(
         r#"git show-ref --quiet "refs/heads/$HOPPER_BRANCH" && touch early; "#,
         r#"printf '%s|' "$PWD" "$HOPPER_COPY" "$HOPPER_WORK_DIR" "$HOPPER_BRANCH" "#,
-        r#""$HOPPER_MAIN" "$FROM_THE_SHELL" > seen"#
+        r#""$HOPPER_MAIN" "$HOPPER_JOB" "$HOPPER_FOREMAN" "$FROM_THE_SHELL" > seen"#
     );
     let copy = make_with(&s, command, Duration::from_secs(20)).unwrap();
     assert!(!copy.path.join("early").exists());
@@ -1033,7 +1043,7 @@ fn a_setup_command_runs_in_the_copy_before_its_branch_exists() {
     let branch = &copy.branch;
     assert_eq!(
         seen,
-        format!("{path}|{path}|{path}/areas/team-a|{branch}|{main}|yes|")
+        format!("{path}|{path}|{path}/areas/team-a|{branch}|{main}|kestrel||yes|")
     );
     assert_eq!(
         run_git(&copy.path, &["symbolic-ref", "--short", "HEAD"]),

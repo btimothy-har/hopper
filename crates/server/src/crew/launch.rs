@@ -65,7 +65,8 @@ impl Crew {
                 let copy = match record.copy {
                     Some(copy) => copy,
                     None => {
-                        let (copy, unreached) = self.machine.make_copy(&record.worksite)?;
+                        let made = self.machine.make_copy(&record.worksite, &job.name);
+                        let (copy, unreached) = made?;
                         let kept = self
                             .store
                             .keep_copy(&job.id, &copy, unreached.as_ref(), now());
@@ -84,12 +85,16 @@ impl Crew {
                 )
             }
             Person::Foreman { floor_id, .. } => {
-                let (folder, unreached) = self.machine.floor_folder(&record.worksite, floor_id)?;
-                if let Some(unreached) = unreached {
+                let found = self.machine.floor_folder(&record.worksite, floor_id)?;
+                if let Some(unreached) = found.unreached {
                     let told = self.store.folder_unreached(agent, &unreached, now());
                     told.map_err(store)?;
                 }
-                (Role::Foreman, folder)
+                if let Some(why) = found.setup_failed {
+                    let told = self.store.folder_not_set_up(agent, &why, now());
+                    told.map_err(store)?;
+                }
+                (Role::Foreman, found.path)
             }
             Person::Human | Person::Program => return Err("Only an agent can be started".into()),
         };

@@ -1,7 +1,9 @@
 //! The Foreman's own checkout: a worktree on no branch, at the default branch. It is named after its floor, so that a
 //! floor finds it again.
 
-use super::copy::{add_worktree, give_up, worksite_inside};
+use super::copy::{
+    RunsFor, SETUP_TIMEOUT, Setup, add_worktree, give_up, set_up, work_dir, worksite_inside,
+};
 use super::fetch::{start_of_floor, start_point};
 use super::find::is_in_repository;
 use super::leftovers::present;
@@ -13,29 +15,65 @@ use super::{
 use hopper_domain::FloorId;
 use hopper_domain::fleet::{LeftBehind, Unreached, Unsaved};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 fn name(floor: &FloorId) -> String {
     format!("floor-{floor}")
 }
 
+/// The folder a floor works in, and what went wrong on the way to it without keeping the floor from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FloorFolder {
+    pub path: PathBuf,
+    /// It was made now, and the remote gave no answer.
+    pub unreached: Option<Unreached>,
+    /// The set-up command ran now and failed.
+    pub setup_failed: Option<String>,
+}
+
+impl FloorFolder {
+    fn plain(path: PathBuf) -> Self {
+        Self {
+            path,
+            unreached: None,
+            setup_failed: None,
+        }
+    }
+}
+
+/// Lies in the git folder of a checkout while its set-up command runs. One that is still there was cut off.
+const SETTING_UP: &str = "hopper-setting-up";
+
 /// The folder a floor over `worksite` works in: its own checkout, or the folder in it that matches the worksite. It is
-/// made when it is not there, and when the remote gave no answer then, that is said beside it. Outside git it is the
-/// worksite itself, and so it is before the first commit.
+/// made when it is not there, and `setup` runs in it then. Outside git it is the worksite itself, and so it is before
+/// the first commit, and nothing runs there.
 pub fn floor_folder(
     ctx: &Context<'_>,
     worksite: &Path,
     floor: &FloorId,
-) -> Result<(PathBuf, Option<Unreached>), GitError> {
+    setup: Option<Setup<'_>>,
+) -> Result<FloorFolder, GitError> {
+    floor_folder_within(ctx, worksite, floor, setup, SETUP_TIMEOUT)
+}
+
+fn floor_folder_within(
+    ctx: &Context<'_>,
+    worksite: &Path,
+    floor: &FloorId,
+    setup: Option<Setup<'_>>,
+    limit: Duration,
+) -> Result<FloorFolder, GitError> {
     if !is_in_repository(ctx, worksite)? {
-        return Ok((worksite.to_owned(), None));
+        return Ok(FloorFolder::plain(worksite.to_owned()));
     }
     let repository = find_repository(ctx, worksite)?;
     let path = path_of(ctx, &repository, floor)?;
     let inside = worksite_inside(ctx, worksite);
     let mut unreached = None;
-    if !path.exists() {
+    let is_new = !path.exists();
+    if is_new {
         let Some(start) = start_of_floor(ctx, &repository)? else {
-            return Ok((worksite.to_owned(), None));
+            return Ok(FloorFolder::plain(worksite.to_owned()));
         };
         let root = ctx.checkouts_for(&repository);
         private_dir(&root)
@@ -50,9 +88,35 @@ pub fn floor_folder(
         )));
     }
     // A folder that exists only in the person's checkout is not in this one.
-    let inside = inside.map(|folder| path.join(folder));
-    let folder = inside.filter(|folder| folder.is_dir()).unwrap_or(path);
-    Ok((folder, unreached))
+    let inside = inside.filter(|folder| path.join(folder).is_dir());
+    let folder = work_dir(&path, inside.as_deref());
+    let marker = setting_up(ctx, &path);
+    let cut_off = marker.as_ref().is_some_and(|marker| marker.exists());
+    let mut setup_failed = None;
+    if let Some(setup) = setup.filter(|_| is_new || cut_off) {
+        // Without the mark a run that is cut off is not seen again, which is no reason to keep the floor waiting.
+        if let Some(marker) = &marker {
+            let _ = std::fs::write(marker, "");
+        }
+        let folders = (path.as_path(), folder.as_path());
+        let ran = set_up(ctx, &repository, folders, RunsFor::Foreman, setup, limit);
+        setup_failed = ran.err().map(|error| error.message);
+    }
+    if let Some(marker) = &marker {
+        let _ = std::fs::remove_file(marker);
+    }
+    Ok(FloorFolder {
+        path: folder,
+        unreached,
+        setup_failed,
+    })
+}
+
+/// Where the mark of a running set-up is, in the git folder that only this checkout has.
+fn setting_up(ctx: &Context<'_>, checkout: &Path) -> Option<PathBuf> {
+    let git = Git { ctx, dir: checkout };
+    let out = git.run(&["rev-parse", "--absolute-git-dir"]);
+    (out.code == 0).then(|| Path::new(out.stdout.trim()).join(SETTING_UP))
 }
 
 /// Where a floor's checkout is, or is to be. One that was made before another folder was set stays where it is.
@@ -157,7 +221,82 @@ mod tests {
         worksite: &Path,
         floor: &FloorId,
     ) -> Result<PathBuf, GitError> {
-        super::floor_folder(ctx, worksite, floor).map(|(folder, _)| folder)
+        super::floor_folder(ctx, worksite, floor, None).map(|folder| folder.path)
+    }
+
+    /// Makes or finds the checkout of a worksite of `main_dir` with a set-up command.
+    fn set_up_with(s: &Scratch, floor: &FloorId, command: &str, limit: Duration) -> FloorFolder {
+        let env = [("FROM_THE_SHELL".to_owned(), "yes".to_owned())];
+        let setup = Some(Setup { command, env: &env });
+        let worksite = s.main_dir.join("areas/team-a");
+        let ctx = s.ctx(&SandboxRunner);
+        floor_folder_within(&ctx, &worksite, floor, setup, limit).unwrap()
+    }
+
+    #[test]
+    fn a_new_checkout_is_set_up_once_and_the_command_knows_that_it_is_for_the_foreman() {
+        let s = Scratch::new("floor-setup");
+        let command = concat!(
+            r#"printf '%s|' "$PWD" "$HOPPER_COPY" "$HOPPER_WORK_DIR" "$HOPPER_MAIN" "#,
+            r#""$HOPPER_FOREMAN" "$HOPPER_JOB" "$HOPPER_BRANCH" "$FROM_THE_SHELL" >> seen"#
+        );
+        let limit = Duration::from_secs(20);
+        let made = set_up_with(&s, &floor(), command, limit);
+        assert_eq!(made.setup_failed, None);
+        let top = made.path.ancestors().nth(2).unwrap().to_owned();
+        let seen = fs::read_to_string(top.join("seen")).unwrap();
+        let (top_text, main) = (top.display(), s.main_dir.display());
+        let folder = made.path.display();
+        assert_eq!(
+            seen,
+            format!("{top_text}|{top_text}|{folder}|{main}|1|||yes|")
+        );
+
+        // Found again, and brought up to date, it is not run again.
+        assert_eq!(set_up_with(&s, &floor(), command, limit), made);
+        fs::remove_file(top.join("seen")).unwrap();
+        commit_file(&s.peer, "b.txt", "two");
+        run_git(&s.peer, &["push", "-q", "origin", "main"]);
+        let ctx = s.ctx(&SandboxRunner);
+        let refreshed = refresh_floor_folder(&ctx, &s.main_dir, &floor(), &|| true);
+        assert_eq!(refreshed, Ok(None));
+        set_up_with(&s, &floor(), command, limit);
+        assert!(!top.join("seen").exists());
+    }
+
+    #[test]
+    fn a_set_up_that_fails_or_runs_long_leaves_the_checkout_and_says_why() {
+        let s = Scratch::new("floor-setup-fails");
+        for (number, command, why) in [
+            (
+                1,
+                "touch made; echo no packages >&2; exit 3",
+                "(exit 3): no packages",
+            ),
+            (2, "touch made; sleep 30", "timed out after 200 ms"),
+        ] {
+            let floor = FloorId::mint(number);
+            let made = set_up_with(&s, &floor, command, Duration::from_millis(200));
+            let said = made.setup_failed.expect("it failed");
+            assert!(said.ends_with(why), "{said}");
+            assert!(made.path.ancestors().nth(2).unwrap().join("made").exists());
+            // It is not run again.
+            let again = set_up_with(&s, &floor, "exit 1", Duration::from_secs(20));
+            assert_eq!(again.setup_failed, None);
+        }
+    }
+
+    #[test]
+    fn a_set_up_that_was_cut_off_is_run_again() {
+        let s = Scratch::new("floor-setup-cut");
+        let limit = Duration::from_secs(20);
+        let made = set_up_with(&s, &floor(), "true", limit);
+        let ctx = s.ctx(&SandboxRunner);
+        // As a server that stopped in the middle of it leaves it.
+        fs::write(setting_up(&ctx, &made.path).unwrap(), "").unwrap();
+        set_up_with(&s, &floor(), "touch again", limit);
+        assert!(made.path.ancestors().nth(2).unwrap().join("again").exists());
+        assert!(!setting_up(&ctx, &made.path).unwrap().exists());
     }
 
     fn floor() -> FloorId {
@@ -281,6 +420,12 @@ mod tests {
         let fresh = s.root.join("fresh");
         run_git(&s.root, &["init", "-q", "-b", "main", "fresh"]);
         assert_eq!(floor_folder(&ctx, &fresh, &floor()).unwrap(), fresh);
+        let env = [];
+        let command = "touch ran";
+        let setup = Some(Setup { command, env: &env });
+        let found = super::floor_folder(&ctx, &fresh, &floor(), setup).unwrap();
+        assert_eq!(found, FloorFolder::plain(fresh.clone()));
+        assert!(!fresh.join("ran").exists());
         let refreshed = refresh_floor_folder(&ctx, &fresh, &floor(), &|| true);
         assert_eq!(refreshed, Ok(None));
         assert_eq!(remove_floor_folder(&ctx, &fresh, &floor()), None);
@@ -294,6 +439,12 @@ mod tests {
         let plain = s.root.join("plain");
         fs::create_dir(&plain).unwrap();
         assert_eq!(floor_folder(&ctx, &plain, &floor()).unwrap(), plain);
+        let env = [];
+        let command = "touch ran";
+        let setup = Some(Setup { command, env: &env });
+        let found = super::floor_folder(&ctx, &plain, &floor(), setup).unwrap();
+        assert_eq!(found, FloorFolder::plain(plain.clone()));
+        assert!(!plain.join("ran").exists());
         assert_eq!(remove_floor_folder(&ctx, &plain, &floor()), None);
         assert!(plain.is_dir());
     }

@@ -210,6 +210,15 @@ pub fn may_ask_again(since_first: Duration) -> bool {
     since_first < PATIENCE
 }
 
+/// What a foreman is told when the set-up command failed in its new checkout. `why` is one line that says how.
+pub fn setup_failed_told(why: &str) -> String {
+    format!(
+        "The worksite's set-up command failed in your folder: {why}. What it installs may be missing here, and it is \
+         not run again in this folder. Go on without it. If you need it, tell the person what failed: they find the \
+         command under Settings, Worksites."
+    )
+}
+
 /// Work that started without its remote, since that gave no answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unreached {

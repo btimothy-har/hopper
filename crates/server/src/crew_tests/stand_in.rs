@@ -10,7 +10,7 @@ use hopper_engine::{
     Answered, Can, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel, Page,
     Position,
 };
-use hopper_host::git::Removed;
+use hopper_host::git::{FloorFolder, Removed};
 use hopper_host::terminals::Start;
 use hopper_protocol::AddWorksite;
 use hopper_store::CopyRecord;
@@ -162,6 +162,10 @@ pub(super) struct Memory {
     pub(super) news: VecDeque<News>,
     /// Why the next copy cannot be made.
     pub(super) no_copy: Option<String>,
+    /// The name of the job of each copy that was asked for.
+    pub(super) copied_for: Vec<String>,
+    /// Why the set-up command fails in every checkout that is made then.
+    pub(super) setup_fails: Option<String>,
     /// Set while the remote is away, for every folder that is made then.
     pub(super) unreached: Option<Unreached>,
     /// The folders that foremen have.
@@ -281,8 +285,13 @@ impl Machine for Shared {
         Ok(PathBuf::from("/files"))
     }
 
-    fn make_copy(&self, _: &WorksiteKey) -> Result<(CopyRecord, Option<Unreached>), String> {
+    fn make_copy(
+        &self,
+        _: &WorksiteKey,
+        job: &str,
+    ) -> Result<(CopyRecord, Option<Unreached>), String> {
         let mut memory = lock(&self.0.0);
+        memory.copied_for.push(job.to_owned());
         if let Some(why) = memory.no_copy.take() {
             return Err(why);
         }
@@ -376,18 +385,17 @@ impl Machine for Shared {
         Ok(())
     }
 
-    fn floor_folder(
-        &self,
-        worksite: &WorksiteKey,
-        floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Unreached>), String> {
+    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<FloorFolder, String> {
         let mut memory = lock(&self.0.0);
         let is_new = !memory.floors.contains(floor);
         if is_new {
             memory.floors.push(floor.clone());
         }
-        let unreached = memory.unreached.clone().filter(|_| is_new);
-        Ok((PathBuf::from(worksite.as_str()), unreached))
+        Ok(FloorFolder {
+            path: PathBuf::from(worksite.as_str()),
+            unreached: memory.unreached.clone().filter(|_| is_new),
+            setup_failed: memory.setup_fails.clone().filter(|_| is_new),
+        })
     }
 
     fn refresh_floor_folder(
