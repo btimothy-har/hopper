@@ -7,7 +7,7 @@
  * it is released: the system frees it when the test is killed. The Rust rig claims the same way, in
  * `crates/host/rig/src/port.rs`, so the two have to agree on the numbers.
  */
-import { createServer, type Server } from "node:net";
+import { connect, createServer, type Server } from "node:net";
 
 /** The server's ports are the even numbers from here, and each claim is the odd one above its port. */
 const FIRST = 20_000;
@@ -45,7 +45,8 @@ async function listen(port: number): Promise<Server | null> {
   const first = await bind(port);
   if (!first) return null;
   await close(first);
-  return bind(port);
+  // macOS binds this address beside a program that listens on all of them, so ask whether anybody answers.
+  return (await isRefused(port)) ? bind(port) : null;
 }
 
 function bind(port: number): Promise<Server | null> {
@@ -57,6 +58,19 @@ function bind(port: number): Promise<Server | null> {
       why.code === "EADDRINUSE" ? done(null) : fail(why),
     );
     server.listen(port, "127.0.0.1", () => done(server));
+  });
+}
+
+function isRefused(port: number): Promise<boolean> {
+  const call = connect({ port, host: "127.0.0.1", timeout: 1000 });
+  return new Promise((done) => {
+    const answer = (refused: boolean) => {
+      call.destroy();
+      done(refused);
+    };
+    call.once("connect", () => answer(false));
+    call.once("timeout", () => answer(false));
+    call.once("error", (why: NodeJS.ErrnoException) => answer(why.code === "ECONNREFUSED"));
   });
 }
 

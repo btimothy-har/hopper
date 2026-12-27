@@ -134,7 +134,6 @@ jobs:
         run: crates/host/use-core.sh
       - run: make test-side-by-side
       - run: cd web && pnpm install --frozen-lockfile && pnpm check:real --project desktop --workers 3
-        if: ${{ !cancelled() }}
 
   # The one check that the branch rules and pins.yml name. It passes only when every job for Linux did. macOS informs
   # and does not block: making it a check that is required is the owner's step.
