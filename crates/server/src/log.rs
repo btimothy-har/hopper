@@ -3,6 +3,7 @@
 
 use crate::clock::{day, is_day, now, stamp};
 use crate::folders::make_folder;
+use hopper_engine::Used;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -111,6 +112,18 @@ impl Log {
     /// Work that no request asked for has failed.
     pub fn failed(&self, what: &str, why: &str) {
         self.write(&format!("failed {what} reason={why:?}"));
+    }
+
+    /// What an engine used for one question that no request asked for.
+    pub fn used(&self, what: &str, used: &Used) {
+        self.write(&format!(
+            "used for {what} model={} input={} output={} cache_read={} cache_write={}",
+            word(&used.model),
+            used.input,
+            used.output,
+            used.cache_read,
+            used.cache_write
+        ));
     }
 
     /// Notes that a live feed opened, and that it closed when the answer is dropped.

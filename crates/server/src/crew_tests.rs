@@ -21,6 +21,8 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::time::Duration;
 
+#[path = "channel_summaries_tests.rs"]
+mod channel_summaries;
 #[path = "checks_tests.rs"]
 mod checks;
 #[path = "engines_tests.rs"]

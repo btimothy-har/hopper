@@ -143,7 +143,7 @@ fn prompt(due: &DueFold) -> String {
 }
 
 /// A post under a line of our own. Its text is indented, so that nothing in it looks like another such line.
-fn told(post: &Post) -> String {
+pub(crate) fn told(post: &Post) -> String {
     let who = match &post.author {
         Person::Human => "the person",
         Person::Program => "Hopper",
