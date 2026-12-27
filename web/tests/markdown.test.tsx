@@ -30,7 +30,7 @@ test.each([
   ["data:text/html,x", null],
   ["file:///etc/hosts", null],
   ["//example.com", null],
-  ["docs/plan.md", null],
+  ["docs/notes.md", null],
 ])("only full web and mail addresses open: %s", (raw, expected) => {
   expect(safeHref(raw)).toBe(expected);
 });
@@ -39,7 +39,7 @@ test("an unsafe link is shown as it was written", () => {
   for (const text of [
     "[x](javascript:alert(1))",
     "[x](java&#115;cript:alert(1))",
-    "[plan](docs/plan.md)",
+    "[plan](docs/notes.md)",
     "![x](data:image/svg+xml,x)",
   ]) {
     expect(html(text)).not.toMatch(/<(a|img)\b/);
