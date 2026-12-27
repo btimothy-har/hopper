@@ -478,17 +478,21 @@ works in a worktree of the default branch, or in the folder in it that matches i
   else holds get a branch.
 - The remote is `origin`, or else the only one there is, whatever its name, also when that one is there for something
   else, such as a deployment. Several without an `origin` count as none, since nobody can say which it is.
-- Without a remote it starts from local `main` or `master`, or else from the branch that the person has checked out, and
-  moves with them when they check out another. A Job's branch never counts, so that looking at its work changes nothing.
-  Where several remotes count as none, neither does the branch that is checked out. The clean-up of branches never goes
-  by it: it would take the real default branch for an old one.
+- Without a remote it starts from local `main` or `master`, or else from the branch that the person has checked out.
+  When they check out another, new Jobs start from that one. A Foreman's checkout moves to it only if it has all commits
+  of the checkout, and otherwise stays where it is, also at its next start, as decision 70 says of commits that are not
+  on the default branch. A Job's branch never counts, so that looking at its work changes nothing. Where several remotes
+  count as none, neither does the branch that is checked out. The clean-up of branches never goes by it: it would take
+  the real default branch for an old one.
 - It starts where a Job's copy does: from the remote's default branch, fetched then. A remote that gives no answer is
   asked three times, after pauses of 2 and 5 seconds, and once more if it answers right after that. No try begins once
   15 seconds have passed.
 - When the remote stays away, both start from the default branch as it was fetched last, only where git has a record of
   which one that is (`refs/remotes/origin/HEAD`), or from the local default branch, only where the repository has no ref
-  of the remote at all. Everything else is refused with git's reason. Refusing a Job always, as was done at first, since
-  its work would be behind from the start, stopped work whenever the remote was away for seconds.
+  of the remote at all. Everything else is refused with git's reason, a Job and a Foreman alike. That includes a
+  repository that was pushed from and has no such record yet, whatever the remote's name: a push leaves a ref and no
+  record, and nothing is guessed from it. Refusing a Job always, as was done at first, since its work would be behind
+  from the start, stopped work whenever the remote was away for seconds.
 - Whoever starts that way is told once, in its own line, that it may be behind, why, and how it catches up. A slow
   remote together with a fault here, such as a leftover lock of git's, counts as a remote that is away, and git's reason
   is in what they are told.
