@@ -2,7 +2,7 @@
 //! floor finds it again.
 
 use super::copy::{add_worktree, give_up, worksite_inside};
-use super::fetch::{FloorStart, start_of_floor, start_point};
+use super::fetch::{start_of_floor, start_point};
 use super::find::is_in_repository;
 use super::leftovers::present;
 use super::remove::is_linked_worktree;
@@ -11,7 +11,7 @@ use super::{
     first_line, private_dir, remove_copy,
 };
 use hopper_domain::FloorId;
-use hopper_domain::fleet::{FloorUnreached, LeftBehind, Unsaved};
+use hopper_domain::fleet::{LeftBehind, Unreached, Unsaved};
 use std::path::{Path, PathBuf};
 
 fn name(floor: &FloorId) -> String {
@@ -19,13 +19,13 @@ fn name(floor: &FloorId) -> String {
 }
 
 /// The folder a floor over `worksite` works in: its own checkout, or the folder in it that matches the worksite. It is
-/// made when it is not there. Outside git it is the worksite itself, and so it is before the first commit. When the
-/// remote was asked and gave no answer, that is said beside it.
+/// made when it is not there, and when the remote gave no answer then, that is said beside it. Outside git it is the
+/// worksite itself, and so it is before the first commit.
 pub fn floor_folder(
     ctx: &Context<'_>,
     worksite: &Path,
     floor: &FloorId,
-) -> Result<(PathBuf, Option<FloorUnreached>), GitError> {
+) -> Result<(PathBuf, Option<Unreached>), GitError> {
     if !is_in_repository(ctx, worksite)? {
         return Ok((worksite.to_owned(), None));
     }
@@ -34,16 +34,15 @@ pub fn floor_folder(
     let inside = worksite_inside(ctx, worksite);
     let mut unreached = None;
     if !path.exists() {
-        let start = match start_of_floor(ctx, &repository)? {
-            FloorStart::Checkout(start) => start,
-            FloorStart::Worksite(unreached) => return Ok((worksite.to_owned(), unreached)),
+        let Some(start) = start_of_floor(ctx, &repository)? else {
+            return Ok((worksite.to_owned(), None));
         };
         let root = ctx.checkouts_for(&repository);
         private_dir(&root)
             .map_err(|e| GitError::new(format!("cannot create {}: {e}", root.display())))?;
         add_worktree(ctx, &repository, &path, &start.base, inside.as_deref())
             .map_err(|error| give_up(ctx, &repository, &path, error))?;
-        unreached = start.unreached.map(FloorUnreached::Checkout);
+        unreached = start.unreached;
     } else if !is_linked_worktree(ctx, &repository, &path).map_err(GitError::new)? {
         return Err(GitError::new(format!(
             "{} is in the way: it is no checkout of this repository. Move it somewhere else",

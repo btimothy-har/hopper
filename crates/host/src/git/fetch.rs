@@ -3,7 +3,7 @@ use super::copy::BRANCH_PREFIX;
 use super::locks::{LastFetch, with_fetch_lock};
 use super::{ANSWERS_WITHIN, Context, Git, GitError, NETWORK_TIMEOUT, Repository, first_line};
 use crate::run::CommandOutput;
-use hopper_domain::fleet::{FloorUnreached, Known, Unreached, ask_again_after, may_ask_again};
+use hopper_domain::fleet::{Known, Unreached, ask_again_after, may_ask_again};
 use hopper_domain::printable_line;
 use std::time::Duration;
 
@@ -103,15 +103,6 @@ pub(super) struct Start {
     pub unreached: Option<Unreached>,
 }
 
-/// Where a foreman starts.
-pub(super) enum FloorStart {
-    /// In a checkout of its own.
-    Checkout(Start),
-    /// In the worksite, since there is no commit to check out. Beside it what is to be said of a remote that gave no
-    /// answer.
-    Worksite(Option<FloorUnreached>),
-}
-
 /// Where a job starts. A remote that gives no answer is asked again for a few seconds, and then the job starts from what
 /// is known here. One that answers and has no default branch refuses the job: the first branch pushed to an empty
 /// remote may become its default, and that would be the job's own.
@@ -120,14 +111,14 @@ pub(super) fn start_of_job(ctx: &Context<'_>, repository: &Repository) -> Result
 }
 
 /// Where a foreman starts: as a job does, and with an empty remote from what is known here too, since it can help the
-/// person to push. Whatever else keeps git from fetching leaves it what was fetched last, or refuses it. Before the first
-/// commit it starts in the worksite, unless the remote answered and has something.
+/// person to push. Whatever else keeps git from fetching leaves it what was fetched last, or refuses it. `None` before
+/// the first commit, when there is nothing to check out, unless the remote answered and has something.
 pub(super) fn start_of_floor(
     ctx: &Context<'_>,
     repository: &Repository,
-) -> Result<FloorStart, GitError> {
+) -> Result<Option<Start>, GitError> {
     let error = match patient_start(ctx, repository) {
-        Ok(start) => return Ok(FloorStart::Checkout(start)),
+        Ok(start) => return Ok(Some(start)),
         Err(error) => error,
     };
     let git = Git {
@@ -142,20 +133,13 @@ pub(super) fn start_of_floor(
     });
     if let Some(base) = base {
         let unreached = None;
-        return Ok(FloorStart::Checkout(Start { base, unreached }));
+        return Ok(Some(Start { base, unreached }));
     }
-    if !has_no_commit(&git)? {
-        return Err(error.into_error(repository));
+    let has_something = remote.is_some() && matches!(error, Unfetched::Refused(_));
+    if !has_something && has_no_commit(&git)? {
+        return Ok(None);
     }
-    match error {
-        Unfetched::NoAnswer { remote, why } => {
-            let remote = remote.0;
-            let unreached = FloorUnreached::Worksite { remote, why };
-            Ok(FloorStart::Worksite(Some(unreached)))
-        }
-        Unfetched::Refused(error) if remote.is_some() => Err(error),
-        Unfetched::Empty(_) | Unfetched::Refused(_) => Ok(FloorStart::Worksite(None)),
-    }
+    Err(error.into_error(repository))
 }
 
 fn patient_start(ctx: &Context<'_>, repository: &Repository) -> Result<Start, Unfetched> {

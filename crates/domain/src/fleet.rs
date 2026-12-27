@@ -241,34 +241,6 @@ impl Unreached {
     }
 }
 
-/// A remote that gave no answer when a foreman started, by where that leaves the foreman.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FloorUnreached {
-    /// In a new checkout, which may be behind.
-    Checkout(Unreached),
-    /// In the worksite itself, since the repository has no commit to check out.
-    Worksite {
-        remote: String,
-        /// What git said, in one line.
-        why: String,
-    },
-}
-
-impl FloorUnreached {
-    /// What the foreman is told of it.
-    pub fn told(&self) -> String {
-        match self {
-            Self::Checkout(unreached) => unreached.told_foreman(),
-            Self::Worksite { remote, why } => format!(
-                "You work in the person's own folder: this repository has no commit yet, and the remote `{remote}` \
-                 could not be reached ({why}). It may have commits already, so make no first commit before it answers \
-                 or the person says that it is empty. Until then no Job can start. You get a checkout of your own at \
-                 your next start after that."
-            ),
-        }
-    }
-}
-
 /// What such work starts from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Known {
@@ -423,21 +395,6 @@ mod tests {
              It starts from the local branch `main`, since nothing was ever fetched, and is brought up to date between \
              your turns once the remote answers. A Job that starts meanwhile may be behind too, and its Operator is \
              told."
-        );
-    }
-
-    #[test]
-    fn a_foreman_before_the_first_commit_is_told_to_wait_for_the_remote() {
-        let unreached = FloorUnreached::Worksite {
-            remote: "origin".into(),
-            why: "fatal: no route".into(),
-        };
-        assert_eq!(
-            unreached.told(),
-            "You work in the person's own folder: this repository has no commit yet, and the remote `origin` could \
-             not be reached (fatal: no route). It may have commits already, so make no first commit before it answers \
-             or the person says that it is empty. Until then no Job can start. You get a checkout of your own at your \
-             next start after that."
         );
     }
 

@@ -4,9 +4,7 @@ use super::follow::STOPPING;
 use super::*;
 use crate::engines::Work;
 use hopper_domain::blueprints::{Change, NewStep, Stage, StepKind};
-use hopper_domain::fleet::{
-    FloorUnreached, Known, LOOK_EVERY_MS, LeftBehind, Status, Unreached, Unsaved,
-};
+use hopper_domain::fleet::{Known, LOOK_EVERY_MS, LeftBehind, Status, Unreached, Unsaved};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::tickets::CloseReason;
 use hopper_engine::{EngineError, Once};
@@ -750,36 +748,6 @@ fn a_foremans_checkout_is_brought_up_to_date_between_its_turns() {
     assert_eq!(world.memory().refreshed, [true; 3]);
 }
 
-/// The words in an agent's direct line.
-fn told(world: &World, agent: &AgentId) -> Vec<String> {
-    let line = world.store.agent(agent).expect("it").conversation_id;
-    let page = world.store.posts(&Caller::Human, line, None, None);
-    let posts = page.expect("posts").posts;
-    posts.into_iter().map(|p| p.text).collect()
-}
-
-#[test]
-fn a_foreman_without_a_checkout_is_told_at_each_start_while_the_remote_is_away() {
-    let world = World::new();
-    let unreached = FloorUnreached::Worksite {
-        remote: "origin".into(),
-        why: "fatal: no route".into(),
-    };
-    world.memory().no_checkout = Some(unreached.clone());
-    let floor = world.floor();
-    world.opened(&floor, "boss");
-    assert_eq!(told(&world, &floor), [unreached.told()]);
-    for remote_is_back in [false, true] {
-        if remote_is_back {
-            world.memory().no_checkout = None;
-        }
-        let again = world.crew.restart(&Caller::Human, &floor);
-        again.expect("restart");
-        world.session(&floor);
-        assert_eq!(told(&world, &floor), [unreached.told(), unreached.told()]);
-    }
-}
-
 #[test]
 fn agents_that_start_while_the_remote_is_away_run_and_are_told_once() {
     let mut world = World::new();
@@ -790,6 +758,15 @@ fn agents_that_start_while_the_remote_is_away_run_and_are_told_once() {
     };
     world.memory().unreached = Some(unreached.clone());
     let (floor, job) = (world.floor(), world.job("kestrel"));
+    let told = |world: &World, agent: &AgentId| -> Vec<String> {
+        let line = world.store.agent(agent).expect("it").conversation_id;
+        let page = world.store.posts(&Caller::Human, line, None, None);
+        page.expect("posts")
+            .posts
+            .into_iter()
+            .map(|p| p.text)
+            .collect()
+    };
     for restarts_server in [false, true] {
         if restarts_server {
             world.restart_server();

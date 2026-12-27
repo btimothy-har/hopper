@@ -504,11 +504,11 @@ works in a worktree of the default branch, or in the folder in it that matches i
   15 seconds have passed.
 - When the remote stays away, both start from the default branch as it was fetched last, only where git has a record of
   which one that is (`refs/remotes/origin/HEAD`), or from the local default branch, only where the repository has no ref
-  of the remote at all. Everything else is refused with git's reason, a Job and a Foreman alike, except that a Foreman
-  starts before the first commit, as said below. Refused is also a repository that was pushed from and has no such
-  record yet, whatever the remote's name: a push leaves a ref and no record, and nothing is guessed from it. Refusing a
-  Job always, as was done at first, since its work would be behind from the start, stopped work whenever the remote was
-  away for seconds.
+  of the remote at all. Everything else is refused with git's reason, a Job and a Foreman alike, except a Foreman
+  before the first commit, as said below. Refused is also a repository that was pushed from and has no such record yet,
+  whatever the remote's name: a push leaves a ref and no record, and nothing is guessed from it. Refusing a Job always,
+  as was done at first, since its work would be behind from the start, stopped work whenever the remote was away for
+  seconds.
 - Whoever starts that way is told once, in its own line, that it may be behind, why, and how it catches up. A slow
   remote together with a fault here, such as a leftover lock of git's, counts as a remote that is away, and git's reason
   is in what they are told.
@@ -520,15 +520,10 @@ works in a worktree of the default branch, or in the folder in it that matches i
   all go by the old one, until somebody runs `git remote set-head origin -a`.
 - The repository's set-up command does not run in it. A Foreman reads, and does not build.
 - Outside git it works in the worksite itself. So it does before the first commit, when there is nothing to check out,
-  where there is no remote or the remote is empty. A Foreman has a checkout from its next start after that commit. A Job
-  is refused, and told which command makes a commit. Giving each Job a branch without a commit would not do: git refuses
-  to merge the second one, whose history has nothing in common with the first.
-- Before the first commit, a remote that gives no answer leaves a Foreman in the worksite too. A repository often has
-  its remote set before that exists at the host, and a Foreman can help to put it right. At each such start it is told
-  git's reason, and to make no first commit until the remote answers or the person says that it is empty: the remote
-  may have commits, and the two histories would have nothing in common. A Job is refused with git's reason. The next
-  start goes by what is there then: a checkout of the remote's default branch, the worksite where the remote is empty,
-  or, after a commit on `main` or `master` with the remote still away, a checkout of that branch.
+  where there is no remote, or the remote is empty or gives no answer. A Foreman has a checkout from its next start
+  after that commit. A Job is refused, and told which command makes a commit, or git's reason where the remote gives no
+  answer. Giving each Job a branch without a commit would not do: git refuses to merge the second one, whose history has
+  nothing in common with the first.
 - omp goes back to the folder that a conversation began in, whatever folder it is started in. A conversation from
   another folder is therefore forked into the agent's own.
 
