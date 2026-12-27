@@ -486,12 +486,17 @@ const LEFT = "What a subagent left";
 const NAME = "user.name=Hopper";
 const EMAIL = "user.email=hopper@localhost";
 
-/** Puts what a subagent did not commit on its branch, which outlives the copy. The person commits it, or else Hopper. */
+/**
+ * Puts what a subagent did not commit on its branch, which outlives the copy. The person commits it, or else Hopper, and
+ * nobody's key has to sign it. The server does the same when the agent closes (`crates/host/src/git/subagents.rs`).
+ */
 async function commit($: Claude, copy: string): Promise<void> {
   if ((await git($, copy, "status", "--porcelain")) === "") return;
-  await git($, copy, "add", "-A");
-  if (await knowsWho($, copy)) await git($, copy, "commit", "-q", "-m", LEFT);
-  else await git($, copy, "-c", NAME, "-c", EMAIL, "commit", "-q", "-m", LEFT);
+  await git($, copy, "add", "--sparse", "-A");
+  const who = (await knowsWho($, copy)) ? [] : ["-c", NAME, "-c", EMAIL];
+  const argv = ["git", ...who, "commit", "-q", "--no-verify", "--no-gpg-sign", "-m", LEFT];
+  const { exitCode } = await $.process.run(argv, { cwd: copy });
+  if (exitCode !== 0) throw new Error("git commit failed");
 }
 
 /** The copies in a folder, the innermost first: a subagent's own subagent has its copy inside the other's. */
@@ -661,10 +666,32 @@ function hearOfEnds(text: string): void {
   for (const [, id] of text.matchAll(/<task-id>([^<]+)<\/task-id>/g)) started.delete(id ?? "");
 }
 
+/** What Escape ended, until Claude Code tells of its end. */
+const cut = new Set<string>();
+
+/**
+ * Puts right what Claude Code says of an end. It names a subagent's folder, which is gone by then, and not what to do
+ * with the branch. And it would start a turn, also after Escape, when the person wants none.
+ */
+async function endOf($: Claude, text: string): Promise<{ text: string; isCut: boolean }> {
+  const id = text.match(/<task-id>([^<]+)<\/task-id>/)?.[1] ?? "";
+  const isCut = cut.delete(id);
+  if (isCut) await stopping;
+  const where = await putAwayOf($, id);
+  // Its copy is still there, or it never had one.
+  if (copies.has(id) || !putAway.has(id)) return { text, isCut };
+  const rest = text.replace(/\n?<worktree>.*?<\/worktree>/s, "");
+  const isTold = where === undefined || rest.includes(where);
+  return { text: isTold ? rest : `${rest}\n\n${where}`, isCut };
+}
+
+let stopping: Promise<void> = Promise.resolve();
+
 /** Ends all that a stopped turn would leave running, and puts the copies away. */
 async function stopAll($: Claude): Promise<void> {
   const { agents, commands } = await running($);
   const ids = [...commands, ...agents.map((each) => each.id)];
+  for (const id of ids) cut.add(id);
   // One that has just ended by itself cannot be stopped.
   await Promise.all(ids.map((id) => stop($, id)));
   for (const id of commands) started.delete(id);
@@ -735,7 +762,13 @@ export function register(on: On): void {
     return next({ ...event, text: `${ABOUT_RULES}\n\n${found}` });
   });
 
-  on("prompt.submit", (_, event, next) => {
+  on("prompt.submit", async ($, event, next) => {
+    if (event.origin.kind === "task-notification") {
+      const { text, isCut } = await endOf($, event.text);
+      if (!isCut) return next({ ...event, text });
+      await write($, text);
+      return { drop: "The person stopped the turn" };
+    }
     if (event.origin.kind !== "composer" || refused.size === 0) return next(event);
     const words = [...refused].map((mark) => holding.get(mark) ?? "");
     return next({ ...event, context: [...(event.context ?? []), ...words] });
@@ -778,7 +811,7 @@ export function register(on: On): void {
     cutOff = how === "finished" ? [] : [...turn.posts];
     turn = undefined;
     if (how === "finished") handAgain($);
-    if (how === "stopped") stopAll($).catch(() => {});
+    if (how === "stopped") stopping = stopAll($).catch(() => {});
     return next(event);
   });
 

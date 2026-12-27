@@ -926,6 +926,102 @@ fn a_stopped_turn_leaves_nothing_running_and_keeps_what_a_subagent_did() {
     assert_eq!(git(&work, &["status", "--porcelain"]), "");
 }
 
+/// Claude Code tells of what Escape ended. That names a folder that is gone, and would start a turn that nobody wants.
+#[test]
+fn after_escape_the_agent_reads_with_its_next_turn_where_the_work_of_its_subagent_is() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let [its, own] = ["its", "own"].map(|name| rig.folder.join("tmp").join(name));
+    let half = format!("echo half > half.txt; {}", endless(&its));
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([shell(&half)], "Never said.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let steps = [
+        beside(&endless(&own)),
+        call("Agent", task),
+        Step::Wait(60_000),
+    ];
+    let mut run = rig.start();
+    let post = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    pid_in(&run, &its);
+    pid_in(&run, &own);
+    std::thread::sleep(Duration::from_millis(500));
+    let before = model.requests().len();
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+    until(&run, "the end of the copy", || {
+        git(&work, &["worktree", "list"]).lines().count() == 1
+    });
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "a turn that nobody asked for"
+    );
+
+    run.types(&Script::say("As you say.").words());
+    // Claude Code asks for a title too, without what was said before.
+    let next = || {
+        let mut requests = model.requests().into_iter().skip(before);
+        requests.find(|request| request.to_string().contains("half.txt"))
+    };
+    until(&run, "a turn", || next().is_some());
+    let read = words(&json!({"content": next().expect("a turn")["messages"]}));
+    let left = left(&work);
+    let [(branch, files)] = &left[..] else {
+        panic!("{left:?}");
+    };
+    assert_eq!(files, "A\thalf.txt");
+    assert!(
+        read.contains(&format!("git merge --squash {branch}")),
+        "{read}"
+    );
+    assert!(!read.contains("<worktree>"), "{read}");
+}
+
+/// Whatever the person set for their own commits may refuse this one, or leave a part of the work out.
+#[test]
+fn what_a_subagent_left_is_committed_whatever_is_set_for_commits() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    for name in ["here", "not-here"] {
+        std::fs::create_dir(work.join(name)).expect("a folder");
+        std::fs::write(work.join(name).join("a.txt"), "one").expect("a file");
+    }
+    git(&work, &["add", "here", "not-here"]);
+    git(&work, &["commit", "-q", "-m", "Start"]);
+    git(&work, &["sparse-checkout", "set", "--cone", "here"]);
+    git(&work, &["config", "commit.gpgsign", "true"]);
+    git(&work, &["config", "gpg.program", "false"]);
+    let hook = work.join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().expect("a folder")).expect("the hooks");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").expect("a hook");
+    let all = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&hook, all).expect("one that runs");
+    let new = "echo new > here/new.txt; mkdir -p not-here; echo new > not-here/new.txt";
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([shell(new)], "Did it.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let (run, ..) = play(rig, &Script::then_say([call("Agent", task)], "Done."));
+    told_of_an_end(&run, &model);
+    let files: Vec<_> = left(&work).into_iter().map(|(_, files)| files).collect();
+    assert_eq!(files, ["A\there/new.txt\nA\tnot-here/new.txt"]);
+    assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
+}
+
 /// The copy of a subagent's own subagent lies inside the other's. Git is made slow at saving the inner one, so that the
 /// outer one is always tried before that is done.
 #[test]

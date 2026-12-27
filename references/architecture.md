@@ -104,7 +104,8 @@ when the conversation was shortened, and `tool` for a tool call.
 - The server enforces what goes through its tools. What an agent does with files and its shell is guarded in the
   session, if at all: that an Operator writes only in its copy is the adapter's to hold.
 - What the server has to know is sent to it. An adapter also keeps state of its own, such as the Claude Code adapter's
-  copies for subagents, which is lost with the session.
+  copies for subagents, which is lost with the session. What must outlive it is on the disk: the next start finds copies
+  that were left (decision 77).
 - A check that takes minutes answers at once and arrives later as a post.
 
 ## Where an agent can stop for a person
