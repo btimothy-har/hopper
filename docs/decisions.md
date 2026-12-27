@@ -477,7 +477,11 @@ works in a worktree of the default branch, or in the folder in it that matches i
 - Closing the Floor removes it like a Job's copy: what was not committed is saved as a patch, and commits that nothing
   else holds get a branch.
 - The remote is `origin`, or else the only one there is, whatever its name, also when that one is there for something
-  else, such as a deployment. Several without an `origin` count as none, since nobody can say which it is.
+  else, such as a deployment. Several without an `origin` count as none, since nobody can say which it is. An only
+  remote with another name was ignored before, and work started from the local default branch, which may be older
+  without a word. Now all that holds for an `origin` holds for it, the refusals too: a Job while it is empty, and a Job
+  and a Foreman while it names a default branch that it does not have, or while it is away and nothing below gives a
+  start. Each refusal says what helps.
 - Without a remote it starts from local `main` or `master`, or else from the branch that the person has checked out.
   When they check out another, new Jobs start from that one. A Foreman's checkout moves to it only if it has all commits
   of the checkout, and otherwise stays where it is, also at its next start, as decision 70 says of commits that are not
