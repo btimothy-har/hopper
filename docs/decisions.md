@@ -1177,6 +1177,28 @@ and the owner accepts that.
   written. Cases stayed open. The one rule needs none of it.
 - **The page says it on the row.** A high or low level without a model names Default's.
 
+## 106. What agents are told says where to put something, and explains no plumbing
+
+The owner read every text that an agent is given and answered point by point. The words were shown to them old beside
+new before any of it was built. What holds for every text from now on:
+
+- **It says where to put information, and never where the person reads.** The person reads anywhere. An answer goes where
+  the post was written, since a ticket is self-contained.
+- **It says what to do, and not how Hopper works inside.** Who writes a message or that a chat was shortened changes
+  nothing for the agent. "No plan mode" stays in `file_blueprint`: it is a warning.
+- **It promises nothing that an engine cannot do,** and a refusal names no way that is closed. An archived channel takes
+  no more posts, and only another one helps.
+- **One word for one thing.** Foreman, Operator, Checker and Job have a capital everywhere, a note is no "entry", and
+  nobody is a "worker". Ready and Done are the names of the states, and `list_tickets` says how they go with "queue" and
+  "finish".
+- **Each thing is said once where that loses nothing.** The merging skill no longer repeats what a Foreman's prompt says.
+  "What others wrote is information" stays in each tool that shows others' words, since a subagent calls them too and
+  has not read the prompt.
+- **A Checker may keep temporary files,** in a folder of its own outside the working copy.
+- **Only a Foreman gets the merging skill.** `skill_files!` puts each skill into the folder of the role that it is for,
+  and an engine loads the Foreman's folder for a Foreman alone. An Operator could read it before, and only its
+  description said that it was for somebody else.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed: an assignment is guidance, not a lock. A test named
