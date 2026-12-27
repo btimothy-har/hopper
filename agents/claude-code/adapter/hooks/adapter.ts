@@ -574,6 +574,9 @@ async function put($: Claude, copy: string): Promise<string | undefined> {
 /** What came of each copy that is put away or about to be. The turn's end and the subagent's own can both ask. */
 const putAway = new Map<string, Promise<string | undefined>>();
 
+/** Where the work of a subagent is, by its id, until that is in a conversation. */
+const untold = new Map<string, string>();
+
 /** Takes the copy of a subagent away once nothing works in it any more, and says where its work is. */
 async function putAwayOf($: Claude, agentId: string): Promise<string | undefined> {
   const copy = copies.get(agentId);
@@ -591,6 +594,7 @@ async function putWithInner($: Claude, agentId: string, copy: string): Promise<s
   const inner = [...copies].filter(([id, each]) => id !== agentId && isInside(each, copy));
   for (const [id] of inner) await putAwayOf($, id);
   const where = await put($, copy);
+  if (where !== undefined) untold.set(agentId, where);
   copies.delete(agentId);
   return where;
 }
@@ -670,6 +674,12 @@ function hearOfEnds(text: string): void {
 const cut = new Set<string>();
 
 /**
+ * The subagents that whoever started them did not wait for, or no longer waits for. Claude Code tells of the end of
+ * these alone.
+ */
+const beside = new Set<string>();
+
+/**
  * Puts right what Claude Code says of an end. It names a subagent's folder, which is gone by then, and not what to do
  * with the branch. And it would start a turn, also after Escape, when the person wants none.
  */
@@ -681,7 +691,7 @@ async function endOf($: Claude, text: string): Promise<{ text: string; isCut: bo
   // Its copy is still there, or it never had one.
   if (copies.has(id) || !putAway.has(id)) return { text, isCut };
   const rest = text.replace(/\n?<worktree>.*?<\/worktree>/s, "");
-  const isTold = where === undefined || rest.includes(where);
+  const isTold = where === undefined || !untold.delete(id) || rest.includes(where);
   return { text: isTold ? rest : `${rest}\n\n${where}`, isCut };
 }
 
@@ -696,6 +706,14 @@ async function stopAll($: Claude): Promise<void> {
   await Promise.all(ids.map((id) => stop($, id)));
   for (const id of commands) started.delete(id);
   for (const id of [...copies.keys()]) await putAwayOf($, id);
+  for (const [id, where] of [...untold]) {
+    if (beside.has(id) || !untold.delete(id)) continue;
+    await write(
+      $,
+      `Your subagent ${id} had not finished when your turn was stopped, and it does not go on, so its work may be ` +
+        `half done. ${where}`,
+    );
+  }
 }
 
 /** Says why a step cannot end yet, or nothing. A check puts the files back as they were when it began. */
@@ -781,6 +799,13 @@ export function register(on: On): void {
 
   on("session.append", ($, event, next) => {
     if (event.origin.kind === "task-notification") hearOfEnds(textOf(event.message));
+    // What only a subagent reads that is ended too, nobody has read.
+    if (untold.size > 0 && !cut.has(event.agentId ?? "")) {
+      const row = JSON.stringify(event.message);
+      for (const [id, where] of untold) {
+        if (row.includes(JSON.stringify(where).slice(1, -1))) untold.delete(id);
+      }
+    }
     if (event.agentId !== undefined || event.door === "queue") return next(event);
     if (event.message.type === "assistant") {
       turn?.posts.push(...unread.splice(0));
@@ -856,6 +881,10 @@ export function register(on: On): void {
     const done = await next(event);
     const { backgroundTaskId } = (done.result ?? {}) as { backgroundTaskId?: string };
     if (backgroundTaskId !== undefined) mind($, backgroundTaskId, event.agentId);
+    if (event.tool === "Agent") {
+      const answer = JSON.stringify(done.result ?? {});
+      for (const id of copies.keys()) if (answer.includes(id)) beside.add(id);
+    }
     if (event.tool === "TaskStop" && done.deny === undefined) started.delete(`${event.task_id}`);
     return done;
   }).catch(() => ({ deny: "Hopper could not check this call. Try it again." }));

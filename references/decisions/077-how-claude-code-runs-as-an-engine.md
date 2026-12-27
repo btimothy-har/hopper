@@ -32,7 +32,8 @@ decision 82 says.
 - **Whatever ends a subagent, its work is kept on its branch and somebody is told.** Only the way differs:
   - **Escape cuts the turn off:** the adapter ends the subagent and saves its work at once. Claude Code's own notice of
     that names the folder, which is gone, and would start a turn that nobody asked for. The adapter puts the branch in
-    its place and adds the notice to the conversation, so the agent reads it with its next turn.
+    its place and adds the notice to the conversation, so the agent reads it with its next turn. Of a subagent that
+    its agent waited for, Claude Code says nothing, and the adapter says it alone.
   - **The program is ended, by Stop, Restart, a crash or a reboot:** the copy stays as it is until the agent starts
     again. The adapter then finds it on the disk, saves the work and tells the agent, without a turn. It saves nothing
     while it is being ended: that would be a race with the kill, and a crash gives no warning.
@@ -50,8 +51,8 @@ decision 82 says.
     cannot tell such a merge from only looking at the commit.
   - An agent that has an untouched branch of a subagent checked out is told of it, although nothing changed.
 - **What Hopper commits for a subagent is a place to keep work, and never lands as it is:** the agent squashes it. So
-  the adapter and the server both commit it without the person's git hooks and without signing. A hook could refuse it, and
-  a key could wait for an answer that nobody gives.
+  the adapter and the server both commit it without the person's git hooks and without signing. A hook could refuse it,
+  and a key could wait for an answer that nobody gives.
 - **Where git knows nobody, that commit is by** `Hopper <hopper@localhost>`. On a new machine git would refuse it, and
   the copy would stay. The name goes with that one command and into no git configuration. Where git knows the person,
   they are the author.

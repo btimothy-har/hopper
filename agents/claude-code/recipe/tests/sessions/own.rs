@@ -980,11 +980,69 @@ fn after_escape_the_agent_reads_with_its_next_turn_where_the_work_of_its_subagen
         panic!("{left:?}");
     };
     assert_eq!(files, "A\thalf.txt");
-    assert!(
-        read.contains(&format!("git merge --squash {branch}")),
+    assert!(!read.contains("<worktree>"), "{read}");
+    let once = format!("git merge --squash {branch}");
+    assert_eq!(read.matches(&once).count(), 1, "{read}");
+}
+
+/// Claude Code then tells nothing of the one that Escape ended. The one before it was told of in its report.
+#[test]
+fn after_escape_the_agent_reads_of_a_subagent_that_it_waited_for() {
+    let settings = json!({"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}});
+    let Some((rig, model)) = support::set_up(&settings) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let its = rig.folder.join("tmp").join("its");
+    let task = |command: &str| {
+        let task = json!({
+            "description": "A test",
+            "prompt": Script::then_say([shell(command)], "Did it.").words(),
+            "subagent_type": "general-purpose",
+            "isolation": "worktree",
+        });
+        call("Agent", task)
+    };
+    let half = format!("echo half > half.txt; {}", endless(&its));
+    let steps = [task("echo done > done.txt"), task(&half)];
+    let mut run = rig.start();
+    let post = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    pid_in(&run, &its);
+    std::thread::sleep(Duration::from_millis(500));
+    let before = model.requests().len();
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+    until(&run, "the end of the copy", || {
+        git(&work, &["worktree", "list"]).lines().count() == 1
+    });
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "a turn that nobody asked for"
+    );
+
+    run.types(&Script::say("As you say.").words());
+    let next = || {
+        let mut requests = model.requests().into_iter().skip(before);
+        requests.find(|request| request.to_string().contains("half.txt"))
+    };
+    until(&run, "a turn", || next().is_some());
+    let read = next().expect("a turn").to_string();
+    let left = left(&work);
+    assert_eq!(left.len(), 2, "{left:?}");
+    for (branch, _) in &left {
+        let merge = format!("git merge --squash {branch}");
+        assert_eq!(read.matches(&merge).count(), 1, "{merge}: {read}");
+    }
+    assert_eq!(
+        read.matches("when your turn was stopped").count(),
+        1,
         "{read}"
     );
-    assert!(!read.contains("<worktree>"), "{read}");
 }
 
 /// Whatever the person set for their own commits may refuse this one, or leave a part of the work out.
