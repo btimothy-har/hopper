@@ -49,9 +49,10 @@ pub(crate) trait Machine: Send + Sync {
     fn engine_for(&self, worksite: &WorksiteKey, work: Work) -> String;
     /// What is set about a model on an engine, for work in a worksite.
     fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice;
-    /// An engine by its name. Whether it is installed is another question, and reading a transcript does not need it.
+    /// An engine by its name, to ask about it or to read a transcript. Whether it is installed is another question.
     fn engine(&self, name: &str) -> Result<Ready, String>;
-    /// The same in the environment that the person's shell sets up now. Every start of an agent asks for it.
+    /// The same in the environment that the person's shell sets up now. Whatever runs the engine asks
+    /// for it: the start of an agent, a check and a summary.
     fn engine_afresh(&self, name: &str) -> Result<Ready, String>;
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
@@ -125,7 +126,7 @@ pub(crate) trait Machine: Send + Sync {
 pub(crate) struct RealMachine {
     terminals: Terminals,
     engines: Engines,
-    /// What the person's login shell said last, for whatever is no start of an agent. A shell takes seconds to ask.
+    /// What the person's login shell said last, for whatever runs no engine. A shell takes seconds to ask.
     env: Mutex<Option<Vec<(String, String)>>>,
     unpacked: PathBuf,
     copies: PathBuf,

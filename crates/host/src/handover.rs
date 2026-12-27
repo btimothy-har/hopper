@@ -30,7 +30,12 @@ pub(crate) struct Handover {
 impl Handover {
     /// A server that is killed before it answered leaves the folder, with a socket that nobody listens on.
     pub(crate) fn open() -> io::Result<Self> {
-        Self::open_below(&std::env::temp_dir())
+        Self::open_in_one_of([&std::env::temp_dir(), Path::new("/tmp")])
+    }
+
+    /// The first may have a path that is too long for a socket.
+    fn open_in_one_of([first, second]: [&Path; 2]) -> io::Result<Self> {
+        Self::open_below(first).or_else(|_| Self::open_below(second))
     }
 
     fn open_below(parent: &Path) -> io::Result<Self> {
@@ -146,6 +151,18 @@ mod tests {
         std::fs::remove_dir(&parent).unwrap();
         let length = length.expect("a socket");
         assert!((real.len()..=103).contains(&length), "{length}");
+    }
+
+    #[test]
+    fn a_folder_that_is_too_long_for_a_socket_is_passed_over() {
+        let long = std::env::temp_dir().join(format!("{:x<100}", std::process::id()));
+        std::fs::create_dir(&long).unwrap();
+        let alone = Handover::open_below(&long).map(drop);
+        let opened = Handover::open_in_one_of([&long, Path::new("/tmp")]);
+        // Fails when something is left in it.
+        std::fs::remove_dir(&long).unwrap();
+        assert!(alone.is_err());
+        assert!(opened.unwrap().socket().starts_with("/tmp"));
     }
 
     #[test]

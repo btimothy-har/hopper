@@ -32,7 +32,12 @@ pub(super) fn used() -> Used {
 }
 
 /// Knows one conversation, `talk`, with two entries.
-pub(super) struct Scripted(pub(super) Arc<Pretend>, String);
+pub(super) struct Scripted {
+    pretend: Arc<Pretend>,
+    name: String,
+    /// Whether the shell was asked for this one. Nothing may run in what it said before.
+    is_fresh: bool,
+}
 
 impl Engine for Scripted {
     fn can(&self) -> Can {
@@ -47,14 +52,14 @@ impl Engine for Scripted {
     }
 
     fn installed(&self) -> Result<String, EngineError> {
-        match lock(&self.0.0).unusable.get(&self.1) {
+        match lock(&self.pretend.0).unusable.get(&self.name) {
             Some(why) => Err(EngineError::NotInstalled(why.clone())),
             None => Ok("1".into()),
         }
     }
 
     fn models(&self) -> Result<Vec<OfferedModel>, EngineError> {
-        if self.1 != "first" {
+        if self.name != "first" {
             return Err(EngineError::Failed("it kept its list".into()));
         }
         Ok(vec![OfferedModel {
@@ -70,12 +75,13 @@ impl Engine for Scripted {
     }
 
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
-        lock(&self.0.0).models.push(launch.models.clone());
+        assert!(self.is_fresh, "an agent starts in an old environment");
+        lock(&self.pretend.0).models.push(launch.models.clone());
         let resume = launch.resume.as_ref().map_or("new", |r| r.0.as_str());
         if resume == "lost" {
             return Err(EngineError::NoConversation);
         }
-        lock(&self.0.0).worked.push(self.1.clone());
+        lock(&self.pretend.0).worked.push(self.name.clone());
         Ok(Command {
             program: "engine".into(),
             args: vec![resume.to_owned()],
@@ -102,11 +108,14 @@ impl Engine for Scripted {
 
     /// Waits for an answer that a test puts there, and changes the files when the test says so.
     fn run_once(&self, once: &Once) -> Answered {
-        lock(&self.0.0).asked.push(once.clone());
-        lock(&self.0.0).worked.push(format!("{} checks", self.1));
-        let play = until("an answer", || lock(&self.0.0).answers.pop_front());
+        assert!(self.is_fresh, "the engine runs in an old environment");
+        lock(&self.pretend.0).asked.push(once.clone());
+        lock(&self.pretend.0)
+            .worked
+            .push(format!("{} checks", self.name));
+        let play = until("an answer", || lock(&self.pretend.0).answers.pop_front());
         Answered {
-            answer: play(&mut lock(&self.0.0)),
+            answer: play(&mut lock(&self.pretend.0)),
             used: vec![used()],
         }
     }
@@ -180,6 +189,22 @@ impl Pretend {
 
 pub(super) struct Shared(pub(super) Arc<Pretend>);
 
+impl Shared {
+    fn scripted(&self, name: &str, is_fresh: bool) -> Ready {
+        Ready {
+            engine: Arc::new(Scripted {
+                pretend: Arc::clone(&self.0),
+                name: name.to_owned(),
+                is_fresh,
+            }),
+            env: vec![
+                ("PATH".into(), "/bin".into()),
+                ("KEY".into(), "theirs".into()),
+            ],
+        }
+    }
+}
+
 pub(super) fn removed(line: String) -> Removed {
     Removed {
         path: PathBuf::from("/copy"),
@@ -215,17 +240,11 @@ impl Machine for Shared {
     }
 
     fn engine(&self, name: &str) -> Result<Ready, String> {
-        Ok(Ready {
-            engine: Arc::new(Scripted(Arc::clone(&self.0), name.to_owned())),
-            env: vec![
-                ("PATH".into(), "/bin".into()),
-                ("KEY".into(), "theirs".into()),
-            ],
-        })
+        Ok(self.scripted(name, false))
     }
 
     fn engine_afresh(&self, name: &str) -> Result<Ready, String> {
-        self.engine(name)
+        Ok(self.scripted(name, true))
     }
 
     fn unpack(&self, _: &dyn Engine) -> Result<PathBuf, String> {
