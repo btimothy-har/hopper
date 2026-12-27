@@ -5,9 +5,9 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 
 ## Where it stands
 
-Phases 1 to 5 are built, and so are install, upgrade and uninstall. Release 0.1.0 is public, by the owner's decision
-ahead of the end of phase 6, acceptance, which is under way. Release 0.2.0 is prepared: its version is set and its notes
-are in [releases/0.2.0.md](releases/0.2.0.md). [AGENTS.md](../AGENTS.md) says what goes in each folder.
+Phases 1 to 5 are built, and so are install, upgrade and uninstall. Releases 0.1.0 and 0.2.0 are public, by the owner's
+decision ahead of the end of phase 6, acceptance, which is under way. Release 0.2.1 is prepared: its version is set and
+its notes are in [releases/0.2.1.md](releases/0.2.1.md). [AGENTS.md](../AGENTS.md) says what goes in each folder.
 
 | Tried | Where |
 | --- | --- |
@@ -36,7 +36,7 @@ talk about prompts.
 
 ## Next step
 
-Release 0.2.0: the tag, once the owner has said yes to its commit, and then the draft that the owner publishes.
+Release 0.2.1: the tag, once the owner has said yes to its commit, and then the draft that the owner publishes.
 
 - **How notes reach a release:** `release.yml` writes only how to install and check it. After the tag, the draft's notes
   are replaced by hand from `docs/releases/<version>.md`. Making the workflow read that file is open.
@@ -94,6 +94,7 @@ machine that need something it lacks. These settings turn a skip into a failure:
 | omp | `HOPPER_REQUIRE_OMP=1 make test`, with the first one for the built server |
 | launchd, or systemd that runs for the user | `HOPPER_REQUIRE_SERVICE=1 make test`. On Linux it needs `XDG_RUNTIME_DIR` |
 | Herdr's core, in a browser | `HOPPER_TEST_CORE=$(which herdr-core) pnpm check:real` in `web` |
+| A machine that nobody sits at: the tests of a rig's port that listen on all addresses | Only CI, by its `CI`. Do not set it on your own machine, where the firewall would ask you |
 
 ## What CI runs
 

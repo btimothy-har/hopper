@@ -3,7 +3,9 @@ use super::copy::BRANCH_PREFIX;
 use super::locks::{LastFetch, with_fetch_lock};
 use super::{ANSWERS_WITHIN, Context, Git, GitError, NETWORK_TIMEOUT, Repository, first_line};
 use crate::run::CommandOutput;
-use hopper_domain::fleet::{Known, Unreached, ask_again_after, may_ask_again};
+use hopper_domain::fleet::{
+    Finding, Known, OtherDefault, Unreached, ask_again_after, may_ask_again,
+};
 use hopper_domain::printable_line;
 use std::time::Duration;
 
@@ -99,8 +101,8 @@ impl Unfetched {
 pub(super) struct Start {
     /// The full ref.
     pub base: String,
-    /// Set when the remote gave no answer, so that this may be behind it.
-    pub unreached: Option<Unreached>,
+    /// What there is to say of the remote.
+    pub found: Option<Finding>,
 }
 
 /// Where a job starts. A remote that gives no answer is asked again for a few seconds, and then the job starts from what
@@ -112,7 +114,7 @@ pub(super) fn start_of_job(ctx: &Context<'_>, repository: &Repository) -> Result
 
 /// Where a foreman starts: as a job does, and with an empty remote from what is known here too, since it can help the
 /// person to push. Whatever else keeps git from fetching leaves it what was fetched last, or refuses it. `None` before
-/// the first commit, when there is nothing to check out and no remote that has something.
+/// the first commit, when there is nothing to check out, unless the remote answered and has something.
 pub(super) fn start_of_floor(
     ctx: &Context<'_>,
     repository: &Repository,
@@ -132,10 +134,11 @@ pub(super) fn start_of_floor(
         false => fetched_last(&git, remote),
     });
     if let Some(base) = base {
-        let unreached = None;
-        return Ok(Some(Start { base, unreached }));
+        let found = None;
+        return Ok(Some(Start { base, found }));
     }
-    if (is_empty || remote.is_none()) && has_no_commit(&git)? {
+    let has_something = remote.is_some() && matches!(error, Unfetched::Refused(_));
+    if !has_something && has_no_commit(&git)? {
         return Ok(None);
     }
     Err(error.into_error(repository))
@@ -145,10 +148,6 @@ fn patient_start(ctx: &Context<'_>, repository: &Repository) -> Result<Start, Un
     let git = Git {
         ctx,
         dir: &repository.main,
-    };
-    let is_known = |base| Start {
-        base,
-        unreached: None,
     };
     let mut first = None;
     let mut tries = 0;
@@ -167,7 +166,10 @@ fn patient_start(ctx: &Context<'_>, repository: &Repository) -> Result<Start, Un
             is_in_time.then(|| newest(ctx, repository, last))
         });
         match turn {
-            Some(Ok(base)) => return Ok(is_known(base)),
+            Some(Ok(base)) => {
+                let found = other_default(ctx, repository, &base).map(Finding::OtherDefault);
+                return Ok(Start { base, found });
+            }
             Some(Err(Unfetched::NoAnswer { remote, why })) => said = Some((remote, why)),
             Some(Err(refused)) => return Err(refused),
             None => break said,
@@ -199,12 +201,29 @@ fn patient_start(ctx: &Context<'_>, repository: &Repository) -> Result<Start, Un
     let Some((base, from)) = known_here(&git, &remote) else {
         return Err(Unfetched::NoAnswer { remote, why });
     };
-    let unreached = Some(Unreached {
+    let found = Some(Finding::Unreached(Unreached {
         remote: remote.0,
         why,
         from,
-    });
-    Ok(Start { base, unreached })
+    }));
+    Ok(Start { base, found })
+}
+
+/// Whether the remote names another default branch than `base`, which was just fetched. A remote that does not say so
+/// soon is let be, since the start has all it needs. Not for whoever holds the fetch lock: others would wait for it.
+fn other_default(ctx: &Context<'_>, repository: &Repository, base: &str) -> Option<OtherDefault> {
+    let git = Git {
+        ctx,
+        dir: &repository.main,
+    };
+    let remote = remote_of(ctx, repository).ok()??;
+    let from = base.strip_prefix(&remote.tracked(""))?.to_owned();
+    let to = ask_default_branch(&git, &remote, &quiet(&git), ANSWERS_WITHIN).ok()??;
+    (to != from).then_some(OtherDefault {
+        remote: remote.0,
+        from,
+        to,
+    })
 }
 
 /// The newest default branch: the remote's, fetched now, or the local one when the repository has no remote. The remote
@@ -400,7 +419,7 @@ fn fetched_default_branch(
     let recorded = recorded_default_branch(git, remote);
     let mut branch = match &recorded {
         Some(branch) => branch.clone(),
-        None => match ask_default_branch(git, remote, &quiet)? {
+        None => match ask_default_branch(git, remote, &quiet, NETWORK_TIMEOUT)? {
             Some(branch) => branch,
             None => return Err(nothing_at_remote(git, remote, repository, &quiet)?),
         },
@@ -408,7 +427,7 @@ fn fetched_default_branch(
     let mut fetched = fetch(git, remote, &branch, &quiet);
     // The remote may have renamed or lost its default branch since this clone recorded it.
     if recorded.is_some() && lacks_branch(&fetched) {
-        match ask_default_branch(git, remote, &quiet)? {
+        match ask_default_branch(git, remote, &quiet, NETWORK_TIMEOUT)? {
             Some(current) if current != branch => {
                 branch = current;
                 fetched = fetch(git, remote, &branch, &quiet);
@@ -480,10 +499,11 @@ fn ask_default_branch(
     git: &Git<'_>,
     remote: &Remote,
     quiet: &Env<'_>,
+    limit: Duration,
 ) -> Result<Option<String>, Unfetched> {
     let asked = git.exec(
         &["ls-remote", "--symref", &remote.0, "HEAD"],
-        Some(NETWORK_TIMEOUT),
+        Some(limit),
         quiet,
     );
     if asked.code != 0 {

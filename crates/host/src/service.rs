@@ -1,11 +1,11 @@
 //! Keeps a program running from login on, through launchd on macOS and systemd on Linux.
 
 use crate::run::{CommandRunner, RunOptions};
-use std::fs;
-use std::io::ErrorKind;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Long enough for a server that finishes its requests first.
 const STOPPING: Duration = Duration::from_secs(30);
@@ -19,6 +19,15 @@ pub struct Program<'a> {
     pub env: &'a [(String, String)],
     /// Where what it prints goes. systemd keeps that itself.
     pub log: &'a Path,
+}
+
+/// A moment in what a service prints, to read on from.
+#[derive(Debug, Clone, Copy)]
+pub struct Mark {
+    /// How long its log was.
+    length: u64,
+    /// When it was, for the journal.
+    time: Duration,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +142,41 @@ impl Service {
         }
     }
 
+    /// This moment in what it prints. `log` is the [`Program`]'s.
+    pub fn mark(&self, log: &Path) -> Mark {
+        Mark {
+            length: fs::metadata(log).map_or(0, |about| about.len()),
+            time: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default(),
+        }
+    }
+
+    /// What it has printed since then. Empty where that cannot be read.
+    pub fn printed_since(&self, runner: &impl CommandRunner, mark: Mark, log: &Path) -> String {
+        match self.system {
+            System::Launchd { .. } => read_from(log, mark.length).unwrap_or_default(),
+            System::Systemd => {
+                let since = format!(
+                    "--since=@{}.{:06}",
+                    mark.time.as_secs(),
+                    mark.time.subsec_micros()
+                );
+                let unit = self.unit();
+                let args = ["--user", "-u", &unit, &since, "-o", "cat", "-q"];
+                ask(runner, "journalctl", &args).unwrap_or_default()
+            }
+        }
+    }
+
+    /// Where the person finds all that it printed: the file, or the command that shows it.
+    pub fn where_printed(&self, log: &Path) -> String {
+        match self.system {
+            System::Launchd { .. } => log.display().to_string(),
+            System::Systemd => format!("journalctl --user -u {}", self.unit()),
+        }
+    }
+
     /// Stops it and waits until it is gone. One that does not run is no error.
     pub fn stop(&self, runner: &impl CommandRunner) -> Result<(), String> {
         if !self.is_loaded(runner) {
@@ -200,6 +244,20 @@ impl Service {
             System::Systemd => self.unit(),
         }
     }
+}
+
+/// What a file holds behind its first `length` bytes, and all of it when it is shorter by now.
+fn read_from(path: &Path, length: u64) -> std::io::Result<String> {
+    let mut file = File::open(path)?;
+    let start = if file.metadata()?.len() < length {
+        0
+    } else {
+        length
+    };
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 #[allow(unsafe_code)]

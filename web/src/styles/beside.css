@@ -54,6 +54,11 @@
   box-shadow: -0.25rem 0 1rem rgb(0 0 0 / 6%);
 }
 
+.beside .page-tools {
+  display: flex;
+  align-items: center;
+}
+
 .page-close {
   display: grid;
   place-items: center;

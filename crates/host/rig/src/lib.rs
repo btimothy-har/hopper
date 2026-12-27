@@ -19,6 +19,9 @@ mod own_folders;
 mod passing_tests;
 mod phase_2;
 mod phase_3;
+mod port;
+#[cfg(test)]
+mod port_tests;
 mod search;
 mod server;
 mod two_engines;
@@ -33,6 +36,7 @@ pub use off_the_disk::off_the_disk;
 pub use own_folders::own_folders;
 pub use phase_2::phase_2;
 pub use phase_3::{AfterStop, phase_3};
+use port::Port;
 pub use server::{Agent, Answer, Server};
 pub use two_engines::two_engines;
 pub use upgrade::upgrade;
@@ -169,6 +173,8 @@ pub struct Rig {
     env: Apart,
     program: PathBuf,
     keeper: Keeper,
+    /// The server's. A field, so that the claim outlives the server, which `drop` sees the end of.
+    _port: Port,
     /// Programs that an engine starts and ends as it sees fit, by name.
     passing: &'static [&'static str],
     /// Fields go after `drop`, and so after the core. In which order a test lets go of its own does not matter.
@@ -198,12 +204,9 @@ impl Rig {
         std::fs::create_dir_all(&folder).expect("a folder");
         let folder = folder.canonicalize().expect("a real path");
         // A session keeps the address it was started with, so the server has to come back on the same one.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|free| free.local_addr())
-            .expect("a free port")
-            .port();
+        let port = Port::claim();
         let engines = json!({"foreman": engine, "operator": engine, "checker": engine});
-        let settings = json!({"port": port, "engines": engines}).to_string();
+        let settings = json!({"port": port.number(), "engines": engines}).to_string();
         // Not in a temporary folder, where every agent may write.
         let lasting = profile_folder()
             .with_file_name("tmp")
@@ -237,6 +240,7 @@ impl Rig {
             env,
             program,
             keeper,
+            _port: port,
             passing: &[],
             _keep: keep,
         };

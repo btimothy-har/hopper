@@ -210,6 +210,35 @@ pub fn may_ask_again(since_first: Duration) -> bool {
     since_first < PATIENCE
 }
 
+/// What a start found out about its remote that somebody is to hear of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Finding {
+    Unreached(Unreached),
+    OtherDefault(OtherDefault),
+}
+
+/// The remote's default branch is no longer the one that work starts from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherDefault {
+    pub remote: String,
+    /// The branch that work starts from.
+    pub from: String,
+    /// The one that the remote names now.
+    pub to: String,
+}
+
+impl OtherDefault {
+    /// What a foreman is told of it. The branches are left out: others chose their names, and the words hold a command.
+    pub fn told_foreman(&self) -> String {
+        let remote = &self.remote;
+        format!(
+            "The remote `{remote}` has another default branch than this repository's record says, so work still starts \
+             from the old one. Tell the person in a channel. To follow the remote, they run `git fetch {remote} && git \
+             remote set-head {remote} -a` in the repository."
+        )
+    }
+}
+
 /// Work that started without its remote, since that gave no answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unreached {
@@ -395,6 +424,21 @@ mod tests {
              It starts from the local branch `main`, since nothing was ever fetched, and is brought up to date between \
              your turns once the remote answers. A Job that starts meanwhile may be behind too, and its Operator is \
              told."
+        );
+    }
+
+    #[test]
+    fn a_foreman_hears_of_another_default_branch_and_what_the_person_can_run() {
+        let other = OtherDefault {
+            remote: "origin".into(),
+            from: "main".into(),
+            to: "develop".into(),
+        };
+        assert_eq!(
+            other.told_foreman(),
+            "The remote `origin` has another default branch than this repository's record says, so work still starts \
+             from the old one. Tell the person in a channel. To follow the remote, they run `git fetch origin && git \
+             remote set-head origin -a` in the repository."
         );
     }
 

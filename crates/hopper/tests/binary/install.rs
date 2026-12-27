@@ -184,19 +184,61 @@ fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
     home.file("Before");
     let old = home.0.path("old");
     std::fs::copy(home.program(), &old).expect("copy");
+    let place = where_the_rest_is(&home.0);
+    let said_it = format!(
+        "did not start. The last thing it said: this one never serves. The rest is in {place}."
+    );
+    let was_mute = format!("did not start, and no reason of its own was found. Look in {place}.");
+    // The mute one comes after the one that says something, whose line is not to be taken for its own.
     for (how, why) in [
         ("store", "could not be brought up to date"),
-        ("serve", "does not answer"),
+        ("serve", said_it.as_str()),
+        ("mute", was_mute.as_str()),
     ] {
         let mut upgrade = home.0.command_of(&example("broken-hopper"), &["install"]);
         upgrade.env("HOPPER_BROKEN", how);
+        if how == "mute" {
+            std::fs::write(home.0.path("mute"), "").expect("write");
+        }
         let out = home.0.runs(&mut upgrade);
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success());
-        assert!(said.contains(why) && said.contains("is back"), "{said}");
+        let at = |what: &str| {
+            said.find(what)
+                .unwrap_or_else(|| panic!("no {what:?} in {said}"))
+        };
+        assert!(at(why) < at("is back"), "{said}");
         assert!(same(&home.program(), &old));
         assert_eq!(home.titles(), ["Before"]);
     }
+}
+
+#[test]
+fn a_server_that_refuses_to_start_is_quoted_with_the_place_of_the_rest() {
+    if !has_service() {
+        return;
+    }
+    let home = Installed::new();
+    home.0.say(&["off"]);
+    let key = home.0.path("config/key");
+    std::fs::write(&key, "damaged").expect("write");
+    let said = home.0.fail(&["on"]);
+    let expected = format!(
+        "hopper: the server did not start. The last thing it said: the key in {} is not one: \
+         delete the file and restart to get a new one. The rest is in {}\n",
+        key.display(),
+        where_the_rest_is(&home.0),
+    );
+    assert_eq!(said, expected);
+}
+
+/// What a failed start names as the place of everything that the server printed.
+fn where_the_rest_is(home: &Home) -> String {
+    if cfg!(target_os = "macos") {
+        return home.path("state/logs/server.log").display().to_string();
+    }
+    let name = service_in(home.folder()).expect("a service");
+    format!("journalctl --user -u {name}.service")
 }
 
 /// A release whose program is a small script. It says which version it is, and notes down that it was installed.
