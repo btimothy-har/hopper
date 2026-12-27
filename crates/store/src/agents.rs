@@ -6,7 +6,7 @@ use crate::{Result, Store, changes, fleet, news, sessions, stored, unreadable, w
 use crate::{blueprints, people};
 use hopper_domain::deliveries::News;
 use hopper_domain::fleet::{
-    FOREMAN, JobLevel, Post, Trouble, Unreached, check_floor_may_close, check_runs, job_name,
+    FOREMAN, Finding, JobLevel, Post, Trouble, check_floor_may_close, check_runs, job_name,
 };
 use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
 use hopper_protocol::{ChangeBody, Person, TicketRef};
@@ -249,12 +249,13 @@ impl Store {
         self.read(|db| one(db, agent))
     }
 
-    /// Keeps where an operator's working copy is, and tells the operator when it was made without the remote.
+    /// Keeps where an operator's working copy is, and tells what was found out about the remote when it was made: the
+    /// operator that it may be behind, or the foreman that the remote has another default branch.
     pub fn keep_copy(
         &self,
         job: &JobId,
         copy: &CopyRecord,
-        unreached: Option<&Unreached>,
+        found: Option<&Finding>,
         now: i64,
     ) -> Result<()> {
         self.write(|tx| {
@@ -263,8 +264,16 @@ impl Store {
                 params![job.as_str(), copy.path, copy.branch, copy.base, copy.subfolder],
             )?;
             let operator = fleet::operator_of(tx, job)?;
-            if let Some(unreached) = unreached {
-                news::tell(tx, &operator, News::Folder, &unreached.told_operator(), now)?;
+            match found {
+                Some(Finding::Unreached(it)) => {
+                    news::tell(tx, &operator, News::Folder, &it.told_operator(), now)?;
+                }
+                Some(Finding::OtherDefault(it)) => {
+                    if let Some(foreman) = fleet::foreman_over(tx, &operator)? {
+                        news::tell_other_default(tx, &foreman, it, now)?;
+                    }
+                }
+                None => {}
             }
             changed(tx, &operator, now)
         })

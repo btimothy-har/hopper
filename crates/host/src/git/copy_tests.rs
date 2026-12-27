@@ -1,13 +1,13 @@
 use super::*;
 use crate::Random;
-use crate::git::NETWORK_TIMEOUT;
 use crate::git::fetch::start_point;
 use crate::git::locks::{is_fetching, with_fetch_lock};
 use crate::git::test_support::{make_copy, *};
+use crate::git::{ANSWERS_WITHIN, NETWORK_TIMEOUT};
 use crate::git::{Checkout, floor_folder, has_remote, remove_copy};
 use crate::run::{CommandRunner, RunOptions};
 use hopper_domain::FloorId;
-use hopper_domain::fleet::Known;
+use hopper_domain::fleet::{Known, OtherDefault, Unreached};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -193,7 +193,7 @@ fn with_empty_origin(s: &Scratch) {
 
 /// Where a floor's checkout and a job's copy start, by their commit, and what each is told of the remote. `pause` runs
 /// before a remote is asked again.
-fn starts(s: &Scratch, pause: &(dyn Fn(Duration) + Sync)) -> [(String, Option<Unreached>); 2] {
+fn starts(s: &Scratch, pause: &(dyn Fn(Duration) + Sync)) -> [(String, Option<Finding>); 2] {
     let ctx = Context {
         pause,
         ..s.ctx(&SandboxRunner)
@@ -205,13 +205,76 @@ fn starts(s: &Scratch, pause: &(dyn Fn(Duration) + Sync)) -> [(String, Option<Un
     [(head(&floor), of_floor), (head(&copy.path), of_job)]
 }
 
-fn unreached(s: &Scratch, from: Known) -> Option<Unreached> {
+fn unreached(s: &Scratch, from: Known) -> Option<Finding> {
     let origin = s.origin.display();
-    Some(Unreached {
+    Some(Finding::Unreached(Unreached {
         remote: "origin".into(),
         why: format!("fatal: '{origin}' does not appear to be a git repository"),
         from,
-    })
+    }))
+}
+
+/// What is said of a remote that gave no answer.
+fn away(found: Option<Finding>) -> Unreached {
+    match found {
+        Some(Finding::Unreached(unreached)) => unreached,
+        other => panic!("the remote is not away: {other:?}"),
+    }
+}
+
+/// `develop` is on the remote and is its default branch now. Answers with the newest commit of `main`.
+fn moved_to_develop(s: &Scratch) -> String {
+    let newest = commit_file(&s.peer, "b.txt", "two");
+    run_git(&s.peer, &["push", "-q", "origin", "main"]);
+    run_git(&s.peer, &["switch", "-qc", "develop"]);
+    commit_file(&s.peer, "c.txt", "three");
+    run_git(&s.peer, &["push", "-q", "origin", "develop"]);
+    run_git(&s.origin, &["symbolic-ref", "HEAD", "refs/heads/develop"]);
+    newest
+}
+
+#[test]
+fn a_start_goes_on_from_the_recorded_branch_and_says_that_the_remote_has_another_default() {
+    let s = Scratch::new("moved-default");
+    let newest = moved_to_develop(&s);
+    let other = OtherDefault {
+        remote: "origin".into(),
+        from: "main".into(),
+        to: "develop".into(),
+    };
+    let expected = (newest, Some(Finding::OtherDefault(other)));
+    assert_eq!(starts(&s, &|_| {}), [expected.clone(), expected]);
+    let record = run_git(&s.main_dir, &["symbolic-ref", "refs/remotes/origin/HEAD"]);
+    assert_eq!(record, "refs/remotes/origin/main");
+}
+
+#[test]
+fn a_remote_that_does_not_name_its_default_soon_holds_up_neither_the_start_nor_others() {
+    let s = Scratch::new("silent-default");
+    let newest = moved_to_develop(&s);
+    let asked = Mutex::new(Vec::new());
+    let silent = Intercept::new(|_, args, options| {
+        args.contains(&"ls-remote").then(|| {
+            let is_held = is_fetching(&s.main_dir);
+            asked.lock().unwrap().push((options.timeout, is_held));
+            cmd_out(124, "", "")
+        })
+    });
+    let ctx = s.ctx(&silent);
+    let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
+    let (copy, found) = made.unwrap();
+    assert_eq!(run_git(&copy.path, &["rev-parse", "HEAD"]), newest);
+    assert_eq!(found, None);
+    assert_eq!(asked.into_inner().unwrap(), [(Some(ANSWERS_WITHIN), false)]);
+}
+
+#[test]
+fn a_start_that_already_follows_the_new_default_branch_says_nothing_of_it() {
+    let s = Scratch::new("renamed-default");
+    moved_to_develop(&s);
+    run_git(&s.origin, &["branch", "-D", "main"]);
+    let newest = (run_git(&s.peer, &["rev-parse", "HEAD"]), None);
+    assert_eq!(starts(&s, &|_| {}), [newest.clone(), newest]);
 }
 
 #[test]
@@ -484,10 +547,7 @@ fn a_fault_here_with_a_slow_remote_is_in_what_whoever_starts_is_told() {
         .1;
     let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
     let of_job = made.unwrap().1;
-    for told in [
-        of_floor.expect("it is told").told_foreman(),
-        of_job.expect("it is told").told_operator(),
-    ] {
+    for told in [away(of_floor).told_foreman(), away(of_job).told_operator()] {
         let why = "(error: cannot lock ref 'refs/remotes/origin/main'";
         assert!(told.contains(why), "{told}");
     }
@@ -658,7 +718,7 @@ fn the_only_remote_is_fetched_from_and_named_whatever_it_is_called() {
     );
     let (copy, of_job) = made.unwrap();
     assert_eq!(run_git(&copy.path, &["rev-parse", "HEAD"]), newest);
-    assert_eq!(of_job.expect("it is told").remote, "upstream");
+    assert_eq!(away(of_job).remote, "upstream");
 }
 
 #[test]
@@ -821,7 +881,7 @@ fn after_the_first_commit_work_starts_from_it_while_the_origin_is_still_away() {
         why: format!("fatal: '{origin}' does not appear to be a git repository"),
         from: Known::Local("main".into()),
     };
-    let expected = (first, Some(unreached));
+    let expected = (first, Some(Finding::Unreached(unreached)));
     assert_eq!(starts(&s, &|_| {}), [expected.clone(), expected]);
 }
 

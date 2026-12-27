@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
-use hopper_domain::fleet::{JobLevel, Known, Unreached};
+use hopper_domain::fleet::{Finding, JobLevel, Known, Unreached};
 use hopper_domain::tickets::{HandIn, TicketState};
 use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, SessionId, TokenId};
 use hopper_protocol::*;
@@ -133,7 +133,8 @@ fn a_copy_that_is_not_kept_leaves_no_word_about_its_remote() {
         why: "fatal: no route".into(),
         from: Known::Fetched,
     };
-    let keep = || store.keep_copy(&JobId::mint(1), &copy, Some(&unreached), 25);
+    let found = Finding::Unreached(unreached.clone());
+    let keep = || store.keep_copy(&JobId::mint(1), &copy, Some(&found), 25);
     let raw = rusqlite::Connection::open(folder.db()).expect("open");
     // It comes after everything else that is written for a copy.
     let full =
