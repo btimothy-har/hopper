@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-const APP_PROGRAM: &str = "herdr-app";
+/// The program that asks the app, looked for on the person's `PATH`.
+pub const APP_PROGRAM: &str = "herdr-app";
 /// Whose view it is, as `owner` of [`Terminals`](super::Terminals), and of which agent.
 const OWNER: &str = "hopper.viewer";
 const VIEW: &str = "hopper.view";

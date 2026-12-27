@@ -21,6 +21,7 @@ tokio.workspace = true
 
 [dev-dependencies]
 hopper-fake-engine.workspace = true
+hopper-rig.workspace = true
 libc.workspace = true
 
 [lints]

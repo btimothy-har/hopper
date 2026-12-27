@@ -1,3 +1,6 @@
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AgentsResponse } from "../../src/wire";
 import {
   addWorksite,
@@ -31,27 +34,63 @@ async function openBoth(page: Page, hopper: Hopper) {
 
 const play = (script: { steps?: unknown[]; say?: string }) => `PLAY ${JSON.stringify(script)}`;
 
-test.describe("on a machine without terminals", () => {
-  test.use({ agents: "without a core" });
+/** A person whose login shell finds a program that keeps terminals. It is a stand-in that writes down each call. */
+interface Person {
+  home: string;
+  calls(): Promise<string>;
+}
 
-  test("agents say why they do not run, and what is asked of them is refused in words", async ({
-    page,
-    hopper,
-  }) => {
-    await openBoth(page, hopper);
-    await expect(about(page)).toContainText("does not run and did not start", {
-      timeout: 20_000,
+const atAPersons = test.extend<{ person: Person }>({
+  person: async ({ agents: _ }, use) => {
+    const folder = await realpath(await mkdtemp(join(tmpdir(), "hopper-person-")));
+    const home = join(folder, "home");
+    await mkdir(home);
+    const tools = join(folder, "tools");
+    await cp(join(import.meta.dirname, "../../../crates/host/rig/stand-in"), tools, {
+      recursive: true,
     });
-    await expect(about(page)).toContainText("Not running");
-    await about(page).getByText("Tickets and working copy").click();
-    await expect(about(page)).toContainText(/Branch\s*job\/\d/);
-    await about(page).getByRole("button", { name: "Restart" }).click();
-    await dialog(page).getByRole("button", { name: "Restart" }).click();
-    await expect(about(page)).toContainText("Starting");
-    await expect(about(page)).toContainText("does not run and did not start", { timeout: 20_000 });
-    await page.getByRole("button", { name: "Terminal" }).click();
-    await expect(page.getByRole("alert")).toContainText("has no terminal yet");
-  });
+    await writeFile(join(home, ".profile"), `PATH="${tools}:$PATH"\n`);
+    const { HOME, SHELL } = process.env;
+    Object.assign(process.env, { HOME: home, SHELL: "/bin/sh" });
+    try {
+      await use({ home, calls: () => readFile(join(tools, "called"), "utf8").catch(() => "") });
+    } finally {
+      Object.assign(process.env, { HOME, SHELL });
+      await rm(folder, { recursive: true, force: true });
+    }
+  },
+  // The person is there before Hopper starts.
+  hopper: async ({ person: _, hopper }, use) => use(hopper),
+});
+
+test.describe("on a machine without terminals", () => {
+  atAPersons.use({ agents: "without a core" });
+
+  atAPersons(
+    "agents say why they do not run, and what is asked of them is refused in words",
+    async ({ page, person, hopper }) => {
+      await openBoth(page, hopper);
+      await expect(about(page)).toContainText("does not run and did not start", {
+        timeout: 20_000,
+      });
+      await expect(about(page)).toContainText("Not running");
+      await about(page).getByText("Tickets and working copy").click();
+      await expect(about(page)).toContainText(/Branch\s*job\/\d/);
+      await about(page).getByRole("button", { name: "Restart" }).click();
+      await dialog(page).getByRole("button", { name: "Restart" }).click();
+      await expect(about(page)).toContainText("Starting");
+      await expect(about(page)).toContainText("does not run and did not start", {
+        timeout: 20_000,
+      });
+      await page.getByRole("button", { name: "Terminal" }).click();
+      await expect(page.getByRole("alert")).toContainText("has no terminal yet");
+
+      // Nothing of this reached the person who runs the tests.
+      expect(await person.calls()).toBe("");
+      expect(await readdir(person.home, { recursive: true })).toEqual([".profile"]);
+      await expect(hopper.own()).rejects.toThrow("this test has no core");
+    },
+  );
 });
 
 test.describe("in a real core", () => {

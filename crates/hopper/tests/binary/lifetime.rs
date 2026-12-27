@@ -1,13 +1,17 @@
 //! Starting, stopping, crashing and coming back.
 
 use crate::machine::{Feed, Home, Server, send, until};
+use hopper_host::terminals::APP_PROGRAM;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+/// Names a stand-in for the app's program.
+const APP: &str = "HOPPER_TEST_APP";
 const POSTS: &str = "/api/v1/conversations/1/posts";
 
 fn texts(server: &Server) -> Vec<String> {
@@ -274,6 +278,10 @@ fn the_command_line_explains_itself() {
 #[test]
 fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
     let home = Home::new();
+    // From the test below, which looks whether it is called.
+    if let Some(app) = std::env::var_os(APP) {
+        std::fs::copy(app, home.path("tools").join(APP_PROGRAM)).expect("copy");
+    }
     let said = home.fail(&["jobs"]);
     assert!(said.contains("run `hopper install`"), "{said}");
     let _server = home.serve();
@@ -291,4 +299,43 @@ fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
         said,
         "No Job is open. The Foreman opens them: `hopper open`\n"
     );
+}
+
+/// Whoever runs the tests may do it in a terminal of the app. The test above is run once more in one, and both that
+/// terminal and the app are stand-ins.
+#[test]
+fn a_test_opens_nothing_in_the_app_of_the_person_who_runs_it() {
+    let folder = std::env::temp_dir().join(format!("hopper-app-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let called = folder.join("called");
+    let app = folder.join(APP_PROGRAM);
+    let shown =
+        json!({"spaces": [{"id": "s", "tabs": [{"id": "t", "terminals": [{"terminal": "one"}]}]}]});
+    let script = format!(
+        "#!/bin/sh\necho \"$@\" >>'{}'\necho '{shown}'\n",
+        called.display()
+    );
+    std::fs::write(&app, script).expect("write a program");
+    std::fs::set_permissions(&app, PermissionsExt::from_mode(0o755)).expect("make it run");
+    let socket = folder.join("s");
+    let listener = UnixListener::bind(&socket).expect("listen");
+    listener.set_nonblocking(true).expect("no waiting");
+    let path = std::env::var("PATH").expect("a PATH");
+    let out = Command::new(std::env::current_exe().expect("this test"))
+        .args([
+            "--exact",
+            "lifetime::commands_for_the_terminal_say_what_to_do_when_they_cannot",
+        ])
+        .env(APP, &app)
+        .env("HC_TERMINAL_SOCKET", &socket)
+        .env("HC_TERMINAL_ID", "one")
+        .env("PATH", format!("{}:{path}", folder.display()))
+        .output()
+        .expect("run it");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let calls = std::fs::read_to_string(&called).unwrap_or_default();
+    let is_contacted = listener.accept().is_ok();
+    std::fs::remove_dir_all(&folder).expect("clean up");
+    assert_eq!((calls.as_str(), is_contacted), ("", false), "{said}");
+    assert!(out.status.success() && said.contains("1 passed"), "{said}");
 }

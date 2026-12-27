@@ -1,0 +1,389 @@
+//! Each of these fails when its guard is gone. The core is a stand-in, so that nothing here can reach a real one.
+
+use crate::apart::{Apart, BY_NAME, check, check_port};
+use crate::temporary_folder_of;
+use std::collections::BTreeMap;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::panic::catch_unwind;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("ha{}-{n}", std::process::id()));
+        for sub in ["own/home/config", "theirs"] {
+            std::fs::create_dir_all(path.join(sub)).expect("a folder");
+        }
+        symlink(path.join("theirs"), path.join("own/link")).expect("a link");
+        Self(path)
+    }
+
+    fn path(&self, sub: &str) -> String {
+        self.0.join(sub).display().to_string()
+    }
+
+    fn apart(&self) -> Apart {
+        let own = self.0.join("own");
+        Apart::new(&[&own], &own.join("home"), &[])
+    }
+
+    /// What would lead a program to the person's: a variable, and its value if it has one.
+    fn ways_out(&self) -> Vec<(&'static str, Option<String>)> {
+        let mut all: Vec<_> = [None, Some(""), Some("default"), Some("../default")]
+            .map(|session| ("HC_SESSION", session.map(str::to_owned)))
+            .into();
+        for name in ["HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "HOPPER_HOME"] {
+            all.extend([(name, None), (name, Some(String::new()))]);
+            for sub in [
+                "theirs",
+                "own/link",
+                "own/../theirs",
+                "own/gone/../../theirs",
+            ] {
+                all.push((name, Some(self.path(sub))));
+            }
+        }
+        all
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn a_program_inherits_only_what_is_written_down() {
+    let folder = Folder::new();
+    let out = folder.apart().command("/usr/bin/env").output();
+    let out = String::from_utf8(out.expect("run env").stdout).expect("text");
+    let names: Vec<_> = out
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .collect();
+    let known = [
+        "HC_SESSION",
+        "HOME",
+        "HOPPER_HOME",
+        "PATH",
+        "SHELL",
+        "TMPDIR",
+        "XDG_CACHE_HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_RUNTIME_DIR",
+        "XDG_STATE_HOME",
+    ];
+    // Every test has more than these from cargo, so this would see an environment that is passed on.
+    assert!(std::env::vars_os().any(|(name, _)| !known.iter().any(|one| name == *one)));
+    for (name, value) in names {
+        // macOS adds it to every program.
+        if name == "__CF_USER_TEXT_ENCODING" {
+            continue;
+        }
+        assert!(known.contains(&name), "{name} was inherited");
+        let is_place = !["HC_SESSION", "PATH", "SHELL"].contains(&name);
+        assert!(
+            !is_place || value.starts_with(&folder.path("own")),
+            "{name}={value:?}"
+        );
+    }
+}
+
+#[test]
+fn an_environment_that_leads_to_the_person_is_refused() {
+    let folder = Folder::new();
+    let own = [folder.0.join("own")];
+    let good = folder.apart().vars().clone();
+    assert_eq!(check(&good, &own), Ok(()));
+    let more = [
+        ("SHELL", None),
+        ("SHELL", Some(String::new())),
+        ("HC_SOCKET", Some(folder.path("theirs/core.sock"))),
+        ("HC_TERMINAL_SOCKET", Some(folder.path("own/core.sock"))),
+        ("HC_TERMINAL_ID", Some("one".to_owned())),
+        ("XDG_CONFIG_HOME", Some(folder.path("theirs"))),
+    ];
+    for (name, value) in folder.ways_out().into_iter().chain(more) {
+        let vars = with(&good, name, value.clone());
+        let why = check(&vars, &own).expect_err(&format!("{name}={value:?}"));
+        assert!(
+            why.contains(name) && why.contains("Take the environment from"),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+#[should_panic(expected = "this test could reach what is the person's: HOME")]
+fn no_program_can_be_started_in_a_home_that_is_not_the_tests() {
+    let folder = Folder::new();
+    let _ = folder.apart().with(&[("HOME", &folder.path("theirs"))]);
+}
+
+/// The keeper refuses a folder that is not there, and an engine may name one that it would make itself.
+#[test]
+fn the_places_that_an_engine_names_are_made_when_they_are_the_tests() {
+    let folder = Folder::new();
+    let own = folder.0.join("own");
+    let state = |sub: &str| [("XDG_STATE_HOME".to_owned(), folder.path(sub))];
+    let _ = Apart::new(&[&own], &own.join("home"), &state("own/engine/state"));
+    assert!(own.join("engine/state").is_dir());
+    let refused =
+        std::panic::catch_unwind(|| Apart::new(&[&own], &own.join("home"), &state("theirs/state")));
+    assert!(refused.is_err() && !folder.0.join("theirs/state").exists());
+}
+
+/// A machine without systemd may have the variable all the same.
+#[test]
+fn an_empty_folder_for_sockets_is_none() {
+    let folder = Folder::new();
+    let own = folder.apart();
+    for runtime in [None, Some(String::new())] {
+        assert_eq!(own.clone().beside(runtime).vars(), own.vars());
+    }
+    let shared = own.beside(Some(folder.path("theirs")));
+    let is_shared = shared.vars()["XDG_RUNTIME_DIR"] == folder.path("theirs");
+    assert_eq!(is_shared, cfg!(target_os = "linux"));
+}
+
+/// Linux has the person's own folder for sockets there, because systemd needs it.
+#[test]
+fn a_core_beside_the_persons_has_a_name_of_the_tests() {
+    let folder = Folder::new();
+    let own = [folder.0.join("own")];
+    let mut vars = folder.apart().vars().clone();
+    vars.insert("XDG_RUNTIME_DIR".to_owned(), folder.path("theirs"));
+    for (session, is_fine) in [
+        ("t", false),
+        ("default", false),
+        ("own", true),
+        ("own-b", true),
+    ] {
+        vars.insert("HC_SESSION".to_owned(), session.to_owned());
+        let is_fine = is_fine && cfg!(target_os = "linux");
+        assert_eq!(check(&vars, &own).is_ok(), is_fine, "{session}");
+    }
+}
+
+#[test]
+fn settings_without_a_port_of_their_own_are_refused() {
+    let folder = Folder::new();
+    let home = folder.0.join("own/home");
+    let port = |settings: &str| {
+        std::fs::write(home.join("config/settings.json"), settings).expect("write");
+        check_port(&home)
+    };
+    assert!(
+        check_port(&home)
+            .expect_err("no file")
+            .contains("or 0 for any")
+    );
+    for settings in ["{}", r#"{"hosts": []}"#, r#"{"port": 7430}"#] {
+        assert!(port(settings).is_err(), "{settings}");
+    }
+    // The server itself refuses the last one.
+    for settings in [r#"{"port": 0}"#, r#"{"port": 7000}"#, "{"] {
+        assert_eq!(port(settings), Ok(()), "{settings}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "this test's server could take port 7430")]
+fn hopper_is_not_started_on_the_usual_port() {
+    let folder = Folder::new();
+    let _ = folder.apart().command(folder.0.join("hopper")).spawn();
+}
+
+/// By its name it would be whichever the person has on their `PATH`, and nobody would ask for its port.
+#[test]
+fn only_what_is_known_goes_by_its_name() {
+    let folder = Folder::new();
+    let apart = folder.apart();
+    for name in BY_NAME {
+        let _ = apart.command(name);
+    }
+    for name in ["hopper", "fake-hopper", "env", ""] {
+        let refused = catch_unwind(|| apart.command(name)).expect_err(name);
+        let why = refused.downcast::<String>().expect("words");
+        assert!(why.contains("Give Hopper by its path"), "{why}");
+    }
+    // Nor is it one of the system's because its path begins there.
+    let around = format!("/usr/bin/../..{}", folder.path("hopper"));
+    assert!(catch_unwind(|| apart.command(&around).spawn()).is_err());
+}
+
+/// The keeper starts it that way.
+#[test]
+#[should_panic(expected = "this test's server could take port 7430")]
+fn hopper_is_not_started_on_the_usual_port_by_a_script() {
+    let folder = Folder::new();
+    let hopper = folder.apart().command(folder.0.join("hopper"));
+    let _ = hopper.behind("exit").spawn();
+}
+
+#[test]
+fn a_program_keeps_its_environment_until_it_starts() {
+    let folder = Folder::new();
+    let theirs = folder.path("theirs");
+    for name in ["HOPPER_HOME", "HOME", "HC_SOCKET"] {
+        let refused = catch_unwind(|| {
+            folder.apart().command("/usr/bin/env").env(name, &theirs);
+        });
+        assert!(refused.is_err(), "{name}");
+    }
+    let mut asks = folder.apart().command("/usr/bin/env");
+    let mut asks = asks.env("MORE", "1").behind("exec \"$0\" \"$@\"");
+    let out = String::from_utf8(asks.output().expect("run env").stdout).expect("text");
+    let home = format!("HOPPER_HOME={}", folder.path("own/home"));
+    assert!(
+        out.lines().any(|line| line == home) && out.contains("MORE=1"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_test_has_its_folders_where_tests_have_them() {
+    let folder = Folder::new();
+    let (own, theirs) = (folder.0.join("own"), folder.0.join("theirs"));
+    let sources = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let all = std::env::temp_dir();
+    let new = |own: &Path, home: &Path| catch_unwind(|| Apart::new(&[own], home, &[])).is_ok();
+    assert!(new(&own, &own.join("home")));
+    assert!(!new(&own, &theirs), "a home that is not in the folder");
+    assert!(
+        !new(sources, &sources.join("home")),
+        "a folder of the person's"
+    );
+    assert!(
+        !new(&all, &all.join("home")),
+        "the folder that everybody has"
+    );
+    let made = |place: &Path| place.join("h").exists() || place.join("home").exists();
+    assert!(!made(&theirs) && !made(sources));
+}
+
+/// Its folder goes at the end of a test.
+#[test]
+fn an_engine_has_its_home_below_the_folder_for_temporary_files() {
+    let folder = Folder::new();
+    let real = folder.0.canonicalize().expect("a real path");
+    assert_eq!(temporary_folder_of(&real.join("own/home")), real);
+    for home in [env!("CARGO_MANIFEST_DIR"), "/", ""] {
+        assert!(
+            catch_unwind(|| temporary_folder_of(Path::new(home))).is_err(),
+            "{home}"
+        );
+    }
+}
+
+/// These variables with another value for one of them, or without it.
+fn with(
+    vars: &BTreeMap<String, String>,
+    name: &str,
+    value: Option<String>,
+) -> BTreeMap<String, String> {
+    let mut vars = vars.clone();
+    vars.remove(name);
+    vars.extend(value.map(|value| (name.to_owned(), value)));
+    vars
+}
+
+/// Runs the keeper to its end, with a stand-in for the core that writes down each call.
+fn keep(folder: &Folder, vars: &BTreeMap<String, String>, core: &Path) -> Output {
+    keep_folders(vars, core, &[folder.0.join("own")])
+}
+
+fn keep_folders(vars: &BTreeMap<String, String>, core: &Path, folders: &[PathBuf]) -> Output {
+    Command::new("/bin/sh")
+        .args(["-c", include_str!("../keeper.sh"), "keeper"])
+        .arg(core)
+        .args(folders)
+        .env_clear()
+        .envs(vars)
+        .stdin(Stdio::null())
+        .output()
+        .expect("run the keeper")
+}
+
+fn refuses_every_way_out(folder: &Folder, core: &Path, called: &Path) {
+    let good = folder.apart().vars().clone();
+    let more = [("HC_SOCKET", Some(folder.path("own/core.sock")))];
+    for (name, value) in folder.ways_out().into_iter().chain(more) {
+        let vars = with(&good, name, value.clone());
+        let out = keep(folder, &vars, core);
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{name}={value:?}");
+        assert!(
+            said.contains(name) && said.contains("Start it through"),
+            "{said}"
+        );
+        assert!(out.stdout.is_empty(), "{name}={value:?} was ready");
+        assert!(!called.exists(), "{name}={value:?} called something");
+        assert!(
+            folder.0.join("own").exists(),
+            "{name}={value:?} removed something"
+        );
+    }
+}
+
+/// It has an installed Hopper uninstall itself with its agents, and that talks to whichever core it finds.
+#[test]
+fn the_keeper_refuses_it_without_a_core_of_its_own_too() {
+    let folder = Folder::new();
+    let called = folder.0.join("called");
+    let bin = folder.0.join("own/home/bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let script = format!("#!/bin/sh\necho \"$HOME $*\" >>'{}'\n", called.display());
+    std::fs::write(bin.join("hopper"), script).expect("write");
+    std::fs::set_permissions(bin.join("hopper"), PermissionsExt::from_mode(0o755))
+        .expect("make it run");
+    let none = Path::new("");
+    refuses_every_way_out(&folder, none, &called);
+    // The same with nothing wrong, which shows that the stand-in would have told.
+    let out = keep(&folder, folder.apart().vars(), none);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
+    let calls = std::fs::read_to_string(&called).expect("calls");
+    let expected = format!("{} uninstall --stop-agents\n", folder.path("own/h"));
+    assert_eq!(calls, expected);
+}
+
+#[test]
+fn the_keeper_refuses_what_leads_to_the_person() {
+    let folder = Folder::new();
+    let core = folder.0.join("core");
+    let called = folder.0.join("called");
+    // One that ran until it was stopped once.
+    let script = format!(
+        "#!/bin/sh\necho \"$2\" >>'{0}'\n[ \"$2\" = stop ] || exit 0\n\
+         [ \"$(grep -c stop '{0}')\" = 1 ] && echo '\"stopped\":true' || echo '\"stopped\":false'\n",
+        called.display()
+    );
+    std::fs::write(&core, script).expect("write");
+    std::fs::set_permissions(&core, PermissionsExt::from_mode(0o755)).expect("make it run");
+    let good = folder.apart().vars().clone();
+    refuses_every_way_out(&folder, &core, &called);
+    let out = keep_folders(&good, &core, &[]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success() && said.contains("no folder of the test"),
+        "{said}"
+    );
+    assert!(!called.exists());
+    // The same with nothing wrong, which shows that the stand-in would have told. An engine's home is kept.
+    let engine = folder.0.join("engine");
+    std::fs::create_dir_all(engine.join("home")).expect("a folder");
+    let vars = with(&good, "HOME", Some(folder.path("engine/home")));
+    let folders = [folder.0.join("own"), "--".into(), engine.clone()];
+    let out = keep_folders(&vars, &core, &folders);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
+    let calls = std::fs::read_to_string(&called).expect("calls");
+    assert_eq!(calls, "start\nstop\nstop\n");
+    assert!(!folder.0.join("own").exists() && engine.join("home").exists());
+}

@@ -18,7 +18,7 @@ mod wire;
 pub use attach::After;
 pub use feed::{News, Watch};
 pub use wake::{CORE_PROGRAM, can_start_core};
-pub use window::{View, Window, has_pressed_enter, mark_trouble};
+pub use window::{APP_PROGRAM, View, Window, has_pressed_enter, mark_trouble};
 
 use crate::hold::KEEP;
 use hopper_domain::SessionId;

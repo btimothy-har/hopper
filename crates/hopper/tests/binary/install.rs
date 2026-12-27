@@ -7,18 +7,19 @@ use crate::machine::{Answer, Home, example, send, until};
 use crate::older::{from_0_1_0, settings, write};
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 fn has_service() -> bool {
+    let home = Home::new();
     let asked = if cfg!(target_os = "macos") {
         // SAFETY: `getuid` takes nothing, always succeeds and touches no memory.
         #[allow(unsafe_code)]
         let user = unsafe { libc::getuid() };
-        Command::new("launchctl")
+        home.system("launchctl")
             .args(["print", &format!("gui/{user}")])
             .output()
     } else {
-        Command::new("systemctl")
+        home.system("systemctl")
             .args(["--user", "show-environment"])
             .output()
     };
@@ -123,13 +124,8 @@ fn installing_twice_keeps_everything_and_uninstalling_leaves_the_data() {
     // Another program of the same version stands for a newer one.
     let newer = example("fake-hopper");
     assert!(!same(&home.program(), &newer));
-    let said = home.0.command(&["install"]);
-    let mut upgrade = Command::new(&newer);
-    upgrade.args(said.get_args());
-    for (name, value) in said.get_envs() {
-        upgrade.env(name, value.expect("a value"));
-    }
-    let out = upgrade.output().expect("run");
+    let out = home.0.command_of(&newer, &["install"]).output();
+    let out = out.expect("run");
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),
@@ -193,12 +189,8 @@ fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
         ("store", "could not be brought up to date"),
         ("serve", "does not answer"),
     ] {
-        let known = home.0.command(&["install"]);
-        let mut upgrade = Command::new(example("broken-hopper"));
-        upgrade.arg("install").env("HOPPER_BROKEN", how);
-        for (name, value) in known.get_envs() {
-            upgrade.env(name, value.expect("a value"));
-        }
+        let mut upgrade = home.0.command_of(&example("broken-hopper"), &["install"]);
+        upgrade.env("HOPPER_BROKEN", how);
         let out = upgrade.output().expect("run");
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success());
@@ -261,7 +253,8 @@ fn release(home: &Home, version: &str) {
         tar -czf $file hopper
         if command -v sha256sum; then sha256sum $file; else shasum -a 256 $file; fi >sum
         (echo 0 hopper-other.tar.gz; cat sum) >SHA256SUMS";
-    let packed = Command::new("/bin/sh")
+    let packed = home
+        .system("/bin/sh")
         .args(["-c", pack])
         .current_dir(&folder)
         .output();

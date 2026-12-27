@@ -25,7 +25,7 @@ pub struct Rig {
     /// How long anything may take to happen.
     pub patience: Duration,
     /// Whatever has to live as long as the test.
-    pub keep: Box<dyn Any>,
+    pub keep: Box<dyn Any + Send + Sync>,
 }
 
 /// Makes a test of every part of the contract. The function gets the test's name and answers with a [`Rig`], or with

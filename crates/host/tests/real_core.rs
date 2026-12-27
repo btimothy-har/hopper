@@ -2,9 +2,13 @@
 //!
 //! Skipped where the core is not installed. `HOPPER_REQUIRE_CORE=1` makes that a failure instead.
 
+#[allow(dead_code, reason = "no test here has a server")]
+#[path = "../rig/src/apart.rs"]
+mod apart;
 #[path = "../rig/src/keeper.rs"]
 mod keeper;
 
+use apart::Apart;
 use hopper_domain::SessionId;
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions};
 use hopper_host::terminals::{
@@ -13,19 +17,17 @@ use hopper_host::terminals::{
 use keeper::Keeper;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 struct Core {
     folder: PathBuf,
-    env: BTreeMap<String, String>,
+    env: Apart,
     keeper: Keeper,
 }
 
 impl Core {
     fn start(name: &str) -> Option<Self> {
-        let found = Command::new("herdr-core").arg("--version").output();
-        if !found.is_ok_and(|out| out.status.success()) {
+        if !apart::has_core_program() {
             let required = std::env::var_os("HOPPER_REQUIRE_CORE").is_some();
             assert!(
                 !required,
@@ -36,26 +38,11 @@ impl Core {
         }
         // Short, because a socket's path may have 103 bytes on macOS.
         let folder = std::env::temp_dir().join(format!("{name}{}", std::process::id()));
-        let mut env = BTreeMap::from([
-            ("PATH".to_owned(), std::env::var("PATH").unwrap()),
-            ("SHELL".to_owned(), "/bin/sh".to_owned()),
-            ("HC_SESSION".to_owned(), "t".to_owned()),
-            ("FROM_THE_CORE".to_owned(), "1".to_owned()),
-        ]);
-        for (var, sub) in [
-            ("HOME", "h"),
-            ("TMPDIR", "t"),
-            ("XDG_STATE_HOME", "s"),
-            ("XDG_CONFIG_HOME", "c"),
-            ("XDG_DATA_HOME", "d"),
-            ("XDG_CACHE_HOME", "e"),
-            ("XDG_RUNTIME_DIR", "r"),
-        ] {
-            let sub = folder.join(sub);
-            std::fs::create_dir_all(&sub).unwrap();
-            env.insert(var.to_owned(), sub.to_str().unwrap().to_owned());
-        }
-        let keeper = Keeper::start(&env, &[&folder]);
+        std::fs::create_dir_all(&folder).unwrap();
+        // No test here has a server.
+        let env = Apart::new(&[&folder], &folder.join("hopper"), &[]);
+        let env = env.with(&[("FROM_THE_CORE", "1")]);
+        let keeper = Keeper::start(&env, &[&folder], &[]);
         Some(Self {
             folder,
             env,
@@ -64,10 +51,9 @@ impl Core {
     }
 
     fn server(&self, what: &str) {
-        let out = Command::new("herdr-core")
-            .env_clear()
-            .envs(&self.env)
-            .current_dir(&self.folder)
+        let out = self
+            .env
+            .command("herdr-core")
             .args(["server", what])
             .output()
             .unwrap();
@@ -75,7 +61,7 @@ impl Core {
     }
 
     fn terminals(&self, owner: &str) -> Terminals {
-        let socket = core_socket(|name| self.env.get(name).map(Into::into)).unwrap();
+        let socket = core_socket(|name| self.env.vars().get(name).map(Into::into)).unwrap();
         let hold = env!("CARGO_BIN_EXE_hopper-hold").to_owned();
         Terminals::new(socket, owner, vec![hold])
     }
@@ -98,13 +84,11 @@ impl Core {
 /// Runs a command as this core's person, and never as the one who runs the tests: that would be about their core.
 impl CommandRunner for Core {
     fn run(&self, program: &str, args: &[&str], options: RunOptions<'_>) -> CommandOutput {
-        let out = Command::new(program)
-            .env_clear()
-            .envs(&self.env)
-            .envs(options.env.iter().map(|(name, value)| (name, value)))
-            .args(args)
-            .output()
-            .unwrap();
+        let mut command = self.env.command(program);
+        for (name, value) in options.env {
+            command.env(name, value);
+        }
+        let out = command.args(args).output().unwrap();
         CommandOutput {
             code: out.status.code().unwrap(),
             stdout: String::from_utf8(out.stdout).unwrap(),
@@ -273,13 +257,9 @@ fn a_core_is_started_once_and_one_that_runs_is_left_alone() {
     let terminals = core.terminals("us");
     let wake = || terminals.wake(&core, || Ok(vec![("THEIRS".into(), "1".into())]));
     let pid = || {
-        let out = CommandRunner::run(
-            &core,
-            "herdr-core",
-            &["server", "status", "--json"],
-            RunOptions::default(),
-        );
-        let status: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        let mut asks = core.env.command("herdr-core");
+        let out = asks.args(["server", "status", "--json"]).output().unwrap();
+        let status: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         status["pid"].as_u64().unwrap()
     };
     let first = pid();

@@ -2,10 +2,10 @@
 # Ends what a test started once the test is over, however that came about: a core goes on without the one who started
 # it, and a test that is killed has no time to stop it.
 #
-#   keeper.sh CORE FOLDER...
+#   keeper.sh CORE FOLDER... [-- FOLDER...]
 #
 # CORE is the program that keeps terminals, or empty for a test without one. It is started and stopped in this
-# script's environment. The FOLDERs are removed at the end.
+# script's environment. All the FOLDERs are the test's. Those before `--` are removed at the end.
 #
 # It says `ready`, and then reads what the test says, a line each:
 #
@@ -14,6 +14,10 @@
 #   done         the test has stopped its servers
 #
 # When the test ends without `done`, the pipe closes. At the end it says `stopped`, unless the core did not stop.
+#
+# It starts nothing and removes nothing unless HOME, the core's state and HOPPER_HOME are in the FOLDERs, and the core's
+# name is not the person's. That holds without a CORE too, because an `uninstall` talks to whichever it finds. `apart.rs`
+# builds such an environment.
 #
 # Nobody who ends the test may end this with it. Some end a process group, so whoever starts this puts it in one of its
 # own. Others, such as pnpm, end every descendant, so the script goes on in the background and what was started ends.
@@ -70,7 +74,7 @@ finish() {
     done
   fi
   # One that was installed is the login service's, which would start it again.
-  if [ -n "$HOPPER_HOME" ] && [ -x "$HOPPER_HOME/bin/hopper" ]; then
+  if [ -x "$HOPPER_HOME/bin/hopper" ]; then
     "$HOPPER_HOME/bin/hopper" uninstall --stop-agents >/dev/null
   fi
   stopped=stopped
@@ -108,6 +112,50 @@ keep() {
   done
   finish "$@"
 }
+
+refuse() {
+  echo "keeper.sh: $1, so this could stop what is the person's. Start it through \`Keeper\` with an environment of the" \
+    "test's own, as crates/host/rig/src/apart.rs builds it" >&2
+  exit 1
+}
+
+# Whether this folder is one of the others or in one, wherever links lead. A folder that is not there is in none.
+inside() {
+  case $1 in /*) ;; *) return 1 ;; esac
+  path=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+  shift
+  for own; do
+    [ "$own" != -- ] || continue
+    own=$(cd "$own" 2>/dev/null && pwd -P) || continue
+    case $path/ in "${own%/}"/*) return 0 ;; esac
+  done
+  return 1
+}
+
+# apart CORE FOLDER...
+apart() {
+  shift
+  [ $# -gt 0 ] || refuse 'it was given no folder of the test'
+  inside "$HOPPER_HOME" "$@" || refuse "HOPPER_HOME is missing or outside of the test's folders"
+  inside "$HOME" "$@" || refuse "HOME is missing or outside of the test's folders"
+  inside "$XDG_STATE_HOME" "$@" || refuse "XDG_STATE_HOME is missing or outside of the test's folders"
+  [ -z "$HC_SOCKET" ] || refuse 'HC_SOCKET is set'
+  case $HC_SESSION in '' | default | */*) refuse "HC_SESSION is not a name of the test's own" ;; esac
+  inside "$XDG_RUNTIME_DIR" "$@" && return
+  # On Linux it may be the person's, for systemd. The core's name then has to be the test's.
+  [ "$(uname -s)" = Linux ] && [ -n "$XDG_RUNTIME_DIR" ] && [ "$HC_SESSION" = "${1##*/}" ] ||
+    refuse "XDG_RUNTIME_DIR is missing or outside of the test's folders"
+}
+
+apart "$@"
+
+# What comes after `--` is the test's too, but not removed here.
+kept=
+for each; do
+  shift
+  [ "$each" != -- ] || kept=yes
+  [ -n "$kept" ] || set -- "$@" "$each"
+done
 
 # A shell gives what it puts in the background no input, unless it is told which.
 exec 3<&0

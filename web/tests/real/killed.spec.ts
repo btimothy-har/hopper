@@ -69,7 +69,8 @@ test("a run that is killed leaves no browser, not even one that would go on", as
   // It never reads what the test says, and so does not notice that nobody is there.
   const script = `#!/bin/sh\necho $$ >"${started}.new"\nmv "${started}.new" "${started}"\nexec sleep 300\n`;
   await writeFile(browser, script, { mode: 0o755 });
-  const run = start("browser.ts", folder, { HOPPER_TEST_BROWSER: browser });
+  // The killed run cannot remove the browser's profile, so that one is in the folder that goes with this test.
+  const run = start("browser.ts", folder, { HOPPER_TEST_BROWSER: browser, TMPDIR: folder });
   let pids: number[] = [];
   try {
     await expect.poll(() => existsSync(started), { timeout: 40_000 }).toBe(true);

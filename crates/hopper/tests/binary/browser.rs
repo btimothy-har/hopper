@@ -306,8 +306,8 @@ fn only_known_names_are_answered() {
 #[test]
 fn a_setting_that_is_wrong_is_said_and_nothing_starts() {
     for (settings, word) in [
-        (r#"{"prot": 1}"#, "prot"),
-        (r#"{"hosts": ["https://box"]}"#, "https://box"),
+        (r#"{"port": 0, "prot": 1}"#, "prot"),
+        (r#"{"port": 0, "hosts": ["https://box"]}"#, "https://box"),
         ("{", "settings.json"),
     ] {
         let complaint = Home::with(settings).fail(&["serve"]);

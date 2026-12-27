@@ -430,11 +430,12 @@ mod tests {
         // Written by another process: Linux runs no file that is open for writing, and a program that another test
         // starts at that moment would hold it open.
         let script = "printf '#!/bin/sh\\necho omp/99.1.2\\n' >\"$0\" && chmod 755 \"$0\"";
-        let written = std::process::Command::new("/bin/sh")
+        let written = hopper_rig::Apart::new(&[&folder], &folder.join("hopper"), &[])
+            .command("/bin/sh")
             .args(["-c", script])
             .arg(&program)
-            .status();
-        assert!(written.unwrap().success());
+            .output();
+        assert!(written.unwrap().status.success());
         let env = |path: &Path| [("PATH".to_owned(), path.display().to_string())];
         let found = Recipe::from_env(&env(&folder)).installed();
         let missing = Recipe::from_env(&env(&folder.join("none"))).installed();

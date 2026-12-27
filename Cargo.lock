@@ -237,6 +237,7 @@ dependencies = [
  "hopper-host",
  "hopper-omp",
  "hopper-protocol",
+ "hopper-rig",
  "hopper-server",
  "hopper-store",
  "libc",
