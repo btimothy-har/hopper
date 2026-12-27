@@ -33,7 +33,9 @@ decision 82 says.
   - **Escape cuts the turn off:** the adapter ends the subagent and saves its work at once. Claude Code's own notice of
     that names the folder, which is gone, and would start a turn that nobody asked for. The adapter puts the branch in
     its place and adds the notice to the conversation, so the agent reads it with its next turn. Of a subagent that
-    its agent waited for, Claude Code says nothing, and the adapter says it alone.
+    its agent waited for, Claude Code says nothing, and the adapter says it alone. That sentence was not tried on a
+    model. It is taken all the same: it is the tried one for a start after Stop but for the half sentence that is true
+    here, and saving the work without a word would be worse.
   - **The program is ended, by Stop, Restart, a crash or a reboot:** the copy stays as it is until the agent starts
     again. The adapter then finds it on the disk, saves the work and tells the agent, without a turn. It saves nothing
     while it is being ended: that would be a race with the kill, and a crash gives no warning.

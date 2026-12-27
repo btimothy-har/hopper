@@ -985,7 +985,8 @@ fn after_escape_the_agent_reads_with_its_next_turn_where_the_work_of_its_subagen
     assert_eq!(read.matches(&once).count(), 1, "{read}");
 }
 
-/// Claude Code then tells nothing of the one that Escape ended. The one before it was told of in its report.
+/// Claude Code then tells nothing of the ones that Escape ended. The one before them left two branches, and its report
+/// named both. The innermost one had finished, and its report went to the one that had started it.
 #[test]
 fn after_escape_the_agent_reads_of_a_subagent_that_it_waited_for() {
     let settings = json!({"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}});
@@ -993,19 +994,27 @@ fn after_escape_the_agent_reads_of_a_subagent_that_it_waited_for() {
         return;
     };
     let work = rig.folder.join("work");
+    for (key, value) in [("user.name", "Them"), ("user.email", "them@example.com")] {
+        git(&work, &["config", key, value]);
+    }
     git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
     let its = rig.folder.join("tmp").join("its");
-    let task = |command: &str| {
+    let task = |steps: &[Step]| {
         let task = json!({
             "description": "A test",
-            "prompt": Script::then_say([shell(command)], "Did it.").words(),
+            "prompt": Script::then_say(steps, "Did it.").words(),
             "subagent_type": "general-purpose",
             "isolation": "worktree",
         });
         call("Agent", task)
     };
-    let half = format!("echo half > half.txt; {}", endless(&its));
-    let steps = [task("echo done > done.txt"), task(&half)];
+    let commit = "git add -A; git commit -qm Done";
+    let two = format!(
+        "echo a > a.txt; {commit}; git checkout -qb feature main; echo b > b.txt; {commit}"
+    );
+    let inner = task(&[shell("echo in > in.txt")]);
+    let half = [shell("echo half > half.txt"), inner, shell(&endless(&its))];
+    let steps = [task(&[shell(&two)]), task(&half)];
     let mut run = rig.start();
     let post = run
         .server
@@ -1015,7 +1024,7 @@ fn after_escape_the_agent_reads_of_a_subagent_that_it_waited_for() {
     let before = model.requests().len();
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&post).how, Ending::Stopped);
-    until(&run, "the end of the copy", || {
+    until(&run, "the end of the copies", || {
         git(&work, &["worktree", "list"]).lines().count() == 1
     });
     std::thread::sleep(Duration::from_secs(3));
@@ -1032,12 +1041,15 @@ fn after_escape_the_agent_reads_of_a_subagent_that_it_waited_for() {
     };
     until(&run, "a turn", || next().is_some());
     let read = next().expect("a turn").to_string();
-    let left = left(&work);
-    assert_eq!(left.len(), 2, "{left:?}");
-    for (branch, _) in &left {
-        let merge = format!("git merge --squash {branch}");
-        assert_eq!(read.matches(&merge).count(), 1, "{merge}: {read}");
-    }
+    let merges = |file: &str| {
+        let has_it = |(_, files): &&(String, String)| files.ends_with(file);
+        let left = left(&work);
+        let (branch, _) = left.iter().find(has_it).expect("its branch");
+        read.matches(&format!("git merge --squash {branch}"))
+            .count()
+    };
+    let told = ["a.txt", "b.txt", "half.txt"].map(merges);
+    assert_eq!(told, [1, 1, 1], "{read}");
     assert_eq!(
         read.matches("when your turn was stopped").count(),
         1,
