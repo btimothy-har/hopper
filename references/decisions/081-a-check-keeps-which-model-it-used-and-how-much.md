@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/server, agents]
+---
+
 ## 81. A check keeps which model it used, and how much
 
 - **It is on the step, in the blueprint itself,** beside what the Checker found. The rule that ends a check writes both,

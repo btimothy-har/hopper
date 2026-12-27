@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine/rules, agents]
+---
+
 ## 89. Every agent is reminded of the same code rules
 
 The owner wanted one set of rules for code, followed in every engine, with some for Rust.

@@ -1,3 +1,8 @@
+---
+status: active
+areas: [web]
+---
+
 ## 100. The settings page has four tabs, and what belongs to one kind of agent stands together
 
 The page had 31 pickers: the engine of each role, and then every role's model and effort for every engine. The owner

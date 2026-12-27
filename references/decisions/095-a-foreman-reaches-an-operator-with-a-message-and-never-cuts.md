@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine, crates/server]
+---
+
 ## 95. A Foreman reaches an Operator with a message, and never cuts it off
 
 A Foreman could restart a Job at any time. In a trial it wrote to an idle Operator and then restarted it, twice, which

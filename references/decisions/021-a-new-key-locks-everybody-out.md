@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, crates/store]
+---
+
 ## 21. A new key locks everybody out
 
 The person's key is in a file. When the server finds another key there, it ends every link and browser the old one

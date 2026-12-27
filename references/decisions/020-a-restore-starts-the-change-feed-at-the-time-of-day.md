@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/store]
+---
+
 ## 20. A restore starts the change feed at the time of day
 
 A client may hold a cursor from after the backup, and it must not look valid again. The newest cursor cannot always be

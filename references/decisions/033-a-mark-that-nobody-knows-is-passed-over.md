@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, crates/store]
+---
+
 ## 33. A mark that nobody knows is passed over
 
 An adapter repeats what it reports until it is answered, whatever the refusal says. After a restore the store may not

@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/server]
+---
+
 ## 50. Only a report ends a step as passed
 
 A checker that fails, takes too long, says nothing about a criterion or a fix, or finds something without saying what

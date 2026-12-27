@@ -1,3 +1,10 @@
+---
+status: active
+areas: [web]
+supersedes: [41, 48, 52]
+amends: [65]
+---
+
 ## 85. The person talks in channels, and the rest of the app is for looking
 
 The owner tried a prototype and settled this design, one change after another.

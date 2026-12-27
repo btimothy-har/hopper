@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/hopper]
+---
+
 ## 55. The new version installs itself, and an install over an old one is the upgrade
 
 Only the new version knows what the new store looks like, so it does the work and there is one command to get right. It

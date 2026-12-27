@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, crates/protocol, web]
+---
+
 ## 11. The live feed always says where it stands first
 
 Every connection starts with `ready` or `resync`, each with a cursor. A client that waits for it before reading its data

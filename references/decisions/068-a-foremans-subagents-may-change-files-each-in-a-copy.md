@@ -1,3 +1,8 @@
+---
+status: active
+areas: [agents]
+---
+
 ## 68. A Foreman's subagents may change files, each in a copy of its own
 
 The owner said so: they can change and mutate files, but do not necessarily bring them back. By its prompt the Foreman
