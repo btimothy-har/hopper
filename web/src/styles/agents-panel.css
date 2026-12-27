@@ -98,7 +98,7 @@
   }
 
   .channels-split.with-agents > .beside {
-    position: static;
+    position: relative;
     width: auto;
   }
 
@@ -108,6 +108,17 @@
 
   .channels-split.with-agents .split-list {
     display: none;
+  }
+
+  /* A chosen width. No list stands beside the conversation here. */
+  :root[data-panel-width] .channels-split.open.with-agents {
+    grid-template-columns:
+      minmax(0, 1fr)
+      clamp(var(--panel-least), var(--panel-width), 100% - var(--main-least));
+  }
+
+  :root[data-panel-width] .channels-split.with-agents > .beside {
+    width: auto;
   }
 }
 
