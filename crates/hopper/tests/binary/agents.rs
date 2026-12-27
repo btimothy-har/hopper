@@ -774,6 +774,11 @@ fn only_an_operator_is_kept_from_writing_outside_its_copy() {
     };
     assert_eq!(guards(&foreman()), json!([]));
     let guards = guards(&operator());
+    // What the engines tell their adapters before the server has answered.
+    assert_eq!(
+        [Role::Foreman, Role::Operator].map(Role::is_guarded),
+        [false, true]
+    );
     assert_eq!(guards.as_array().expect("guards").len(), 1);
     assert_eq!(guards[0]["kind"], "writes_only_in");
     let folders = guards[0]["folders"].as_array().expect("folders");

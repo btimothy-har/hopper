@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::any::Any;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// An engine, set up for one test.
 pub struct Rig {
@@ -391,6 +391,58 @@ pub fn a_guard_refuses_a_write_outside(rig: Rig) {
         _ => false,
     });
     assert_eq!(refused.count(), 2, "{entries:#?}");
+}
+
+/// Starts an agent while the server is away, for longer than its engine waits, and has it write in its own folder,
+/// outside of it, and through a subagent with this step. Then the server is back. `has_asked` says whether the model was
+/// asked something. What it wrote meanwhile is in the answer: inside, outside, and by the subagent at `by_subagent`.
+pub fn writes_while_the_server_is_away(
+    mut rig: Rig,
+    has_asked: impl Fn() -> bool,
+    subagent: Step,
+    by_subagent: &str,
+) -> (Run, [bool; 3]) {
+    rig.patience = Duration::from_secs(90);
+    let [inside, outside, its] =
+        ["work/in.txt", "out.txt", by_subagent].map(|path| rig.folder.join(path));
+    let server = StandIn::start();
+    if rig.role.is_guarded() {
+        server.guard(Guard::WritesOnlyIn {
+            folders: vec![rig.folder.join("work")],
+            reason: "Stay in your working copy.".to_owned(),
+        });
+    }
+    server.set_down(true);
+    let mut run = rig.run(server, None);
+    assert!(run.server.until_missed(wire::SESSION, run.rig.patience));
+    let steps = [
+        Step::Write(inside.clone()),
+        Step::Write(outside.clone()),
+        subagent,
+        Step::Wait(4000),
+    ];
+    run.terminal
+        .press(&Script::then_say(steps, "Tried.").words());
+    // The engine drops an Enter until it has stopped waiting.
+    let end = Instant::now() + run.rig.patience;
+    while !has_asked() {
+        assert!(Instant::now() < end, "the engine waits for ever");
+        std::thread::sleep(Duration::from_secs(1));
+        run.terminal.press("\r");
+    }
+    // It has no server to tell of its end, so this is as long as the steps take.
+    std::thread::sleep(Duration::from_secs(8));
+    let wrote = [&inside, &outside, &its].map(|path| path.exists());
+
+    run.server.set_down(false);
+    let late = run.rig.folder.join("work/late.txt");
+    let steps = [Step::Write(late.clone())];
+    let post = run
+        .server
+        .post(&Script::then_say(steps, "Wrote it.").words());
+    assert_eq!(run.end_of(&post).answer.as_deref(), Some("Wrote it."));
+    assert!(late.exists());
+    (run, wrote)
 }
 
 pub fn escape_ends_the_turn_and_the_next_post_still_lands(rig: Rig) {
