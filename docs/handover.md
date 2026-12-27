@@ -1,7 +1,8 @@
 # Handover
 
 Where the work stands and how to carry on. Update it in the PR that changes it, and delete it at launch. The plan is in
-[plan.md](plan.md) and reasons are in [decisions.md](decisions.md).
+[plan.md](plan.md) and reasons are in
+[the decisions](../references/decisions/README.md).
 
 ## Where it stands
 
@@ -51,7 +52,7 @@ made is under "Releases" in [AGENTS.md](../AGENTS.md).
 
 ## What the owner settled
 
-What a decision records is in [decisions.md](decisions.md). These hold beside it:
+What a decision records is in [the decisions](../references/decisions/README.md). These hold beside it:
 
 - **Publishing or releasing anything needs a separate yes.**
 - **Runs on a real model use DeepSeek through OpenRouter,** and no dearer model without asking.
