@@ -196,7 +196,8 @@ fn fetch(server: &Server, transcript: &Path, holding: &Mutex<Vec<Mark>>, sender:
     }
 }
 
-/// Turns keys into lines and escapes. A line comes whole, and an escape that starts another key is not one.
+/// Turns keys into lines and escapes. A line comes whole, and an escape that starts another key is not one. Only a
+/// carriage return is Enter: real engines take a line feed for a new line in what is being typed.
 ///
 /// Ends the program when the input does: its terminal is gone then. Every other thread may be asking a server that never
 /// answers again, and without a controlling terminal no signal says so.
@@ -209,7 +210,7 @@ fn listen(sender: &Sender<Event>) {
             continue;
         }
         for byte in &buffer[..read] {
-            if !matches!(byte, b'\r' | b'\n') {
+            if *byte != b'\r' {
                 line.push(*byte);
                 continue;
             }

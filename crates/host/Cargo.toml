@@ -13,10 +13,15 @@ libc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-# Only for this crate's own tests. The one binary that ships calls `hold::hold` and `git::record` from subcommands.
+# Only for this crate's own tests. The one binary that ships calls what they do from subcommands.
 [[bin]]
 name = "hopper-hold"
 path = "src/bin/hold.rs"
+test = false
+
+[[bin]]
+name = "hopper-keys"
+path = "src/bin/keys.rs"
 test = false
 
 [[bin]]

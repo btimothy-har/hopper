@@ -406,6 +406,8 @@ whatever is missing before. The command that signs a browser in is `hopper web` 
   open` starts the Foreman and no Operator.
 - **In any other terminal** it attaches to the Foreman, and `hopper open JOB` to an Operator. A restart moves the person
   to the new terminal. An agent that ends while they are there is not started again, since they may have ended it.
+  Until the new one is there, their own terminal keeps every key as it was pressed. In its usual mode it would turn Enter
+  into a line feed, which engines take for a new line, and what was typed would wait in the agent's input.
 - The server says which terminal an agent is in, and in which core. The core that the person's own terminal belongs to
   may be another one.
 - It never installs anything. It starts a server that is installed, and otherwise says which command installs it.
