@@ -291,10 +291,18 @@ impl Crew {
         at: i64,
     ) -> Result<Vec<Waiting>, StoreError> {
         let worksite = &foreman.worksite;
+        // What the person stopped waits for them alone.
+        let is_stopped = |of: &AgentId| {
+            let mut stopped = records
+                .iter()
+                .filter(|r| matches!(r.run, Run::Stopped { .. }));
+            stopped.any(|record| record.id == *of)
+        };
         let mut found = Vec::new();
         for blueprint in self.store.blueprints(Some(worksite), None, false)? {
-            if let (Stage::Held { hold, .. }, Person::Operator { job, .. }) =
+            if let (Stage::Held { hold, .. }, Person::Operator { agent_id, job, .. }) =
                 (&blueprint.blueprint.stage, &blueprint.operator)
+                && !is_stopped(agent_id)
             {
                 found.push(Waiting::Held {
                     job: job.name.clone(),

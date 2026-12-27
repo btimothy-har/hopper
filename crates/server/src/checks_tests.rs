@@ -732,3 +732,48 @@ fn an_agent_is_stopped_also_when_something_of_it_may_still_run() {
     assert!(refused.expect("words").contains("7 still runs"));
     assert_eq!(work.world.state(&work.job), AgentState::Stopped);
 }
+
+#[test]
+fn a_foreman_is_reminded_of_nothing_in_a_job_that_the_person_stopped() {
+    let work = Work::new(&[StepKind::Build]);
+    let crew = &work.world.crew;
+    let floor = work.world.floor();
+    let boss = work.world.opened(&floor, "boss");
+    work.world.becomes(&boss, State::Idle);
+    work.world.reaches(&floor, &AgentState::Idle);
+    let change = Change {
+        reason: "wrong".into(),
+        goals: Some(vec!["something else".into()]),
+        ..Change::default()
+    };
+    let held = work
+        .world
+        .store
+        .change_blueprint(&work.operator, &change, 4);
+    assert!(matches!(
+        held.expect("changes").blueprint.stage,
+        Stage::Held { .. }
+    ));
+    let line = work.world.store.agent(&floor).expect("it").conversation_id;
+    let start = now();
+    let reminders = |minute: i64| {
+        let at = start + minute * 60_000;
+        crew.remind_foremen(at).expect("look");
+        let page = work.world.store.posts(&Caller::Human, line, None, None);
+        let posts = page.expect("posts").posts;
+        let held = posts
+            .iter()
+            .filter(|post| post.text.contains("answer_hold"));
+        held.filter(|post| post.text.contains("still waits"))
+            .count()
+    };
+    assert_eq!(
+        (reminders(0), reminders(11)),
+        (0, 1),
+        "it waits for the Foreman"
+    );
+    crew.stop(&Caller::Human, &work.job).expect("stop");
+    assert_eq!((reminders(12), reminders(300)), (1, 1), "it is stopped");
+    crew.restart(&Caller::Human, &work.job).expect("restart");
+    assert_eq!((reminders(301), reminders(312)), (1, 2), "it goes on");
+}
