@@ -762,11 +762,14 @@ fn only_an_operator_is_kept_from_writing_outside_its_copy() {
     };
     let kept = crew.store().keep_copy(&JobId::mint(3), &copy, 1);
     kept.expect("a copy");
-    let server = crew.home.serve();
     let mut guards = |agent: &AgentId| {
+        // Before the server starts, which ends what it finds without a run.
         crew.enlist(agent);
+        let server = crew.home.serve();
         let opened = json!({"conversation": "d"});
         let brief = crew.ask(&server, "/agent/v1/session", &opened);
+        assert_eq!(brief.status, 200, "{}", brief.body);
+        assert!(server.stop());
         brief.json()["guards"].clone()
     };
     assert_eq!(guards(&foreman()), json!([]));
