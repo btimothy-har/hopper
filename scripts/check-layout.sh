@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails when something sits on the wrong side of a boundary. AGENTS.md says why each boundary is there.
+# Fails when something sits on the wrong side of a boundary. Each refusal says which. AGENTS.md says the main ones.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

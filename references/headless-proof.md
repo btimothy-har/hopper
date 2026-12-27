@@ -7,7 +7,7 @@ attached and the Herdr app was not involved. The core had its own `HC_SESSION`, 
 omp home of its own. A stand-in model played the tool calls, so every stop was certain to come up. No real model was
 used and nothing was run on Linux.
 
-"First settings" are the ones the plan listed before this, and four it did not: `tools.restrictedFolders: []`,
+"First settings" are the ones listed before the trial, and four not on that list: `tools.restrictedFolders: []`,
 `worktree.onStart: "off"`, `dev.autoqa: false` and `computer.enabled: false`. "Waited" means still waiting when the case
 ended, 10 to 14 seconds later.
 
