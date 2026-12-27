@@ -84,7 +84,7 @@ function WorksiteFacts({
   );
   if (folder) facts.push(["Working copies in", <code>{folder}</code>]);
   if (only) facts.push(["They have only", ["the worksite's own folder", ...only].join(", ")]);
-  if (setup) facts.push(["Set up with", <code>{setup}</code>]);
+  if (setup) facts.push(["Set up with", <code class="command">{setup}</code>]);
   if (facts.length === 0) return <p>The same as everywhere.</p>;
   return (
     <dl class="facts">
@@ -96,6 +96,15 @@ function WorksiteFacts({
       ))}
     </dl>
   );
+}
+
+/** As a field of several lines holds it, so that a command that was not touched compares as the same. */
+const asTyped = (command: string) => command.replace(/\r\n?/g, "\n");
+
+/** The commands with this one for the worksite, or with none where it says nothing. */
+function withCommand(all: Record<WorksiteKey, string>, key: WorksiteKey, command: string) {
+  const { [key]: _, ...others } = all;
+  return command.trim() ? { ...others, [key]: command } : others;
 }
 
 const readLines = (text: string) =>
@@ -125,6 +134,8 @@ export function WorksiteDialog({
   const [folder, setFolder] = useState(copies.folder ?? "");
   const [some, setSome] = useState(copies.only !== null);
   const [only, setOnly] = useState((copies.only ?? []).join("\n"));
+  const saved = asTyped(settings.setup[key] ?? "");
+  const [command, setCommand] = useState(saved);
 
   return (
     <FormDialog
@@ -140,6 +151,8 @@ export function WorksiteDialog({
             ...settings.copies,
             [key]: { folder: folder.trim() || null, only: some ? readLines(only) : null },
           },
+          // Named only when it was changed here, so that saving something else leaves every command as it is.
+          setup: command === saved ? undefined : withCommand(settings.setup, key, command),
         });
         onSaved(settings.version, version);
       }}
@@ -186,6 +199,25 @@ export function WorksiteDialog({
           />
         </Field>
       )}
+      <Field
+        label="Set-up command"
+        hint={
+          "Runs on the machine that Hopper runs on, as you, with your login shell's variables, in each new " +
+          "working copy of this worksite. /bin/sh runs it at the top of the copy for at most ten minutes; " +
+          "if it fails, the Job does not start. It also gets HOPPER_COPY (the copy), HOPPER_WORK_DIR (the " +
+          "folder the Job works in), HOPPER_BRANCH (the Job's branch) and HOPPER_MAIN (your own checkout). " +
+          "Leave it empty to run nothing."
+        }
+      >
+        <textarea
+          rows={2}
+          value={command}
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
+          onInput={(event) => setCommand(event.currentTarget.value)}
+        />
+      </Field>
       <p class="quiet">
         This counts for new agents, and models the next time an agent starts. A working copy that is
         there stays as it is.
