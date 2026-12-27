@@ -17,11 +17,11 @@ use hopper_domain::{AgentId, Refusal, WorksiteKey};
 use hopper_host::terminals::Key;
 use hopper_protocol::{
     ActOnBlueprint, ActOnTicket, AddWorksite, Agent, AgentTerminal, AgentsResponse, AssignResponse,
-    AssignTicket, Blueprint, BlueprintsResponse, Conversation, ConversationsResponse, EditChannel,
-    EditSettings, EditTicket, EnginesResponse, EntriesResponse, FileTicket, LabelsResponse,
-    MarkRead, OpenChannel, OpenJob, Person, Post, PostsResponse, PressKey, Screen,
-    SettingsResponse, StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse,
-    TranscriptResponse, WaitingResponse, Worksite, WorksitesResponse, WritePost,
+    AssignTicket, Blueprint, BlueprintsResponse, ChannelSummaryResponse, Conversation,
+    ConversationsResponse, EditChannel, EditSettings, EditTicket, EnginesResponse, EntriesResponse,
+    FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenJob, Person, Post, PostsResponse,
+    PressKey, Screen, SettingsResponse, StartForeman, TerminalKey, Ticket, TicketDetail,
+    TicketsResponse, TranscriptResponse, WaitingResponse, Worksite, WorksitesResponse, WritePost,
 };
 use hopper_store::TicketFilter;
 use serde::Deserialize;
@@ -50,6 +50,7 @@ pub(crate) fn router(app: App) -> Router {
         ("/conversations", get(conversations)),
         ("/channels", post(open_channel)),
         ("/channels/{id}", patch(edit_channel)),
+        ("/channels/{id}/summary", get(channel_summary)),
         ("/conversations/{id}/posts", get(posts).post(write_post)),
         ("/conversations/{id}/read", post(mark_read)),
         (
@@ -343,6 +344,16 @@ async fn edit_channel(
     Body(wanted): Body<EditChannel>,
 ) -> Answer<Conversation> {
     app.store(move |store| store.archive_channel(&who.caller, id, wanted.archived, now()))
+        .await
+        .map(Json)
+}
+
+async fn channel_summary(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+) -> Answer<ChannelSummaryResponse> {
+    app.store(move |store| store.channel_summary(&who.caller, id))
         .await
         .map(Json)
 }
