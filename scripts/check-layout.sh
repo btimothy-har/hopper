@@ -116,7 +116,8 @@ shells=(
   ':!crates/host/rig/src/apart_tests.rs' # gives the keeper environments that `Apart` would refuse
   ':!crates/host/rig/src/killed.rs'      # ends its own process group
   ':!crates/host/src/run.rs'             # tests what runs programs
-  ':!crates/host/tests/ends_with_us.rs'  # the same, when the server is killed
+  ':!crates/host/tests/ends_with_us.rs'  # the same, for what ends with the server
+  ':!crates/host/tests/killed_server.rs' # the same, when the server is killed
 )
 refuse_in_tests "Tests take a shell from Apart, as apart.command(\"/bin/sh\"), so that it has the test's environment:" \
   '\b(Command\s*::\s*new|SystemRunner\s*\.\s*run)\(\s*"(/bin/)?sh"' "${rust[@]}" "${shells[@]}"
