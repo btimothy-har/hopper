@@ -14,15 +14,14 @@ use serde_json::{Map, Value, json};
 
 /// Added to the news that a ticket is finished. A report is what somebody else says about their own work.
 const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this report. When something is \
-                             missing, assign the ticket to the same job again and say what.)";
+                             missing, assign the ticket to the same Job again and say what.)";
 
 /// Added to what the person wrote to a foreman. It talks to them in its own chat, and answered there in a real run.
-const ANSWER_THERE: &str =
-    "\n(The person reads your answer there, not in this chat: write it with post.)";
+const ANSWER_THERE: &str = "\n(Answer it there with post, and not in this chat.)";
 
 /// The same for a post in a ticket whose operator got it as well. In real runs both answered.
-const OPERATOR_ANSWERS: &str = "\n(The person reads your answer there, not in this chat: write it with post. An Operator \
-                               that holds the ticket has it too, and answers it without you.)";
+const OPERATOR_ANSWERS: &str =
+    "\n(The Operator that holds the ticket has it too, and answers it without you.)";
 
 /// What a foreman is told with a post that it has just read, where it is needed.
 fn reminder(
@@ -50,8 +49,8 @@ pub(super) fn with_handed(caller: &Caller, handed: &Handed) -> &'static str {
 }
 
 /// Said below the summary of a channel.
-const SUMMARY: &str = "\n(A model wrote the summary from the posts up to `summary_through`. Before you act on what it says, open the \
-     post behind it with `post`.)";
+const SUMMARY: &str =
+    "\n(Before you act on what the summary says, open the post behind it with `post`.)";
 
 /// A post in the conversation that an agent reads.
 struct Shown<'a> {

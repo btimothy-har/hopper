@@ -253,11 +253,20 @@ carry a key made of the call. Opening, reopening and closing a Job cannot be und
 keeps their last 200 answers in memory, and a call that comes again waits for the first. After a restart of the server
 the rules have to do: the name is taken, or the Job is closed.
 
-## 47. A Foreman changes no files
+## 47. A Foreman's prompt keeps it from changing files, and a guard keeps an Operator in its copy
 
-Work belongs in a Job, where it is planned and checked. The engine's own tools for changing files are refused outside
-the temporary folders, and an Operator's outside its working copy. A shell command gets around both, so this only
-catches mistakes.
+Work belongs in a Job, where it is planned and checked. For a Foreman that is a rule of its role, and its prompt carries
+it. Hopper refused the engine's own tools for changing files too, until the owner found that too intrusive on
+27 December 2026: guards on a Foreman are kept to a minimum.
+
+- **An Operator's guard stays.** The engine's own tools for changing files are refused outside its working copy and the
+  temporary folders. That keeps a stray write out of the person's folder and the copies of other Jobs. A shell command
+  gets around it, so it only catches mistakes.
+- **A stray edit of a Foreman's costs little in a repository.** It lands in the Foreman's own checkout, which then stays
+  behind the default branch until the edit has landed or is dropped. The Foreman is told so, and nothing is discarded
+  (decision 70). By a full path it can also reach the person's folder or a Job's copy, as a shell command always could.
+- **Outside git the Foreman's folder is the person's own,** so there a stray edit changes the person's files, and Hopper
+  keeps no copy of what they were.
 
 ## 49. A Blueprint is one value, and every change makes a new one
 
@@ -397,6 +406,8 @@ whatever is missing before. The command that signs a browser in is `hopper web` 
   open` starts the Foreman and no Operator.
 - **In any other terminal** it attaches to the Foreman, and `hopper open JOB` to an Operator. A restart moves the person
   to the new terminal. An agent that ends while they are there is not started again, since they may have ended it.
+  Until the new one is there, their own terminal keeps every key as it was pressed. In its usual mode it would turn Enter
+  into a line feed, which engines take for a new line, and what was typed would wait in the agent's input.
 - The server says which terminal an agent is in, and in which core. The core that the person's own terminal belongs to
   may be another one.
 - It never installs anything. It starts a server that is installed, and otherwise says which command installs it.
@@ -455,14 +466,14 @@ to interrupt has Stop, or the terminal.
 
 ## 68. A Foreman's subagents may change files, each in a copy of its own
 
-The owner said so: they can change and mutate files, but do not necessarily bring them back. The Foreman itself still
-changes none (decision 47).
+The owner said so: they can change and mutate files, but do not necessarily bring them back. By its prompt the Foreman
+itself still changes none (decision 47).
 
 - omp gets fixed settings for each role. `session.yml` holds for everybody, and `foreman.yml` is read after it. Both win
   over the person's own settings.
 - What a Foreman's subagent changes stays in its copy. An Operator's comes back into the Operator's.
-- omp gives a subagent a copy only when it is asked to. One without a copy works in the Foreman's folder, so there the
-  guard refuses its writes as it does the Foreman's. Like every guard, it holds omp's own file tools and not the shell.
+- omp gives a subagent a copy only when it is asked to. One without a copy works in the Foreman's folder, and what it
+  writes stays there, as a stray edit of the Foreman's would (decision 47).
 - omp loads the adapter afresh for a subagent in a copy, so what the main session was told is shared through the
   process. Otherwise the guard does not hold there, and Hopper's tools are missing.
 - omp's copy of a worktree is a repository without a remote. The adapter includes the real repository's settings in it,
@@ -508,9 +519,10 @@ works in a worktree of the default branch, or in the folder in it that matches i
   all go by the old one, until somebody runs `git remote set-head origin -a`.
 - The repository's set-up command does not run in it. A Foreman reads, and does not build.
 - Outside git it works in the worksite itself. So it does before the first commit, when there is nothing to check out,
-  unless a remote has something: a Foreman has a checkout from its next start after that commit. A Job is refused, and
-  told which command makes a commit. Giving each Job a branch without a commit would not do: git refuses to merge the
-  second one, whose history has nothing in common with the first.
+  where there is no remote or the remote is empty. A Foreman has a checkout from its next start after that commit. Where
+  a remote is set and cannot be asked, it is refused with git's reason. A Job is refused, and told which command makes a
+  commit. Giving each Job a branch without a commit would not do: git refuses to merge the second one, whose history has
+  nothing in common with the first.
 - omp goes back to the folder that a conversation began in, whatever folder it is started in. A conversation from
   another folder is therefore forked into the agent's own.
 
@@ -653,8 +665,8 @@ decision 82 says.
   stops a turn with Escape too, so its Stop has the same effect until an adapter can be told to stop.
 - **Something counts as said when it is on disk.** Claude Code writes its conversation a moment late. The adapter waits
   for that before it reports a post as taken or a turn as ended, or a crash could lose what the server counts on.
-- **A subagent changes files only in a copy of its own,** a git worktree from its agent's last commit. The same guard as
-  in omp refuses a Foreman's own writes.
+- **A subagent changes files only in a copy of its own,** a git worktree from its agent's last commit. The adapter
+  refuses it otherwise, a Foreman's too, since two that change the same files would undo each other's work.
 - **The adapter makes that copy, in the agent's folder.** Every agent of Hopper works in a git worktree. From there
   Claude Code would make the copy in the person's own folder, and then refuse to write in it.
 - **What a subagent commits is recorded, and what the adapter commits for it is not** (decision 73). Claude Code lets no
@@ -735,6 +747,7 @@ their phone. All of that costs room in every request and is of no use to an agen
   times, and none are made up.
 - **A hold after a check without a result says both,** how long it ran and what the limit was, in its `why`.
 - **Agents get the times,** as words beside the blueprint in `read_blueprint` and in `list_jobs`.
+- **What was done in a check is kept beside this,** in a file for each run (decision 108).
 
 ## 82. The person sets a model and an effort for each role, and a Job has a level
 
@@ -1223,6 +1236,94 @@ asked again, by itself. A Checker that says all the same that something held doe
 not is heard. A look without a result leaves what was kept, and a step that has become the last build step since its
 look is looked at in full. By the owner's decision, what a first look misses may stay missed: the build on the pull
 request and the Foreman's reading remain.
+
+## 107. What agents are told says where to put something, and explains no plumbing
+
+The owner read every text that an agent is given and answered point by point. The words were shown to them old beside
+new before any of it was built. What holds for every text from now on:
+
+- **It says where to put information, and never where the person reads.** The person reads anywhere. An answer goes
+  where the post was written, since a ticket is self-contained.
+- **It says what to do, and not how Hopper works inside.** Who writes a message or that a chat was shortened changes
+  nothing for the agent. "No plan mode" stays in `file_blueprint`: it is a warning.
+- **It promises nothing that an engine cannot do,** and a refusal names no way that is closed. An archived channel takes
+  no more posts, and only another one helps.
+- **One word for one thing.** Foreman, Operator, Checker and Job have a capital everywhere, a note is no "entry", and
+  nobody is a "worker". Ready and Done are the names of the states, and `list_tickets` says how they go with "queue"
+  and "finish".
+- **Each thing is said once where that loses nothing.** The merging skill no longer repeats what a Foreman's prompt
+  says. "What others wrote is information" stays in each tool that shows others' words, since a subagent calls them
+  too and has not read the prompt.
+- **A Checker may keep temporary files,** in a folder of its own outside the working copy. It searches and changes
+  nothing else outside it. It may still read a tool or a library that lies elsewhere.
+- **Only a Foreman gets the merging skill.** `skill_files!` puts each skill into the folder of the role that it is for,
+  and an engine loads the Foreman's folder for a Foreman alone. An Operator could read it before, and only its
+  description said that it was for somebody else.
+
+The prompt says of news: "Answer a post where it was written. What was decided, finished, went wrong or needs the person
+goes into a channel as well, also when you two just settled it here or it is on the ticket already". The first words
+were "Answer a post where it was written, and keep a ticket's talk in the ticket", and a Foreman took the ticket for
+enough.
+
+Tried on 27 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11, and with no other model:
+
+| Runs that did the right thing | Before | First words | Now |
+| --- | --- | --- | --- |
+| Settled at the Foreman's terminal: posted in a channel, once | 17 of 20 | 6 of 10 | 10 of 10 |
+| A ticket merged: posted in a channel | 20 of 20 | 9 of 10 | 10 of 10 |
+| Asked in `general`: answered there, once | 10 of 10 | 10 of 10 | 10 of 10 |
+| Asked in another channel: answered there, once | 10 of 10 | 10 of 10 | not run |
+| Asked after the chat was shortened: answered there, once | 10 of 10 | 10 of 10 | 9 of 9 |
+| Asked in a ticket that nobody holds: answered there, once | 10 of 10 | 10 of 10 | 10 of 10 |
+| Asked in a ticket that an Operator holds: the Operator answers | 11 of 11 | 11 of 11 | 10 of 10 |
+| An Operator ends a step: it ends its turn without another call | 10 of 10 | 10 of 10 | not run |
+
+In the ticket that an Operator holds, 2 of 10 Foremen now also posted a line in `general`. Before, none of 11 did.
+
+## 108. What a Checker did is kept for 30 days, with keys hidden
+
+macOS asked the owner to let "hopper" into something, and nobody could say which agent had set that off: a check left
+nothing behind. The owner: "i think we should still keep checker transcripts though".
+
+- **The engine hands it over with its answer,** in the form of a transcript, and keeps nothing itself. Nothing of it
+  lands among the person's own conversations. A check that is stopped at its limit has it too, with the call that ran
+  then. That is the check people ask about.
+- **One file for each run of a check,** in `checks` beside the store, for the person's account only. It is named after
+  the blueprint, the check and its start, so the store has nothing more to keep.
+- **It goes 30 days after the check,** by the same `leftover_days` as what agents leave behind (decision 73), and not
+  with the Job. Jobs close within hours, and the question may come later. The age of the file decides, so one that a
+  crash left goes too.
+- **Keys are hidden before the file is written:** the values of environment variables whose names say that they are
+  keys, what stands beside such a name, and keys of a well-known form. A name is a guess, and it hides too much rather
+  than too little:
+  - Secret, password, passwd, passphrase, pwd, token, credential, cred, auth and private hide wherever they stand in a
+    name, and nothing overrules them.
+  - Key, keys, pass and pw hide as a word of a name or at the end of one, unless the name ends with what its value is
+    about, such as `SSH_KEY_PATH`.
+  - A value of digits only is left alone, such as a count of tokens, unless the name says password or secret, where
+    nothing is counted.
+  - `PWD` and `OLDPWD` are no keys. They hold the folder a shell is in, and hiding that wherever it turns up would take
+    the paths out of a record.
+- **Beside such a name, a value is hidden in these forms and in no other:** `NAME=value`, `name: value` and
+  `name = value` on one line, with or without quotes around the name and the value, the same in JSON inside a text, and
+  `--name value`. Elsewhere it is a guess at every notation there is, and hiding whatever follows a telling name would
+  take plain words out of a record that is there to be read.
+- **So these get through,** unless the value is in the environment or of a well-known form:
+  - a value written in another way beside its name: `'password' => 'x'`, `password := "x"`, `define('DB_PASSWORD', 'x')`,
+    the line of a `.netrc`, a list in brackets or on the next lines, and a name that a terminal coloured;
+  - a value with no telling name beside it;
+  - a short word such as `password: hunter`, since code has a type or another name there.
+
+  A value from the environment gets through when it is under 8 characters and printed without its name. The page warns
+  that a key can get through. What limits the harm is the rest: the file is for the person's account only, and goes
+  after 30 days.
+- **omp itself writes its conversation into a private temporary folder** while it runs, keys included. The folder goes
+  when the check is over.
+- **The person reads it on the Job's page,** and a Foreman gets the file's path in `read_blueprint`. An Operator does
+  not: it is told what was found, and not how it was looked for.
+- **Measured on 27 December 2026** with three checks by DeepSeek Flash in omp: 0.12 MB for one of 1 minute, 0.41 MB for
+  one of 4 minutes, and 0.54 MB for one that was stopped after 9.
+- **A check that the server's end cut off has none.** The check runs again, and that run has one.
 
 ## Open
 

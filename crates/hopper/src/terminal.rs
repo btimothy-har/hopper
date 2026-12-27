@@ -7,7 +7,9 @@ use hopper_domain::{AgentId, FloorId, SessionId, WorksiteKey};
 use hopper_host::SystemRandom;
 use hopper_host::git::{self, Checkout, Context};
 use hopper_host::run::SystemRunner;
-use hopper_host::terminals::{After, TerminalError, View, has_pressed_enter, mark_trouble};
+use hopper_host::terminals::{
+    After, KeysAsPressed, TerminalError, View, has_pressed_enter, mark_trouble,
+};
 use hopper_protocol::{
     AddWorksite, Agent, AgentState, AgentTerminal, AgentsResponse, Person, StartForeman,
     WorksitesResponse,
@@ -417,8 +419,21 @@ impl Hopper {
     }
 
     /// Puts this terminal on an agent, and on the next terminal it gets, until the person leaves or the agent ends.
-    /// `may_start` is about an agent that has ended before that.
+    /// `may_start` is about an agent that has ended before that. What the person types while there is no terminal is for
+    /// the next one.
     fn talk_to(&self, agent: &Agent, may_start: bool) -> Result<Parted, String> {
+        let keys = KeysAsPressed::here();
+        let parted = self.follow(agent, may_start);
+        // After leaving, what is typed is for the shell.
+        if let Some(keys) = &keys
+            && !matches!(parted, Ok(Parted::Left))
+        {
+            keys.forget();
+        }
+        parted
+    }
+
+    fn follow(&self, agent: &Agent, may_start: bool) -> Result<Parted, String> {
         let who = who(agent);
         let id = agent_id(agent)?;
         let path = |what: &str| format!("/api/v1/agents/{id}/{what}");

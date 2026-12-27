@@ -1,8 +1,8 @@
 use crate::script::{Script, Step};
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, OfferedModel, Once, Page,
-    Position, Used,
+    Answered, Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, OfferedModel,
+    Once, Page, Position, Used,
 };
 use serde_json::Value;
 use std::fs;
@@ -109,8 +109,30 @@ impl Engine for Fake {
             .iter()
             .map(|step| if let Step::Wait(ms) = step { *ms } else { 0 })
             .sum();
+        let entry = |kind| Entry { at: None, kind };
+        let mut record = vec![entry(EntryKind::Told {
+            text: once.prompt.clone(),
+        })];
+        for (at, step) in script.steps.iter().enumerate() {
+            if let Step::Call { tool, arguments } = step {
+                let call = format!("call_{at}");
+                record.push(entry(EntryKind::Called {
+                    call: call.clone(),
+                    tool: tool.clone(),
+                    arguments: arguments.clone(),
+                }));
+                record.push(entry(EntryKind::Returned {
+                    call,
+                    text: "done".to_owned(),
+                    failed: false,
+                }));
+            }
+        }
         if u128::from(busy) > once.limit.as_millis() {
-            return EngineError::TimedOut.into();
+            return Answered {
+                record,
+                ..EngineError::TimedOut.into()
+            };
         }
         let answer: Option<Value> = script.say.and_then(|say| serde_json::from_str(&say).ok());
         let needed = once.schema["required"]
@@ -134,6 +156,7 @@ impl Engine for Fake {
         Answered {
             answer,
             used: vec![used],
+            record,
         }
     }
 }

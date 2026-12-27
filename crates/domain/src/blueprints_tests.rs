@@ -682,13 +682,14 @@ fn whoever_could_not_know_is_told() {
     let go_on = Mover::Judge(Judge::Person, Verdict::Approve);
     let let_pass = verdict(&failed, Verdict::Approve).expect("passes");
     let (operator, foreman) = tell(&failed, &let_pass, go_on);
-    assert!(
-        operator.contains("The person approved at step 1"),
-        "{operator}"
+    assert_eq!(
+        operator,
+        "The person approved at step 1:\n\nmind the gap\n\nStep 2 is open: see read_blueprint."
     );
-    assert!(
-        operator.contains("mind the gap") && operator.contains("Step 2 is open"),
-        "{operator}"
+    let without = notices(&failed, &let_pass, go_on, "kestrel", "");
+    assert_eq!(
+        without.operator.as_deref(),
+        Some("The person approved at step 1. Step 2 is open: see read_blueprint.")
     );
     assert_eq!(foreman, "");
     let last = checked(&end(&passed), &report(0));

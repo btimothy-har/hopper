@@ -27,7 +27,7 @@ fn the_second_claim_of_a_ready_ticket_loses() {
     assert_eq!(refusal.kind, Conflict);
     assert_eq!(
         refusal.message,
-        "ticket #1 is held by job jb_0000000000000001"
+        "ticket #1 is held by a Job: read_ticket says which"
     );
     assert_eq!(board.kinds(ticket).last(), Some(&UpdateKind::Claim));
 }
@@ -69,6 +69,22 @@ fn nobody_else_moves_a_held_ticket() {
             "{action:?} by {caller:?}"
         );
     }
+}
+
+#[test]
+fn a_refusal_names_a_foreman_that_holds_a_ticket_and_no_id() {
+    let mut board = Board::new();
+    let ticket = board.ready("the foreman's");
+    board
+        .act(&foreman(1), ticket, Action::Claim, "")
+        .expect("claim");
+    let own = board.refused(&operator(1), ticket, Action::Claim, "");
+    assert_eq!(own.message, "ticket #1 is held by the Foreman");
+    let other = board.refused(&foreman(2), ticket, CLOSE, "why");
+    assert_eq!(
+        other.message,
+        "ticket #1 is held by another Foreman or one of its Jobs"
+    );
 }
 
 #[test]
@@ -376,7 +392,7 @@ fn a_withdrawn_job_waits_until_it_is_assigned_again() {
     let refusal = board.refused(&operator(1), ticket, Action::Claim, "");
     assert_eq!(
         (refusal.kind, refusal.message.as_str()),
-        (Forbidden, "ticket #1 was withdrawn from your job")
+        (Forbidden, "ticket #1 was withdrawn from your Job")
     );
     board
         .assign(&foreman(1), ticket, 1, None)

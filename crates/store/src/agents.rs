@@ -193,7 +193,7 @@ impl Store {
         self.write(|tx| {
             worksites::check_exists(tx, worksite)?;
             let Some((floor, _)) = open_floor_of(tx, worksite)? else {
-                return Err(Refusal::conflict("this worksite has no foreman: start one first").into());
+                return Err(Refusal::conflict("this worksite has no Foreman: start one first").into());
             };
             check_runs(caller, Post::Operator(&floor))?;
             let taken: bool = tx
@@ -204,7 +204,7 @@ impl Store {
                 .query_row(params![floor.as_str(), name], |r| r.get(0))?;
             if taken {
                 return Err(Refusal::conflict(
-                    "an open job in this worksite has that name already: choose another",
+                    "an open Job in this worksite has that name already: choose another",
                 )
                 .into());
             }
@@ -241,7 +241,7 @@ impl Store {
                 known.eq_ignore_ascii_case(name.trim())
             });
         found.ok_or_else(|| {
-            Refusal::not_found("no open job here has that name: list_jobs shows them").into()
+            Refusal::not_found("no open Job here has that name: list_jobs shows them").into()
         })
     }
 

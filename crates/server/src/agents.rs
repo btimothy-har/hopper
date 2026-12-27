@@ -146,30 +146,25 @@ async fn session(
     Ok(Json(Brief {
         rules,
         tools: offered::of(role),
-        guards: vec![guard(role, copy.map(|copy| copy.path.into()))],
+        guards: match role {
+            Role::Operator => vec![only_its_own(copy.map(|copy| copy.path.into()))],
+            // Its prompt says that it changes no files, and nothing refuses it.
+            Role::Foreman => vec![],
+        },
         state,
     }))
 }
 
-/// Everybody may write what they throw away again.
-fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
+/// Keeps an operator's stray write out of the person's folder and the copies of other jobs. It may write what it throws
+/// away again.
+fn only_its_own(copy: Option<PathBuf>) -> Guard {
     let temporary = [std::env::temp_dir(), PathBuf::from("/tmp")];
     Guard::WritesOnlyIn {
         folders: copy.into_iter().chain(temporary).collect(),
-        reason: match role {
-            Role::Operator => "You change files only in your own working copy, or in the temporary folder.",
-            Role::Foreman => {
-                "A foreman changes no files. File a ticket and assign it to a job, or give small work to a \
-                 subagent in an isolated copy."
-            }
-        }
-        .to_owned(),
+        reason: "You change files only in your own working copy, or in the temporary folder."
+            .to_owned(),
     }
 }
-
-/// Said with the number of updates that wait.
-const READ_LATER: &str =
-    "Finish with the person first, news can wait. Then read them with read_posts.";
 
 async fn next(
     State(app): State<App>,
@@ -212,7 +207,7 @@ async fn next(
                 if let Some(jobs) = jobs_line(app.clone(), running.caller.clone()).await? {
                     line = format!("{line}. {jobs}");
                 }
-                let line = format!("{line}. {READ_LATER}");
+                let line = format!("{line}. {}", deliveries::read_later(&about));
                 let line = Delivery::new(mark, "from Hopper", &line);
                 return Ok(Json(Next::Post(line)));
             }
@@ -275,11 +270,11 @@ fn name(person: &Person) -> String {
     match person {
         Person::Human => "the person".to_owned(),
         Person::Program => "Hopper".to_owned(),
-        Person::Foreman { .. } => "the foreman".to_owned(),
+        Person::Foreman { .. } => "the Foreman".to_owned(),
         // An agent may have chosen the name, and this line has to stay one line.
         Person::Operator { job, .. } => {
             let plain = job.name.chars().filter(|c| !c.is_control());
-            format!("the operator of {}", plain.collect::<String>())
+            format!("the Operator of {}", plain.collect::<String>())
         }
     }
 }

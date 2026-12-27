@@ -107,7 +107,7 @@ pub(crate) fn filed_since(
 
 fn own_job(caller: &Caller) -> Result<&JobId> {
     let job = caller.job();
-    Ok(job.ok_or_else(|| Refusal::forbidden("only an operator has a blueprint"))?)
+    Ok(job.ok_or_else(|| Refusal::forbidden("only an Operator has a blueprint"))?)
 }
 
 /// The caller's own blueprint that is not over.
@@ -208,7 +208,7 @@ fn go_on(
 /// A blueprint ends with its job. Its operator is gone, so nobody is told.
 pub(crate) fn stop_with_job(tx: &Transaction<'_>, job: &JobId, now: i64) -> Result<()> {
     if let Some(row) = open_of(tx, job)? {
-        let next = rules::stop(&row.blueprint.blueprint, "The job was closed", now)?;
+        let next = rules::stop(&row.blueprint.blueprint, "The Job was closed", now)?;
         store(tx, &row, &next, &row.step_tree, now)?;
     }
     Ok(())
@@ -229,7 +229,7 @@ impl Store {
         self.write(|tx| {
             if open_of(tx, job)?.is_some() {
                 return Err(Refusal::conflict(
-                    "you have a blueprint already: change it with change_blueprint, or ask your foreman to stop it",
+                    "you have a blueprint already: change it with change_blueprint, or ask your Foreman to stop it",
                 )
                 .into());
             }
@@ -411,7 +411,7 @@ impl Store {
         let found = self.read(|db| Ok(select(db, newest, [operator.as_str()])?.pop()))?;
         match found {
             Some(row) => self.blueprint(caller, row.blueprint.id),
-            None => Err(Refusal::not_found("that job has filed no blueprint").into()),
+            None => Err(Refusal::not_found("that Job has filed no blueprint").into()),
         }
     }
 

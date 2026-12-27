@@ -3,6 +3,7 @@
 use super::*;
 use crate::engines::Runs;
 use crate::machine::{Ready, Watching};
+use crate::records::Records;
 use hopper_domain::blueprints::Used;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
@@ -13,8 +14,9 @@ use hopper_host::git::Removed;
 use hopper_host::terminals::Start;
 use hopper_protocol::AddWorksite;
 use hopper_store::CopyRecord;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 use tokio::sync::watch;
 
@@ -117,6 +119,12 @@ impl Engine for Scripted {
         Answered {
             answer: play(&mut lock(&self.pretend.0)),
             used: vec![used()],
+            record: vec![Entry {
+                at: Some(5),
+                kind: EntryKind::Said {
+                    text: "looked around with password: hunter2".into(),
+                },
+            }],
         }
     }
 }
@@ -163,6 +171,11 @@ pub(super) struct Memory {
     pub(super) no_wake: Option<String>,
     pub(super) no_put_back: Option<String>,
     pub(super) woken: usize,
+    /// Keeps the next look at what runs, or the next start, waiting until the other end is dropped.
+    pub(super) hold_list: Option<Receiver<()>>,
+    pub(super) hold_start: Option<Receiver<()>>,
+    /// How long a look is waited for, where a test wants less than what `until` waits.
+    pub(super) look_limit: Option<Duration>,
     /// The engine that is set for each kind of work. The others are done by `first`.
     pub(super) set: Vec<(Work, String)>,
     /// The engines that cannot be used, and why.
@@ -188,6 +201,14 @@ impl Pretend {
             return Err(TerminalError::CoreUnreachable("gone".into()));
         }
         Ok(memory)
+    }
+
+    /// Waits where a test holds the machine. Nothing is locked meanwhile, and whoever is held has taken the hold away.
+    fn wait_at(&self, place: fn(&mut Memory) -> &mut Option<Receiver<()>>) {
+        let hold = place(&mut lock(&self.0)).take();
+        if let Some(hold) = hold {
+            let _ = hold.recv();
+        }
     }
 }
 
@@ -231,6 +252,11 @@ impl Machine for Shared {
 
     fn check_limit(&self) -> Duration {
         LIMIT
+    }
+
+    fn look_limit(&self) -> Duration {
+        let set = lock(&self.0.0).look_limit;
+        set.unwrap_or(Duration::from_secs(60))
     }
 
     fn engine_for(&self, _: &WorksiteKey, work: Work) -> String {
@@ -417,6 +443,7 @@ impl Machine for Shared {
     }
 
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
+        self.0.wait_at(|memory| &mut memory.hold_start);
         let mut memory = self.0.reach()?;
         let key = start.env["KEY"].clone();
         memory.recording.push(start.env["RECORDING"].clone());
@@ -438,6 +465,7 @@ impl Machine for Shared {
     }
 
     fn list(&self) -> Result<Vec<Session>, TerminalError> {
+        self.0.wait_at(|memory| &mut memory.hold_list);
         Ok(self.0.reach()?.sessions.values().cloned().collect())
     }
 
@@ -482,7 +510,7 @@ impl World {
         let store = Arc::new(Store::open(&folder.join("db")).expect("a store"));
         let machine = Arc::new(Pretend::default());
         let (stop, _) = watch::channel(false);
-        let crew = Self::crew(&store, &machine);
+        let crew = Self::crew(&store, &machine, &folder);
         let world = Self {
             folder,
             machine,
@@ -499,14 +527,15 @@ impl World {
         world
     }
 
-    pub(super) fn crew(store: &Arc<Store>, machine: &Arc<Pretend>) -> Arc<Crew> {
+    pub(super) fn crew(store: &Arc<Store>, machine: &Arc<Pretend>, folder: &Path) -> Arc<Crew> {
         let machine = Arc::new(Shared(Arc::clone(machine)));
-        Crew::new(Arc::clone(store), machine, "http://here".into()).expect("a crew")
+        let records = Records::new(folder.join("checks"));
+        Crew::new(Arc::clone(store), machine, "http://here".into(), records).expect("a crew")
     }
 
     /// The server comes back over the same store and the same machine.
     pub(super) fn restart_server(&mut self) {
-        self.crew = Self::crew(&self.store, &self.machine);
+        self.crew = Self::crew(&self.store, &self.machine, &self.folder);
     }
 
     pub(super) fn follow(&self) {
@@ -540,6 +569,20 @@ impl World {
         self.memory().news.push_back(news);
     }
 
+    /// Holds the next look at what runs. It goes on when what this returns is dropped.
+    pub(super) fn hold_list(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_list = Some(hold);
+        go_on
+    }
+
+    /// Holds the next start in the same way.
+    pub(super) fn hold_start(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_start = Some(hold);
+        go_on
+    }
+
     /// Everything the machine has, as a new connection tells it.
     pub(super) fn all(&self) {
         let all = self.memory().sessions.values().cloned().collect();
@@ -553,7 +596,7 @@ impl World {
             let session = session_of(&record).cloned();
             session.filter(|s| self.memory().sessions.contains_key(s))
         });
-        drop(lock(&self.crew.lock_of(agent)));
+        drop(self.crew.locks_of(agent).hold());
         session
     }
 

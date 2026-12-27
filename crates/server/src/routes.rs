@@ -66,6 +66,10 @@ pub(crate) fn router(app: App) -> Router {
         ("/blueprints", get(blueprints)),
         ("/blueprints/{id}", get(blueprint)),
         ("/blueprints/{id}/act", post(act_on_blueprint)),
+        (
+            "/blueprints/{id}/steps/{step}/checks/{run}/record",
+            get(record_of_check),
+        ),
         ("/foremen", post(start_foreman)),
         ("/jobs", post(open_job)),
         ("/agents/{id}/stop", post(stop_turn)),
@@ -465,6 +469,19 @@ async fn blueprint(
         .map(Json)
 }
 
+async fn record_of_check(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(which): Number<(i64, usize, usize)>,
+    Asked(asked): Asked<FromWhere>,
+) -> Answer<TranscriptResponse> {
+    crew(app, move |crew| {
+        crew.record_of_check(&who.caller, which, asked.from.as_deref())
+    })
+    .await
+    .map(Json)
+}
+
 async fn act_on_blueprint(
     State(app): State<App>,
     Human(who): Human,
@@ -584,7 +601,7 @@ async fn scratchpad(
 ) -> Answer<EntriesResponse> {
     app.store(move |store| match store.agent(&id)?.person {
         Person::Foreman { floor_id, .. } => store.all_entries(&who.caller, &floor_id),
-        _ => Err(Refusal::conflict("only a foreman has a scratchpad").into()),
+        _ => Err(Refusal::conflict("only a Foreman has a scratchpad").into()),
     })
     .await
     .map(Json)

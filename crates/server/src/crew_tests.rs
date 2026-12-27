@@ -72,7 +72,8 @@ fn a_server_does_not_start_when_it_cannot_read_what_the_last_one_left() {
     let file = std::fs::OpenOptions::new().write(true).open(&path);
     file.and_then(|file| file.set_len(4096)).expect("cut short");
     let machine = Arc::new(Shared(Arc::clone(&world.machine)));
-    let crew = Crew::new(store, machine, "http://here".into());
+    let records = crate::records::Records::new(world.folder.join("checks"));
+    let crew = Crew::new(store, machine, "http://here".into(), records);
     assert!(matches!(crew, Err(StoreError::Broken(_))));
 }
 
@@ -300,6 +301,100 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
     );
     assert!(world.crew.restart(&Caller::Human, &job).is_err());
     world.crew.close(&Caller::Human, &floor).expect("the floor");
+}
+
+/// Closes a job while the crew looks whether its session is gone, after `news` made it look.
+fn closes_during_a_look(news: impl FnOnce(&World, &SessionId)) {
+    let world = World::new();
+    world.follow();
+    world.floor();
+    let job = world.job("kestrel");
+    let session = world.session(&job);
+    let go_on = world.hold_list();
+    news(&world, &session);
+    until("a look", || {
+        world.memory().hold_list.is_none().then_some(())
+    });
+
+    let (tell, answer) = std::sync::mpsc::channel();
+    let (crew, agent) = (Arc::clone(&world.crew), job.clone());
+    thread::spawn(move || {
+        let _ = tell.send(crew.close(&Caller::Human, &agent));
+    });
+    // An answer now would be a refusal, since the look still holds the agent.
+    if let Ok(early) = answer.recv_timeout(Duration::from_millis(200)) {
+        panic!("it did not wait for the look: {early:?}");
+    }
+    drop(go_on);
+    let closed = answer.recv_timeout(Duration::from_secs(60));
+    let closed = closed.expect("an answer").expect("closes after the look");
+    assert!(matches!(closed.state, AgentState::Closed { .. }));
+    assert!(!world.memory().sessions.contains_key(&session));
+}
+
+#[test]
+fn a_job_closes_while_late_news_has_its_running_session_looked_for() {
+    // Everything there was before the job had its session, heard only now.
+    closes_during_a_look(|world, session| {
+        let mut before = world.memory().sessions.clone();
+        before.remove(session);
+        world.news(News::All(before.into_values().collect()));
+    });
+}
+
+#[test]
+fn a_job_closes_while_the_end_of_its_program_is_looked_at() {
+    closes_during_a_look(|world, session| world.becomes(session, State::Gone(End::Exited(3))));
+}
+
+#[test]
+fn a_look_that_does_not_end_is_waited_for_only_so_long_and_nothing_is_changed() {
+    let world = World::new();
+    world.follow();
+    world.floor();
+    let job = world.job("kestrel");
+    let session = world.session(&job);
+    let go_on = world.hold_list();
+    world.becomes(&session, State::Gone(End::Exited(3)));
+    until("a look", || {
+        world.memory().hold_list.is_none().then_some(())
+    });
+
+    world.memory().look_limit = Some(Duration::from_millis(50));
+    let words = "nothing was changed: the terminals take too long to say whether that agent still runs. Try again in a \
+                 minute";
+    let closed = world.crew.close(&Caller::Human, &job);
+    let restarted = world.crew.restart(&Caller::Human, &job);
+    for refused in [closed, restarted] {
+        let refused = refused.expect_err("the look goes on");
+        assert!(format!("{refused:?}").contains("status: 503"));
+        assert_eq!(refused.into_words().expect("words"), words);
+    }
+    let record = world.store.agent(&job).expect("an agent");
+    assert_eq!(session_of(&record), Some(&session));
+    assert!(world.memory().sessions.contains_key(&session));
+    assert_eq!(world.memory().copies.len(), 1);
+
+    world.memory().look_limit = None;
+    drop(go_on);
+    world.crew.close(&Caller::Human, &job).expect("closes");
+}
+
+#[test]
+fn an_agent_whose_start_is_not_over_is_not_closed() {
+    let world = World::new();
+    let go_on = world.hold_start();
+    let floor = world.floor();
+    until("a start", || {
+        world.memory().hold_start.is_none().then_some(())
+    });
+    let refused = world.crew.close(&Caller::Human, &floor);
+    let refused = refused.expect_err("it is being started").into_words();
+    let words = "that agent is just being started or closed: try again shortly";
+    assert_eq!(refused.expect("words"), words);
+    drop(go_on);
+    world.session(&floor);
+    world.crew.close(&Caller::Human, &floor).expect("closes");
 }
 
 #[test]
@@ -818,7 +913,7 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     world.ended(&job);
     assert_eq!((look(200), look(209), look(210)), (2, 2, 3));
     let said = reminders().remove(2);
-    assert!(said.contains("operator of kestrel does not run"), "{said}");
+    assert!(said.contains("Operator of kestrel does not run"), "{said}");
     world.crew.reopen(&over, &job).expect("reopen");
     assert_eq!((look(211), look(400)), (3, 3), "it runs again");
 }

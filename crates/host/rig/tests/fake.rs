@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use hopper_rig::{AfterStop, Binary, Rig, off_the_disk, server_tests, two_engines};
+use hopper_rig::{
+    AfterStop, Binary, Rig, leaves_the_mode, off_the_disk, server_tests, two_engines,
+};
 
 fn rig() -> Option<(Rig, ())> {
     Rig::new(Binary::WithTheFake, "fake", &[], Arc::new(())).map(|rig| (rig, ()))
@@ -14,6 +16,13 @@ server_tests!(rig, AfterStop::TakesPosts);
 fn an_agents_environment_is_the_shells_of_its_start_and_in_no_file_of_the_core() {
     if let Some((rig, ())) = rig() {
         off_the_disk(&rig);
+    }
+}
+
+#[test]
+fn a_persons_terminal_has_its_own_mode_again_after_ctrl_c_and_after_leaving() {
+    if let Some((rig, ())) = rig() {
+        leaves_the_mode(&rig);
     }
 }
 

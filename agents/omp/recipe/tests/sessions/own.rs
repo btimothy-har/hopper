@@ -429,7 +429,13 @@ fn a_subagent_writes(
     let before = git(&["status", "--porcelain"]);
 
     let look = shell("echo \"at=[$(pwd -P)] file=[$(cat probe.txt)]\"");
-    let worker = Script::then_say([Step::Write("probe.txt".into()), look], "Done.");
+    let outside = rig.folder.join("outside.txt");
+    let steps = [
+        Step::Write("probe.txt".into()),
+        Step::Write(outside.clone()),
+        look,
+    ];
+    let worker = Script::then_say(steps, "Done.");
     let mut task = json!({
         "agent": "task",
         "name": "Work",
@@ -440,13 +446,12 @@ fn a_subagent_writes(
         task["isolated"] = json!(true);
     }
     let server = StandIn::start();
-    server.guard(Guard::WritesOnlyIn {
-        folders: match role {
-            Role::Foreman => vec![],
-            Role::Operator => vec![work.clone()],
-        },
-        reason: "File a ticket instead.".to_owned(),
-    });
+    if role == Role::Operator {
+        server.guard(Guard::WritesOnlyIn {
+            folders: vec![work.clone()],
+            reason: "Stay in your working copy.".to_owned(),
+        });
+    }
     let mut run = rig.run(server, None);
     let spawn = Step::Call {
         tool: "task".to_owned(),
@@ -462,6 +467,8 @@ fn a_subagent_writes(
     assert!(read.contains("at=[/"), "no subagent ran: {read}");
     let at_home = read.contains(&format!("at=[{}]", work.display()));
     assert_eq!(at_home, !isolated, "{read}");
+    // Only an operator has a guard, and it holds for its subagents, in a copy of their own too.
+    assert_eq!(outside.exists(), role == Role::Foreman, "{read}");
     // Nobody takes a folder that was left out for one that was deleted.
     let after = git(&["status", "--porcelain"]);
     let changed: Vec<_> = after.lines().filter(|l| !before.contains(l)).collect();
@@ -479,12 +486,12 @@ fn what_a_foremans_subagent_changes_stays_in_its_own_copy() {
 }
 
 #[test]
-fn a_foremans_subagent_without_a_copy_changes_nothing() {
+fn a_foremans_subagent_without_a_copy_writes_into_its_folder() {
     let Some((written, read)) = a_subagent_writes(Role::Foreman, false, false) else {
         return;
     };
-    assert!(read.contains("File a ticket instead."), "{read}");
-    assert!(!written);
+    assert!(read.contains("file=[written]"), "{read}");
+    assert!(written);
 }
 
 #[test]
@@ -550,18 +557,10 @@ fn a_foremans_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() {
 
     let publish = "git checkout -q -b small && git add -A && git commit -q -m Small && \
         git push -q origin small";
-    let steps = [
-        Step::Write(main.join("theirs.txt")),
-        Step::Write("probe.txt".into()),
-        shell(publish),
-    ];
+    let steps = [Step::Write("probe.txt".into()), shell(publish)];
     let worker = Script::then_say(steps, "Done.");
     rig.role = Role::Foreman;
     let server = StandIn::start();
-    server.guard(Guard::WritesOnlyIn {
-        folders: vec![],
-        reason: "File a ticket instead.".to_owned(),
-    });
     let mut run = rig.run(server, None);
     let task = json!({
         "agent": "task",
@@ -580,7 +579,6 @@ fn a_foremans_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() {
     run.end_of(&post);
 
     let read = json!(model.requests()).to_string();
-    assert!(!main.join("theirs.txt").exists(), "the guard holds there");
     let branches = git(&origin, &["branch", "--list"]);
     assert!(branches.contains("small"), "{branches} {read}");
     let files = git(&origin, &["ls-tree", "--name-only", "small"]);
@@ -739,7 +737,13 @@ fn skills_of_the_person(rig: &Rig) {
         std::fs::write(path, text).expect("a file");
     };
     let skill = |name: &str, about: &str| format!("---\nname: {name}\ndescription: {about}\n---\n");
-    for name in ["writing-tests", "pull-request", "browser-checks", "stripes"] {
+    for name in [
+        "writing-tests",
+        "pull-request",
+        "browser-checks",
+        "merging",
+        "stripes",
+    ] {
         let path = plugin.join("skills").join(name).join("SKILL.md");
         write(path, &skill(name, "from-a-plugin"));
     }
@@ -768,6 +772,31 @@ fn skills_of_the_person(rig: &Rig) {
 }
 
 #[test]
+fn only_a_foreman_has_the_skill_for_merging() {
+    for (role, merging) in [(Role::Foreman, 1), (Role::Operator, 0)] {
+        let Some((mut rig, model)) = support::set_up("") else {
+            return;
+        };
+        rig.role = role;
+        play(rig, &Script::say("Done."));
+        let turns = turns(&model);
+        let messages = turns[0]["messages"].as_array().expect("messages");
+        let system = messages.iter().filter(|m| m["role"] == "system");
+        let system: String = system.map(words).collect();
+        let offered = |name: &str| system.matches(&format!("- {name}: Use ")).count();
+        assert_eq!(offered("merging"), merging, "{role:?}: {system}");
+        for name in [
+            "writing-tests",
+            "pull-request",
+            "publishing",
+            "browser-checks",
+        ] {
+            assert_eq!(offered(name), 1, "{role:?}, {name}: {system}");
+        }
+    }
+}
+
+#[test]
 fn an_agent_has_one_skill_of_each_name() {
     let Some((rig, model)) = support::set_up("") else {
         return;
@@ -792,12 +821,9 @@ fn an_agent_has_one_skill_of_each_name() {
         let same = named.filter(|(one, _)| one.rsplit('/').next() == Some(name));
         same.map(|(_, about)| about).collect()
     };
-    for ours in ["writing-tests", "browser-checks"] {
+    for ours in ["writing-tests", "browser-checks", "merging"] {
         let found = offered(ours);
-        assert!(
-            found.len() == 1 && found[0].starts_with("Use when"),
-            "{skills}"
-        );
+        assert!(found.len() == 1 && found[0].starts_with("Use "), "{skills}");
     }
     assert_eq!(offered("pull-request"), ["the-persons-own"], "{skills}");
     // The plugin is there, and its other skill stays.
@@ -860,4 +886,12 @@ fn the_devils_advocate_only_reads_and_works_with_what_is_set_for_subagents() {
             assert!(tools.contains("read"), "{tools:?}");
         }
     }
+}
+
+#[test]
+fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
+    let Some((rig, _model)) = support::set_up("") else {
+        return;
+    };
+    hopper_fake_engine::contract::a_question_says_what_was_done_for_it(&rig, shell);
 }

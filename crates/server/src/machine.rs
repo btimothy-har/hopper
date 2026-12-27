@@ -45,6 +45,8 @@ pub(crate) trait Machine: Send + Sync {
     fn engines(&self) -> Vec<String>;
     /// How long the check of a blueprint's step may take.
     fn check_limit(&self) -> Duration;
+    /// How long whoever closes or restarts an agent waits while it is looked whether its session is gone.
+    fn look_limit(&self) -> Duration;
     /// The name of the engine that is to do this work in a worksite.
     fn engine_for(&self, worksite: &WorksiteKey, work: Work) -> String;
     /// What is set about a model on an engine, for work in a worksite.
@@ -270,6 +272,11 @@ impl Machine for RealMachine {
 
     fn check_limit(&self) -> Duration {
         Duration::from_secs(self.settings.now().check_minutes.saturating_mul(60))
+    }
+
+    /// A look asks the terminals several things, and each may take as long as this. Nobody sits before all of them.
+    fn look_limit(&self) -> Duration {
+        Duration::from_secs(10)
     }
 
     fn engine(&self, name: &str) -> Result<Ready, String> {

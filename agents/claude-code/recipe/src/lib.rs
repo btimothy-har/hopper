@@ -18,6 +18,8 @@ use std::time::Duration;
 
 const ADAPTER: &str = "claude-code/adapter";
 const FOREMAN_PROMPT: &str = "claude-code/foreman-prompt.md";
+/// A plugin with the skills that only a Foreman gets. Their names start with its name, `hopper-foreman:`.
+const FOREMAN_SKILLS: &str = "claude-code/foreman";
 
 /// Hopper's subagent. It works with what is set for subagents, or with its agent's model.
 static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
@@ -285,6 +287,10 @@ impl Engine for Recipe {
                 contents: include_bytes!("../../adapter/hooks/adapter.ts"),
             },
             File {
+                path: "claude-code/foreman/.claude-plugin/plugin.json",
+                contents: include_bytes!("../foreman-plugin.json"),
+            },
+            File {
                 path: FOREMAN_PROMPT,
                 contents: hopper_engine::FOREMAN_PROMPT.as_bytes(),
             },
@@ -293,7 +299,11 @@ impl Engine for Recipe {
                 contents: DEVILS_ADVOCATE.as_bytes(),
             },
         ];
-        let skills = skill_files!("claude-code/adapter", include_bytes!("../driving.md"));
+        let skills = skill_files!(
+            every: "claude-code/adapter",
+            foreman: "claude-code/foreman",
+            driving: include_bytes!("../driving.md")
+        );
         own.into_iter().chain(skills).collect()
     }
 
@@ -330,7 +340,10 @@ impl Engine for Recipe {
         env.push((SUBAGENT_MODEL.to_owned(), model.unwrap_or_default()));
         env.push((SUBAGENT_EFFORT.to_owned(), effort.unwrap_or_default()));
         let prompt = match launch.role {
-            Role::Foreman => file(FOREMAN_PROMPT),
+            Role::Foreman => {
+                args.extend(["--plugin-dir".to_owned(), file(FOREMAN_SKILLS)]);
+                file(FOREMAN_PROMPT)
+            }
             Role::Operator => String::new(),
         };
         env.push((PROMPT.to_owned(), prompt));
@@ -362,7 +375,9 @@ impl Engine for Recipe {
         let mut args = vec![
             "--print",
             "--output-format",
-            "json",
+            // Each message as it comes, so that a run that is stopped has said what it did.
+            "stream-json",
+            "--verbose",
             "--json-schema",
             &schema,
             "--settings",
@@ -390,11 +405,18 @@ impl Engine for Recipe {
                 ..RunOptions::default()
             },
         );
+        let record = transcript::streamed(&once.prompt, &said.stdout);
         if said.code == TIMED_OUT {
-            return EngineError::TimedOut.into();
+            return Answered {
+                record,
+                ..EngineError::TimedOut.into()
+            };
         }
         // It says what went wrong in the same form.
-        let result: Value = serde_json::from_str(said.stdout.trim()).unwrap_or_default();
+        let lines = said.stdout.lines().rev();
+        let mut lines = lines.filter_map(|line| serde_json::from_str::<Value>(line).ok());
+        let result = lines.find(|line| line["type"] == "result");
+        let result = result.unwrap_or_default();
         let answer = match &result["structured_output"] {
             Value::Null if said.code == 0 => Err(EngineError::Failed(
                 "Claude Code gave no answer that fits the schema".into(),
@@ -408,6 +430,7 @@ impl Engine for Recipe {
         Answered {
             answer,
             used: used(&result),
+            record,
         }
     }
 }

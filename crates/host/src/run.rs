@@ -1,9 +1,9 @@
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,6 +11,8 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
 /// The code of a program that overran its time.
 pub const TIMED_OUT: i32 = 124;
 pub const KILL_GRACE: Duration = Duration::from_secs(2);
+/// How long to read what a stopped program printed. Something that left its group may hold the output open.
+const LAST_WORDS: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandOutput {
@@ -41,18 +43,36 @@ pub trait CommandRunner: Send + Sync {
 ///
 /// It gets no input unless `options.stdin_file` is given, and git may never prompt. A program that cannot start gives
 /// 127. One that overruns its time gives 124, after its whole group was sent `SIGTERM` and then, `KILL_GRACE` later,
-/// `SIGKILL`. If only the program itself were stopped, what it had started could go on writing into a folder that is
+/// `SIGKILL`, and still with what it printed. If only the program itself were stopped, what it had started could go on writing into a folder that is
 /// being removed.
 pub struct SystemRunner;
 
+/// What comes out of a pipe, in pieces. The other end hangs up when the pipe ends.
 fn read_pipe<R: Read + Send + 'static>(mut pipe: R) -> Receiver<Vec<u8>> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = pipe.read_to_end(&mut buf);
-        let _ = tx.send(buf);
+        let mut piece = [0; 8192];
+        loop {
+            match pipe.read(&mut piece) {
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Ok(0) | Err(_) => return,
+                Ok(n) if tx.send(piece[..n].to_vec()).is_err() => return,
+                Ok(_) => {}
+            }
+        }
     });
     rx
+}
+
+/// Adds what comes until the pipe ends, and says whether it did before `deadline`.
+fn collect(pipe: &Receiver<Vec<u8>>, into: &mut Vec<u8>, deadline: Instant) -> bool {
+    loop {
+        match pipe.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(piece) => into.extend(piece),
+            Err(RecvTimeoutError::Disconnected) => return true,
+            Err(RecvTimeoutError::Timeout) => return false,
+        }
+    }
 }
 
 pub fn exit_code(status: ExitStatus) -> i32 {
@@ -62,10 +82,12 @@ pub fn exit_code(status: ExitStatus) -> i32 {
     status.signal().map_or(1, |signal| 128 + signal)
 }
 
-fn timed_out(limit: Duration) -> CommandOutput {
+/// `printed` is what is known of the output already. Its group is gone, so what else there is waits in the pipe.
+fn timed_out(limit: Duration, mut printed: Vec<u8>, pipe: &Receiver<Vec<u8>>) -> CommandOutput {
+    collect(pipe, &mut printed, Instant::now() + LAST_WORDS);
     CommandOutput {
         code: TIMED_OUT,
-        stdout: String::new(),
+        stdout: String::from_utf8_lossy(&printed).into(),
         stderr: format!("timed out after {} ms", limit.as_millis()),
     }
 }
@@ -195,13 +217,11 @@ fn run_with_grace(
                     stop_group(&mut child, grace);
                 }
                 // The same deadline bounds the reads: something the program left behind may still hold its output open.
-                let left = || deadline.saturating_duration_since(Instant::now());
-                let out = out_rx.recv_timeout(left());
-                let err = err_rx.recv_timeout(left());
-                let (Ok(out), Ok(err)) = (out, err) else {
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                if !collect(&out_rx, &mut out, deadline) || !collect(&err_rx, &mut err, deadline) {
                     stop_group(&mut child, grace);
-                    return timed_out(limit);
-                };
+                    return timed_out(limit, out, &out_rx);
+                }
                 return CommandOutput {
                     code: exit_code(st),
                     stdout: String::from_utf8_lossy(&out).into(),
@@ -213,7 +233,7 @@ fn run_with_grace(
             }
             Ok(None) => {
                 stop_group(&mut child, grace);
-                return timed_out(limit);
+                return timed_out(limit, Vec::new(), &out_rx);
             }
             Err(err) => {
                 return CommandOutput {
@@ -296,6 +316,23 @@ mod tests {
         assert_eq!(hung.code, 124);
         assert_eq!(hung.stderr, "timed out after 150 ms");
         assert!(start2.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn what_was_printed_before_the_limit_is_kept() {
+        let out = run_with_grace(
+            "/bin/sh",
+            &[
+                "-c",
+                "trap 'echo last; exit' TERM; echo first; while :; do sleep 0.05; done",
+            ],
+            RunOptions {
+                timeout: Some(Duration::from_millis(300)),
+                ..Default::default()
+            },
+            Duration::from_secs(1),
+        );
+        assert_eq!((out.code, out.stdout.as_str()), (124, "first\nlast\n"));
     }
 
     #[test]

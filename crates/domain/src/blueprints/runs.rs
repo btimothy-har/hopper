@@ -73,6 +73,20 @@ fn minutes(ms: i64) -> String {
     }
 }
 
+/// What the record of a run is called: what was done in it. Two runs never share one, also not after an older store was
+/// put back.
+pub fn record_name(blueprint: i64, check: u32, started_at: i64) -> String {
+    format!("{blueprint}-{check}-{started_at}")
+}
+
+impl Check {
+    /// None for a run from before times were kept, which has no record.
+    pub fn record_name(&self, blueprint: i64) -> Option<String> {
+        let started_at = self.started_at?;
+        Some(record_name(blueprint, self.number, started_at))
+    }
+}
+
 /// Says that a run of check number `check` begins. `None` when the blueprint does not wait for it any more.
 pub fn begin(blueprint: &Blueprint, check: u32, limit_ms: i64, now: i64) -> Option<Blueprint> {
     if blueprint.stage != (Stage::Checking { check }) {

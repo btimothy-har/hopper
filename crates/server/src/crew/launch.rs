@@ -1,6 +1,6 @@
 //! Starts an agent: its folder, its engine, its session and its terminal.
 
-use super::{Crew, lock, words};
+use super::{Crew, Held, lock, words};
 use crate::engines::{Runs, Work};
 use crate::{now, random, secret};
 use hopper_domain::fleet::terminal_name;
@@ -12,34 +12,31 @@ use hopper_protocol::Person;
 use hopper_store::{NewToken, Run, StoreError};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, MutexGuard};
+use std::sync::Arc;
 
 impl Crew {
     /// On a thread of its own, since a working copy can take minutes and nothing waits for it.
     pub(super) fn launch_soon(self: &Arc<Self>, agent: &AgentId) {
         let (crew, agent) = (Arc::clone(self), agent.clone());
         std::thread::spawn(move || {
-            let mine = crew.lock_of(&agent);
-            crew.launch(&agent, lock(&mine));
+            let mine = crew.locks_of(&agent);
+            let held = mine.hold();
+            if let Err(why) = crew.try_launch(&agent) {
+                crew.not_started(&agent, held, &why);
+            }
         });
     }
 
-    /// Starts an agent that is to run.
-    pub(super) fn launch(&self, agent: &AgentId, held: MutexGuard<'_, ()>) {
-        if let Err(why) = self.try_launch(agent) {
-            self.ended(agent, held, &why);
-        }
-    }
-
-    /// Writes down why an agent ended, and lets go of it. Whoever sees the end may restart it at once: nobody gets at
-    /// the lock of an agent between the two.
-    pub(super) fn ended(&self, agent: &AgentId, held: MutexGuard<'_, ()>, why: &str) {
+    /// Writes down why a start failed, and lets go of the agent. Whoever sees the end may restart it at once: nobody gets
+    /// at the locks of an agent between the two.
+    fn not_started(&self, agent: &AgentId, held: Held<'_>, why: &str) {
         let _nobody_asks = lock(&self.busy);
         // Also when the store fails now: the next start of the server finds an agent without a session.
         let _ = self.store.agent_ended(agent, &printable_line(why), now());
         drop(held);
     }
 
+    /// Starts an agent that is to run. The caller holds it.
     fn try_launch(&self, agent: &AgentId) -> Result<(), String> {
         let store = |e: StoreError| words(&e);
         let record = self.store.agent(agent).map_err(store)?;

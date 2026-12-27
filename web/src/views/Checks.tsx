@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { queries, useQuery } from "../data";
 import type { AgentId } from "../wire";
-import { checkRuns, spentWords } from "../words";
+import { type CheckRun, checkRuns, spentWords } from "../words";
 
 /** The time, read again every few seconds while something is counted from it. */
 function useNow(counting: boolean): number {
@@ -16,10 +16,17 @@ function useNow(counting: boolean): number {
 }
 
 /**
- * How long the checks of a Job's newest blueprint take. The times only: what the blueprint says is between the Operator
- * and its Foreman.
+ * How long the checks of a Job's newest blueprint take, and the way to what was done in each. What the blueprint says is
+ * between the Operator and its Foreman.
  */
-export function Checks({ id }: { id: AgentId }) {
+export function Checks({
+  id,
+  onOpen,
+}: {
+  id: AgentId;
+  /** The person wants to see what was done in a run. */
+  onOpen: (blueprint: number, run: CheckRun) => void;
+}) {
   // Those that are not over come first, and the newest first among them.
   const blueprint = useQuery(queries.blueprints(id)).data?.blueprints[0];
   const checking = blueprint?.stage === "checking";
@@ -43,7 +50,15 @@ export function Checks({ id }: { id: AgentId }) {
             {before.map((run, at) => (
               // Runs are only ever added at the end.
               <li key={at}>
-                Step {run.step}, look {run.look}: {spentWords(run.spent)}
+                Step {run.step}, look {run.look}: {spentWords(run.spent)}{" "}
+                <button
+                  type="button"
+                  class="link"
+                  aria-label={`What it did in step ${run.step}, look ${run.look}, run ${run.run}`}
+                  onClick={() => onOpen(blueprint.id, run)}
+                >
+                  What it did
+                </button>
               </li>
             ))}
           </ul>

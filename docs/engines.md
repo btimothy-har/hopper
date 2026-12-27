@@ -124,10 +124,10 @@ linter finds. Try it on real code first: one that is wrong half the time teaches
 
 ## Skills and the devil's advocate
 
-`crates/engine/skills` has what every agent can look up: writing tests, pull requests, publishing in the person's name,
-merging and browser checks. A skill costs a line of the prompt until an agent reads it. `crates/engine/subagents` has
-the brief of the devil's advocate, a subagent that argues against a plan or a diagnosis. It reads and changes nothing
-(decision 90).
+`crates/engine/skills` has what agents can look up: writing tests, pull requests, publishing in the person's name and
+browser checks, and for a Foreman alone, merging. A skill costs a line of the prompt until an agent reads it.
+`crates/engine/subagents` has the brief of the devil's advocate, a subagent that argues against a plan or a diagnosis. It
+reads and changes nothing (decision 90).
 
 These texts name no engine. An engine's own words are in its recipe: `driving.md`, how to work a browser, which is put
 beside the browser skill, and `devils-advocate-head.md`, which goes before the brief.
@@ -135,14 +135,16 @@ beside the browser skill, and `devils-advocate-head.md`, which goes before the b
 | | omp | Claude Code |
 | --- | --- | --- |
 | Where they are | In the folder in `--plugin-dir`, with the code rules | In the adapter's plugin, so their names start with `hopper:` |
+| The ones for a Foreman only | In `omp/foreman`, a second `--plugin-dir` that only a Foreman's session gets | In `claude-code/foreman`, a plugin of its own that only a Foreman's session gets, so their names start with `hopper-foreman:` |
 | The person's skill of the same name | Counts instead of ours, as does the repository's. A plugin's is hidden by `skills.ignoredSkills` in `session.yml` | A plugin's is not loaded. One in the person's or the repository's own folder is offered beside ours |
 | Working a browser | omp's own browser | Playwright in a script, since there is no browser tool: the repository's, or one in a temporary folder, with a Chromium that is on the machine |
 | What the devil's advocate works with | What is set for subagents, or its agent's model | The same |
 
 omp takes the last list of `ignoredSkills` alone, so the person's own list does not count in Hopper.
 
-To add a skill, put it in the folder and in `crates/engine/src/skills.rs`, and its name in `session.yml`. A skill must
-not contradict what the Foreman's prompt and the other skills say about publishing, asking and merging.
+To add a skill, put it in the folder and in `crates/engine/src/skills.rs`, which says whether every role gets it or only
+a Foreman, and its name in `session.yml`. A skill must not contradict what the Foreman's prompt and the other skills say
+about publishing, asking and merging.
 
 ## Testing an engine
 

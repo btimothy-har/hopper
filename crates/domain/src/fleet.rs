@@ -33,7 +33,7 @@ pub fn check_runs(caller: &Caller, agent: Post<'_>) -> Result<(), Refusal> {
         (Caller::Human, _) => Ok(()),
         (Caller::Foreman { floor, .. }, Post::Operator(of)) if floor == of => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only the person, and for a job its foreman, may open, restart or close an agent",
+            "only the person, and for a Job its Foreman, may open, restart or close an agent",
         )),
     }
 }
@@ -146,22 +146,22 @@ impl Trouble {
         };
         match self {
             Self::Ended => format!(
-                "The operator of {job} does not run any more. {line}. If it has a ticket, start it again with \
+                "The Operator of {job} does not run any more. {line}. If it has a ticket, start it again with \
                  reopen_job, and it goes on where it was. If that did not help before, see read_screen, close the \
-                 job and assign the ticket to another one. Say there which branch has the work so far. Without a \
-                 ticket, close the job."
+                 Job and assign the ticket to another one. Say there which branch has the work so far. Without a \
+                 ticket, close the Job."
             ),
             Self::Failed => format!(
-                "The last turn of the operator of {job} failed{shown}. See read_screen. It goes on when you write to \
+                "The last turn of the Operator of {job} failed{shown}. See read_screen. It goes on when you write to \
                  it in its ticket."
             ),
             Self::Waits => format!(
-                "Something at the terminal of the operator of {job} waits for an answer{shown}. It takes no posts \
+                "Something at the terminal of the Operator of {job} waits for an answer{shown}. It takes no posts \
                  until somebody answers there, so see read_screen, and tell the person in a \
                  channel."
             ),
             Self::Idle => format!(
-                "The operator of {job} has ended its turn, and its ticket is neither finished nor blocked. Read the \
+                "The Operator of {job} has ended its turn, and its ticket is neither finished nor blocked. Read the \
                  ticket, and answer there what it asked or tell it what to do next."
             ),
         }
@@ -296,11 +296,11 @@ impl LeftBehind {
 /// A job's name, as people and agents will see it.
 pub fn job_name(raw: &str) -> Result<String, Refusal> {
     let name = one_line(raw, MAX_NAME, || {
-        format!("a job's name is one line of 1 to {MAX_NAME} characters")
+        format!("a Job's name is one line of 1 to {MAX_NAME} characters")
     })?;
     if name.eq_ignore_ascii_case(FOREMAN) {
         return Err(Refusal::invalid(format!(
-            "no job is called {FOREMAN}: agents know the foreman by that word"
+            "no Job is called {FOREMAN}: agents know the Foreman by that word"
         )));
     }
     Ok(name)
@@ -312,7 +312,7 @@ pub fn check_floor_may_close(open_jobs: u32) -> Result<(), Refusal> {
         return Ok(());
     }
     Err(Refusal::conflict(format!(
-        "this foreman still has {open_jobs} open job(s): close them first"
+        "this Foreman still has {open_jobs} open Job(s): close them first"
     )))
 }
 

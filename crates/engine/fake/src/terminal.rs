@@ -63,10 +63,20 @@ pub fn make_raw(terminal: &impl AsRawFd) {
 
 impl Terminal {
     /// Runs a command with this environment and nothing else.
+    #[allow(unsafe_code)]
     pub fn run(command: &Command, cwd: &Path, env: Vec<(OsString, OsString)>) -> Self {
         let (ours, theirs) = open();
         let side = || Stdio::from(theirs.try_clone().expect("a second handle"));
-        let child = std::process::Command::new(&command.program)
+        let mut program = std::process::Command::new(&command.program);
+        // SAFETY: `signal` may be called between fork and exec, and touches no memory. A shell has what it runs in the
+        // background ignore this one, tests too, and nobody's terminal starts like that.
+        unsafe {
+            program.pre_exec(|| {
+                libc::signal(libc::SIGINT, libc::SIG_DFL);
+                Ok(())
+            });
+        }
+        let child = program
             .args(&command.args)
             .current_dir(cwd)
             .env_clear()
@@ -107,6 +117,27 @@ impl Terminal {
     pub fn output(&self) -> String {
         let output = self.output.lock().unwrap_or_else(PoisonError::into_inner);
         String::from_utf8_lossy(&output).into_owned()
+    }
+
+    /// Whether it hands on every key as it was pressed. In its usual mode it turns Enter into a line feed.
+    #[allow(unsafe_code)]
+    pub fn is_raw(&self) -> bool {
+        // SAFETY: `mode` is a plain struct that tcgetattr fills before anything reads it, and the descriptor is open.
+        unsafe {
+            let mut mode = std::mem::zeroed::<libc::termios>();
+            libc::tcgetattr(self.keys.as_raw_fd(), &mut mode) == 0
+                && mode.c_iflag & libc::ICRNL == 0
+                && mode.c_lflag & libc::ICANON == 0
+        }
+    }
+
+    /// What Ctrl+C does in a person's terminal. This one controls no process, so the key alone would do nothing.
+    #[allow(unsafe_code)]
+    pub fn interrupt(&mut self) {
+        let group = libc::pid_t::try_from(self.child.id()).expect("a process id");
+        assert!(self.is_running(), "nothing to interrupt");
+        // SAFETY: kill touches no memory. The child leads this group and has not been waited for.
+        unsafe { libc::kill(-group, libc::SIGINT) };
     }
 
     pub fn is_running(&mut self) -> bool {

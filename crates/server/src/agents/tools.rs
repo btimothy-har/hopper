@@ -237,7 +237,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             let done =
                 store.assign_ticket(caller, &worksite, wanted.number, &to, hand_in, now())?;
             Ok(if done.sent_back {
-                "Assigned. The job had this ticket before, so its operator gets your note alone, without rules and \
+                "Assigned. The Job had this ticket before, so its Operator gets your note alone, without rules and \
                  limits. Post in the ticket what else it has to know."
             } else if done.response.assigned {
                 "Assigned. You hear of what happens to it."
@@ -292,13 +292,29 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 (None, _) => return Err(ApiError::internal("a blueprint of nobody")),
             };
             let looks = blueprint.blueprint.looks(now());
+            let runs = blueprint
+                .blueprint
+                .steps
+                .iter()
+                .flat_map(|step| &step.checks);
+            // What a checker did is not for the one whose work it checked.
+            let records = runs.map(|run| match caller {
+                Caller::Foreman { .. } => crew.records.find(&run.record_name(blueprint.id)?),
+                Caller::Operator { .. } | Caller::Human => None,
+            });
+            let looks: Vec<_> = looks.into_iter().zip(records.collect::<Vec<_>>()).collect();
             // The runs in the blueprint itself say what tokens they took, which is for the person.
             for step in &mut blueprint.blueprint.steps {
                 step.checks.clear();
             }
-            let looks = looks.into_iter().map(
-                |look| json!({"step": look.step, "look": look.look, "time": look.spent.words()}),
-            );
+            let looks = looks.into_iter().map(|(look, record)| {
+                let time = look.spent.words();
+                let mut look = json!({"step": look.step, "look": look.look, "time": time});
+                if let Some(record) = record {
+                    look["record"] = json!(record);
+                }
+                look
+            });
             Ok(text(&ReadBlueprint {
                 blueprint: &blueprint,
                 looks: looks.collect(),
@@ -334,7 +350,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 HoldReply::Refuse => ActOnBlueprint::Refuse { hold, text: words },
             };
             crew.act_on_blueprint(caller, blueprint.id, &act)?;
-            Ok("Answered. The operator hears of it.".to_owned())
+            Ok("Answered. The Operator hears of it.".to_owned())
         }
         Call::StopBlueprint(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
@@ -343,7 +359,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 text: wanted.reason,
             };
             crew.act_on_blueprint(caller, blueprint.id, &stop)?;
-            Ok("Stopped. The operator hears of it.".to_owned())
+            Ok("Stopped. The Operator hears of it.".to_owned())
         }
     }
 }
@@ -353,7 +369,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
 struct ReadBlueprint<'a> {
     #[serde(flatten)]
     blueprint: &'a Blueprint,
-    /// How long each run of a check took, or has taken.
+    /// How long each run of a check took, or has taken. For a foreman also the file that says what was done in it.
     looks: Vec<serde_json::Value>,
 }
 
@@ -377,7 +393,7 @@ fn goes_on(blueprint: &Blueprint) -> String {
             "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
         }
         Stage::Held { .. } => {
-            "The blueprint is held until your foreman answers. It was told, so do not ask it as well. End your turn: \
+            "The blueprint is held until your Foreman answers. It was told, so do not ask it as well. End your turn: \
              the answer starts the next one."
                 .to_owned()
         }
@@ -418,7 +434,7 @@ fn operator(store: &Store, worksite: &WorksiteKey, name: &str) -> Result<AgentRe
     match found.person {
         Person::Operator { .. } => Ok(found),
         _ => Err(ApiError::invalid(
-            "that names the foreman: name one of its jobs",
+            "that names the Foreman: name one of its Jobs",
         )),
     }
 }

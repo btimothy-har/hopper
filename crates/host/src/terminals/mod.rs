@@ -7,6 +7,7 @@
 
 mod attach;
 mod feed;
+mod keys;
 #[cfg(test)]
 mod standin;
 #[cfg(test)]
@@ -17,6 +18,7 @@ mod wire;
 
 pub use attach::After;
 pub use feed::{News, Watch};
+pub use keys::KeysAsPressed;
 pub use wake::{CORE_PROGRAM, can_start_core};
 pub use window::{APP_PROGRAM, View, Window, has_pressed_enter, mark_trouble};
 

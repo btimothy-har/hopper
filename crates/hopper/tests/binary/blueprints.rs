@@ -185,6 +185,12 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     // What the check took is for the person.
     assert_eq!(blueprint["steps"][0]["checks"][0]["used"][0]["output"], 10);
     assert!(!read.contains("\"used\""), "{read}");
+    // Only the foreman is told where the record of what the checker did is.
+    let of_foreman = job.good("foreman", "read_blueprint", json!({"job": "swift"}));
+    let of_foreman: Value = serde_json::from_str(&of_foreman).expect("JSON");
+    let record = of_foreman["looks"][0]["record"].as_str().expect("a path");
+    let record = std::fs::read_to_string(record).expect("a record");
+    assert!(record.contains("cat sum.txt"), "{record}");
     // How long it took is for the operator too.
     let looks = r#""looks":[{"look":1,"step":1,"time":"took under a minute"}]"#;
     assert!(read.contains(looks), "{read}");
@@ -452,7 +458,7 @@ fn an_operators_question_goes_to_its_foreman_in_the_ticket() {
     let answer = json!({"ticket": 1, "text": "The first."});
     job.good("foreman", "post", answer);
     let news = job.good("operator", "read_posts", json!({}));
-    assert!(news.contains("from the foreman") && news.contains("The first."));
+    assert!(news.contains("from the Foreman") && news.contains("The first."));
 }
 
 #[test]
@@ -498,7 +504,7 @@ fn what_a_foreman_read_in_the_ticket_is_news_no_longer() {
     job.good("operator", "act_on_ticket", finish);
     let there = job.good("foreman", "read_posts", json!({"ticket": 1}));
     assert!(
-        there.contains("All done.") && there.ends_with("same job again and say what.)"),
+        there.contains("All done.") && there.ends_with("same Job again and say what.)"),
         "{there}"
     );
     let news = job.good("foreman", "read_posts", json!({}));
@@ -513,7 +519,7 @@ fn what_a_foreman_read_in_the_ticket_is_news_no_longer() {
 #[test]
 fn a_foreman_is_told_to_answer_the_person_where_they_wrote() {
     let job = Job::new();
-    let hint = "\n(The person reads your answer there, not in this chat: write it with post.)";
+    let hint = "\n(Answer it there with post, and not in this chat.)";
     let ask_in = |conversation: &Value, text: &str| {
         let path = format!("/api/v1/conversations/{conversation}/posts");
         job.server.post(&path, &json!({"text": text}));
@@ -532,8 +538,7 @@ fn a_foreman_is_told_to_answer_the_person_where_they_wrote() {
     assert!(!again.contains(hint), "{again}");
 
     // In the ticket that its operator holds, that one has the question too.
-    let hint = "\n(The person reads your answer there, not in this chat: write it with post. An Operator that \
-                holds the ticket has it too, and answers it without you.)";
+    let hint = "\n(The Operator that holds the ticket has it too, and answers it without you.)";
     let ticket = job.good("foreman", "read_ticket", json!({"number": 1}));
     let ticket: Value = serde_json::from_str(&ticket).expect("a ticket");
     ask_in(&ticket["conversation_id"], "Does it print?");
@@ -550,12 +555,12 @@ fn a_foreman_is_told_to_answer_the_person_where_they_wrote() {
     ask_in(&ticket["conversation_id"], "Is it fast?");
     let news = job.good("foreman", "read_posts", json!({}));
     assert!(
-        news.contains("Is it fast?") && !news.contains("An Operator"),
+        news.contains("Is it fast?") && !news.contains("The Operator that holds"),
         "{news}"
     );
     ask_in(&ticket["conversation_id"], "And small?");
     let there = job.good("foreman", "read_posts", json!({"ticket": 1}));
-    assert!(there.ends_with("write it with post.)"), "{there}");
+    assert!(there.ends_with("not in this chat.)"), "{there}");
 }
 
 #[test]
@@ -571,7 +576,7 @@ fn a_foreman_answers_itself_when_the_tickets_operator_does_not_run() {
     job.server.post(&path, &json!({"text": "Does it print?"}));
     let news = job.good("foreman", "read_posts", json!({}));
     assert!(
-        news.contains("Does it print?") && !news.contains("An Operator"),
+        news.contains("Does it print?") && !news.contains("The Operator that holds"),
         "{news}"
     );
 }
