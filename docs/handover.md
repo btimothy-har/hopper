@@ -94,6 +94,7 @@ machine that need something it lacks. These settings turn a skip into a failure:
 | omp | `HOPPER_REQUIRE_OMP=1 make test`, with the first one for the built server |
 | launchd, or systemd that runs for the user | `HOPPER_REQUIRE_SERVICE=1 make test`. On Linux it needs `XDG_RUNTIME_DIR` |
 | Herdr's core, in a browser | `HOPPER_TEST_CORE=$(which herdr-core) pnpm check:real` in `web` |
+| A machine that nobody sits at: the tests of a rig's port that listen on all addresses | Only CI, by its `CI`. Do not set it on your own machine, where the firewall would ask you |
 
 ## What CI runs
 

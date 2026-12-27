@@ -57,6 +57,8 @@ test("a number that another holds is passed over", async () => {
 });
 
 test("a number that a program holds on all addresses is passed over", async () => {
+  // Such a listener is open to the network, and a person's firewall asks them about it.
+  test.skip(!process.env.CI, "this listens on all addresses, which only a run in CI does");
   // macOS lets 127.0.0.1 be bound beside such a listener, which would then lose the connections made to it.
   for (const address of ["0.0.0.0", "::"]) {
     for (const held of [1, 0]) {

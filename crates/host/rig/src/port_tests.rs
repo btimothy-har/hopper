@@ -67,6 +67,11 @@ fn a_number_that_another_holds_is_passed_over() {
 
 #[test]
 fn a_number_that_a_program_holds_on_all_addresses_is_passed_over() {
+    // Such a listener is open to the network, and a person's firewall asks them about it.
+    if std::env::var_os("CI").is_none() {
+        eprintln!("skipped: this listens on all addresses, which only a run in CI does");
+        return;
+    }
     // macOS lets 127.0.0.1 be bound beside such a listener, which would then lose the connections made to it.
     for held in [1, 0] {
         let first = Port::claim().number();
