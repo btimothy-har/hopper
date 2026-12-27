@@ -54,8 +54,12 @@ impl Present {
     }
 
     fn inside(&self, path: &Path) -> Option<&Path> {
-        let mut others = self.worktrees.iter().map(|tree| tree.path.as_path());
-        others.find(|other| *other != path && other.starts_with(path) && other.exists())
+        self.all_inside(path).next()
+    }
+
+    pub(super) fn all_inside(&self, path: &Path) -> impl Iterator<Item = &Path> {
+        let others = self.worktrees.iter().map(|tree| tree.path.as_path());
+        others.filter(move |other| *other != path && other.starts_with(path) && other.exists())
     }
 }
 

@@ -271,6 +271,15 @@ impl RealMachine {
         Ok(known.insert(Self::ask_shell()?).clone())
     }
 
+    /// Every engine is asked, since an agent can have changed to another one. None needs the person's environment for it.
+    fn subagents(&self) -> impl Fn(&Path) -> Option<String> {
+        let names = self.engines.names();
+        let engines: Vec<_> = names
+            .filter_map(|name| self.engines.make(name, &[]).ok())
+            .collect();
+        move |inside| engines.iter().find_map(|one| one.subagents_branch(inside))
+    }
+
     /// By the name that [`Machine::repository`] gave it. A folder that is not there now may be on a disk that is not
     /// plugged in.
     fn in_repository<T>(
@@ -388,7 +397,14 @@ impl Machine for RealMachine {
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String> {
         self.in_repository(worksite.as_str(), |ctx, repository| {
-            Ok(git::close_copy(ctx, repository, &copy_of(copy), is_ours))
+            let copy = copy_of(copy);
+            Ok(git::close_copy(
+                ctx,
+                repository,
+                &copy,
+                is_ours,
+                &self.subagents(),
+            ))
         })
         .map_err(|why| format!("Its working copy stays at {}: {why}", copy.path))
     }
@@ -510,7 +526,7 @@ impl Machine for RealMachine {
 
     fn remove_floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Option<Removed> {
         self.at_worksite(worksite, |ctx, folder| {
-            git::remove_floor_folder(ctx, folder, floor)
+            git::remove_floor_folder(ctx, folder, floor, &self.subagents())
         })
     }
 

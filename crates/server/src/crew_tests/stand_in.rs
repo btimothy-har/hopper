@@ -93,6 +93,10 @@ impl Engine for Scripted {
         })
     }
 
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         if conversation.0 == "unwritten" {
             return Err(EngineError::NoConversation);
@@ -266,6 +270,8 @@ pub(super) fn removed(line: String) -> Removed {
         patch_path: None,
         branch: None,
         new_branch: None,
+        subagents: Vec::new(),
+        ignored: 0,
     }
 }
 
