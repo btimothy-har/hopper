@@ -713,6 +713,64 @@ test("a change made in the file meanwhile is shown and not written over", async 
   await expect(card(page, "repo")).toContainText("/theirs");
 });
 
+test("a worksite's set-up command is set, changed and removed, and the rest stays", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.addWorksite("/work/other");
+  const theirs = "make\n  make seed";
+  workspace.setSettings({
+    setup: { "/work/other": theirs },
+    copies: { "/work/other": { folder: "/theirs", only: null } },
+    hosts: ["job.example.net"],
+    backups: 3,
+  });
+  const untouched = () => {
+    const { setup, copies, hosts, backups } = workspace.settings;
+    expect(setup["/work/other"]).toBe(theirs);
+    expect(copies["/work/other"]).toEqual({ folder: "/theirs", only: null });
+    expect([hosts, backups]).toEqual([["job.example.net"], 3]);
+  };
+  await page.goto("/#/settings/worksites");
+  await expect(card(page, "repo")).toContainText("The same as everywhere.");
+  await expect(card(page, "other").locator(".command")).toHaveText(theirs, {
+    useInnerText: true,
+  });
+
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByRole("textbox", { name: "Set-up command" });
+  /** Saves the dialog of `repo` with what `write` does in it, and answers with what was sent. */
+  const change = async (write: () => Promise<void>) => {
+    await page.getByRole("button", { name: "Change repo" }).click();
+    await write();
+    const sent = nextChange(page);
+    await save(dialog).click();
+    await expect(dialog).toHaveCount(0);
+    return sent;
+  };
+
+  for (const command of ["pnpm install", "pnpm install\npnpm build"]) {
+    await change(() => field.fill(command));
+    expect(workspace.settings.setup[REPO]).toBe(command);
+    await expect(card(page, "repo").locator(".command")).toHaveText(command, {
+      useInnerText: true,
+    });
+    untouched();
+  }
+
+  // What is saved beside it names no command.
+  const sent = await change(() => dialog.getByLabel("Folder for working copies").fill("/mine"));
+  expect(sent).not.toHaveProperty("setup");
+  expect(workspace.settings.setup[REPO]).toBe("pnpm install\npnpm build");
+
+  await change(() => field.fill("  "));
+  expect(workspace.settings.setup).toEqual({ "/work/other": theirs });
+  await expect(card(page, "repo")).not.toContainText("Set up with");
+  untouched();
+});
+
 test("what only the file can change is shown, with where it is", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addWorksite(REPO);
@@ -763,10 +821,15 @@ test("nothing is wider than the screen", async ({ page, server }) => {
   workspace.setSettings({
     file: `/home/${"long".repeat(30)}/settings.json`,
     copies: { [REPO]: { folder: `/${"deep".repeat(30)}`, only: null } },
+    setup: { [REPO]: `make ${"wide".repeat(30)}\nmake seed` },
   });
   await page.goto("/#/settings/worksites");
   await expect(card(page, "repo")).toContainText("deep");
   await expectToFit(page, "worksites");
+  await page.getByRole("button", { name: "Change repo" }).click();
+  await expect(page.getByRole("textbox", { name: "Set-up command" })).toBeVisible();
+  await expectToFit(page, "a worksite's dialog");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await tab(page, "Upkeep").click();
   await expect(page.getByLabel("Daily backups to keep")).toBeVisible();
   await expectToFit(page, "upkeep");
