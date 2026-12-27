@@ -1421,7 +1421,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -4683,7 +4684,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
