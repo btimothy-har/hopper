@@ -163,6 +163,8 @@ const waits: Record<WaitsFor, string> = {
 /** What there is to say about its state, or `null`. */
 export function agentLine(agent: Agent): string | null {
   switch (agent.state) {
+    case "starting":
+      return agent.line;
     case "blocked":
       return `${waits[agent.on]} ${agent.line}`.trim();
     case "failed":
@@ -245,6 +247,14 @@ export function dayName(at: number, now: number): string {
   if (sameDay(at, now)) return "Today";
   if (sameDay(at, midnight(now) - 1)) return "Yesterday";
   return day.format(at);
+}
+
+/** When something was last looked at: the time, and before today the day with it. `short` has the day alone. */
+export function asOf(at: number, now: number): { short: string; whole: string } {
+  if (sameDay(at, now)) return { short: clock(at), whole: clock(at) };
+  const name = dayName(at, now);
+  const short = name === "Yesterday" ? "yesterday" : name;
+  return { short, whole: `${short}, ${clock(at)}` };
 }
 
 export type Spent =

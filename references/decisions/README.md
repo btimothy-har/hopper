@@ -161,6 +161,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 57. [The server starts Herdr's core when none runs, and never stops or restarts one](057-the-server-starts-herdrs-core-when-none-runs-and-never-stops.md)
 - 104. [An agent's environment is handed to its launcher, and Herdr's core never gets it](104-an-agents-environment-is-handed-to-its-launcher-and-herdrs.md)
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
+- 119. [A leash starts before its program](119-a-leash-starts-before-its-program.md)
 
 ### crates/host/src/git
 

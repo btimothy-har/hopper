@@ -234,7 +234,9 @@ them again until it does (decision 84). Read it again on every change that says 
 - `level` of a Job is `high`, `default` or `low`, and picks its model in the settings. It is given when the Job is
   opened, is `default` without one, and does not change. A Foreman has none.
 - Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes
-  wrong, the agent is `ended` and says why, and it can be restarted or closed.
+  wrong, the agent is `ended` and says why, and it can be restarted or closed. While the worksite's set-up command runs
+  for it, `starting` has a `line` that says so, and `null` otherwise. That is kept in memory only: after a server
+  restart in the middle of the command the agent is `ended`.
 - `stop` presses Escape. The state shows whether the turn ended.
 - Closing a Job ends the session, releases its tickets to the queue and removes the working copy. What was not
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its

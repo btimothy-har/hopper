@@ -9,6 +9,7 @@ import type {
   Attachment,
   BlueprintsResponse,
   Change,
+  ChannelSummaryResponse,
   Conversation,
   ConversationsResponse,
   EditChannel,
@@ -170,7 +171,8 @@ export const queries = {
     touchedBy: (change) =>
       change.type !== "scratchpad_changed" &&
       change.type !== "worksite_added" &&
-      change.type !== "blueprint_changed",
+      change.type !== "blueprint_changed" &&
+      change.type !== "summary_changed",
   }),
 
   // An agent carries the tickets it holds.
@@ -199,9 +201,18 @@ export const queries = {
     touchedBy: (change) => change.type === "scratchpad_changed" && change.worksite === worksite,
   }),
 
+  /** What the person sees on top of a channel. How many posts came since is part of it. */
+  summary: (channel: number): Query<ChannelSummaryResponse> => ({
+    path: `/api/v1/channels/${channel}/summary`,
+    touchedBy: (change) =>
+      (change.type === "summary_changed" || change.type === "posted") &&
+      change.conversation_id === channel,
+  }),
+
   posts: (conversation: number): Query<PostsResponse> => ({
     path: `/api/v1/conversations/${conversation}/posts`,
     touchedBy: (change, held) => {
+      if (change.type === "summary_changed") return false;
       if ("conversation_id" in change) return change.conversation_id === conversation;
       const about = held.conversation;
       return (

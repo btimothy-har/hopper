@@ -85,6 +85,23 @@ test("a message brings a Foreman online, and wakes nobody who is there", async (
   expect(foremen()).toHaveLength(1);
 });
 
+test("a start that waits for the set-up command says so", async ({ page, server }) => {
+  const { workspace } = server;
+  const line = "Running the worksite's set-up command, for at most 10 minutes.";
+  workspace.addWorksite(REPO);
+  workspace.addAgent(REPO, OPERATOR);
+  workspace.setState("ag_1", { state: "starting", line });
+  await page.goto("/#/agents/ag_1");
+  await expect(about(page)).toContainText("Starting");
+  await expect(about(page)).toContainText(line);
+  await expectToFit(page, "the agent's page");
+
+  await expect.poll(() => server.feeds.size).toBe(1);
+  workspace.setState("ag_1", { state: "starting", line: null });
+  await expect(about(page)).not.toContainText(line);
+  await expect(about(page)).toContainText("Starting");
+});
+
 test("an agent is stopped, restarted and closed", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addWorksite(REPO);
