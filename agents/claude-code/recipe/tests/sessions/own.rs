@@ -711,6 +711,99 @@ fn a_subagent_that_changed_nothing_leaves_nothing() {
     assert!(!read.contains("git merge --squash worktree"), "{read}");
 }
 
+/// What a subagent does with branches, what its agent does meanwhile, the branches that are there in the end, and the
+/// one of them that the agent is told to merge. `*` stands for the name that a copy's own branch has.
+#[test]
+fn only_the_branch_of_a_copy_without_work_goes() {
+    const COMMIT: &str = "echo new > done.txt; git add -A; git commit -qm Done";
+    let own = format!("git checkout -qb feature; {COMMIT}");
+    let pushed = format!("{COMMIT}; git push -q origin HEAD");
+    for (does, meanwhile, stay, told) in [
+        (
+            own.as_str(),
+            "true",
+            &["feature", "main", "theirs"][..],
+            Some("feature"),
+        ),
+        (
+            "git checkout -q theirs; ls",
+            "true",
+            &["main", "theirs"],
+            Some("theirs"),
+        ),
+        (
+            "git checkout -q same; ls",
+            "true",
+            &["main", "same", "theirs"],
+            None,
+        ),
+        (&pushed, "true", &["main", "theirs", "*"], Some("*")),
+        (
+            "sleep 3",
+            "git commit -q --amend -m Again",
+            &["main", "theirs"],
+            None,
+        ),
+    ] {
+        let Some((rig, model)) = support::set_up(&json!({})) else {
+            return;
+        };
+        let work = rig.folder.join("work");
+        let remote = rig.folder.join("remote.git").display().to_string();
+        for (key, value) in [("user.name", "Them"), ("user.email", "them@example.com")] {
+            git(&work, &["config", key, value]);
+        }
+        git(&work, &["commit", "-q", "--allow-empty", "-m", "Theirs"]);
+        git(&work, &["branch", "theirs"]);
+        git(
+            &work,
+            &["commit", "-q", "--amend", "--allow-empty", "-m", "Start"],
+        );
+        if stay.contains(&"same") {
+            git(&work, &["branch", "same"]);
+        }
+        git(&work, &["init", "-q", "--bare", &remote]);
+        git(&work, &["remote", "add", "origin", &remote]);
+        let task = json!({
+            "description": "A test",
+            "prompt": Script::then_say([shell(does)], "Did it.").words(),
+            "subagent_type": "general-purpose",
+            "isolation": "worktree",
+        });
+        let steps = [call("Agent", task), shell(meanwhile)];
+        let (run, ..) = play(rig, &Script::then_say(steps, "Done."));
+        let read = told_of_an_end(&run, &model);
+
+        let branches = git(&work, &["branch", "--format=%(refname:short)"]);
+        let own = branches
+            .lines()
+            .find(|name| name.starts_with("worktree-agent-"));
+        let named = |name: &str| {
+            if name == "*" {
+                own.unwrap_or("none")
+            } else {
+                name
+            }
+            .to_owned()
+        };
+        let stay: Vec<_> = stay.iter().map(|name| named(name)).collect();
+        assert_eq!(branches.lines().collect::<Vec<_>>(), stay, "{does}");
+        let merge = told.map(|name| format!("git merge --squash {}", named(name)));
+        let tells = |line: &str| read.contains(line);
+        assert!(merge.as_deref().is_none_or(tells), "{does}: {read}");
+        assert_eq!(
+            tells("What it changed is"),
+            merge.is_some(),
+            "{does}: {read}"
+        );
+        assert_eq!(
+            git(&work, &["worktree", "list"]).lines().count(),
+            1,
+            "{does}"
+        );
+    }
+}
+
 /// A person may have set that nothing runs beside a turn.
 #[test]
 fn a_subagent_that_its_agent_waits_for_leaves_a_branch_too() {

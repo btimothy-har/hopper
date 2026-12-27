@@ -116,9 +116,13 @@ fn beside(command: &str) -> Step {
 }
 
 fn subagent(command: &str) -> Step {
+    subagent_that([shell(command)])
+}
+
+fn subagent_that(steps: impl Into<Vec<Step>>) -> Step {
     let arguments = json!({
         "description": "A test",
-        "prompt": Script::then_say([shell(command)], "Did it.").words(),
+        "prompt": Script::then_say(steps, "Did it.").words(),
         "subagent_type": "general-purpose",
         "isolation": "worktree",
     });
@@ -231,10 +235,20 @@ fn a_stopped_agent_leaves_nothing_running_and_goes_on_in_its_conversation() {
 
 /// The copies of subagents in a Job's folder.
 fn copies(job: &Agent<'_>) -> Vec<PathBuf> {
-    let folder = job.folder().join(".claude/worktrees");
+    copies_in(&job.folder())
+}
+
+fn copies_in(folder: &Path) -> Vec<PathBuf> {
+    let folder = folder.join(".claude/worktrees");
     let inside = std::fs::read_dir(folder).into_iter().flatten().flatten();
     let paths = inside.map(|entry| entry.path());
     paths.filter(|path| path.is_dir()).collect()
+}
+
+/// The file that keeps git from committing in a copy.
+fn lock_of(rig: &Rig, copy: &Path) -> PathBuf {
+    let own = rig.git(copy, &["rev-parse", "--absolute-git-dir"]);
+    Path::new(own.trim()).join("index.lock")
 }
 
 /// The branch that a copy is on, which has the copy's name.
@@ -343,8 +357,7 @@ fn only_a_copy_whose_work_cannot_be_committed_stays_and_the_agent_is_told_where(
         panic!("{changed:?} {unchanged:?}");
     };
     // As a git that was killed in the middle of a commit leaves it.
-    let own = rig.git(changed, &["rev-parse", "--absolute-git-dir"]);
-    std::fs::write(Path::new(own.trim()).join("index.lock"), "").expect("a lock");
+    std::fs::write(lock_of(&rig, changed), "").expect("a lock");
 
     let read = read_after_a_restart(&job, &model, "back again");
     assert!(read.contains(&format!("What it changed is only in {}", changed.display())));
@@ -358,6 +371,61 @@ fn only_a_copy_whose_work_cannot_be_committed_stays_and_the_agent_is_told_where(
     assert!(!read.contains(&format!("Your subagent {id}")));
     let branches = rig.git(&rig.repository, &["branch", "--format=%(refname:short)"]);
     assert!(!branches.contains(&branch_of(unchanged)), "{branches}");
+}
+
+/// Its copy lies inside the copy of the one that started it. The agent has rewritten the commit that both began at.
+#[test]
+fn what_a_subagent_of_a_subagent_had_not_committed_is_kept_too() {
+    let Some((rig, model)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    let [inner, amended] = ["inner", "amended"].map(|name| rig.folder.join(name));
+    let half = format!("echo half > half.txt; {}", lasting(300, &inner));
+    let outer = subagent_that([subagent(&half), Step::Wait(300_000)]);
+    let amend = format!(
+        "{COMMIT}; while [ ! -s '{}' ]; do sleep 0.1; done; \
+         git -c user.name=t -c user.email=t@example.com commit -q --amend -m Again; {}",
+        inner.display(),
+        lasting(300, &amended)
+    );
+    job.tell(&Script::then_say([outer, shell(&amend)], "Never said."));
+    pid_in(&inner);
+    pid_in(&amended);
+    job.act("/stop");
+    let [outer] = &copies(&job)[..] else {
+        panic!("{:?}", copies(&job));
+    };
+    let there = copies_in(outer);
+    let [within] = &there[..] else {
+        panic!("{there:?}");
+    };
+    // While this one cannot be put away, the one around it has to stay as well.
+    let lock = lock_of(&rig, within);
+    std::fs::write(&lock, "").expect("a lock");
+    let read = read_after_a_restart(&job, &model, "locked");
+    assert!(read.contains(&format!("What it changed is only in {}", within.display())));
+    assert!(within.join("half.txt").exists());
+
+    std::fs::remove_file(lock).expect("the lock");
+    let read = read_after_a_restart(&job, &model, "back again");
+
+    let branches = rig.git(&rig.repository, &["branch", "--format=%(refname:short)"]);
+    let left: Vec<_> = branches
+        .lines()
+        .filter(|name| name.starts_with("worktree-"))
+        .collect();
+    let [branch] = left[..] else {
+        panic!("{branches}: {read}");
+    };
+    assert_ne!(branch, branch_of(outer));
+    let half = rig.git(&rig.repository, &["show", &format!("{branch}:half.txt")]);
+    assert_eq!(half.trim(), "half");
+    assert!(read.contains(&format!("git merge --squash {branch}")));
+    assert_eq!(copies(&job), Vec::<PathBuf>::new());
 }
 
 fn ours(tool: &str, arguments: Value) -> Step {

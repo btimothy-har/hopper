@@ -441,6 +441,20 @@ async function copiesIn($: Claude, from: string): Promise<string> {
   return `${await git($, from, "rev-parse", "--show-toplevel")}/.claude/worktrees`;
 }
 
+/** Has the commit that a copy began at. git keeps this folder for the copy and deletes it with the copy. */
+async function startFile($: Claude, copy: string): Promise<string> {
+  return `${await git($, copy, "rev-parse", "--absolute-git-dir")}/hopper-start`;
+}
+
+/** Nothing for a copy that was made before this was written down. It then counts as changed. */
+async function startOf($: Claude, copy: string): Promise<string | undefined> {
+  try {
+    return await $.fs.read(await startFile($, copy), { offset: 0, length: 100 });
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Makes a subagent's copy where Claude Code makes them for an ordinary repository. In a git worktree, as every agent of
  * Hopper has one, it would make them in the person's own folder, and then refuse to write there.
@@ -452,8 +466,10 @@ async function isolate($: Claude, from: string, name: string): Promise<{ path: s
   if (made.has(copy.path)) return copy;
   // Or the copies would pass for changes of the agent's.
   await $.fs.write(`${parent}/.gitignore`, "*\n");
-  await git($, from, "worktree", "add", "-q", "-b", copy.branch, copy.path, "HEAD");
+  const start = await git($, from, "rev-parse", "HEAD");
+  await git($, from, "worktree", "add", "-q", "-b", copy.branch, copy.path, start);
   made.add(copy.path);
+  await $.fs.write(await startFile($, copy.path), start);
   return copy;
 }
 
@@ -478,28 +494,35 @@ async function commit($: Claude, copy: string): Promise<void> {
   else await git($, copy, "-c", NAME, "-c", EMAIL, "commit", "-q", "-m", LEFT);
 }
 
-/** Whether a copy has a commit that would be lost with its branch. Other subagents' branches can go at any moment too. */
-async function hasWork($: Claude, copy: string): Promise<boolean> {
-  const agents = await git($, folder, "rev-parse", "HEAD");
-  const kept = [agents, "--exclude=worktree-*", "--branches", "--remotes"];
-  const argv = ["git", "rev-list", "-n1", "HEAD", "--not", ...kept];
-  const { exitCode, stdout } = await $.process.run(argv, { cwd: copy });
-  return exitCode !== 0 || stdout.trim() !== "";
+/** The copies in a folder, the innermost first: a subagent's own subagent has its copy inside the other's. */
+async function copiesBelow($: Claude, parent: string): Promise<string[]> {
+  const listed = (await git($, folder, "worktree", "list", "--porcelain")).split("\n\n");
+  // git still lists one whose folder somebody deleted.
+  const there = listed.filter((each) => !each.includes("\nprunable"));
+  const paths = there.map((each) => (each.split("\n")[0] ?? "").slice("worktree ".length));
+  return paths
+    .filter((path) => path.startsWith(`${parent}/`))
+    .sort((one, other) => other.length - one.length);
 }
 
-/** Takes a copy away when a branch has all of it, and says where its work is. Without any work the branch goes too. */
+const nameOf = (copy: string): string => copy.slice(copy.lastIndexOf("/") + 1);
+
+/** Takes a copy away when a branch has all of it, and says where its work is. */
 async function put($: Claude, copy: string): Promise<string | undefined> {
   try {
     await commit($, copy);
     const branch = await git($, copy, "symbolic-ref", "--short", "HEAD");
-    const isUnchanged = !(await hasWork($, copy));
+    const end = await git($, copy, "rev-parse", "HEAD");
+    const start = await startOf($, copy);
+    // One that could not be put away would go with this one.
+    if ((await copiesBelow($, copy)).length > 0) throw new Error("another copy is inside");
     // Twice, since Claude Code may not have unlocked it yet.
     await git($, folder, "worktree", "remove", "--force", "--force", copy);
     made.delete(copy);
-    if (isUnchanged) {
-      await git($, folder, "branch", "-q", "-D", branch);
-      return undefined;
-    }
+    // Only the branch that was made with the copy, and only without any work. The subagent may have gone to another.
+    const own = `refs/heads/worktree-${nameOf(copy)}`;
+    if (start !== undefined) await git($, folder, "update-ref", "-d", own, start).catch(() => {});
+    if (end === start) return undefined;
     return (
       `What it changed is committed on the branch ${branch}, and is not in your folder. If it has not gone out in a ` +
       `pull request, look at it and merge what you want to keep: git merge --squash ${branch}`
@@ -525,18 +548,16 @@ async function putAwayOf($: Claude, agentId: string): Promise<string | undefined
  * turn. That session had no time for it, or no warning. Nothing of it runs any more, and only the disk knows of them.
  */
 async function putAwayLeft($: Claude): Promise<void> {
-  const start = `worktree ${await copiesIn($, folder)}/agent-`;
-  const listed = await git($, folder, "worktree", "list", "--porcelain");
-  for (const line of listed.split("\n").filter((each) => each.startsWith(start))) {
-    const copy = line.slice("worktree ".length);
-    // Somebody at the terminal can be quicker than this.
-    if (made.has(copy)) continue;
+  for (const copy of await copiesBelow($, await copiesIn($, folder))) {
+    // Somebody at the terminal can be quicker than this. Those with other names are not a subagent's.
+    if (made.has(copy) || !nameOf(copy).startsWith("agent-")) continue;
     const where = await put($, copy);
     if (where === undefined) continue;
+    const id = nameOf(copy).slice("agent-".length);
     await write(
       $,
-      `Your subagent ${line.slice(start.length)} had not finished when your program was ended, and it does not go on, ` +
-        `so its work may be half done. ${where}`,
+      `Your subagent ${id} had not finished when your program was ended, and it does not go on, so its work may be ` +
+        `half done. ${where}`,
     );
   }
 }
@@ -600,7 +621,8 @@ async function stopAll($: Claude): Promise<void> {
   // One that has just ended by itself cannot be stopped.
   await Promise.all(ids.map((id) => stop($, id)));
   for (const id of commands) started.delete(id);
-  for (const id of [...copies.keys()]) await putAwayOf($, id);
+  // The newest first, since its copy can be inside an older one.
+  for (const id of [...copies.keys()].reverse()) await putAwayOf($, id);
 }
 
 /** Says why a step cannot end yet, or nothing. A check puts the files back as they were when it began. */
