@@ -415,6 +415,11 @@ test("on a phone the channel's name stays whole beside the toggle", async ({ pag
   await widths("nothing chosen");
   // Where the names have the room beside them, the bar stays one row.
   await page.goto("/#/channels/1");
+  // The page of the last channel stays up for a moment after the address changes, and the bar gets
+  // what stands in it one answer at a time.
+  await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+  await expect(toggle(page)).toContainText("1");
+  await expect(page.getByRole("link", { name: "Foreman · Working" })).toBeVisible();
   const bar = await page.locator(".page-head").first().boundingBox();
   expect(bar?.height).toBeLessThan(70);
   await page.addInitScript(() => {
@@ -432,12 +437,16 @@ test("on a phone the channel's name stays whole beside the toggle", async ({ pag
 const unreadOnChannels = (page: Page) =>
   page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: /^Channels/ });
 
-/** A post that arrives in #general, with the time that it takes to be marked as read if it were. */
-async function arrives(page: Page, server: StandIn, text: string) {
-  server.workspace.post(1, text, FOREMAN);
+/** Waits until #general shows a post, and then as long as it takes to mark it as read if it were. */
+async function holds(page: Page, text: string) {
   // By its class: a covered channel is out of the reach of a screen reader too.
   await expect(page.locator(".channels-split > .split .post-list")).toContainText(text);
   await page.waitForTimeout(500);
+}
+
+async function arrives(page: Page, server: StandIn, text: string) {
+  server.workspace.post(1, text, FOREMAN);
+  await holds(page, text);
 }
 
 const read = (server: StandIn) => {
@@ -475,11 +484,13 @@ test("what arrives under the panel or a ticket on a phone is not read until it i
   await expect.poll(() => read(server)).toBe(true);
 
   // Also when the panel is there from the start, before the worksite of the channel is known.
+  // Posted while no page is open: one that still showed the channel would rightly read it.
+  await page.goto("about:blank");
   server.workspace.post(1, "News before a visit.", FOREMAN);
   await page.goto("/#/channels/1?agents=list");
-  await page.reload();
   await expect(row(page, "kestrel")).toBeVisible();
-  await page.waitForTimeout(500);
+  await holds(page, "News before a visit.");
+  await expect(unreadOnChannels(page)).toContainText("1");
   expect(read(server)).toBe(false);
 });
 
