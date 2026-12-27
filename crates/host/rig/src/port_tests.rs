@@ -1,5 +1,5 @@
 use crate::port::Port;
-use crate::{Binary, Rig};
+use crate::{Binary, Rig, until};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::{Arc, Barrier};
 
@@ -15,6 +15,14 @@ fn handed_out() -> Vec<u16> {
 
 fn listen(port: u16) -> std::io::Result<TcpListener> {
     TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+}
+
+/// Listens on a port that was just let go. A program that another test starts has a copy of this process's sockets until
+/// it runs its own file, so the port may be held a moment longer.
+fn take(address: Ipv4Addr, port: u16) -> TcpListener {
+    until("a port that was let go", || {
+        TcpListener::bind((address, port)).ok()
+    })
 }
 
 #[test]
@@ -43,7 +51,7 @@ fn a_claimed_port_can_be_bound_and_no_system_hands_it_out() {
     let number = claim.number();
     assert!(number + 1 < END, "{number}");
     assert!(handed_out().into_iter().all(|other| other >= END));
-    drop(listen(number).expect("the port is free for the server"));
+    drop(take(Ipv4Addr::LOCALHOST, number));
     assert!(listen(number + 1).is_err(), "the claim is held");
 }
 
@@ -52,7 +60,17 @@ fn a_number_that_another_holds_is_passed_over() {
     // As the other rig holds its claim, and as a program that asked for the very number holds it.
     for held in [1, 0] {
         let first = Port::claim().number();
-        let _other = listen(first + held).expect("free again");
+        let _other = take(Ipv4Addr::LOCALHOST, first + held);
+        assert_ne!(Port::claim_from(first).number(), first);
+    }
+}
+
+#[test]
+fn a_number_that_a_program_holds_on_all_addresses_is_passed_over() {
+    // macOS lets 127.0.0.1 be bound beside such a listener, which would then lose the connections made to it.
+    for held in [1, 0] {
+        let first = Port::claim().number();
+        let _other = take(Ipv4Addr::UNSPECIFIED, first + held);
         assert_ne!(Port::claim_from(first).number(), first);
     }
 }

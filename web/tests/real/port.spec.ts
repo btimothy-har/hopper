@@ -8,11 +8,11 @@ import { claimPort } from "./port";
 const END = 30_000;
 
 /** Fails where somebody else listens. */
-async function listen(port: number): Promise<Server> {
+async function listen(port: number, address = "127.0.0.1"): Promise<Server> {
   const server = createServer();
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
-    server.listen(port, "127.0.0.1", done);
+    server.listen(port, address, done);
   });
   return server;
 }
@@ -53,6 +53,21 @@ test("a number that another holds is passed over", async () => {
     expect(next.number).not.toBe(first.number);
     await next.release();
     await close(other);
+  }
+});
+
+test("a number that a program holds on all addresses is passed over", async () => {
+  // macOS lets 127.0.0.1 be bound beside such a listener, which would then lose the connections made to it.
+  for (const address of ["0.0.0.0", "::"]) {
+    for (const held of [1, 0]) {
+      const first = await claimPort();
+      await first.release();
+      const other = await listen(first.number + held, address);
+      const next = await claimPort(first.number);
+      expect(next.number).not.toBe(first.number);
+      await next.release();
+      await close(other);
+    }
   }
 });
 
