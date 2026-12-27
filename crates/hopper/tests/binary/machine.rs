@@ -1,6 +1,6 @@
 //! A Hopper of its own in a temporary folder, and a client that sends exactly what a test says.
 
-use hopper_rig::{Apart, Program};
+use hopper_rig::{Apart, Keeper, Program};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -65,6 +65,8 @@ impl Drop for Folder {
 
 /// Where one Hopper keeps its files. Outlives the servers started on it.
 pub struct Home {
+    /// Only for a home that is installed from.
+    keeper: Option<Keeper>,
     folder: Folder,
     program: PathBuf,
     apart: Apart,
@@ -98,17 +100,25 @@ impl Home {
         }
         let tools = format!("{}/tools:/usr/bin:/bin", path.display());
         std::fs::write(path.join(".profile"), format!("PATH='{tools}'\n")).expect("write");
-        let inside = |name: &str| path.join(name).display().to_string();
         let env = [
             ("PATH".to_owned(), tools),
             ("HOME".to_owned(), path.display().to_string()),
-            ("HC_SOCKET".to_owned(), inside("no-core.sock")),
         ];
         Self {
             apart: Apart::new(&[&path], &path, &env).with_services(),
             program: env!("CARGO_BIN_EXE_hopper").into(),
+            keeper: None,
             folder,
         }
+    }
+
+    /// For a test that installs from this home. What it installed and its folder then go when the test does, also when
+    /// the test is killed. Such a test runs its programs through `runs`, `run`, `say` or `fail`, so that the keeper
+    /// knows of them.
+    pub fn kept(mut self) -> Self {
+        let keeper = Keeper::without_core(&self.apart, &[&self.folder.0]);
+        self.keeper = Some(keeper);
+        self
     }
 
     /// With the fake engine for its agents.
@@ -116,6 +126,10 @@ impl Home {
         let mut home = Self::new();
         home.program = example("fake-hopper");
         home
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder.0
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
@@ -139,7 +153,16 @@ impl Home {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        self.command(args).output().expect("run hopper")
+        self.runs(&mut self.command(args))
+    }
+
+    /// Runs a program of this home to its end. A kept home's keeper waits for it before it takes anything away, so it
+    /// knows of one at a time.
+    pub fn runs(&self, program: &mut Program) -> Output {
+        match &self.keeper {
+            Some(keeper) => keeper.runs(program),
+            None => program.output().expect("run a program of the test"),
+        }
     }
 
     /// The output of a command that has to work.
@@ -188,6 +211,18 @@ impl Home {
             child,
             host,
             key: self.key(),
+        }
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let Some(keeper) = &mut self.keeper else {
+            return;
+        };
+        let has_ended = keeper.finish();
+        if !std::thread::panicking() {
+            assert!(has_ended, "the keeper did not finish");
         }
     }
 }

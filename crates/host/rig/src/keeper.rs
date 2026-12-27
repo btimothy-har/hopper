@@ -1,4 +1,4 @@
-//! What ends a test's core when the test cannot. `keeper.sh` says how.
+//! What ends a test's core and login service when the test cannot. `keeper.sh` says how.
 
 use crate::apart::{Apart, Program};
 use std::io::{BufRead, BufReader, Write};
@@ -13,9 +13,24 @@ pub struct Keeper {
 impl Keeper {
     /// Starts the core that `apart` is about. The folders go at the end, except for those that somebody else `keeps`.
     pub fn start(apart: &Apart, folders: &[&Path], keeps: &[&Path]) -> Self {
+        Self::with(apart, ["keeper", "herdr-core"], folders, keeps)
+    }
+
+    /// For a test that has no core, but may install Hopper as a login service. The folders go at the end.
+    #[allow(
+        dead_code,
+        reason = "crates/host's tests take this file too, and each has a core"
+    )]
+    pub fn without_core(apart: &Apart, folders: &[&Path]) -> Self {
+        Self::with(apart, ["keeper", ""], folders, &[])
+    }
+
+    /// `called` is the script's own name, and then the core it is to keep.
+    fn with(apart: &Apart, called: [&str; 2], folders: &[&Path], keeps: &[&Path]) -> Self {
         let mut script = apart
             .command("/bin/sh")
-            .args(["-c", include_str!("../keeper.sh"), "keeper", "herdr-core"])
+            .args(["-c", include_str!("../keeper.sh")])
+            .args(called)
             .args(folders)
             .arg("--")
             .args(keeps)
@@ -33,7 +48,7 @@ impl Keeper {
             script.wait().expect("wait").success(),
             "the keeper refused, and said why"
         );
-        assert!(keeper.says("ready"), "the core did not start");
+        assert!(keeper.says("ready"), "the keeper did not get ready");
         keeper
     }
 

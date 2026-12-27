@@ -1,23 +1,30 @@
 //! Installing, upgrading and uninstalling, with the system's own login service.
 //!
 //! Skipped where the user has none, such as in most containers. `HOPPER_REQUIRE_SERVICE=1` makes that a failure
-//! instead. Everything is in a temporary `HOPPER_HOME`, and the service has a name made from it.
+//! instead. Everything is in a temporary `HOPPER_HOME`, and the service has a name made from it. Each home here is kept,
+//! so that a killed test leaves neither a service nor a server nor a folder.
 
 use crate::machine::{Answer, Home, example, send, until};
 use crate::older::{from_0_1_0, settings, write};
+use hopper_rig::{is_running, kill, with_descendants};
 use serde_json::json;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Where launchd has the services of this user.
+fn domain() -> String {
+    // SAFETY: `getuid` takes nothing, always succeeds and touches no memory.
+    #[allow(unsafe_code)]
+    let user = unsafe { libc::getuid() };
+    format!("gui/{user}")
+}
 
 fn has_service() -> bool {
-    let home = Home::new();
+    let home = Home::new().kept();
     let asked = if cfg!(target_os = "macos") {
-        // SAFETY: `getuid` takes nothing, always succeeds and touches no memory.
-        #[allow(unsafe_code)]
-        let user = unsafe { libc::getuid() };
-        home.system("launchctl")
-            .args(["print", &format!("gui/{user}")])
-            .output()
+        home.system("launchctl").args(["print", &domain()]).output()
     } else {
         home.system("systemctl")
             .args(["--user", "show-environment"])
@@ -35,12 +42,12 @@ fn has_service() -> bool {
     found
 }
 
-/// Takes the service away again, whatever became of the test.
+/// A kept home with Hopper installed in it.
 struct Installed(Home);
 
 impl Installed {
     fn new() -> Self {
-        let home = Self(Home::new());
+        let home = Self(Home::new().kept());
         home.0.say(&["install"]);
         home
     }
@@ -100,12 +107,6 @@ impl Installed {
     }
 }
 
-impl Drop for Installed {
-    fn drop(&mut self) {
-        let _ = self.0.run(&["uninstall", "--stop-agents"]);
-    }
-}
-
 fn same(a: &Path, b: &Path) -> bool {
     std::fs::read(a).expect("read") == std::fs::read(b).expect("read")
 }
@@ -124,8 +125,7 @@ fn installing_twice_keeps_everything_and_uninstalling_leaves_the_data() {
     // Another program of the same version stands for a newer one.
     let newer = example("fake-hopper");
     assert!(!same(&home.program(), &newer));
-    let out = home.0.command_of(&newer, &["install"]).output();
-    let out = out.expect("run");
+    let out = home.0.runs(&mut home.0.command_of(&newer, &["install"]));
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),
@@ -191,7 +191,7 @@ fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
     ] {
         let mut upgrade = home.0.command_of(&example("broken-hopper"), &["install"]);
         upgrade.env("HOPPER_BROKEN", how);
-        let out = upgrade.output().expect("run");
+        let out = home.0.runs(&mut upgrade);
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success());
         assert!(said.contains(why) && said.contains("is back"), "{said}");
@@ -210,14 +210,15 @@ fn an_upgrade_that_was_taken_back_does_not_keep_the_next_one_from_filling_the_le
     let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = taken.local_addr().expect("an address").port();
     let before = json!({"port": port, "models": {"one": {"job_default": {"model": "old"}}}});
-    let home = Installed(from_0_1_0(&before));
+    let home = Installed(from_0_1_0(&before).kept());
     let store = std::fs::read(home.0.path("state/hopper.db")).expect("the store");
     let mark = home.0.path("state/job-levels-copied");
     let mut install = home.0.command(&["install"]);
-    install.stdout(Stdio::null()).stderr(Stdio::piped());
-    let first = install.spawn().expect("run hopper");
-    until("the copy", || mark.exists().then_some(()));
-    let out = first.wait_with_output().expect("wait");
+    let out = std::thread::scope(|scope| {
+        let first = scope.spawn(|| home.0.runs(&mut install));
+        until("the copy", || mark.exists().then_some(()));
+        first.join().expect("run hopper")
+    });
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
         !out.status.success() && said.contains("does not answer"),
@@ -253,22 +254,19 @@ fn release(home: &Home, version: &str) {
         tar -czf $file hopper
         if command -v sha256sum; then sha256sum $file; else shasum -a 256 $file; fi >sum
         (echo 0 hopper-other.tar.gz; cat sum) >SHA256SUMS";
-    let packed = home
-        .system("/bin/sh")
-        .args(["-c", pack])
-        .current_dir(&folder)
-        .output();
-    assert!(packed.expect("run sh").status.success());
+    let mut packs = home.system("/bin/sh");
+    packs.args(["-c", pack]).current_dir(&folder);
+    assert!(home.runs(&mut packs).status.success());
 }
 
 #[test]
 fn an_upgrade_takes_a_newer_release_and_nothing_else() {
-    let home = Home::new();
+    let home = Home::new().kept();
     let folder = home.path("releases");
     let upgrade = || {
         let mut command = home.command(&["upgrade"]);
         command.env("HOPPER_RELEASES", format!("file://{}", folder.display()));
-        let out = command.output().expect("run");
+        let out = home.runs(&mut command);
         let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
         (out.status.success(), said.into_owned())
     };
@@ -304,4 +302,174 @@ fn an_upgrade_takes_a_newer_release_and_nothing_else() {
     let (is_done, said) = upgrade();
     assert!(is_done, "{said}");
     assert_eq!(did(), "install\n");
+}
+
+/// Where the run that is to be killed says which folder is its home's.
+const REPORT: &str = "HOPPER_TEST_REPORT";
+
+/// Only does something when the test below starts it, as the run that will be killed.
+#[test]
+fn the_run_that_installs() {
+    let Some(report) = std::env::var_os(REPORT).map(PathBuf::from) else {
+        return;
+    };
+    let home = Installed(Home::new().kept());
+    let says = |file: PathBuf, what: &str| {
+        let written = file.with_extension("part");
+        std::fs::write(&written, what).expect("write");
+        std::fs::rename(written, file).expect("rename");
+    };
+    says(
+        report.clone(),
+        home.0.folder().to_str().expect("a path in words"),
+    );
+    home.0.say(&["install"]);
+    says(report.with_extension("installed"), "");
+    // The test holds the other end. Should it end without killing this run, this one ends too, and takes its home along.
+    std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).expect("read");
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Killed {
+    Alone,
+    WithItsGroup,
+    WithEveryDescendant,
+}
+
+impl Killed {
+    /// Kills it, and answers with what it had started until then.
+    fn end(self, run: &mut Child) -> Vec<u32> {
+        let all = with_descendants(vec![run.id()]);
+        match self {
+            Self::Alone => run.kill().expect("kill"),
+            Self::WithItsGroup => {
+                let group = libc::pid_t::try_from(run.id()).expect("a process id");
+                // SAFETY: the run has not been waited for, so the group of its id is still its own.
+                #[allow(unsafe_code)]
+                let sent = unsafe { libc::kill(-group, libc::SIGKILL) };
+                assert_eq!(sent, 0);
+            }
+            Self::WithEveryDescendant => kill(&all),
+        }
+        run.wait().expect("wait");
+        all
+    }
+}
+
+/// The name of the service that is described in this home, if one is.
+fn service_in(folder: &Path) -> Option<String> {
+    let files = std::fs::read_dir(folder.join("service")).ok()?;
+    let mut paths = files.filter_map(|file| Some(file.ok()?.path()));
+    let is_whole = |path: &PathBuf| path.extension().is_some_and(|ending| ending != "part");
+    let file = paths.find(is_whole)?;
+    Some(file.file_stem()?.to_str()?.to_owned())
+}
+
+/// Asks the service manager about the service with this name, and answers whether that worked.
+fn ask_service(own: &Home, name: &str, mac: &str, linux: &str) -> bool {
+    let out = if cfg!(target_os = "macos") {
+        let target = format!("{}/{name}", domain());
+        own.system("launchctl").args([mac, &target]).output()
+    } else {
+        let unit = format!("{name}.service");
+        own.system("systemctl")
+            .args(["--user", linux, &unit])
+            .output()
+    };
+    out.expect("ask for the service").status.success()
+}
+
+/// The programs that name something in this folder, such as the server that was installed there.
+fn programs_of(folder: &Path) -> Vec<String> {
+    let out = Command::new("ps").args(["-axwwo", "command="]).output();
+    let inside = format!("{}/", folder.display());
+    let of_it = |line: &&str| line.contains(&inside) || line.ends_with(&inside[..inside.len() - 1]);
+    let out = String::from_utf8_lossy(&out.expect("run ps").stdout).into_owned();
+    out.lines().filter(of_it).map(str::to_owned).collect()
+}
+
+/// Kills a run that installs, so long after it said where, or once it has installed. Answers with what is left, and
+/// takes that away.
+fn left_by(
+    own: &Home,
+    how: Killed,
+    after: Option<Duration>,
+) -> (Option<String>, Vec<String>, bool) {
+    let report = own.path("report");
+    let installed = report.with_extension("installed");
+    for file in [&report, &installed] {
+        let _ = std::fs::remove_file(file);
+    }
+    let mut run = Command::new(std::env::current_exe().expect("this test"))
+        .args(["--exact", "install::the_run_that_installs"])
+        .env(REPORT, &report)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .expect("start it");
+    let folder = until("the run's home", || std::fs::read_to_string(&report).ok());
+    let folder = PathBuf::from(folder);
+    match after {
+        Some(after) => std::thread::sleep(after),
+        None => until("the installation", || installed.exists().then_some(())),
+    }
+    let mut service = service_in(&folder);
+    assert!(
+        after.is_some() || service.is_some(),
+        "no service to look for"
+    );
+    let started = how.end(&mut run);
+
+    let end = Instant::now() + Duration::from_secs(60);
+    let (mut loaded, mut programs, mut is_there);
+    loop {
+        // What describes the service goes with the folder, and so does its name.
+        service = service_in(&folder).or(service);
+        is_there = folder.exists();
+        programs = programs_of(&folder);
+        loaded = service
+            .clone()
+            .filter(|name| ask_service(own, name, "print", "is-active"));
+        let is_clean = !is_there && programs.is_empty() && loaded.is_none();
+        if is_clean || Instant::now() > end {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    // A failure leaves nothing behind either.
+    if let Some(name) = &loaded {
+        ask_service(own, name, "bootout", "stop");
+        if cfg!(target_os = "linux") {
+            ask_service(own, name, "", "disable");
+        }
+    }
+    let still: Vec<u32> = started.into_iter().filter(|pid| is_running(*pid)).collect();
+    if !still.is_empty() {
+        kill(&still);
+    }
+    if is_there {
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+    (loaded, programs, is_there)
+}
+
+#[test]
+fn a_killed_run_that_installs_leaves_no_service_no_program_and_no_folder() {
+    if !has_service() {
+        return;
+    }
+    let own = Home::new().kept();
+    let moments = [Some(0), Some(100), Some(300), None];
+    for how in [
+        Killed::Alone,
+        Killed::WithItsGroup,
+        Killed::WithEveryDescendant,
+    ] {
+        for after in moments.map(|millis| millis.map(Duration::from_millis)) {
+            let left = left_by(&own, how, after);
+            assert_eq!(left, (None, vec![], false), "{how:?}, {after:?}");
+        }
+    }
 }
