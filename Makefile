@@ -1,4 +1,4 @@
-.PHONY: check layout fmt lint test web adapter engines wire build release
+.PHONY: check layout fmt lint test web adapter engines wire build release linux linux-clean
 
 # What CI runs.
 check: layout fmt lint test web adapter
@@ -37,6 +37,14 @@ build:
 # The release file for this machine, in target/release-files. Uploads nothing.
 release:
 	./scripts/release.sh
+
+# What CI runs on Linux, in a container, from a Mac. It needs podman. AGENTS.md says when to use it.
+linux:
+	./scripts/linux.sh
+
+# Removes what `make linux` keeps.
+linux-clean:
+	./scripts/linux.sh clean
 
 # Writes the examples that the web app checks its types against. Run it after changing crates/protocol.
 wire:

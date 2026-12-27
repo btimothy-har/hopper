@@ -34,8 +34,13 @@ make engines # the engines' tests with the real programs. CI runs it when a pin 
 make build   # the binary with the web app inside, in target/release/hopper
 make release # the release file for this machine, in target/release-files. Uploads nothing
 make wire    # after changing crates/protocol: the examples the web app's types are checked against
+make linux   # from a Mac: `make check` for Linux, in a container, with the core and the service required
+make linux-clean # removes what `make linux` keeps
 ```
 
+- **On a Mac, before you push what could behave differently on Linux:** `make linux`. That is above all services,
+  processes, signals, sockets, paths, shell scripts and the browser tests. It takes about two minutes and needs podman:
+  [the handover](docs/handover.md#linux-from-a-mac) says what it covers and what it leaves on the disk.
 - **Without touching a real store:** `export HOPPER_HOME=$(mktemp -d)`, and the same folder in every terminal that runs
   `hopper`.
 - **The web app while you change it:** `pnpm dev` in `web` uses the server at port 7430. Sign in with the link from

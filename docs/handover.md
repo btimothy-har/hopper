@@ -128,6 +128,34 @@ there already are left alone, also on the machine that runs the Hopper you work 
 - **Don't run `make web` and `make test` at the same time.** Both build `target/debug/hopper`, and a test that starts
   it meanwhile finds no file.
 
+## Linux from a Mac
+
+`make linux` runs `make check` for Linux, which is what CI runs there, in a container. Herdr's core and a login service
+are there and required, and the browser tests run with the core. It works from any working copy, a Job's too: what git
+does not ignore is copied in, with what is not committed yet. No folder of the Mac is shared into the container, so
+nothing in it reaches the real store, core or login service.
+
+It needs podman, with its machine running on a Mac (`podman machine init`, then `podman machine start`). It was not
+tried with Docker.
+
+- **Memory:** a run takes up to about 4 GB, and two side by side nearly all of a machine with 8 GB. On one with less,
+  or for more at once, give it more: `podman machine set --memory`, while it is stopped.
+- **Time:** on the Mac it was tried on, about two minutes, and two side by side two and a half each. The first run
+  builds the image as well.
+- **Not covered:** x86-64, unless the machine is one, and macOS. The engines' tests with the real programs skip, as in
+  CI's check of most PRs: the container has no omp and no Claude Code. That is `make engines`.
+
+**What stays on the disk** is the same for every working copy, and `make linux-clean` removes it:
+
+| Kept | Size | What it is |
+| --- | --- | --- |
+| The image `localhost/hopper-linux` | 2.1 GB | Rust, Node, git, a browser and the pinned core. Built anew when one of their versions changes, and the old one is removed |
+| The volume `hopper-linux-cache` | 0.25 GB | What cargo and pnpm downloaded. It grows as dependencies move on |
+
+The container and the build output in it are gone after each run, also one that failed or was stopped with Ctrl-C. A
+run whose script was killed outright ends by itself within an hour. The base image, `debian:trixie-slim` of about
+100 MB, is left, since others may use it.
+
 ## Traps
 
 - **Notify after the commit, and read the feed from the table.** Events sent from memory could arrive the wrong
