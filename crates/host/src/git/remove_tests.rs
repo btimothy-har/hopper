@@ -569,3 +569,39 @@ fn a_locked_copy_with_a_read_only_folder_is_left_whole() {
     );
     assert_eq!(seen, (0o500, true));
 }
+
+#[test]
+fn a_copy_with_a_folder_that_cannot_be_read_stays_whole() {
+    // Root reads every folder, so there is nothing to see when the tests run as root.
+    if SandboxRunner
+        .run("id", &["-u"], Default::default())
+        .stdout
+        .trim()
+        == "0"
+    {
+        return;
+    }
+    let s = Scratch::new("rm-unread");
+    let ctx = s.ctx(&SandboxRunner);
+    let repository = s.repository("alpha");
+    for mode in [0o000, 0o100, 0o200, 0o300, 0o400, 0o600] {
+        let copy = make_copy(&ctx, &repository, &s.main_dir, None).unwrap();
+        fs::write(copy.path.join("u.txt"), "not committed").unwrap();
+        let hidden = copy.path.join("hidden");
+        fs::create_dir(&hidden).unwrap();
+        fs::write(hidden.join("work.txt"), "precious").unwrap();
+        set_mode(&hidden, mode);
+
+        let done = remove_copy(&ctx, &repository, &copy);
+
+        let seen = mode_of(&hidden);
+        set_mode(&hidden, 0o700);
+        assert!(
+            done.kept && done.line.contains("cannot be read"),
+            "{mode:o}: {}",
+            done.line
+        );
+        assert_eq!(seen, mode);
+        assert!(hidden.join("work.txt").exists() && copy.path.join("u.txt").exists());
+    }
+}

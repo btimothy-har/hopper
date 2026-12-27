@@ -253,6 +253,13 @@ fn save_and_remove(
         }
         Err(why) => return stays(why.message),
     }
+    if hides_work(&copy.path) {
+        return stays(
+            "a folder in it cannot be read, so no patch can save what is in it: make it readable with `chmod -R u+rwX` \
+             on the copy, save what you want to keep, and remove it by hand"
+                .into(),
+        );
+    }
     let inside = Git {
         ctx,
         dir: &copy.path,
@@ -413,6 +420,19 @@ fn save_and_remove(
         branch: (!branch.is_empty()).then_some(branch),
         new_branch,
     }
+}
+
+/// Whether the owner cannot list and enter some folder at or under `path`. git passes over what is in one without
+/// failing, so no patch has it. A link is not followed.
+fn hides_work(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    meta.is_dir()
+        && (meta.permissions().mode() & 0o500 != 0o500
+            || fs::read_dir(path).map_or(true, |inside| {
+                inside.flatten().any(|entry| hides_work(&entry.path()))
+            }))
 }
 
 /// Removes what git left of a copy, after making the folders in it writable.
