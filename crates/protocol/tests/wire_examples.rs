@@ -254,7 +254,7 @@ fn conversations() -> Vec<Conversation> {
 fn agents() -> Vec<Agent> {
     let line = "Sign in again".to_owned();
     let states = [
-        AgentState::Starting,
+        AgentState::Starting { line: None },
         AgentState::Idle,
         AgentState::Working,
         AgentState::Done,

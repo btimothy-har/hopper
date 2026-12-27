@@ -163,6 +163,8 @@ const waits: Record<WaitsFor, string> = {
 /** What there is to say about its state, or `null`. */
 export function agentLine(agent: Agent): string | null {
   switch (agent.state) {
+    case "starting":
+      return agent.line;
     case "blocked":
       return `${waits[agent.on]} ${agent.line}`.trim();
     case "failed":

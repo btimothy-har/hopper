@@ -260,7 +260,14 @@ mod tests {
     ) -> FloorFolder {
         let env = [("FROM_THE_SHELL".to_owned(), "yes".to_owned())];
         let stopping = move || stopping;
-        let setup: FloorSetup<'_> = (Setup { command, env: &env }, &stopping);
+        let setup: FloorSetup<'_> = (
+            Setup {
+                command,
+                env: &env,
+                running: &|_| (),
+            },
+            &stopping,
+        );
         let worksite = s.main_dir.join("areas/team-a");
         let ctx = s.ctx(&SandboxRunner);
         floor_folder_within(&ctx, &worksite, floor, Some(setup), limit).unwrap()
@@ -296,6 +303,33 @@ mod tests {
         assert_eq!(refreshed, Ok(None));
         set_up_with(&s, &floor(), command, limit);
         assert!(!top.join("seen").exists());
+    }
+
+    #[test]
+    fn a_set_up_says_when_it_begins_and_ends_and_nothing_where_none_runs() {
+        let s = Scratch::new("floor-setup-says");
+        let ctx = s.ctx(&SandboxRunner);
+        let env = [];
+        // The command finds a file if it was told of before it ran.
+        let began = s.root.join("began");
+        let said = Mutex::new(Vec::new());
+        let running = |is: bool| {
+            said.lock().unwrap().push(is);
+            if is {
+                fs::write(&began, "").unwrap();
+            }
+        };
+        let command = format!("test -e '{}'", began.display());
+        let setup = Setup {
+            command: &command,
+            env: &env,
+            running: &running,
+        };
+        let made = super::floor_folder(&ctx, &s.main_dir, &floor(), Some((setup, &|| false)));
+        assert_eq!(made.unwrap().setup_failed, None);
+        assert_eq!(*said.lock().unwrap(), [true, false]);
+        super::floor_folder(&ctx, &s.main_dir, &floor(), Some((setup, &|| false))).unwrap();
+        assert_eq!(*said.lock().unwrap(), [true, false]);
     }
 
     #[test]
@@ -505,7 +539,14 @@ mod tests {
         assert_eq!(floor_folder(&ctx, &fresh, &floor()).unwrap(), fresh);
         let env = [];
         let command = "touch ran";
-        let setup: FloorSetup<'_> = (Setup { command, env: &env }, &|| false);
+        let setup: FloorSetup<'_> = (
+            Setup {
+                command,
+                env: &env,
+                running: &|_| (),
+            },
+            &|| false,
+        );
         let found = super::floor_folder(&ctx, &fresh, &floor(), Some(setup)).unwrap();
         assert_eq!(found, FloorFolder::plain(fresh.clone()));
         assert!(!fresh.join("ran").exists());
@@ -524,7 +565,14 @@ mod tests {
         assert_eq!(floor_folder(&ctx, &plain, &floor()).unwrap(), plain);
         let env = [];
         let command = "touch ran";
-        let setup: FloorSetup<'_> = (Setup { command, env: &env }, &|| false);
+        let setup: FloorSetup<'_> = (
+            Setup {
+                command,
+                env: &env,
+                running: &|_| (),
+            },
+            &|| false,
+        );
         let found = super::floor_folder(&ctx, &plain, &floor(), Some(setup)).unwrap();
         assert_eq!(found, FloorFolder::plain(plain.clone()));
         assert!(!plain.join("ran").exists());
