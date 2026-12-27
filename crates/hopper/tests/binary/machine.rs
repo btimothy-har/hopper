@@ -133,7 +133,7 @@ impl Home {
         command
     }
 
-    /// One of the system's programs, which it finds by its name.
+    /// One of the system's programs: a service manager by its name, any other by its path.
     pub fn system(&self, program: &str) -> Program {
         self.apart.command(program)
     }

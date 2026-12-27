@@ -106,6 +106,8 @@ test("a server that would take the usual port is refused", async ({ folder }) =>
     const program = await environmentAsHopper(folder);
     await expect(apart.start(program, [])).rejects.toThrow(refused);
     await expect(apart.run(program, [])).rejects.toThrow(refused);
+    // Nor is it one of the system's because its path begins there.
+    await expect(apart.run(`/usr/bin/../..${program}`, [])).rejects.toThrow(refused);
     await writeFile(join(own, "config/settings.json"), JSON.stringify({ port: 7000 }));
     await checkPort(own);
     expect(await apart.run(program, [])).toContain(`HOPPER_HOME=${own}`);

@@ -131,7 +131,7 @@ export class Apart {
 
   /** Whatever is not the system's or the core is Hopper, which needs a port of its own in its settings. */
   async start(program: string, args: string[], options: Streams = {}): Promise<ChildProcess> {
-    const isHopper = program !== CORE && !/^(\/usr)?\/bin\//.test(program);
+    const isHopper = program !== CORE && !/^(\/usr)?\/bin\/[^/]+$/.test(program);
     if (isHopper) await checkPort(this.env.HOPPER_HOME ?? "");
     const { stdio, detached } = options;
     return spawn(program, args, { stdio, detached, cwd: this.folder, env: this.env });

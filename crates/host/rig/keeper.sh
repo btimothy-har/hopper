@@ -16,7 +16,8 @@
 # When the test ends without `done`, the pipe closes. At the end it says `stopped`, unless the core did not stop.
 #
 # It starts nothing and removes nothing unless HOME, the core's state and HOPPER_HOME are in the FOLDERs, and the core's
-# name is not the person's. `apart.rs` builds such an environment.
+# name is not the person's. That holds without a CORE too, because an `uninstall` talks to whichever it finds. `apart.rs`
+# builds such an environment.
 #
 # Nobody who ends the test may end this with it. Some end a process group, so whoever starts this puts it in one of its
 # own. Others, such as pnpm, end every descendant, so the script goes on in the background and what was started ends.
@@ -133,11 +134,9 @@ inside() {
 
 # apart CORE FOLDER...
 apart() {
-  core=$1
   shift
   [ $# -gt 0 ] || refuse 'it was given no folder of the test'
   inside "$HOPPER_HOME" "$@" || refuse "HOPPER_HOME is missing or outside of the test's folders"
-  [ -n "$core" ] || return 0
   inside "$HOME" "$@" || refuse "HOME is missing or outside of the test's folders"
   inside "$XDG_STATE_HOME" "$@" || refuse "XDG_STATE_HOME is missing or outside of the test's folders"
   [ -z "$HC_SOCKET" ] || refuse 'HC_SOCKET is set'

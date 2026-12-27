@@ -16,6 +16,8 @@ use std::process::{Child, Command, Output, Stdio};
 const INHERITED: [&str; 1] = ["PATH"];
 /// What the server listens on when nobody says a port, and so what the person's own one does.
 const USUAL_PORT: u64 = 7430;
+/// What goes by its name, since each machine has it somewhere else: git, the core and the system's service managers.
+pub(crate) const BY_NAME: [&str; 4] = ["git", "herdr-core", "launchctl", "systemctl"];
 
 #[derive(Debug, Clone)]
 pub struct Apart {
@@ -101,17 +103,26 @@ impl Apart {
         &self.vars
     }
 
-    /// It works in the first of the test's folders. One of the system's, and the core, go by their name. What is
-    /// somewhere else is Hopper.
+    /// It works in the first of the test's folders. What is neither one of the few that go by their name nor in the
+    /// system's folders is Hopper.
+    ///
+    /// Panics at any other name, since that would start whatever the person has on their `PATH`.
     pub fn command(&self, program: impl AsRef<OsStr>) -> Program {
         let program = program.as_ref();
         let path = program.to_string_lossy();
-        let is_the_systems = ["/bin/", "/usr/bin/"].iter().any(|at| path.starts_with(at));
+        let goes_by_name = BY_NAME.contains(&path.as_ref());
+        assert!(
+            goes_by_name || path.contains('/'),
+            "`{path}` could be the person's own, from their PATH. Give Hopper by its path, as `Rig` and `Home` do, \
+             and a program of the system as /bin/… or /usr/bin/…"
+        );
+        let is_the_systems =
+            ["/bin/", "/usr/bin/"].iter().any(|at| path.starts_with(at)) && !path.contains("/../");
         let mut command = Command::new(program);
         command.current_dir(&self.folders[0]);
         Program {
             command,
-            is_hopper: path.contains('/') && !is_the_systems,
+            is_hopper: !goes_by_name && !is_the_systems,
             apart: self.clone(),
         }
     }

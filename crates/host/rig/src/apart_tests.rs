@@ -1,6 +1,6 @@
 //! Each of these fails when its guard is gone. The core is a stand-in, so that nothing here can reach a real one.
 
-use crate::apart::{Apart, check, check_port};
+use crate::apart::{Apart, BY_NAME, check, check_port};
 use crate::temporary_folder_of;
 use std::collections::BTreeMap;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -201,6 +201,24 @@ fn hopper_is_not_started_on_the_usual_port() {
     let _ = folder.apart().command(folder.0.join("hopper")).spawn();
 }
 
+/// By its name it would be whichever the person has on their `PATH`, and nobody would ask for its port.
+#[test]
+fn only_what_is_known_goes_by_its_name() {
+    let folder = Folder::new();
+    let apart = folder.apart();
+    for name in BY_NAME {
+        let _ = apart.command(name);
+    }
+    for name in ["hopper", "fake-hopper", "env", ""] {
+        let refused = catch_unwind(|| apart.command(name)).expect_err(name);
+        let why = refused.downcast::<String>().expect("words");
+        assert!(why.contains("Give Hopper by its path"), "{why}");
+    }
+    // Nor is it one of the system's because its path begins there.
+    let around = format!("/usr/bin/../..{}", folder.path("hopper"));
+    assert!(catch_unwind(|| apart.command(&around).spawn()).is_err());
+}
+
 /// The keeper starts it that way.
 #[test]
 #[should_panic(expected = "this test's server could take port 7430")]
@@ -216,7 +234,7 @@ fn a_program_keeps_its_environment_until_it_starts() {
     let theirs = folder.path("theirs");
     for name in ["HOPPER_HOME", "HOME", "HC_SOCKET"] {
         let refused = catch_unwind(|| {
-            folder.apart().command("env").env(name, &theirs);
+            folder.apart().command("/usr/bin/env").env(name, &theirs);
         });
         assert!(refused.is_err(), "{name}");
     }
@@ -294,6 +312,48 @@ fn keep_folders(vars: &BTreeMap<String, String>, core: &Path, folders: &[PathBuf
         .expect("run the keeper")
 }
 
+fn refuses_every_way_out(folder: &Folder, core: &Path, called: &Path) {
+    let good = folder.apart().vars().clone();
+    let more = [("HC_SOCKET", Some(folder.path("own/core.sock")))];
+    for (name, value) in folder.ways_out().into_iter().chain(more) {
+        let vars = with(&good, name, value.clone());
+        let out = keep(folder, &vars, core);
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{name}={value:?}");
+        assert!(
+            said.contains(name) && said.contains("Start it through"),
+            "{said}"
+        );
+        assert!(out.stdout.is_empty(), "{name}={value:?} was ready");
+        assert!(!called.exists(), "{name}={value:?} called something");
+        assert!(
+            folder.0.join("own").exists(),
+            "{name}={value:?} removed something"
+        );
+    }
+}
+
+/// It has an installed Hopper uninstall itself with its agents, and that talks to whichever core it finds.
+#[test]
+fn the_keeper_refuses_it_without_a_core_of_its_own_too() {
+    let folder = Folder::new();
+    let called = folder.0.join("called");
+    let bin = folder.0.join("own/home/bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let script = format!("#!/bin/sh\necho \"$HOME $*\" >>'{}'\n", called.display());
+    std::fs::write(bin.join("hopper"), script).expect("write");
+    std::fs::set_permissions(bin.join("hopper"), PermissionsExt::from_mode(0o755))
+        .expect("make it run");
+    let none = Path::new("");
+    refuses_every_way_out(&folder, none, &called);
+    // The same with nothing wrong, which shows that the stand-in would have told.
+    let out = keep(&folder, folder.apart().vars(), none);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
+    let calls = std::fs::read_to_string(&called).expect("calls");
+    let expected = format!("{} uninstall --stop-agents\n", folder.path("own/h"));
+    assert_eq!(calls, expected);
+}
+
 #[test]
 fn the_keeper_refuses_what_leads_to_the_person() {
     let folder = Folder::new();
@@ -308,22 +368,7 @@ fn the_keeper_refuses_what_leads_to_the_person() {
     std::fs::write(&core, script).expect("write");
     std::fs::set_permissions(&core, PermissionsExt::from_mode(0o755)).expect("make it run");
     let good = folder.apart().vars().clone();
-    let more = [("HC_SOCKET", Some(folder.path("own/core.sock")))];
-    for (name, value) in folder.ways_out().into_iter().chain(more) {
-        let vars = with(&good, name, value.clone());
-        let out = keep(&folder, &vars, &core);
-        let said = String::from_utf8_lossy(&out.stderr);
-        assert!(!out.status.success(), "{name}={value:?}");
-        assert!(
-            said.contains(name) && said.contains("Start it through"),
-            "{said}"
-        );
-        assert!(!called.exists(), "{name}={value:?} called the core");
-        assert!(
-            folder.0.join("own").exists(),
-            "{name}={value:?} removed something"
-        );
-    }
+    refuses_every_way_out(&folder, &core, &called);
     let out = keep_folders(&good, &core, &[]);
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(

@@ -1,8 +1,8 @@
 //! Two engines in one server, each answering a question.
 
 use hopper_engine::{Engine, EngineError, Models, Once};
+use hopper_rig::Apart;
 use serde_json::json;
-use std::process::Command;
 use std::time::Duration;
 
 /// Both keep their question in a folder below the same one, for as long as it takes to answer.
@@ -14,11 +14,12 @@ fn two_engines_answer_at_the_same_time() {
     // Written by another process: Linux runs no file that is open for writing, and a program that another test starts
     // at that moment would hold it open.
     let script = r#"printf '#!/bin/sh\nsleep 0.5\nexit 9\n' >"$0" && chmod 755 "$0""#;
-    let written = Command::new("/bin/sh")
+    let written = Apart::new(&[&folder], &folder.join("hopper"), &[])
+        .command("/bin/sh")
         .args(["-c", script])
         .arg(&program)
-        .status();
-    assert!(written.expect("a shell").success());
+        .output();
+    assert!(written.expect("a shell").status.success());
     let program = program.display().to_string();
     let env = vec![("PATH".to_owned(), "/usr/bin:/bin".to_owned())];
     let first = hopper_omp::Recipe::new(program.clone(), env.clone());

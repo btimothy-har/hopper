@@ -7,7 +7,7 @@ use crate::machine::{Answer, Home, example, send, until};
 use crate::older::{from_0_1_0, settings, write};
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 fn has_service() -> bool {
     let home = Home::new();
@@ -253,7 +253,8 @@ fn release(home: &Home, version: &str) {
         tar -czf $file hopper
         if command -v sha256sum; then sha256sum $file; else shasum -a 256 $file; fi >sum
         (echo 0 hopper-other.tar.gz; cat sum) >SHA256SUMS";
-    let packed = Command::new("/bin/sh")
+    let packed = home
+        .system("/bin/sh")
         .args(["-c", pack])
         .current_dir(&folder)
         .output();
