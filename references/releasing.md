@@ -11,7 +11,8 @@ A tag makes a release, and only the owner decides on one. Pushing `v<version>` s
 2. `make release` builds the file for macOS on Apple silicon and for Linux on x86-64 and arm64, each on its own kind of
    machine. `SHA256SUMS` covers all three.
 3. It signs where the files come from, and makes a draft release with them and that file as its notes. Nothing is
-   public until the owner publishes the draft. `scripts/install.sh`, which `hopper upgrade` runs too, takes the newest release that is public.
+   public until the owner publishes the draft. `scripts/install.sh`, which `hopper upgrade` runs too, takes the newest
+   release that is public.
 
 `gh workflow run release.yml` builds the same files, keeps them for a week and publishes nothing. To try them, serve
 their folder and point `HOPPER_RELEASES` at it.
