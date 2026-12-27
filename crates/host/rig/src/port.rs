@@ -8,8 +8,7 @@
 
 use std::hash::{BuildHasher, RandomState};
 use std::io::ErrorKind;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::time::Duration;
+use std::net::{Ipv4Addr, TcpListener};
 
 /// The server's ports are the even numbers from here, and each claim is the odd one above its port.
 const FIRST: u16 = 20_000;
@@ -57,10 +56,5 @@ fn listen(port: u16) -> Option<TcpListener> {
     };
     // Held on this address by another, such as a rig's claim, which is not to be asked: nobody there takes a call.
     drop(bind()?);
-    // macOS binds this address beside a program that listens on all of them, so ask whether anybody answers.
-    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    match TcpStream::connect_timeout(&address, Duration::from_secs(1)) {
-        Err(why) if why.kind() == ErrorKind::ConnectionRefused => bind(),
-        _ => None,
-    }
+    bind()
 }
