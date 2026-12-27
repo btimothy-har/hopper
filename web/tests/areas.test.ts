@@ -13,8 +13,16 @@ const set: Chosen = {
 };
 
 // The same as `a_blank_model_falls_back_by_itself` in the server.
-test("a level takes nothing from another one, and a summary takes what the Foreman has", () => {
-  expect(lookUp(set, SITE, "one", "job_low")).toEqual(only(null));
+test("a level takes what Default has, and a summary takes what the Foreman has", () => {
+  expect(lookUp(set, SITE, "one", "job_low")).toEqual(only("m", "much"));
+  // What is set for a level counts before what a worksite says about the default one.
+  const levels: Chosen = {
+    ...set,
+    models: { one: { ...NOTHING, job_high: only("big"), job_default: only("m", "much") } },
+    worksite_models: { [SITE]: { one: { ...NOTHING, job_default: only("here") } } },
+  };
+  expect(lookUp(levels, SITE, "one", "job_high")).toEqual(only("big", "much"));
+  expect(lookUp(levels, SITE, "one", "job_low")).toEqual(only("here", "much"));
   expect(lookUp(set, null, "one", "summary")).toEqual(only("chief", "some"));
   expect(lookUp(set, SITE, "one", "summary")).toEqual(only("boss", "some"));
   expect(lookUp(set, SITE, "two", "summary")).toEqual(only(null));

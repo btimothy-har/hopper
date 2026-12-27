@@ -104,27 +104,16 @@ impl Place {
         self.folders.state().join("logs/server.log")
     }
 
-    /// Everything that an upgrade writes and an older version reads, each with its place in `folder`. A version that
-    /// goes back finds all of it as it left it. What a new version does to a file of the person's belongs in here with
-    /// the note that it was done, or one comes back without the other.
-    fn upgraded_files(&self, folder: &Path) -> Vec<(PathBuf, PathBuf)> {
+    /// The three files that SQLite may keep a store in.
+    fn store_files(&self, folder: &Path) -> [(PathBuf, PathBuf); 3] {
         let store = self.folders.database();
-        // SQLite may keep a store in three files.
-        let stores = ["", "-wal", "-shm"].map(|ending| {
-            let mut file = store.clone().into_os_string();
-            file.push(ending);
-            PathBuf::from(file)
-        });
-        let others = [
-            hopper_store::job_levels_done_file(&store),
-            self.folders.settings_file(),
-        ];
-        let all = stores.into_iter().chain(others);
-        all.map(|file| {
-            let kept = folder.join(file.file_name().expect("each has a name"));
-            (file, kept)
+        ["", "-wal", "-shm"].map(|ending| {
+            let mut from = store.clone().into_os_string();
+            from.push(ending);
+            let from = PathBuf::from(from);
+            let to = folder.join(from.file_name().expect("the store has a name"));
+            (from, to)
         })
-        .collect()
     }
 
     /// Stops the server and takes the state folder, so that no other one can start.
@@ -202,7 +191,7 @@ impl Place {
 struct Before {
     program: Option<PathBuf>,
     service: Option<Vec<u8>>,
-    /// The folder with a copy of the store and what goes with it, exactly as they were.
+    /// A copy of the store's files, exactly as they were.
     store: Option<PathBuf>,
 }
 
@@ -341,7 +330,7 @@ fn keep(place: &Place) -> Result<Before, String> {
     if place.folders.database().exists() {
         let folder = place.folders.backups().join("before-upgrade");
         make_folder(&folder)?;
-        for (from, to) in place.upgraded_files(&folder) {
+        for (from, to) in place.store_files(&folder) {
             remove_file(&to)?;
             if from.exists() {
                 copy(&from, &to)?;
@@ -384,12 +373,9 @@ fn put(place: &Place, staged: &Path, upgrade_store: UpgradeStore) -> Result<(), 
 fn put_back(place: &Place, before: &Before) -> Result<(), String> {
     let running = place.stop()?;
     if let Some(folder) = &before.store {
-        for (to, from) in place.upgraded_files(folder) {
-            if !from.exists() {
-                remove_file(&to)?;
-            } else if fs::read(&from).ok() != fs::read(&to).ok() {
-                // Over what is there, since the settings may be a link to the person's own file. What did not change is
-                // left alone, since it may be one that nobody can write.
+        for (to, from) in place.store_files(folder) {
+            remove_file(&to)?;
+            if from.exists() {
                 copy(&from, &to)?;
             }
         }
