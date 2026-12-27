@@ -26,7 +26,7 @@ pub struct Conversation {
     pub worksite: WorksiteKey,
     #[serde(flatten)]
     pub about: ConversationKind,
-    /// Posts by others that the person has not read.
+    /// Posts by others that the person has not read. A change of state on a ticket is not one of them.
     pub unread: u32,
     /// Posts by the person that no agent has answered. In a channel also those that no Foreman has had yet.
     pub unanswered: u32,

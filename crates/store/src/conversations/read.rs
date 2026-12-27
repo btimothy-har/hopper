@@ -9,10 +9,14 @@ use hopper_protocol::{Conversation, ConversationKind, Person, Post, Progress, Re
 use rusqlite::{Connection, Params, Row, params};
 use std::collections::HashMap;
 
+/// `unread` counts what others wrote after the person's read point, and not a change of state, which the Board's
+/// column already shows. So a ticket's dot lights for what agents said in it. A channel has no change of state, so its
+/// count is every post that others wrote.
 const CONVERSATION: &str = "
 SELECT c.id, c.worksite, c.channel, c.archived_at, c.read_through, t.number, t.title, t.state,
-    (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.id > c.read_through AND s.author_kind <> 'human')
-        AS unread,
+    (SELECT COUNT(*) FROM posts s
+        WHERE s.conversation_id = c.id AND s.id > c.read_through
+        AND s.author_kind <> 'human' AND s.change IS NULL) AS unread,
     (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id) AS newest,
     CASE WHEN c.agent_id IS NOT NULL THEN 'agent' END, c.agent_id,
     (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.author_kind = 'human' AND s.change IS NULL

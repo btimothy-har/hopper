@@ -163,6 +163,16 @@
   z-index: 1;
 }
 
+/* A dot, with no number: something that agents said in the ticket, which the person has not read. */
+.card-dot {
+  flex: none;
+  width: calc(0.5rem * var(--room));
+  height: calc(0.5rem * var(--room));
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .card .card-under {
   display: flex;
   align-items: center;

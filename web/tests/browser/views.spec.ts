@@ -244,6 +244,89 @@ test("a ticket with others under it leads to a board of those", async ({ page, s
   await expect(column(page, "New")).toContainText("under #1");
 });
 
+const dot = (page: Page, title: string, state = "New") =>
+  column(page, state).locator(".card", { hasText: title }).locator(".card-dot");
+
+test("a ticket shows a dot for what agents said in it, until the person has read it", async ({
+  page,
+  server,
+}, { project }) => {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.file(ticket("Talked"));
+  workspace.file(ticket("Only mine"));
+  workspace.file(ticket("Whole"));
+  workspace.file(ticket("Part", { parent: 3 }));
+  workspace.file(ticket("Quiet"));
+  // A change of state alone, by an agent, lights nothing.
+  workspace.act(REPO, 5, { action: "promote" }, FOREMAN);
+  const line = (number: number) =>
+    workspace.tickets.find((one) => one.number === number)?.conversation_id ?? 0;
+  workspace.post(line(1), "A word from the Operator.", OPERATOR);
+  workspace.post(line(2), "Mine.", { kind: "human" });
+  workspace.post(line(4), "A word under the whole.", OPERATOR);
+
+  await page.goto("/");
+  await expect(dot(page, "Talked")).toHaveCount(1);
+  await expect(dot(page, "Only mine")).toHaveCount(0);
+  await expect(dot(page, "Quiet", "Ready")).toHaveCount(0);
+  await expect(dot(page, "Whole")).toHaveCount(1, { timeout: 5000 });
+  // The dot has no number in it, and it is said to a reader of the screen.
+  await expect(dot(page, "Talked")).toHaveAttribute("aria-hidden", "true");
+
+  // Another tab shows the same dot, and loses it along with this one.
+  const second = await page.context().newPage();
+  await second.goto("/");
+  await expect(dot(second, "Talked")).toHaveCount(1);
+
+  // Reading the ticket to its end sends the mark, and the board is looked at only once that has gone.
+  const marked = (id: number) =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        response.url().endsWith(`/conversations/${id}/read`),
+    );
+  const talked = workspace.tickets.find((one) => one.number === 1)?.conversation_id ?? 0;
+  const sent = marked(talked);
+  await column(page, "New").locator(".card-open", { hasText: "Talked" }).click();
+  await expect(heading(page)).toHaveText("#1 Talked");
+  await sent;
+  // On a phone the ticket takes the screen, so the board is back before its cards are looked at.
+  await page.goBack();
+  await expect(dot(page, "Talked")).toHaveCount(0);
+  await expect(dot(second, "Talked")).toHaveCount(0);
+  // A parent keeps its dot while a child has something unread, and loses it once that child is read.
+  await expect(dot(page, "Whole")).toHaveCount(1);
+  await page.getByRole("link", { name: "Open the tickets under #3" }).click();
+  const partSent = marked(line(4));
+  await column(page, "New").locator(".card-open", { hasText: "Part" }).click();
+  await expect(heading(page)).toHaveText("#4 Part");
+  await partSent;
+  await page.goBack();
+  await page.getByRole("link", { name: "All tickets" }).click();
+  await expect(dot(page, "Whole")).toHaveCount(0);
+  if (project.name === "phone") await expectToFit(page, "the board, with dots");
+  await second.close();
+});
+
+test("a parent keeps its dot when a child is closed while agents' talk in it is unread", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.file(ticket("Whole"));
+  workspace.file(ticket("Part", { parent: 1 }));
+  const part = workspace.tickets.find((one) => one.number === 2)?.conversation_id ?? 0;
+  workspace.post(part, "A word under the whole.", OPERATOR);
+  // The Foreman closes the child, and nobody has read what it said. The closed child is not on the board.
+  workspace.act(REPO, 2, { action: "close", reason: "dropped", text: "Dropped for now." }, FOREMAN);
+
+  await page.goto("/");
+  await expect(column(page, "New").locator(".card", { hasText: "Whole" })).toHaveCount(1);
+  await expect(dot(page, "Whole")).toHaveCount(1);
+});
+
 test("a ticket opens beside the board, and the board stays as it was", async ({ page, server }, {
   project,
 }) => {

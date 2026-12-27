@@ -15,6 +15,8 @@ interface Facts {
   open: OpenTicket | null;
   /** Whether tickets of every worksite are shown, so that each has to say which one it is in. */
   inEvery: boolean;
+  /** The conversations of the tickets that show a dot: something agents said that the person has not read. */
+  dots: ReadonlySet<number>;
 }
 
 /** Where a dragged card would land: before the card at `index` of a column. */
@@ -166,7 +168,7 @@ function Column({
 
 function Card({
   ticket,
-  facts: { board, open, inEvery },
+  facts: { board, open, inEvery, dots },
   above,
   below,
   isDragged,
@@ -202,6 +204,12 @@ function Card({
       <p class="card-head">
         {inEvery && <WorksiteMark worksite={worksite} size="small" />}
         <span>#{number}</span>
+        {dots.has(ticket.conversation_id) && (
+          <>
+            <span class="card-dot" aria-hidden="true" />
+            <span class="hidden">Something unread</span>
+          </>
+        )}
       </p>
       <a
         class="card-open"

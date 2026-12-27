@@ -658,7 +658,10 @@ export class Workspace {
       id,
       worksite,
       read_through,
-      unread: posts.filter((post) => post.id > read_through && post.author.kind !== "human").length,
+      // As the store counts it: a change of state is not unread, and neither is the person's own word.
+      unread: posts.filter(
+        (post) => post.id > read_through && post.author.kind !== "human" && post.change === null,
+      ).length,
       unanswered: 0,
     };
     if ("channel" in about) {

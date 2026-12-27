@@ -77,11 +77,26 @@ function Tickets({
   const { worksite, labels, under, closed } = board;
   // Named in full only when closed ones are wanted: the server leaves them out by itself.
   const answer = useQuery(queries.tickets({ worksite, ...(closed && { states: STATES }) }));
+  const talk = useQuery(queries.conversations()).data?.conversations ?? [];
 
   const held = answer.data?.tickets ?? [];
   const byKey = new Map(held.map((one) => [ticketKey(one.worksite, one.number), one]));
   const parentOf = ({ worksite, parent }: Ticket) =>
     parent === null ? undefined : byKey.get(ticketKey(worksite, parent));
+  // A dot, with no number, for a ticket that has something unread from agents, and for the parent of one that has. The
+  // dots look at every ticket, closed ones too: a closed child with unread talk still lights its parent.
+  const every = useQuery(queries.tickets({ worksite, states: STATES })).data?.tickets ?? [];
+  const everyByKey = new Map(every.map((one) => [ticketKey(one.worksite, one.number), one]));
+  const unread = new Set(
+    talk.filter((one) => one.kind === "ticket" && one.unread > 0).map((one) => one.id),
+  );
+  const dots = new Set<number>();
+  for (const one of every.filter((ticket) => unread.has(ticket.conversation_id))) {
+    dots.add(one.conversation_id);
+    const up =
+      one.parent === null ? undefined : everyByKey.get(ticketKey(one.worksite, one.parent));
+    if (up) dots.add(up.conversation_id);
+  }
   // A ticket under another is on that one's own board. A filter looks for it wherever it is, and one whose parent is
   // not here has no other place to be.
   const searches = labels.length > 0;
@@ -104,7 +119,12 @@ function Tickets({
             <Columns
               states={STATES.filter((state) => closed || state !== "closed")}
               tickets={tickets.filter(fits)}
-              facts={{ board, open, inEvery: worksite === null && worksites.length > 1 }}
+              facts={{
+                board,
+                open,
+                inEvery: worksite === null && worksites.length > 1,
+                dots,
+              }}
             />
           </>
         )}
