@@ -36,7 +36,8 @@ export type Route =
       closed: boolean;
       agents?: OpenAgents;
     }
-  | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber }
+  /** Beside the board, or on a page of its own with `alone`. */
+  | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber; alone?: true }
   | { view: "file"; worksite: WorksiteKey | null }
   | { view: "agents"; agent: AgentId | null }
   /** Without a tab it is the first one. */
@@ -88,7 +89,8 @@ export function parseRoute(hash: string): Route {
   }
   if (first === "tickets") {
     const number = count(second);
-    return number && worksite ? { view: "ticket", worksite, number } : UNKNOWN;
+    const alone = query.get("alone") === "1" ? { alone: true as const } : {};
+    return number && worksite ? { view: "ticket", worksite, number, ...alone } : UNKNOWN;
   }
   if (first === "settings" && second) {
     const tab = SETTINGS_TABS.find((one) => one === second);
@@ -130,7 +132,10 @@ export function hrefTo(route: KnownRoute): string {
   }
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
   if (route.view === "settings" && route.tab) path = `settings/${route.tab}`;
-  if (route.view === "ticket") path = `tickets/${route.number}`;
+  if (route.view === "ticket") {
+    path = `tickets/${route.number}`;
+    if (route.alone) query.set("alone", "1");
+  }
   if (route.view === "board") {
     for (const label of route.labels) query.append("label", label);
     if (route.under) query.set("under", `${route.under}`);
@@ -152,6 +157,9 @@ const behind = (): string[] => {
   const state: unknown = history.state;
   return Array.isArray(state) ? state : [];
 };
+
+/** The address that this one was reached from in this tab, if there is one. */
+export const cameFrom = (): string | undefined => behind().at(-1);
 
 /**
  * Closes what lies on top, to the address under it. Where that is behind this one in the history it goes back there, so
