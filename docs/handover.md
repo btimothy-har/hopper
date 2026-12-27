@@ -180,6 +180,8 @@ of about 100 MB, is left, since others may use it.
 
 ## Traps
 
+- **Claude Code on a Mac starts `caffeinate` and ends it when it sees fit,** so it is no sign of whether an agent was
+  left alone. Its tests name it to the rig with `comes_and_goes`. Do that for any such helper of an engine.
 - **Notify after the commit, and read the feed from the table.** Events sent from memory could arrive the wrong
   way round.
 - **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into
