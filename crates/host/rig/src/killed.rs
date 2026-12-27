@@ -1,7 +1,10 @@
 //! What a test started ends when the test is killed, which leaves it no time to clean up.
 
+use crate::by_hand::a_person_at_two_terminals;
 use crate::upgrade::{domain, has_service};
-use crate::{Binary, Rig, has_core, is_running, kill, kill_by, until, with_descendants};
+use crate::{
+    Binary, Rig, has_core, is_running, kill, kill_by, programs_in, until, with_descendants,
+};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -25,8 +28,24 @@ fn ends_with_its_input() {
 
 /// Starts one of the runs here that are to be killed. It says in this folder when it has `started`.
 fn start(run: &str, folder: &Path) -> Child {
+    start_as(false, run, folder)
+}
+
+/// A run that `is_deaf` ignores a hang-up, with all below it, unless one of them says otherwise: as one that was started
+/// under `nohup`.
+fn start_as(is_deaf: bool, run: &str, folder: &Path) -> Child {
     std::fs::create_dir_all(folder).expect("a folder");
-    Command::new(std::env::current_exe().expect("this test"))
+    let own = std::env::current_exe().expect("this test");
+    let mut command = if is_deaf {
+        let mut shell = Command::new("/bin/sh");
+        shell
+            .args(["-c", "trap '' HUP; exec \"$0\" \"$@\""])
+            .arg(own);
+        shell
+    } else {
+        Command::new(std::env::current_exe().expect("this test"))
+    };
+    command
         .args(["--exact", run])
         .env(FOLDER, folder)
         .stdin(Stdio::piped())
@@ -210,6 +229,91 @@ fn a_test_that_ends_while_its_core_restarts_leaves_nothing_that_starts_it_again(
         (after, left)
     });
     assert_eq!(left, [0, 25, 50, 75, 100].map(|after| (after, vec![])));
+}
+
+/// Only does something when the test below starts it, as the run that will be killed.
+#[test]
+fn the_run_with_a_person_at_its_terminals() {
+    let Some(folder) = std::env::var_os(FOLDER) else {
+        return;
+    };
+    ends_with_its_input();
+    let rig = Rig::new(Binary::WithTheFake, "fake", &[], Arc::new(())).expect("a core");
+    let server = rig.serve();
+    let _terminals = a_person_at_two_terminals(&rig, &server);
+    let both = rig.home.parent().expect("the folder of both");
+    let started = json!({"repository": rig.repository, "folders": [rig.folder, both]});
+    says_started(Path::new(&folder), &started);
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+/// The programs that work in one of these folders, or name one.
+fn programs_about(folders: &[PathBuf], repository: &Path) -> Vec<u32> {
+    let out = Command::new("ps")
+        .args(["-axwwo", "pid=,command="])
+        .output();
+    let out = String::from_utf8_lossy(&out.expect("run ps").stdout).into_owned();
+    let names_one = |line: &&str| {
+        let inside = |folder: &PathBuf| line.contains(&format!("{}/", folder.display()));
+        folders.iter().any(inside)
+    };
+    let pid = |line: &str| line.split_whitespace().next()?.parse().ok();
+    let mut found: Vec<u32> = out.lines().filter(names_one).filter_map(pid).collect();
+    let in_them = folders.iter().map(PathBuf::as_path).chain([repository]);
+    found.extend(in_them.flat_map(programs_in));
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+/// A person's terminal is in a process group of its own, so it goes on when the run's group is ended, as by a time limit.
+/// What it does then must not start a core again, once the rig has stopped its own.
+#[test]
+fn a_run_that_is_killed_with_a_person_at_its_terminals_leaves_no_core() {
+    if !has_core() {
+        return;
+    }
+    let folder = std::env::temp_dir().join(format!("hopper-typing-{}", std::process::id()));
+    let mut run = start_as(
+        true,
+        "killed::the_run_with_a_person_at_its_terminals",
+        &folder,
+    );
+    let started = started(&mut run, &folder);
+    let folders: Vec<PathBuf> = serde_json::from_value(started["folders"].clone()).expect("paths");
+    let repository: PathBuf =
+        serde_json::from_value(started["repository"].clone()).expect("a path");
+
+    let group = format!("-{}", run.id());
+    let killed = Command::new("kill")
+        .args(["-s", "KILL", "--", &group])
+        .status();
+    assert!(killed.expect("run kill").success());
+    run.wait().expect("wait");
+    std::fs::remove_dir_all(&folder).expect("clean up");
+
+    let is_there = || {
+        folders
+            .iter()
+            .filter(|path| path.exists())
+            .collect::<Vec<_>>()
+    };
+    let end = Instant::now() + Duration::from_secs(30);
+    while !is_there().is_empty() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // What is started late takes a moment to be there.
+    std::thread::sleep(Duration::from_secs(5));
+    let left = programs_about(&folders, &repository);
+    let kept: Vec<PathBuf> = is_there().into_iter().cloned().collect();
+    // A failure leaves nothing behind either.
+    if !left.is_empty() {
+        kill(&with_descendants(left.clone()));
+    }
+    for path in &kept {
+        let _ = std::fs::remove_dir_all(path);
+    }
+    assert_eq!((left, kept), (vec![], vec![]), "what the run left");
 }
 
 /// Only does something when the test below starts it, as the run that will be killed.

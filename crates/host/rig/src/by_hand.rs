@@ -11,8 +11,7 @@ const READY: &[&str] = &["idle", "done"];
 
 /// Runs a command as a person does, in a terminal of theirs. That one belongs to no core, and names another one.
 ///
-/// When only the test is killed, an `open` may go on for up to half a minute: that is how long it lets the server and the
-/// terminals disagree. It then ends by itself, and with no server there is nothing that it could start.
+/// It ends with the test, however that ends, since the terminal closes then.
 fn types(rig: &Rig, folder: &Path, args: &[&str]) -> Terminal {
     runs(rig, folder, &rig.program.display().to_string(), args)
 }
@@ -280,6 +279,23 @@ pub fn leaves_the_mode(rig: &Rig) {
     let said = ends(&mut terminal);
     assert!(said.contains("brings you back"), "{said}");
     assert!(said.contains("mode kept"), "{said}");
+}
+
+/// A person with two terminals: one that is on the Foreman, and one that the gate holds back before its `attach`. They
+/// last as long as what this answers with.
+#[cfg(test)]
+pub(crate) fn a_person_at_two_terminals(rig: &Rig, server: &crate::Server) -> [Terminal; 2] {
+    let gate = Gate::new(rig);
+    let mut attached = types(rig, &rig.repository, &["open"]);
+    let id = until("the floor", || {
+        let all = server.get("/api/v1/agents");
+        Some(all["agents"][0]["person"]["agent_id"].as_str()?.to_owned())
+    });
+    has_it_say(&mut attached, &server.agent(&id), "typed");
+    gate.shut();
+    let held = types(rig, &rig.repository, &["open"]);
+    gate.holds();
+    [attached, held]
 }
 
 /// Stands in for Herdr's app. Every terminal has a tab in one workspace, and what it is told ends up in a file.
