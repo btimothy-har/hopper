@@ -12,8 +12,8 @@ use hopper_engine::{Role, tools as offered};
 use hopper_protocol::{Agent, Blueprint, JobRef, Person, Ticket};
 use hopper_store::{EntrySearch, Store, StoreError, TicketFilter};
 
-const BEFORE: &str = "Your conversation was shortened, or goes on in a new session. This is how things stand now, by \
-                      Hopper's records. Where you remember it differently, this is right.";
+const BEFORE: &str =
+    "This is how things stand now. Where you remember it differently, this is right.";
 const AFTER_FOREMAN: &str = "What the person settled is in the tickets and the notes. Read a ticket again before you act on it.";
 const AFTER_OPERATOR: &str = "Read your ticket and its posts again before you go on.";
 
@@ -44,7 +44,7 @@ pub(super) fn of(app: &App, running: &Running) -> Result<Option<String>, ApiErro
     Ok((!both.is_empty()).then(|| both.join("\n\n")))
 }
 
-const IN_CHANNELS: &str = "What the person and the Foremen of this worksite said in its channels, as a model summed it up. The newest \
+const IN_CHANNELS: &str = "What the person and the Foremen of this worksite said in its channels, summed up. The newest \
      posts are not in it: read_posts shows them, and opens any other by its number.";
 
 /// The summaries of the channels, for a foreman. An operator talks in tickets.
@@ -320,15 +320,15 @@ fn stands(stage: &Stage) -> &'static str {
 fn held_because(reason: &Reason) -> String {
     match reason {
         Reason::Declined => {
-            "held, because its operator declined what the checker wants fixed".into()
+            "held, because its Operator declined what the Checker wants fixed".into()
         }
         Reason::NotSettled => {
-            "held, because the checker still finds something after several looks".into()
+            "held, because the Checker still finds something after several looks".into()
         }
         Reason::CheckFailed { why } => format!("held, because the check gave no result: {why}"),
-        Reason::NotChecked { .. } => "held, because the checker could not check all of it".into(),
+        Reason::NotChecked { .. } => "held, because the Checker could not check all of it".into(),
         Reason::ChangeAsked { .. } => {
-            "held, because its operator wants to change the blueprint".into()
+            "held, because its Operator wants to change the blueprint".into()
         }
     }
 }

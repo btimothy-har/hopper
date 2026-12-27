@@ -47,28 +47,26 @@ pub fn notices(before: &Blueprint, after: &Blueprint, by: Mover, job: &str, text
         (Mover::Judge(judge, verdict), _) => {
             let who = match judge {
                 Judge::Person => "The person",
-                Judge::Foreman => "The foreman",
+                Judge::Foreman => "The Foreman",
             };
             let did = match verdict {
                 Verdict::Continue => "had the blueprint go on",
                 Verdict::Approve => "approved",
                 Verdict::Refuse => "refused",
             };
-            let said = if text.is_empty() {
-                String::new()
-            } else {
-                format!(" They said:\n\n{text}\n\n")
-            };
-            Some(format!("{who} {did} at step {number}.{said} {next}"))
+            Some(match text {
+                "" => format!("{who} {did} at step {number}. {next}"),
+                text => format!("{who} {did} at step {number}:\n\n{text}\n\n{next}"),
+            })
         }
     };
     let foreman = match &after.stage {
         Stage::Held { because, .. } => {
             let why = match because {
                 Reason::Declined => {
-                    "its operator will not fix something that the checker says must be. ".to_owned()
+                    "its Operator will not fix something that the Checker says must be. ".to_owned()
                 }
-                Reason::NotSettled => "the checker still finds something wrong. ".to_owned(),
+                Reason::NotSettled => "the Checker still finds something wrong. ".to_owned(),
                 Reason::CheckFailed { .. } => {
                     let checks = after.open_step().map(|at| &after.steps[at].checks);
                     match checks.and_then(|checks| runs::lasted(checks.last()?)) {
@@ -82,13 +80,13 @@ pub fn notices(before: &Blueprint, after: &Blueprint, by: Mover, job: &str, text
                         format!("\n- {}: {}", short(&one.criterion), short(&one.missing))
                     });
                     format!(
-                        "the checker found nothing wrong, but could not check this, and says what was \
+                        "the Checker found nothing wrong, but could not check this, and says what was \
                          missing:\n{}\n\n",
                         what.collect::<String>()
                     )
                 }
                 Reason::ChangeAsked { .. } => {
-                    "its operator asks to change what it is measured by. ".to_owned()
+                    "its Operator asks to change what it is measured by. ".to_owned()
                 }
             };
             Some(format!(
@@ -105,7 +103,7 @@ pub fn notices(before: &Blueprint, after: &Blueprint, by: Mover, job: &str, text
 pub fn stop_notice(judge: Judge, why: &str) -> String {
     let who = match judge {
         Judge::Person => "The person",
-        Judge::Foreman => "The foreman",
+        Judge::Foreman => "The Foreman",
     };
     format!("{who} stopped your blueprint. Go on without it, unless this says otherwise:\n\n{why}")
 }

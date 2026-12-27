@@ -883,6 +883,38 @@ fn a_subagent_is_told_of_its_own_edits() {
 }
 
 #[test]
+fn only_a_foreman_has_the_skill_for_merging() {
+    for (role, has_it) in [(Role::Foreman, true), (Role::Operator, false)] {
+        let Some((mut rig, model)) = support::set_up(&json!({})) else {
+            return;
+        };
+        rig.role = role;
+        let load = call("Skill", json!({"skill": "hopper-foreman:merging"}));
+        let (_run, _, entries) = play(rig, &Script::then_say([load], "Done."));
+        assert_eq!(returned(&entries)[0].1, !has_it, "{role:?}: {entries:?}");
+        let requests = model.requests();
+        let last = requests[requests.len() - 1].to_string();
+        assert_eq!(last.contains("# Merging"), has_it, "{role:?}: {last}");
+        assert_eq!(
+            last.contains("- hopper-foreman:merging"),
+            has_it,
+            "{role:?}: {last}"
+        );
+        for name in [
+            "writing-tests",
+            "pull-request",
+            "publishing",
+            "browser-checks",
+        ] {
+            assert!(
+                last.contains(&format!("- hopper:{name}")),
+                "{role:?}, {name}: {last}"
+            );
+        }
+    }
+}
+
+#[test]
 fn an_agent_looks_up_the_skills() {
     let Some((rig, model)) = support::set_up(&json!({})) else {
         return;
