@@ -27,7 +27,7 @@ turn a skip into a failure, or run what is skipped without them:
 
 | Job | On | Runs |
 | --- | --- | --- |
-| `linux-rust` | Linux | `make check-rust`: layout, the decisions, format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
+| `linux-rust` | Linux | `make check-rust`: layout, the decisions, the test of the release notes (`scripts/release-notes.test.mjs`), format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
 | `linux-web` | Linux | `make check-web`: the web app, with its browser tests also against the built server, and the adapters |
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
 | `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
