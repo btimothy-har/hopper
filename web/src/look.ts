@@ -38,8 +38,44 @@ export function chooseLook(name: LookName, step: string): void {
   }
 }
 
+const PANEL_WIDTH = "hopper:panel-width";
+
+/** The width of the panels on the right in rem, or null where this browser chose none. */
+function chosenPanelWidth(): number | null {
+  try {
+    const held = Number(localStorage.getItem(PANEL_WIDTH));
+    return Number.isFinite(held) && held > 0 ? held : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Shows a width without keeping it, as while the edge is dragged. Null is the usual width of each panel. */
+export function showPanelWidth(rem: number | null): void {
+  const root = document.documentElement;
+  if (rem === null) {
+    delete root.dataset.panelWidth;
+    root.style.removeProperty("--panel-width");
+  } else {
+    root.dataset.panelWidth = "chosen";
+    root.style.setProperty("--panel-width", `${Math.max(0, rem)}rem`);
+  }
+}
+
+/** Counts at once, as the looks do. */
+export function choosePanelWidth(rem: number | null): void {
+  showPanelWidth(rem);
+  try {
+    if (rem === null) localStorage.removeItem(PANEL_WIDTH);
+    else localStorage.setItem(PANEL_WIDTH, `${Math.round(rem * 100) / 100}`);
+  } catch {
+    // It stays as it is on this page.
+  }
+}
+
 export function applyLook(): void {
   for (const name of Object.keys(LOOKS) as LookName[]) {
     document.documentElement.dataset[name] = chosenLook(name);
   }
+  showPanelWidth(chosenPanelWidth());
 }

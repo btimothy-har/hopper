@@ -6,6 +6,7 @@ import { Unread } from "../ui/bits";
 import { Toggle } from "../ui/Dialog";
 import { AgentsIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
+import { PanelEdge } from "../ui/PanelEdge";
 import { usePhone } from "../ui/phone";
 import { Page } from "../ui/Shell";
 import type { AgentId, WorksiteKey } from "../wire";
@@ -133,6 +134,7 @@ export function AgentsPanel({ worksite, panel }: { worksite: WorksiteKey | null;
     // biome-ignore lint/a11y/noStaticElementInteractions: it only changes where the way back inside leads
     // biome-ignore lint/a11y/useKeyWithClickEvents: a key on a link is a click
     <div class="beside agents-panel" hidden={!panel.seen} onClick={panel.backed}>
+      <PanelEdge />
       {panel.agent ? (
         <OneAgent
           key={panel.agent}
