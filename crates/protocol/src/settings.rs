@@ -19,8 +19,8 @@ pub struct ModelChoice {
     pub effort: Option<String>,
 }
 
-/// What one engine works with in each role. What is left out the engine decides, but the summary of a channel takes what
-/// `foreman` says. A level of a job takes nothing from another level.
+/// What one engine works with in each role. What is left out the engine decides, but a job of level high or low takes what
+/// `job_default` says, and the summary of a channel what `foreman` says.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ModelsChoice {
