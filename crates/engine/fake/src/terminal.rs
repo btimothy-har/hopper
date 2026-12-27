@@ -68,11 +68,18 @@ impl Terminal {
         let (ours, theirs) = open();
         let side = || Stdio::from(theirs.try_clone().expect("a second handle"));
         let mut program = std::process::Command::new(&command.program);
-        // SAFETY: `signal` may be called between fork and exec, and touches no memory. A shell has what it runs in the
-        // background ignore this one, tests too, and nobody's terminal starts like that.
+        // SAFETY: `signal`, `setsid` and this `ioctl` may be called between fork and exec, and touch no memory. A shell has
+        // what it runs in the background ignore an interrupt, tests too, and nobody's terminal starts like that.
         unsafe {
             program.pre_exec(|| {
                 libc::signal(libc::SIGINT, libc::SIG_DFL);
+                // A run under `nohup` hands this down as ignored.
+                libc::signal(libc::SIGHUP, libc::SIG_DFL);
+                // A session of its own with this as its terminal, as a person's has. What runs in it then hears when the
+                // terminal closes, also when the test is killed, and does not go on to start what nobody would stop.
+                if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
                 Ok(())
             });
         }
@@ -86,7 +93,6 @@ impl Terminal {
             .stdin(side())
             .stdout(side())
             .stderr(side())
-            .process_group(0)
             .spawn()
             .unwrap_or_else(|error| panic!("{}: {error}", command.program));
         let keys = File::from(ours);
@@ -131,7 +137,7 @@ impl Terminal {
         }
     }
 
-    /// What Ctrl+C does in a person's terminal. This one controls no process, so the key alone would do nothing.
+    /// What Ctrl+C does in a person's terminal, also while that hands on keys as they are pressed.
     #[allow(unsafe_code)]
     pub fn interrupt(&mut self) {
         let group = libc::pid_t::try_from(self.child.id()).expect("a process id");
