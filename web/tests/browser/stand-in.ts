@@ -23,7 +23,7 @@ const STATUS: Record<ErrorKind, number> = {
   internal: 500,
 };
 
-/** Thrown by a route to refuse, as `docs/api.md` describes. */
+/** Thrown by a route to refuse, as `references/api.md` describes. */
 export class Refused extends Error {
   constructor(
     readonly kind: ErrorKind,
@@ -40,7 +40,7 @@ export interface Call {
   body: unknown;
 }
 
-/** Answers like the server in `docs/api.md`, from memory. What it holds outlives `stop`, as a database would. */
+/** Answers like the server in `references/api.md`, from memory. What it holds outlives `stop`, as a database would. */
 export class StandIn {
   /** Every request to the API, as `GET /api/v1/me`. */
   readonly calls: string[] = [];

@@ -74,7 +74,7 @@ one mechanism then covers every engine, and a person can still look inside.
 ## The engine contract
 
 Hopper supports Claude Code and omp alike. A scripted fake engine is for the tests (`crates/engine/fake`).
-[The engines' text](../docs/engines.md) has what a running session says to the server.
+[The engines' text](engines.md) has what a running session says to the server.
 
 The recipe implements `Engine` (`crates/engine/src/contract.rs`) and is linked into the binary. It is a small crate in
 the engine's own folder, and outside that folder only the crate's name says which engine it is.
@@ -135,7 +135,7 @@ has, the person's plugins and a person who is signed out.
 
 An empty cell means that nothing is written here about that stop for that engine, and not that there is none. In omp's
 column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS, and [the headless
-proof](../docs/headless-proof.md) has what happened.
+proof](headless-proof.md) has what happened.
 
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow
 keys.

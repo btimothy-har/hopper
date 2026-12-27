@@ -1,4 +1,4 @@
-//! Every route. `docs/api.md` describes them.
+//! Every route. `references/api.md` describes them.
 
 use crate::answer::{ApiError, Asked, Body, Number, Reason, Which};
 use crate::crew::Crew;
