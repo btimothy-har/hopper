@@ -340,6 +340,11 @@ impl Engine for Recipe {
         })
     }
 
+    /// What it makes for a subagent is a repository of its own, and no worktree.
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         transcript::read(Path::new(&conversation.0), from)
     }

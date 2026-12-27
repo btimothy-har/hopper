@@ -7,7 +7,7 @@ use hopper_engine::{
 use serde_json::Value;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Starts the program of this crate as if it were an engine.
 #[derive(Debug, Clone)]
@@ -85,6 +85,10 @@ impl Engine for Fake {
                 (KEY_VARIABLE.to_owned(), launch.key.reveal().to_owned()),
             ],
         })
+    }
+
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
     }
 
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {

@@ -252,7 +252,7 @@ fn a_closed_copy_takes_its_branch_along_only_when_the_work_has_landed() {
             .expect("a copy")
     };
     let close = |copy: &WorkingCopy, ours: bool| {
-        case.with(|ctx, repository| close_copy(ctx, repository, copy, &|_| ours))
+        case.with(|ctx, repository| close_copy(ctx, repository, copy, &|_| ours, &|_| None))
     };
     let open = make();
     commit_file(&open.path, "a.txt", "not there");
@@ -299,7 +299,7 @@ fn a_copy_stays_while_another_worktree_is_inside_it() {
     ]);
     fs::write(inner.join("open.txt"), "open").expect("writes");
     let (removed, deleted) =
-        case.with(|ctx, repository| close_copy(ctx, repository, &copy, &|_| true));
+        case.with(|ctx, repository| close_copy(ctx, repository, &copy, &|_| true, &|_| None));
     assert!(
         removed.kept && removed.line.contains("is inside it"),
         "{}",
