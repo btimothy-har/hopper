@@ -1,5 +1,5 @@
 use crate::server::Agent;
-use crate::{Rig, Server, kill, lasting_programs_in, programs_in, until};
+use crate::{Rig, Server, kill, programs_in, until};
 use hopper_fake_engine::{Script, Step};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -33,14 +33,17 @@ pub fn phase_2(rig: &Rig) {
             scope.spawn(move || job.answers(&hello(n)));
         }
     });
-    let running: Vec<Vec<u32>> = folders.iter().map(|f| lasting_programs_in(f)).collect();
-    assert!(running.iter().all(|pids| !pids.is_empty()), "{running:?}");
+    let running: Vec<_> = folders.iter().map(|f| rig.lasting_programs(f)).collect();
+    assert!(
+        running.iter().all(|its| !its.staying.is_empty()),
+        "{running:?}"
+    );
 
     // The first has work that nobody saved, the second dies, and the third is busy when the server dies.
     let unsaved = Step::Write(folders[0].join("unsaved.txt"));
     jobs[0].tell(&Script::then_say([unsaved], "written"));
     jobs[0].said_once("written");
-    kill(&running[1]);
+    kill(&running[1].all);
     let ended = until("the end", || {
         let now = jobs[1].now();
         now["why"].as_str().map(str::to_owned)
@@ -50,7 +53,7 @@ pub fn phase_2(rig: &Rig) {
     jobs[2].progress(busy, "taken");
     server.kill();
     // The fourth dies while nobody looks.
-    kill(&running[3]);
+    kill(&running[3].all);
     // Long enough for the turn to end with nobody there to hear it.
     thread::sleep(Duration::from_secs(4));
 
@@ -62,8 +65,8 @@ pub fn phase_2(rig: &Rig) {
     });
     for n in [0, 2, 4] {
         jobs[n].reaches(READY);
-        let now = lasting_programs_in(&folders[n]);
-        assert_eq!(now, running[n], "it was left alone");
+        let now = rig.lasting_programs(&folders[n]);
+        assert_eq!(now.staying, running[n].staying, "it was left alone");
         jobs[n].answers(&format!("still here, {}", NAMES[n]));
     }
     server.agent(&floor_id(&server)).answers("the floor too");
