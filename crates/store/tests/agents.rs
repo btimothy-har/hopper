@@ -175,6 +175,7 @@ fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
         session: session.clone(),
         started_at: 30,
         opened,
+        stopping: None,
     };
     assert_eq!(agent(&store, 1).run, running(false));
     // It says which conversation it is in more than once, and only the first time makes it another state.
@@ -223,6 +224,21 @@ fn an_agent_that_the_person_stopped_stays_so_until_it_runs_again() {
     start(&store, 1, &id);
     let lead = store.caller_for_agent(&floor_agent(1)).expect("a caller");
     assert_eq!(refused(&lead), Forbidden);
+    let asked = |caller: &Caller| store.stop_asked(caller, &id, "what runs");
+    assert!(asked(&lead).is_err());
+    let stopping = || match agent(&store, 1).run {
+        Run::Running { stopping, .. } => stopping,
+        other => panic!("not running: {other:?}"),
+    };
+    assert_eq!(stopping(), None);
+    let times = announced(&store, &id, || {
+        asked(&Human).expect("asked");
+        assert_eq!(stopping().as_deref(), Some("what runs"));
+        store.stop_failed(&id).expect("taken back");
+        assert_eq!(stopping(), None);
+        asked(&Human).expect("asked again");
+    });
+    assert_eq!(times, 0, "nothing that anybody sees");
 
     let number = ready(&store, "work");
     moved(&store, &operator(1), number, TicketAction::Claim);
@@ -237,10 +253,12 @@ fn an_agent_that_the_person_stopped_stays_so_until_it_runs_again() {
     store.agent_ended(&id, "late news", 50).expect("late");
     assert_eq!(agent(&store, 1).run, stopped);
     assert_eq!(refused(&Human), Conflict, "it does not run");
+    assert!(asked(&Human).is_err());
 
     let again = store.run_again(&Human, &id, 60).expect("again");
     assert_eq!(again.run, Run::Preparing);
     start(&store, 2, &id);
+    assert_eq!(stopping(), None, "that was of the session before");
     store.agent_ended(&id, "it crashed", 70).expect("end");
     assert!(matches!(agent(&store, 1).run, Run::Ended { .. }));
 }

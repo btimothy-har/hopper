@@ -165,6 +165,10 @@ date. When a choice is reversed, the old file keeps its words:
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
 - 119. [A leash starts before its program](119-a-leash-starts-before-its-program.md)
 
+### crates/host/rig
+
+- 120. [Nothing builds while tests run side by side](120-nothing-builds-while-tests-run-side-by-side.md)
+
 ### crates/host/src/git
 
 - 31. [A working copy gets its branch last](031-a-working-copy-gets-its-branch-last.md)
@@ -271,6 +275,10 @@ date. When a choice is reversed, the old file keeps its words:
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
+
+### scripts
+
+- 120. [Nothing builds while tests run side by side](120-nothing-builds-while-tests-run-side-by-side.md)
 
 ### web
 

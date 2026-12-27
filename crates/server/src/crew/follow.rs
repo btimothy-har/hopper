@@ -2,7 +2,7 @@
 //!
 //! How an agent is comes from what holds the terminals. No clock here ends an agent or says that it failed.
 
-use super::{Crew, Sight, lock, session_of, since, why_it_ended};
+use super::{Crew, Sight, lock, session_of, since, stopping, why_it_ended};
 use crate::machine::Watching;
 use crate::now;
 use hopper_domain::blueprints::Stage;
@@ -53,6 +53,7 @@ impl Crew {
             }
             if checked.elapsed() >= LOOK_AROUND {
                 checked = Instant::now();
+                self.finish_stops();
                 let _ = self.tell_of_stopped(now());
                 let _ = self.remind_foremen(now());
                 let _ = self.refresh_floors(now());
@@ -145,6 +146,7 @@ impl Crew {
                     }
                 }
                 self.end_strangers(&live, &records);
+                self.finish_stops();
                 self.announce_all()
             }
         }
@@ -188,7 +190,8 @@ impl Crew {
         let Ok(record) = self.store.agent(agent) else {
             return;
         };
-        if session_of(&record) != Some(session) {
+        // One that is being stopped is gone because of that, whoever finishes it.
+        if session_of(&record) != Some(session) || stopping(&record).is_some() {
             return;
         }
         let Ok(there) = self.machine.list() else {
@@ -238,6 +241,9 @@ impl Crew {
 
     /// The state that a running operator has been in for long enough to say something about it.
     fn lasting(&self, record: &AgentRecord, at: i64) -> Option<State> {
+        if stopping(record).is_some() {
+            return None;
+        }
         let seen = lock(&self.sight).of(session_of(record)?).cloned()?;
         let is_operator = matches!(record.person, Person::Operator { .. });
         (is_operator && has_lasted(since(&seen), at)).then_some(seen.state)

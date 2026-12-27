@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use hopper_rig::{
-    AfterStop, Binary, Rig, leaves_the_mode, off_the_disk, server_tests, two_engines,
+    AfterStop, Binary, Rig, dies_in_a_stop, leaves_the_mode, off_the_disk, server_tests,
+    two_engines,
 };
 
 fn rig() -> Option<(Rig, ())> {
@@ -30,5 +31,12 @@ fn a_persons_terminal_has_its_own_mode_again_after_ctrl_c_and_after_leaving() {
 fn agents_of_one_server_stay_on_the_engine_they_began_with() {
     if let Some((rig, ())) = rig() {
         two_engines(&rig, "fake");
+    }
+}
+
+#[test]
+fn a_stop_that_its_server_did_not_live_to_finish_is_finished_by_the_next_one() {
+    if let Some((rig, ())) = rig() {
+        dies_in_a_stop(&rig);
     }
 }

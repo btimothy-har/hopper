@@ -7,8 +7,10 @@
 mod apart;
 #[cfg(test)]
 mod apart_tests;
+mod built;
 mod by_hand;
 mod comes_back;
+mod dies_in_a_stop;
 mod guards;
 mod keeper;
 #[cfg(test)]
@@ -28,8 +30,10 @@ mod two_engines;
 mod upgrade;
 
 pub use apart::{Apart, Program};
+pub use built::example;
 pub use by_hand::{by_hand, in_a_workspace, leaves_the_mode};
 pub use comes_back::comes_back;
+pub use dies_in_a_stop::dies_in_a_stop;
 pub use guards::guards;
 pub use keeper::Keeper;
 pub use off_the_disk::off_the_disk;
@@ -44,17 +48,16 @@ pub use upgrade::upgrade;
 use hopper_fake_engine::real::is_required;
 use serde_json::json;
 use std::any::Any;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// For anything that is meant to happen. Generous, since a busy machine is slow and a failure is rare.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
-/// What to ask cargo for: `--bin hopper`, or the example with the fake engine.
+/// Which program a rig runs: the one that ships, or the example with the fake engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Binary {
     AsItShips,
@@ -89,57 +92,15 @@ macro_rules! server_tests {
     };
 }
 
-/// `target/debug` or `target/release`. How deep a test's own program lies below it differs between versions of cargo.
-fn profile_folder() -> PathBuf {
-    let own = std::env::current_exe().expect("this test's path");
-    let name = if cfg!(debug_assertions) {
-        "debug"
-    } else {
-        "release"
-    };
-    let mut above = own.ancestors();
-    let found = above.find(|folder| folder.file_name().is_some_and(|its| its == name));
-    found.expect("the profile's folder").to_owned()
-}
-
 impl Binary {
-    /// Built once for all tests of a process. Cargo puts the file there anew each time, and a test that starts it just
-    /// then would find none.
+    /// `HOPPER_TEST_BINARY` names one to take in place of the program as it ships, such as a release.
     fn path(self) -> PathBuf {
-        static BUILT: Mutex<BTreeMap<Binary, PathBuf>> = Mutex::new(BTreeMap::new());
-        let mut built = BUILT.lock().expect("no build failed");
-        built.entry(self).or_insert_with(|| self.build()).clone()
-    }
-
-    /// Names one that is there already, so that it is not built. For the program as it ships that may be a release.
-    fn ready(self) -> &'static str {
         match self {
-            Self::AsItShips => "HOPPER_TEST_BINARY",
-            Self::WithTheFake => "HOPPER_TEST_WITH_FAKE",
+            Self::AsItShips => {
+                std::env::var_os("HOPPER_TEST_BINARY").map_or_else(built::hopper, PathBuf::from)
+            }
+            Self::WithTheFake => example("fake-hopper"),
         }
-    }
-
-    /// Builds it, since cargo builds no binary of another crate for a test, and answers with its path.
-    fn build(self) -> PathBuf {
-        if let Some(ready) = std::env::var_os(self.ready()) {
-            return ready.into();
-        }
-        let profile = profile_folder();
-        let (what, path): (&[&str], _) = match self {
-            Self::AsItShips => (&["--bin", "hopper"], "hopper"),
-            Self::WithTheFake => (&["--examples"], "examples/fake-hopper"),
-        };
-        let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or("cargo".into()));
-        cargo
-            .args(["build", "--quiet", "--locked", "-p", "hopper"])
-            .args(what)
-            .arg("--target-dir")
-            .arg(profile.parent().expect("the target folder"));
-        if !cfg!(debug_assertions) {
-            cargo.arg("--release");
-        }
-        assert!(cargo.status().expect("run cargo").success());
-        profile.join(path)
     }
 }
 
@@ -215,7 +176,7 @@ impl Rig {
         let engines = json!({"foreman": engine, "operator": engine, "checker": engine});
         let settings = json!({"port": port.number(), "engines": engines}).to_string();
         // Not in a temporary folder, where every agent may write.
-        let lasting = profile_folder()
+        let lasting = built::profile_folder()
             .with_file_name("tmp")
             .join(folder.file_name().expect("a name"));
         let [home, repository] = ["home", "repository"].map(|name| {

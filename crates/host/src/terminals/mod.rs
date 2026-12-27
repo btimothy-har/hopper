@@ -285,19 +285,52 @@ impl Terminals {
         }
     }
 
+    /// What runs of a session now, for [`Self::end_noted`]. Nothing when its program has ended.
+    pub fn note(&self, session: &SessionId) -> Result<String, TerminalError> {
+        let mut line = self.connect()?;
+        let terminal = self.find(&mut line, session)?;
+        let runs = terminal.filter(|terminal| !terminal.has_ended());
+        let below = match runs.and_then(|terminal| terminal.pid) {
+            Some(pid) => Tree::of(pid).map_err(TerminalError::NotSeenToTheEnd)?,
+            None => Tree::default(),
+        };
+        Ok(below.to_text())
+    }
+
+    /// Ends a session as [`Self::end`] does, with what was noted of it before, also by a process that is gone. What it
+    /// ends beside that descends from what was noted: it takes no look of its own at the program.
+    pub fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError> {
+        let below = Tree::from_text(noted).map_err(TerminalError::NotSeenToTheEnd)?;
+        self.left().entry(session.clone()).or_default().add(below);
+        self.end_with(session, |_| {
+            let mut below = self.left().get(session).cloned().unwrap_or_default();
+            below.follow()?;
+            Ok(below)
+        })
+    }
+
     /// Ends a session with all that runs below its program, and forgets its terminal. Ending one that is not there is
     /// fine, so this can be repeated.
     ///
     /// The core ends the program alone, and an engine starts commands that no signal to it reaches. What has let go of
     /// its parent and of its session before this looks is not found, and goes on. So does whoever calls this from below.
     pub fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
+        self.end_with(session, Tree::of)
+    }
+
+    fn end_with(
+        &self,
+        session: &SessionId,
+        // Asked right before the program is ended.
+        look: impl Fn(libc::pid_t) -> Result<Tree, String>,
+    ) -> Result<(), TerminalError> {
         let mut line = self.connect()?;
         let terminal = self.find(&mut line, session)?;
         if let Some(terminal) = &terminal
             && !terminal.has_ended()
         {
             if let Some(pid) = terminal.pid {
-                let below = Tree::of(pid).map_err(TerminalError::NotSeenToTheEnd)?;
+                let below = look(pid).map_err(TerminalError::NotSeenToTheEnd)?;
                 self.left().entry(session.clone()).or_default().add(below);
             }
             let asked = json!({ "terminal": terminal.address });

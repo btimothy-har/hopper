@@ -1,8 +1,8 @@
-.PHONY: check check-rust check-web layout decisions fmt lint test test-side-by-side web adapter engines wire build release linux linux-clean
+.PHONY: check check-rust check-web layout decisions scripts fmt lint test test-side-by-side web adapter engines wire build release linux linux-clean
 
 # What CI runs on Linux, in a job for each half.
 check: check-rust check-web
-check-rust: layout decisions fmt lint test
+check-rust: layout decisions scripts fmt lint test
 check-web: web adapter
 
 # Only the boundaries between the folders.
@@ -14,16 +14,21 @@ decisions:
 	node scripts/decisions.mjs check
 	node --test scripts/decisions.test.mjs
 
+# The test of what runs the tests side by side, without a build.
+scripts:
+	node --test scripts/test-side-by-side.test.mjs
+
 fmt:
 	cargo fmt --all --check
 
 lint:
 	cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
+# Cargo builds every program that a test starts before it runs the first test, so the tests build none.
 test:
-	cargo test --locked --workspace --all-features
+	HOPPER_TEST_ALL_BUILT=1 cargo test --locked --workspace --all-features
 
-# The same tests with the slow programs at once. CI runs it on macOS.
+# The same tests with the slow programs at once, without cargo once all is built. CI runs it on macOS.
 test-side-by-side:
 	./scripts/test-side-by-side.sh
 
