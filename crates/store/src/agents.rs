@@ -32,6 +32,8 @@ pub enum Run {
         started_at: i64,
         /// Its adapter has called.
         opened: bool,
+        /// What ran of it when the person asked to stop it, as the machine noted it. Nothing when they did not.
+        stopping: Option<String>,
     },
     Ended {
         why: String,
@@ -65,7 +67,7 @@ SELECT a.id, d.worksite, c.id,
     b.copy_path, b.copy_branch, b.copy_base, b.copy_subfolder,
     COALESCE(b.closed_at, d.ended_at), a.closed_note,
     s.id, s.started_at, s.opened_at IS NOT NULL,
-    a.ended_why, a.ended_at, b.level, a.stopped_at
+    a.ended_why, a.ended_at, b.level, a.stopped_at, s.stopping
 FROM agents a
 JOIN floors d ON d.id = a.floor_id
 JOIN conversations c ON c.agent_id = a.id
@@ -97,6 +99,7 @@ fn run(r: &Row<'_>) -> Result<Run> {
             session: stored::session_id(&session)?,
             started_at: r.get(10)?,
             opened: r.get(11)?,
+            stopping: r.get(16)?,
         });
     }
     if let Some(at) = r.get(15)? {
@@ -304,16 +307,34 @@ impl Store {
         })
     }
 
+    /// Notes that the person asked to stop an agent, with what runs of it, before anything of it is ended. It still
+    /// counts as running, and nobody is told.
+    pub fn stop_asked(&self, caller: &Caller, agent: &AgentId, runs: &str) -> Result<()> {
+        self.write(|tx| {
+            may_stop(tx, caller, agent)?;
+            tx.execute(
+                "UPDATE sessions SET stopping = ?2 WHERE agent_id = ?1 AND ended_at IS NULL",
+                params![agent.as_str(), runs],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Takes that back, since the agent could not be stopped and runs on.
+    pub fn stop_failed(&self, agent: &AgentId) -> Result<()> {
+        self.write(|tx| {
+            tx.execute(
+                "UPDATE sessions SET stopping = NULL WHERE agent_id = ?1 AND ended_at IS NULL",
+                [agent.as_str()],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Notes that the person stopped an agent that ran, and ends its session and credential.
     pub fn stop_agent(&self, caller: &Caller, agent: &AgentId, now: i64) -> Result<()> {
         self.write(|tx| {
-            if !matches!(caller, Caller::Human) {
-                return Err(Refusal::forbidden("only the person stops an agent").into());
-            }
-            let record = one(tx, agent)?;
-            if !matches!(record.run, Run::Running { .. }) {
-                return Err(Refusal::conflict("that agent does not run").into());
-            }
+            let record = may_stop(tx, caller, agent)?;
             sessions::end_of(tx, agent, now)?;
             tx.execute(
                 "UPDATE agents SET stopped_at = ?2 WHERE id = ?1",
@@ -458,6 +479,17 @@ fn post(record: &AgentRecord) -> Result<Post<'_>> {
         Person::Operator { floor_id, .. } => Ok(Post::Operator(floor_id)),
         Person::Human | Person::Program => Err(unreadable("an agent")),
     }
+}
+
+fn may_stop(db: &Connection, caller: &Caller, agent: &AgentId) -> Result<AgentRecord> {
+    if !matches!(caller, Caller::Human) {
+        return Err(Refusal::forbidden("only the person stops an agent").into());
+    }
+    let record = one(db, agent)?;
+    if !matches!(record.run, Run::Running { .. }) {
+        return Err(Refusal::conflict("that agent does not run").into());
+    }
+    Ok(record)
 }
 
 fn may_close(db: &Connection, record: &AgentRecord) -> Result<()> {

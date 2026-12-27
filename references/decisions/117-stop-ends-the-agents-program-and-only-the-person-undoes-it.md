@@ -23,6 +23,16 @@ until somebody typed at its terminal.
   the terminal.
 - **It stays stopped.** No post starts it, no news of the terminals and no start of the server. That is why it is a
   state of its own and not one more reason for having ended.
+- **A server that dies inside a Stop leaves the rest of it to the next one.** Before the first signal the store notes on
+  the session, in one write, that the person asked and what ran below the program. The next server ends the terminal, what
+  is in that note and what descends from it, and then writes that the agent is stopped. It starts nothing and looks for
+  nothing else. After another boot nothing in the note counts as running.
+  - Until that is done, the page says "Unknown", and "Failed" with the reason once a try did not succeed. It is tried
+    again every 5 seconds.
+  - A Stop that is refused while the server lives is taken back, so no later server goes on with it.
+  - Without the note, the next server said that something other than Hopper had ended the program, which are the words
+    that a Foreman reopens on, or it started the agent again. Tried on 28 December 2026. Restart and Close have no such
+    note yet.
 - **A Foreman is told that the person did it,** once, and is not reminded of that Job. `list_jobs` says "stopped by the
   person", and "ended" stays for a program that ended without them. It is asked to leave the Job and its tickets alone.
 - **No tool refuses a Foreman here.** `reopen_job` would start the agent, and `close_job` closes its Job. A Foreman's
