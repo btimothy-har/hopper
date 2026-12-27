@@ -14,8 +14,27 @@ function runs(pid: number): boolean {
   }
 }
 
+/**
+ * Kills a process, or a group as minus its id. One that is gone by now is what was wanted: it may end between any look
+ * and the signal. Of a group whose members have all ended but are not collected yet, macOS says `EPERM`.
+ */
+function end(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (why) {
+    const { code } = why as NodeJS.ErrnoException;
+    if (code !== "ESRCH" && !(pid < 0 && code === "EPERM")) throw why;
+  }
+}
+
 function kill(pids: number[]): void {
-  for (const pid of pids.filter(runs)) process.kill(pid, "SIGKILL");
+  for (const pid of pids.filter(runs)) end(pid);
+}
+
+/** Ends the group of a run that may still be alive. */
+function endRun(run: ChildProcess): void {
+  // Without an id there is no run, and `-0` would be the group of this test.
+  if (run.pid && run.exitCode === null && run.signalCode === null) end(-run.pid);
 }
 
 /** Starts a run of the tests in this file of `killed`, in a process group of its own. */
@@ -56,7 +75,7 @@ test("a run that is killed leaves no process and no folder", async () => {
     await expect.poll(left, { timeout: 15_000 }).toEqual({ pids: [], folders: [] });
   } finally {
     // A failure leaves nothing behind either.
-    if (run.exitCode === null && run.signalCode === null) process.kill(-(run.pid ?? 0), "SIGKILL");
+    endRun(run);
     kill(pids);
     await rm(folder, { recursive: true, force: true });
   }
@@ -80,7 +99,7 @@ test("a run that is killed leaves no browser, not even one that would go on", as
     process.kill(-(run.pid ?? 0), "SIGKILL");
     await expect.poll(() => pids.filter(runs), { timeout: 15_000 }).toEqual([]);
   } finally {
-    if (run.exitCode === null && run.signalCode === null) process.kill(-(run.pid ?? 0), "SIGKILL");
+    endRun(run);
     kill(pids);
     await rm(folder, { recursive: true, force: true });
   }
