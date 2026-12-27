@@ -531,13 +531,15 @@ impl World {
         self.news(News::All(all));
     }
 
-    /// The session of an agent, once it has one.
+    /// The session of an agent, once the start is over. Until then the crew refuses to restart or close it.
     pub(super) fn session(&self, agent: &AgentId) -> SessionId {
-        until("a session", || {
+        let session = until("a session", || {
             let record = self.store.agent(agent).expect("an agent");
             let session = session_of(&record).cloned();
             session.filter(|s| self.memory().sessions.contains_key(s))
-        })
+        });
+        drop(lock(&self.crew.lock_of(agent)));
+        session
     }
 
     /// Its adapter calls from the conversation `talk`.
