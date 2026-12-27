@@ -188,8 +188,15 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     let last = work.asked(2).prompt;
     assert!(last.contains("git diff the-base built"), "{last}");
     let goals = "## Goals\n\n1. it works\n\n## Criteria\n\n1. the build holds\n";
+    assert!(last.contains(goals), "{last}");
+    // Every check asks for the whole suite only where a criterion names it, and the last one does not ask for it.
+    let suite = "Run the whole test suite only where a criterion names it.";
     assert!(
-        last.contains(goals) && last.contains("run all the tests."),
+        first.prompt.contains(suite) && last.contains(suite),
+        "{last}"
+    );
+    assert!(
+        last.contains("Check the goals the same way.\n") && !last.contains("run all the tests"),
         "{last}"
     );
     assert_eq!(work.after_check().blueprint.stage, Stage::Finished);
