@@ -253,11 +253,20 @@ carry a key made of the call. Opening, reopening and closing a Job cannot be und
 keeps their last 200 answers in memory, and a call that comes again waits for the first. After a restart of the server
 the rules have to do: the name is taken, or the Job is closed.
 
-## 47. A Foreman changes no files
+## 47. A Foreman's prompt keeps it from changing files, and a guard keeps an Operator in its copy
 
-Work belongs in a Job, where it is planned and checked. The engine's own tools for changing files are refused outside
-the temporary folders, and an Operator's outside its working copy. A shell command gets around both, so this only
-catches mistakes.
+Work belongs in a Job, where it is planned and checked. For a Foreman that is a rule of its role, and its prompt carries
+it. Hopper refused the engine's own tools for changing files too, until the owner found that too intrusive on
+27 December 2026: guards on a Foreman are kept to a minimum.
+
+- **An Operator's guard stays.** The engine's own tools for changing files are refused outside its working copy and the
+  temporary folders. That keeps a stray write out of the person's folder and the copies of other Jobs. A shell command
+  gets around it, so it only catches mistakes.
+- **A stray edit of a Foreman's costs little in a repository.** It lands in the Foreman's own checkout, which then stays
+  behind the default branch until the edit has landed or is dropped. The Foreman is told so, and nothing is discarded
+  (decision 70). By a full path it can also reach the person's folder or a Job's copy, as a shell command always could.
+- **Outside git the Foreman's folder is the person's own,** so there a stray edit changes the person's files, and Hopper
+  keeps no copy of what they were.
 
 ## 49. A Blueprint is one value, and every change makes a new one
 
@@ -455,14 +464,14 @@ to interrupt has Stop, or the terminal.
 
 ## 68. A Foreman's subagents may change files, each in a copy of its own
 
-The owner said so: they can change and mutate files, but do not necessarily bring them back. The Foreman itself still
-changes none (decision 47).
+The owner said so: they can change and mutate files, but do not necessarily bring them back. By its prompt the Foreman
+itself still changes none (decision 47).
 
 - omp gets fixed settings for each role. `session.yml` holds for everybody, and `foreman.yml` is read after it. Both win
   over the person's own settings.
 - What a Foreman's subagent changes stays in its copy. An Operator's comes back into the Operator's.
-- omp gives a subagent a copy only when it is asked to. One without a copy works in the Foreman's folder, so there the
-  guard refuses its writes as it does the Foreman's. Like every guard, it holds omp's own file tools and not the shell.
+- omp gives a subagent a copy only when it is asked to. One without a copy works in the Foreman's folder, and what it
+  writes stays there, as a stray edit of the Foreman's would (decision 47).
 - omp loads the adapter afresh for a subagent in a copy, so what the main session was told is shared through the
   process. Otherwise the guard does not hold there, and Hopper's tools are missing.
 - omp's copy of a worktree is a repository without a remote. The adapter includes the real repository's settings in it,
@@ -617,8 +626,8 @@ decision 82 says.
   stops a turn with Escape too, so its Stop has the same effect until an adapter can be told to stop.
 - **Something counts as said when it is on disk.** Claude Code writes its conversation a moment late. The adapter waits
   for that before it reports a post as taken or a turn as ended, or a crash could lose what the server counts on.
-- **A subagent changes files only in a copy of its own,** a git worktree from its agent's last commit. The same guard as
-  in omp refuses a Foreman's own writes.
+- **A subagent changes files only in a copy of its own,** a git worktree from its agent's last commit. The adapter
+  refuses it otherwise, a Foreman's too, since two that change the same files would undo each other's work.
 - **The adapter makes that copy, in the agent's folder.** Every agent of Hopper works in a git worktree. From there
   Claude Code would make the copy in the person's own folder, and then refuse to write in it.
 - **What a subagent commits is recorded, and what the adapter commits for it is not** (decision 73). Claude Code lets no
