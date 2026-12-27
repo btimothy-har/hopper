@@ -1,6 +1,6 @@
 ---
 name: merging
-description: "Use before you merge anything, when a branch has to catch up, when there is no remote, and when the default branch breaks"
+description: "For the Foreman only. Use before you merge anything, when a branch has to catch up, when there is no remote, and when the default branch breaks"
 ---
 
 # Merging
