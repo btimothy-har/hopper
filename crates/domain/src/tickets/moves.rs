@@ -141,13 +141,13 @@ pub fn decide(
                 BlueprintDuty::Open => {
                     return Err(Refusal::conflict(format!(
                         "ticket {number} belongs to your blueprint, which is not finished: end its steps first, or \
-                         ask your foreman to stop it"
+                         ask your Foreman to stop it"
                     )));
                 }
                 BlueprintDuty::Owed => {
                     return Err(Refusal::conflict(format!(
                         "ticket {number} needs a blueprint, and you filed none for it: file one with file_blueprint \
-                         and have its steps checked, or ask your foreman to assign the ticket again without one"
+                         and have its steps checked, or ask your Foreman to assign the ticket again without one"
                     )));
                 }
                 BlueprintDuty::Unsaid | BlueprintDuty::NotNeeded | BlueprintDuty::Over => {}
@@ -175,7 +175,7 @@ pub fn decide(
             }
             if !caller.runs_the_board() {
                 return Err(Refusal::forbidden(
-                    "only a foreman or the person may return a done ticket to ready",
+                    "only a Foreman or the person may return a ticket to the queue",
                 ));
             }
             (
@@ -242,7 +242,7 @@ fn back_to_ready(kind: UpdateKind, rank: Option<u32>) -> Change {
 fn promote(ticket: &Ticket, caller: &Caller, rank: Option<u32>) -> Result<Change, Refusal> {
     if !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "only a foreman or the person may promote a ticket to ready",
+            "only a Foreman or the person may promote a ticket",
         ));
     }
     if ticket.standing != Standing::New {
@@ -259,7 +259,7 @@ fn promote(ticket: &Ticket, caller: &Caller, rank: Option<u32>) -> Result<Change
 fn rerank(ticket: &Ticket, caller: &Caller, rank: u32) -> Result<Change, Refusal> {
     if !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "only a foreman or the person may reorder the queue",
+            "only a Foreman or the person may reorder the queue",
         ));
     }
     if ticket.standing != Standing::Ready {
@@ -286,7 +286,7 @@ fn claim(
         _ => false,
     };
     let (kind, since, queue) = match &ticket.standing {
-        Standing::New => return Err(wrong_state(ticket, "promote it to ready first")),
+        Standing::New => return Err(wrong_state(ticket, "promote it first")),
         Standing::Ready => (UpdateKind::Claim, now, QueueMove::Leave),
         Standing::Claimed(hold) if hold.holder.is(caller) => return Ok(None),
         Standing::Blocked(hold) if hold.holder.is(caller) => {
@@ -308,12 +308,12 @@ fn claim(
             return Err(held_by(ticket, &hold.holder));
         }
         Standing::Done if assigned_to_caller => (UpdateKind::Claim, now, QueueMove::Stay),
-        Standing::Done => return Err(wrong_state(ticket, "a foreman must assign it first")),
+        Standing::Done => return Err(wrong_state(ticket, "a Foreman must assign it first")),
         Standing::Closed(_) => unreachable!("closed tickets are refused before any action"),
     };
     if facts.withdrawn_from_caller {
         return Err(Refusal::forbidden(format!(
-            "ticket {} was withdrawn from your job",
+            "ticket {} was withdrawn from your Job",
             ticket.number
         )));
     }
@@ -336,7 +336,7 @@ fn close(
 ) -> Result<Change, Refusal> {
     if !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "only a foreman or the person may close a ticket",
+            "only a Foreman or the person may close a ticket",
         ));
     }
     // A foreman closes over its own jobs, but not over the person.

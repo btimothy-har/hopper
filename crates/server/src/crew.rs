@@ -311,7 +311,7 @@ impl Crew {
                 Run::Preparing | Run::Running { .. }
             ) {
                 return Err(Refusal::conflict(
-                    "that operator still runs: write to it in its ticket. If it hangs, close the job and assign the \
+                    "that Operator still runs: write to it in its ticket. If it hangs, close the Job and assign the \
                      ticket to another one",
                 )
                 .into());
@@ -354,7 +354,7 @@ impl Crew {
             return Ok(());
         }
         Err(Refusal::conflict(format!(
-            "not closed yet: {open}. Have its operator commit and say in the ticket where it stands. Call close_job \
+            "not closed yet: {open}. Have its Operator commit and say in the ticket where it stands. Call close_job \
              again to close it as it is"
         ))
         .into())

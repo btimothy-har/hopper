@@ -422,7 +422,7 @@ pub fn check_writes(caller: &Caller, job: &JobId) -> Result<(), Refusal> {
     match caller.job() {
         Some(own) if own == job => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only the job's own operator works on its blueprint",
+            "only the Job's own Operator works on its blueprint",
         )),
     }
 }
@@ -433,7 +433,7 @@ pub fn check_judges(caller: &Caller, floor: &FloorId) -> Result<Judge, Refusal> 
         Caller::Human => Ok(Judge::Person),
         Caller::Foreman { floor: own, .. } if own == floor => Ok(Judge::Foreman),
         _ => Err(Refusal::forbidden(
-            "only the person or the job's foreman may do that to a blueprint",
+            "only the person or the Job's Foreman may do that to a blueprint",
         )),
     }
 }
@@ -666,9 +666,9 @@ fn take_report(blueprint: &mut Blueprint, report: &Report) -> Result<(), String>
                 };
                 item.remark = Some(cut(&fix.remark)).filter(|remark| !remark.is_empty());
             }
-            (true, None, _) => return Err(format!("The checker said nothing about {}", item.id)),
+            (true, None, _) => return Err(format!("The Checker said nothing about {}", item.id)),
             (true, Some(_), Some(_)) => {
-                return Err(format!("The checker said two things about {}", item.id));
+                return Err(format!("The Checker said two things about {}", item.id));
             }
             // What it says about anything else was not asked for, and changes nothing.
             (false, ..) => {}
@@ -684,9 +684,9 @@ fn take_report(blueprint: &mut Blueprint, report: &Report) -> Result<(), String>
             let mut about = said.iter().filter(|one| one.number == number);
             let judged = match (about.next(), about.next()) {
                 (Some(judged), None) => judged,
-                (None, _) => return Err(format!("The checker said nothing about {what} {number}")),
+                (None, _) => return Err(format!("The Checker said nothing about {what} {number}")),
                 (Some(_), Some(_)) => {
-                    return Err(format!("The checker said two things about {what} {number}"));
+                    return Err(format!("The Checker said two things about {what} {number}"));
                 }
             };
             // It has an item that is still to be fixed, or somebody let it pass.
@@ -715,7 +715,7 @@ fn take_report(blueprint: &mut Blueprint, report: &Report) -> Result<(), String>
         step.must_fix(said_of(&found.wrong)?, None, Some(evidence));
     }
     if step.blocking() > MAX_BLOCKING {
-        return Err(format!("The checker found more than {MAX_BLOCKING} things"));
+        return Err(format!("The Checker found more than {MAX_BLOCKING} things"));
     }
     step.looks += 1;
     step.look_due = !unchecked.is_empty();
@@ -756,7 +756,7 @@ impl Step {
 fn said_of(text: &str) -> Result<String, String> {
     let text = cut(text);
     if text.is_empty() {
-        return Err("The checker found something and did not say what".to_owned());
+        return Err("The Checker found something and did not say what".to_owned());
     }
     Ok(text)
 }
@@ -790,7 +790,7 @@ pub fn answer_hold(
     let is_recheck = matches!(because, Reason::CheckFailed { .. }) && verdict == Verdict::Continue;
     if text.is_empty() && verdict != Verdict::Approve && !is_recheck {
         return Err(Refusal::invalid(
-            "tell the operator what to do next, or why not",
+            "tell the Operator what to do next, or why not",
         ));
     }
     let approved = Ended::Approved {

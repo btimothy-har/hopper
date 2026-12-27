@@ -84,7 +84,7 @@ pub fn may_take_part(
     }
     if topic == Topic::Channel && !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "an operator talks in tickets, not in channels",
+            "an Operator talks in tickets, not in channels",
         ));
     }
     Ok(())
@@ -111,7 +111,7 @@ pub fn may_mark_read(caller: &Caller) -> Result<(), Refusal> {
 pub fn check_takes_posts(archived: bool) -> Result<(), Refusal> {
     if archived {
         return Err(Refusal::conflict(
-            "that channel is archived: bring it back before posting in it",
+            "that channel is archived and takes no more posts: use another one",
         ));
     }
     Ok(())

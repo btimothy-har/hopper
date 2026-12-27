@@ -117,8 +117,8 @@ impl Holder {
     pub(crate) fn describe(&self) -> String {
         match self {
             Self::Human => "the person".to_owned(),
-            Self::Foreman { floor, .. } => format!("the foreman of {floor}"),
-            Self::Operator { job, .. } => format!("job {job}"),
+            Self::Foreman { floor, .. } => format!("the Foreman of {floor}"),
+            Self::Operator { job, .. } => format!("Job {job}"),
         }
     }
 }

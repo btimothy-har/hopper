@@ -30,7 +30,7 @@ pub struct NewEntry {
 impl NewEntry {
     pub fn new(text: &str, evidence: Option<&str>, standing_rule: bool) -> Result<Self, Refusal> {
         let text = length::filled(text, MAX_ENTRY, || {
-            format!("an entry needs a text of 1 to {MAX_ENTRY} characters")
+            format!("a note needs a text of 1 to {MAX_ENTRY} characters")
         })?;
         // Blank evidence is refused, not dropped: the writer meant to quote something.
         let evidence = evidence
@@ -53,7 +53,7 @@ pub fn may_use(caller: &Caller, floor: &FloorId) -> Result<(), Refusal> {
     match caller {
         Caller::Foreman { floor: own, .. } if own == floor => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only the foreman of this worksite may use its scratchpad",
+            "only the Foreman of this worksite may use its scratchpad",
         )),
     }
 }
@@ -70,7 +70,7 @@ pub fn may_read_all(caller: &Caller, floor: &FloorId) -> Result<(), Refusal> {
 pub fn check_room(standing: usize) -> Result<(), Refusal> {
     if standing >= MAX_STANDING {
         return Err(Refusal::conflict(format!(
-            "{MAX_STANDING} entries stand: strike the ones that are done first"
+            "{MAX_STANDING} notes stand: strike the ones that are done first"
         )));
     }
     Ok(())
@@ -123,13 +123,13 @@ pub fn check_search(text: Option<&str>, limit: Option<usize>) -> Result<usize, R
 pub fn entries_to_read(numbers: &[i64]) -> Result<Vec<i64>, Refusal> {
     if numbers.is_empty() || numbers.len() > MAX_READ {
         return Err(Refusal::invalid(format!(
-            "read 1 to {MAX_READ} entries at a time"
+            "read 1 to {MAX_READ} notes at a time"
         )));
     }
     let mut wanted = Vec::with_capacity(numbers.len());
     for &number in numbers {
         if number < 1 {
-            return Err(Refusal::invalid("an entry number starts at 1"));
+            return Err(Refusal::invalid("a note's number starts at 1"));
         }
         if !wanted.contains(&number) {
             wanted.push(number);

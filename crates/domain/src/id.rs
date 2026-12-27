@@ -72,7 +72,7 @@ id!(
     /// A job: one scope of work with its own working copy.
     JobId,
     "jb_",
-    "a job"
+    "a Job"
 );
 id!(
     /// An agent keeps this id across restarts. A job's operator is the same agent in every session.
