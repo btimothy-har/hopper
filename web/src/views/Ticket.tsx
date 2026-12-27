@@ -6,6 +6,7 @@ import { BOARD, cameFrom, hrefTo, type OpenTicket } from "../route";
 import { Fact, Labels, Progress, StateBadge, TicketLink, Time } from "../ui/bits";
 import { ActionButton } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
+import { PanelEdge } from "../ui/PanelEdge";
 import { Page } from "../ui/Shell";
 import type { Link, TicketDetail, TicketNumber, TicketRef, WorksiteKey } from "../wire";
 import { fullTime, offersFor, personName, reasonNames, type TicketOffer } from "../words";
@@ -17,6 +18,7 @@ export const TicketBeside = ({ ticket, back }: { ticket: OpenTicket; back: strin
   const alone = hrefTo({ view: "ticket", ...ticket, alone: true });
   return (
     <div class="beside">
+      <PanelEdge />
       <TicketPage
         key={`${ticket.number} ${ticket.worksite}`}
         {...ticket}
