@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/protocol]
+---
+
 ## 2. Callers name the action, not the state they expect
 
 A request says `claim` or `release`. It never says "the ticket is claimed, and here is a note", because the ticket may

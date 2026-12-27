@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine, crates/store]
+---
+
 ## 103. A Foreman asks which channels there are
 
 A Foreman posts what is settled in the channel of its subject. It knew a channel's name only from a post that it had

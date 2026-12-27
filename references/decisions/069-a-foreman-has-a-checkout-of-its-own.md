@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host/src/git, crates/server]
+---
+
 ## 69. A Foreman has a checkout of its own
 
 The person's folder has whatever branch and unfinished work they left there, and nobody may change it. So a Foreman

@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/store]
+---
+
 ## 5. Notes are not ticket updates
 
 Talking about a ticket is a post in its conversation and never touches the ticket. Only a named action does.

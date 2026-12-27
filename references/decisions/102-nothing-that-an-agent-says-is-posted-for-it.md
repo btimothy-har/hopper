@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, agents]
+---
+
 ## 102. Nothing that an agent says is posted for it
 
 The owner's word: messages never post themselves. The last message of a turn used to be posted where the turn began,

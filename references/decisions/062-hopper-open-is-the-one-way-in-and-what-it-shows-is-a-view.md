@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/hopper, crates/host/src/terminals]
+---
+
 ## 62. `hopper open` is the one way in, and what it shows is a view
 
 One command, without a folder, by the owner's word: `hopper open` opens the Foreman of the current folder and starts
