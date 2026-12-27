@@ -210,6 +210,9 @@ pub fn may_ask_again(since_first: Duration) -> bool {
     since_first < PATIENCE
 }
 
+/// What a person reads of a starting agent while its set-up command runs. The limit in it is the host's.
+pub const SETTING_UP_LINE: &str = "Running the worksite's set-up command, for at most 10 minutes.";
+
 /// A set-up command that did not succeed in a foreman's new checkout.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupFailed {

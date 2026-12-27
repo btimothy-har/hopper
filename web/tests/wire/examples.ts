@@ -1171,6 +1171,7 @@ export const agents = [
     "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "starting",
+    "line": null,
     "since": 1800000000000,
     "holds": [
       {
@@ -4391,6 +4392,7 @@ export const agentList = {
       "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "starting",
+      "line": null,
       "since": 1800000000000,
       "holds": [
         {
@@ -4705,6 +4707,7 @@ export const agentTerminal = {
     "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "starting",
+    "line": null,
     "since": 1800000000000,
     "holds": [
       {

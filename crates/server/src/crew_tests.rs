@@ -6,8 +6,8 @@ use crate::engines::Work;
 use hopper_domain::blueprints::{Change, NewStep, Stage, StepKind};
 use hopper_domain::deliveries::News as Told;
 use hopper_domain::fleet::{
-    Finding, Known, LOOK_EVERY_MS, LeftBehind, OtherDefault, SETUP_LEFT_FILES, SetupFailed, Status,
-    Unreached, Unsaved,
+    Finding, Known, LOOK_EVERY_MS, LeftBehind, OtherDefault, SETTING_UP_LINE, SETUP_LEFT_FILES,
+    SetupFailed, Status, Unreached, Unsaved,
 };
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::tickets::CloseReason;
@@ -19,6 +19,7 @@ use hopper_protocol::{
 };
 use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[path = "channel_summaries_tests.rs"]
@@ -42,7 +43,7 @@ fn an_agent_starts_in_its_folder_with_a_key_and_shows_what_it_does() {
     world.follow();
     world.all();
     let floor = world.floor();
-    assert_eq!(world.state(&floor), AgentState::Starting);
+    assert_eq!(world.state(&floor), AgentState::Starting { line: None });
     world.session(&floor);
     let job = world.job("kestrel");
     let session = world.opened(&job, "talk");
@@ -125,7 +126,7 @@ fn terminals_that_cannot_come_back_are_shown_until_they_do() {
     world.all();
     assert_ne!(world.session(&floor), session);
     world.all();
-    world.reaches(&floor, &AgentState::Starting);
+    world.reaches(&floor, &AgentState::Starting { line: None });
     assert_eq!(waits(), 0);
 }
 
@@ -423,11 +424,11 @@ fn an_engine_that_never_calls_is_starting_for_as_long_as_its_program_runs() {
         },
     );
     world.becomes(&session, State::Idle);
-    world.reaches(&floor, &AgentState::Starting);
+    world.reaches(&floor, &AgentState::Starting { line: None });
     let much_later = now() + 86_400_000;
     world.crew.tell_of_stopped(much_later).expect("look");
     let shown = world.crew.agent(&floor).expect("an agent");
-    assert_eq!(shown.state, AgentState::Starting);
+    assert_eq!(shown.state, AgentState::Starting { line: None });
     assert!(shown.since.is_some(), "it says since when");
     assert_eq!(world.session(&floor), session);
 
@@ -868,6 +869,31 @@ fn a_foreman_whose_set_up_went_wrong_starts_and_is_told_once() {
     let mut copied = world.memory().copied_for.clone();
     copied.sort();
     assert_eq!(copied, ["kestrel", "swift"]);
+}
+
+#[test]
+fn a_start_that_waits_for_the_set_up_command_says_so_until_the_command_ends() {
+    let world = World::new();
+    let line = Some(SETTING_UP_LINE.to_owned());
+    let waits = AgentState::Starting { line };
+    let changes = Arc::new(AtomicUsize::new(0));
+    world.store.on_change({
+        let changes = Arc::clone(&changes);
+        move || {
+            changes.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    for job in [None, Some("kestrel")] {
+        let go_on = world.hold_setup();
+        let agent = job.map_or_else(|| world.floor(), |name| world.job(name));
+        world.reaches(&agent, &waits);
+        let before = changes.load(Ordering::SeqCst);
+        drop(go_on);
+        world.session(&agent);
+        assert_eq!(world.state(&agent), AgentState::Starting { line: None });
+        // Open pages hear that the command ended.
+        assert!(changes.load(Ordering::SeqCst) > before);
+    }
 }
 
 #[test]
