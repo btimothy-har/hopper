@@ -277,6 +277,10 @@ the next one opens.
 - A run has `started_at`, `ended_at` and `limit_ms`. While a blueprint is `checking`, the last entry of the open step
   with that number and no `ended_at` is running. An earlier one without an end was cut off when the server ended, and
   the server ran the check again. All three are `null` for a check from before they were kept.
+- `GET /api/v1/blueprints/{id}/steps/{step}/checks/{run}/record` says what the Checker did in a run. The step, and the
+  run among the `checks` of that step, are counted from 1. It takes `from` and answers with a `TranscriptResponse`, as
+  the transcript of an agent does. Keys are hidden by their form or the name beside them, so one of an unknown form can
+  be in it. It is `404` while the check runs, when the server ended during it, and `leftover_days` after it.
 - A check may take an hour, or `check_minutes` in `settings.json`. A server that starts again runs open checks again.
 - While a blueprint is not over, its Operator cannot finish its tickets. Closing the Job stops the blueprint.
 - A step that was `approved` did not pass its check. Show the two differently.

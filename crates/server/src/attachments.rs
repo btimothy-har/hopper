@@ -99,13 +99,13 @@ impl Attachments {
     }
 }
 
-fn written_at(path: &Path) -> Option<i64> {
+pub(crate) fn written_at(path: &Path) -> Option<i64> {
     let written = fs::metadata(path).and_then(|about| about.modified()).ok()?;
     let since = written.duration_since(UNIX_EPOCH).ok()?;
     i64::try_from(since.as_millis()).ok()
 }
 
-fn remove(path: &Path) -> Result<(), String> {
+pub(crate) fn remove(path: &Path) -> Result<(), String> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(format!("remove {}: {e}", path.display())),
         _ => Ok(()),

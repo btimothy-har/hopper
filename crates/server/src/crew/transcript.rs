@@ -2,7 +2,7 @@
 
 use super::Crew;
 use crate::answer::ApiError;
-use hopper_domain::AgentId;
+use hopper_domain::{AgentId, Caller, Refusal};
 use hopper_engine::wire::Reference;
 use hopper_engine::{EngineError, EntryKind, Position};
 use hopper_protocol::{Said, TranscriptEntry, TranscriptResponse};
@@ -45,7 +45,39 @@ impl Crew {
             fresh: known.is_none(),
         })
     }
+
+    /// What was done in one run of a check. Steps and the runs of a step are counted from 1.
+    pub fn record_of_check(
+        &self,
+        who: &Caller,
+        (blueprint, step, run): (i64, usize, usize),
+        from: Option<&str>,
+    ) -> Result<TranscriptResponse, ApiError> {
+        let blueprint = self.store.blueprint(who, blueprint)?;
+        let steps = &blueprint.blueprint.steps;
+        let step = step.checked_sub(1).and_then(|at| steps.get(at));
+        let check = step.and_then(|step| step.checks.get(run.checked_sub(1)?));
+        let known = from.and_then(|from| from.parse().ok());
+        let name = check.and_then(|check| check.record_name(blueprint.id));
+        let page = match name {
+            Some(name) => self.records.read(&name, Position(known.unwrap_or(0))),
+            None => Err(EngineError::NoConversation),
+        };
+        let page = page.map_err(|e| match e {
+            EngineError::NoConversation => ApiError::from(Refusal::not_found(NO_RECORD)),
+            e => ApiError::internal(e.to_string()),
+        })?;
+        Ok(TranscriptResponse {
+            entries: page.entries.into_iter().map(entry).collect(),
+            next: page.next.0.to_string(),
+            fresh: known.is_none(),
+        })
+    }
 }
+
+const NO_RECORD: &str = "There is no record of this check. It still runs, or the server ended while \
+                         it ran, or its record was cleared away for its age, or it is from before \
+                         records were kept.";
 
 fn entry(entry: hopper_engine::Entry) -> TranscriptEntry {
     TranscriptEntry {

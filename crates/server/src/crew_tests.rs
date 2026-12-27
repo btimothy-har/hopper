@@ -72,7 +72,8 @@ fn a_server_does_not_start_when_it_cannot_read_what_the_last_one_left() {
     let file = std::fs::OpenOptions::new().write(true).open(&path);
     file.and_then(|file| file.set_len(4096)).expect("cut short");
     let machine = Arc::new(Shared(Arc::clone(&world.machine)));
-    let crew = Crew::new(store, machine, "http://here".into());
+    let records = crate::records::Records::new(world.folder.join("checks"));
+    let crew = Crew::new(store, machine, "http://here".into(), records);
     assert!(matches!(crew, Err(StoreError::Broken(_))));
 }
 

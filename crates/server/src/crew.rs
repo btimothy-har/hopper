@@ -12,6 +12,7 @@ mod transcript;
 use crate::answer::ApiError;
 use crate::engines::Runs;
 use crate::machine::Machine;
+use crate::records::Records;
 use crate::{now, random};
 use hopper_domain::fleet::{JobLevel, Looked};
 use hopper_domain::reminders::Reminders;
@@ -110,6 +111,8 @@ impl Locks {
 pub(crate) struct Crew {
     pub(crate) store: Arc<Store>,
     pub(crate) machine: Arc<dyn Machine>,
+    /// What the checkers did.
+    pub(crate) records: Arc<Records>,
     /// Where the sessions reach this server.
     address: String,
     sight: Mutex<Sight>,
@@ -181,10 +184,12 @@ impl Crew {
         store: Arc<Store>,
         machine: Arc<dyn Machine>,
         address: String,
+        records: Records,
     ) -> Result<Arc<Self>, StoreError> {
         let crew = Self {
             store,
             machine,
+            records: Arc::new(records),
             address,
             sight: Mutex::new(Sight::Lost(None)),
             waking: Mutex::new(()),

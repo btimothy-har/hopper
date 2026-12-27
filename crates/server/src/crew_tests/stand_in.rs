@@ -3,6 +3,7 @@
 use super::*;
 use crate::engines::Runs;
 use crate::machine::{Ready, Watching};
+use crate::records::Records;
 use hopper_domain::blueprints::Used;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
@@ -13,7 +14,7 @@ use hopper_host::git::Removed;
 use hopper_host::terminals::Start;
 use hopper_protocol::AddWorksite;
 use hopper_store::CopyRecord;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
@@ -118,6 +119,12 @@ impl Engine for Scripted {
         Answered {
             answer: play(&mut lock(&self.pretend.0)),
             used: vec![used()],
+            record: vec![Entry {
+                at: Some(5),
+                kind: EntryKind::Said {
+                    text: "looked around with password: hunter2".into(),
+                },
+            }],
         }
     }
 }
@@ -488,7 +495,7 @@ impl World {
         let store = Arc::new(Store::open(&folder.join("db")).expect("a store"));
         let machine = Arc::new(Pretend::default());
         let (stop, _) = watch::channel(false);
-        let crew = Self::crew(&store, &machine);
+        let crew = Self::crew(&store, &machine, &folder);
         let world = Self {
             folder,
             machine,
@@ -505,14 +512,15 @@ impl World {
         world
     }
 
-    pub(super) fn crew(store: &Arc<Store>, machine: &Arc<Pretend>) -> Arc<Crew> {
+    pub(super) fn crew(store: &Arc<Store>, machine: &Arc<Pretend>, folder: &Path) -> Arc<Crew> {
         let machine = Arc::new(Shared(Arc::clone(machine)));
-        Crew::new(Arc::clone(store), machine, "http://here".into()).expect("a crew")
+        let records = Records::new(folder.join("checks"));
+        Crew::new(Arc::clone(store), machine, "http://here".into(), records).expect("a crew")
     }
 
     /// The server comes back over the same store and the same machine.
     pub(super) fn restart_server(&mut self) {
-        self.crew = Self::crew(&self.store, &self.machine);
+        self.crew = Self::crew(&self.store, &self.machine, &self.folder);
     }
 
     pub(super) fn follow(&self) {

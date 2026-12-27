@@ -71,6 +71,8 @@ export class Workspace {
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
   readonly blueprints: Blueprint[] = [];
+  /** What was done in a run of a check, by its address below the blueprints. */
+  readonly records = new Map<string, TranscriptEntry[]>();
   /** The first does what nobody set. */
   engines: EngineState[] = [{ name: "one", version: "1.2", problem: null, offers: null }];
   settings: SettingsResponse = {
@@ -432,6 +434,14 @@ export class Workspace {
   /** Answers a request, or `null` when it is about something else. */
   route(call: Call): { answer: unknown } | null {
     const { method, path, query, body } = call;
+    const of = /^\/api\/v1\/blueprints\/(\d+\/steps\/\d+\/checks\/\d+)\/record$/.exec(path);
+    if (of?.[1]) {
+      const all = this.records.get(of[1]);
+      if (!all) throw new Refused("not_found", "There is no record of this check.");
+      const from = Number(query.get("from") ?? 0);
+      const answer = { entries: all.slice(from), next: String(all.length), fresh: from === 0 };
+      return { answer };
+    }
     const [, noun = "", id = "", verb = ""] =
       /^\/api\/v1\/([a-z]+)(?:\/(\d+|ag_\w+))?(?:\/([a-z]+))?$/.exec(path) ?? [];
     const worksite = query.get("worksite") ?? "";

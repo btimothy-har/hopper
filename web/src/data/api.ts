@@ -243,6 +243,12 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     /** Without `from`, the transcript from its beginning. */
     transcript: (id: AgentId, from: string | null) =>
       request<TranscriptResponse>("GET", withQuery(`/api/v1/agents/${id}/transcript`, { from })),
+    /** What was done in one run of a check. Steps and the runs of a step are counted from 1. */
+    checkRecord: (blueprint: number, step: number, run: number, from: string | null) =>
+      request<TranscriptResponse>(
+        "GET",
+        withQuery(`/api/v1/blueprints/${blueprint}/steps/${step}/checks/${run}/record`, { from }),
+      ),
     openChannel: (body: OpenChannel) => request<Conversation>("POST", "/api/v1/channels", body),
     editChannel: (id: number, body: EditChannel) =>
       request<Conversation>("PATCH", `/api/v1/channels/${id}`, body),

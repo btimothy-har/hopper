@@ -11,6 +11,7 @@ import {
   type AgentOffer,
   agentLine,
   agentOffers,
+  type CheckRun,
   fullTime,
   personName,
   terminalCommand,
@@ -18,7 +19,7 @@ import {
 import { Checks } from "./Checks";
 import { Scratchpad } from "./Scratchpad";
 import { Terminal } from "./Terminal";
-import { Transcript } from "./Transcript";
+import { CheckRecord, Transcript } from "./Transcript";
 import { WorksiteMark } from "./worksites";
 
 const LIST = hrefTo({ view: "agents", agent: null });
@@ -40,6 +41,8 @@ export function SessionPage({
   const agent = answer.data;
   const name = agent ? personName(agent.person) : "Agent";
   const [tab, setTab] = useState<Tab>("Session");
+  // It stands in the place of the session until the person goes back or takes a tab.
+  const [record, setRecord] = useState<{ blueprint: number; run: CheckRun } | null>(null);
   // Only a Foreman keeps notes.
   const tabs: Tab[] =
     agent?.person.kind === "foreman" ? ["Session", "Terminal", "Notes"] : ["Session", "Terminal"];
@@ -58,8 +61,11 @@ export function SessionPage({
               <button
                 key={one}
                 type="button"
-                aria-pressed={one === tab}
-                onClick={() => setTab(one)}
+                aria-pressed={one === tab && !record}
+                onClick={() => {
+                  setRecord(null);
+                  setTab(one);
+                }}
               >
                 {one}
               </button>
@@ -70,10 +76,26 @@ export function SessionPage({
       }
     >
       <div class="session">
-        <Loaded answer={answer}>{(held) => <About id={id} agent={held} />}</Loaded>
-        {agent && tab === "Session" && <Transcript id={id} agent={agent} />}
-        {agent && tab === "Terminal" && <Terminal id={id} />}
-        {agent && tab === "Notes" && <Scratchpad id={id} worksite={agent.worksite} />}
+        <Loaded answer={answer}>
+          {(held) => (
+            <About
+              id={id}
+              agent={held}
+              onRecord={(blueprint, run) => setRecord({ blueprint, run })}
+            />
+          )}
+        </Loaded>
+        {agent && record && (
+          <CheckRecord
+            key={`${record.blueprint} ${record.run.step} ${record.run.run}`}
+            {...record}
+            worksite={agent.worksite}
+            onClose={() => setRecord(null)}
+          />
+        )}
+        {agent && !record && tab === "Session" && <Transcript id={id} agent={agent} />}
+        {agent && !record && tab === "Terminal" && <Terminal id={id} />}
+        {agent && !record && tab === "Notes" && <Scratchpad id={id} worksite={agent.worksite} />}
       </div>
     </Page>
   );
@@ -81,7 +103,15 @@ export function SessionPage({
 
 type Tab = "Session" | "Terminal" | "Notes";
 
-function About({ id, agent }: { id: AgentId; agent: Agent }) {
+function About({
+  id,
+  agent,
+  onRecord,
+}: {
+  id: AgentId;
+  agent: Agent;
+  onRecord: (blueprint: number, run: CheckRun) => void;
+}) {
   const [asking, setAsking] = useState<"restart" | "close" | null>(null);
   const line = agentLine(agent);
 
@@ -96,7 +126,7 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
         )}
       </p>
       {line && <p class="session-line">{line}</p>}
-      {agent.person.kind === "operator" && <Checks key={id} id={id} />}
+      {agent.person.kind === "operator" && <Checks key={id} id={id} onOpen={onRecord} />}
       {agent.state !== "closed" && (
         <p class="session-line">
           <span class="quiet">Talk to it in a terminal:</span> <code>{terminalCommand(agent)}</code>

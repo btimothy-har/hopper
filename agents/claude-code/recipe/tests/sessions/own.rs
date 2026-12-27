@@ -383,13 +383,12 @@ fn delegate_in(
         git(&work, &["sparse-checkout", "set", "--cone", "here"]);
     }
     let server = StandIn::start();
-    server.guard(Guard::WritesOnlyIn {
-        folders: match role {
-            Role::Foreman => vec![],
-            Role::Operator => vec![work],
-        },
-        reason: "File a ticket instead.".to_owned(),
-    });
+    if role == Role::Operator {
+        server.guard(Guard::WritesOnlyIn {
+            folders: vec![work],
+            reason: "Stay in your working copy.".to_owned(),
+        });
+    }
     let mut task = json!({
         "description": "A test",
         "prompt": Script::then_say(steps, "Changed it.").words(),
@@ -705,10 +704,7 @@ fn a_subagent_that_its_agent_waits_for_leaves_a_branch_too() {
 
 #[test]
 fn a_subagent_without_a_copy_changes_nothing() {
-    for (role, reason) in [
-        (Role::Foreman, "File a ticket instead."),
-        (Role::Operator, "only in a copy of its own"),
-    ] {
+    for role in [Role::Foreman, Role::Operator] {
         let write = [Step::Write("a.txt".into())];
         let Some((mut run, model, post)) = delegate(role, false, &write) else {
             return;
@@ -716,7 +712,7 @@ fn a_subagent_without_a_copy_changes_nothing() {
         run.end_of(&post);
         told_of_an_end(&run, &model);
         let read = json!(model.requests()).to_string();
-        assert!(read.contains(reason), "{read}");
+        assert!(read.contains("only in a copy of its own"), "{read}");
         for path in ["work/a.txt", "work/sub/a.txt"] {
             assert!(!run.rig.folder.join(path).exists(), "{path}");
         }
@@ -1007,4 +1003,18 @@ fn a_turn_may_end_without_a_word() {
     assert_eq!(model.requests().len(), 2);
     let next = run.server.post(&Script::say("Done.").words());
     assert_eq!(run.end_of(&next).answer.as_deref(), Some("Done."));
+}
+
+#[test]
+fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    hopper_fake_engine::contract::a_question_says_what_was_done_for_it(&rig, shell);
+    let home = rig.folder.join("home/.claude/projects");
+    let kept = std::fs::read_dir(home).map_or(0, Iterator::count);
+    assert_eq!(
+        kept, 0,
+        "nothing of it stays with the person's own conversations"
+    );
 }

@@ -5,6 +5,7 @@ use crate::attachments::Attachments;
 use crate::clock::{DAY, day, is_day, now};
 use crate::folders::make_folder;
 use crate::log::Log;
+use crate::records::Records;
 use crate::settings::SettingsFile;
 use hopper_store::Store;
 use std::path::{Path, PathBuf};
@@ -69,7 +70,7 @@ fn back_up(store: &Store, folder: &Path, most: u32, at: i64) -> Result<(), Strin
 pub(crate) async fn keep_up(
     store: Arc<Store>,
     folder: PathBuf,
-    attachments: Arc<Attachments>,
+    (attachments, records): (Arc<Attachments>, Arc<Records>),
     settings: Arc<SettingsFile>,
     log: Arc<Log>,
     mut stopping: watch::Receiver<bool>,
@@ -77,6 +78,7 @@ pub(crate) async fn keep_up(
     loop {
         let (store, folder) = (Arc::clone(&store), folder.clone());
         let (settings, attachments) = (Arc::clone(&settings), Arc::clone(&attachments));
+        let records = Arc::clone(&records);
         let done = tokio::task::spawn_blocking(move || {
             let at = now();
             [
@@ -94,6 +96,10 @@ pub(crate) async fn keep_up(
                 (
                     "clearing files away",
                     attachments.clear(&store, settings.now().leftover_days, at),
+                ),
+                (
+                    "clearing records of checks away",
+                    records.clear(settings.now().leftover_days, at),
                 ),
             ]
         })

@@ -9,7 +9,7 @@ mod runs;
 
 pub use later::{Held, LastLook, Owed};
 pub use notices::{Mover, Notices, notices, stop_notice};
-pub use runs::{Look, Spent, begin};
+pub use runs::{Look, Spent, begin, record_name};
 
 use crate::text::{at_most, filled};
 use crate::tickets::{TicketNumber, words};
