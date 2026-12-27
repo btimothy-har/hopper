@@ -126,7 +126,7 @@
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: var(--text-title);
+  font-size: var(--text-lead);
   cursor: pointer;
   transform: translateY(-50%);
 }

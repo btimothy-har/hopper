@@ -57,7 +57,7 @@
 
 .dialog h2 {
   margin: 0 0 calc(1rem * var(--room));
-  font-size: var(--text-title);
+  font-size: var(--text-lead);
 }
 
 .dialog .buttons {

@@ -1,13 +1,8 @@
 import { NOTHING } from "../../src/views/areas";
 import { fill } from "../prototype/sample";
-import { expect, expectToFit, type Page, test } from "./stand";
+import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 
 const SHOP = "/work/tea-shop";
-/**
- * The app takes the machine's own font, and Linux's is wider than a Mac's. What is about room is tried with
- * a wide one, so that it holds on both: Verdana and DejaVu Sans are about as wide as each other.
- */
-const WIDE_FONT = 'body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }';
 const TEXT = { Small: 1, Normal: 1.1, Large: 1.25, Larger: 1.4 };
 const SPACING = {
   desktop: { Tight: 1, Normal: 1.35, Roomy: 1.75 },
@@ -24,8 +19,8 @@ const NAMED_TEXT = {
   detail: 13,
   body: 15,
   heading: 16,
-  worksite: 17,
-  title: 18,
+  title: 17,
+  lead: 18,
   display: 22,
   code: 20,
 };
@@ -81,8 +76,8 @@ async function measure(page: Page) {
 const TODAY = {
   text: {
     ...NAMED_TEXT,
-    pageTitle: 18,
-    groupTitle: 18,
+    pageTitle: 17,
+    groupTitle: 17,
     words: 15,
     section: 11,
     step: 13,

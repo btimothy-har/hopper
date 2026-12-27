@@ -20,7 +20,7 @@
 }
 
 .markdown h3 {
-  font-size: var(--text-title);
+  font-size: var(--text-lead);
 }
 
 .markdown :is(ul, ol) {

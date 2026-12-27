@@ -28,7 +28,7 @@
 
 .worksite.large {
   flex: 0 1 auto;
-  font-size: var(--text-worksite);
+  font-size: var(--text-title);
 }
 
 .worksite.large .worksite-tile {
