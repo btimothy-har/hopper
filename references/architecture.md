@@ -87,7 +87,7 @@ the engine's own folder, and outside that folder only the crate's name says whic
 | `files` | The files its sessions read |
 | `command` | The program, settings and files that start or resume a session. Herdr runs it |
 | `transcript` | Entries in Hopper's own format, for the session view |
-| `run_once` | A prompt and a JSON schema, for a check or the summary of a channel. Answers with a result that fits, or an error |
+| `run_once` | A prompt and a JSON schema, for a check or either summary of a channel. Answers with a result that fits, or an error |
 
 The adapter runs inside the session and asks the server. The server never calls it, so a session opens no port. It
 sends `session` at the start and whenever the conversation changes, and gets the role's tools, guards and prompt text.
@@ -152,6 +152,8 @@ keys.
 - **File:** what the person sends with a post. Its bytes are beside the store. They go 30 days after their last use,
   and not while a ticket that is not closed has the file (decision 88).
 - **Summary:** what the older posts of a channel come to, for its Foremen. The posts stay (decision 91).
+- **Channel summary:** what the person sees when they come back to a channel: what waits on them, what happened and what
+  was decided. Each is written anew by a run of its own and takes the place of the last one (decision 116).
 - **Scratchpad:** private to the Foreman. The person can read it from that agent's page.
 - **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
   can.
