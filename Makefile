@@ -5,6 +5,7 @@ check: check-rust check-web
 check-rust: layout decisions release-notes fmt lint test
 check-web: web adapter
 
+# Only the boundaries between the folders.
 layout:
 	./scripts/check-layout.sh
 
@@ -53,7 +54,7 @@ build:
 release:
 	./scripts/release.sh
 
-# What CI runs on Linux, in a container, from a Mac. It needs podman. AGENTS.md says when to use it.
+# What CI runs on Linux, in a container, from a Mac. It needs podman. references/testing.md says when to use it.
 linux:
 	./scripts/linux.sh
 

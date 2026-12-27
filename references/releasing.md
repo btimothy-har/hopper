@@ -1,8 +1,20 @@
 # Releasing
 
 A release and a package wait for the owner's yes ([decision 113](decisions/113-a-release-waits-for-the-owners-yes.md)).
-What the tag starts, and how to build the same files without publishing, is under "Releases" in
-[AGENTS.md](../AGENTS.md#releases). This has what that leaves out.
+
+## What a tag starts
+
+A tag makes a release, and only the owner decides on one. Pushing `v<version>` starts `.github/workflows/release.yml`:
+
+1. The tag has to be a commit of main and the version in `Cargo.toml`, and `docs/releases/<version>.md` has to say
+   what is in it and how to install it ([the notes](#the-notes)).
+2. `make release` builds the file for macOS on Apple silicon and for Linux on x86-64 and arm64, each on its own kind of
+   machine. `SHA256SUMS` covers all three.
+3. It signs where the files come from, and makes a draft release with them and that file as its notes. Nothing is
+   public until the owner publishes the draft. `scripts/install.sh`, which `hopper upgrade` runs too, takes the newest release that is public.
+
+`gh workflow run release.yml` builds the same files, keeps them for a week and publishes nothing. To try them, serve
+their folder and point `HOPPER_RELEASES` at it.
 
 ## The notes
 

@@ -1,9 +1,11 @@
 # Working in this repository
 
-For people and agents alike. `make check` must pass before you push.
+For people and agents alike. What you need to change Hopper is in `references/`; `docs/` is for people who use it.
 
-Start with [references/architecture.md](references/architecture.md): how the parts fit, and what Hopper never guesses.
-[references/testing.md](references/testing.md) has what the tests need, and their traps.
+- Before you change how something behaves, read the decisions of that area: [the index](references/decisions/README.md).
+- Writing or running tests, trying the web app by hand, or a test fails: [references/testing.md](references/testing.md).
+- Changing how the parts fit, or a word you do not know: [references/architecture.md](references/architecture.md).
+- Anything to do with a release: [references/releasing.md](references/releasing.md).
 
 ## Where things go
 
@@ -20,58 +22,6 @@ Start with [references/architecture.md](references/architecture.md): how the par
 - **A size or distance in a style file** hangs on a named value of `web/src/styles/look.css`, which the settings of a
   browser turn. A test says which one does not.
 
-`crates/store` and `crates/host` never depend on each other. The server joins them.
-
-## Checking and trying it
-
-The tests need Chrome or another browser of its family. CI runs what `make check` does on Linux, in two jobs, and
-Rust's tests and the browser's on macOS too: [references/testing.md](references/testing.md#what-ci-runs)
-says what runs where. Parts of it, and more:
-
-```sh
-make layout  # only the boundaries between the folders
-make web     # only the web app
-make adapter # only the engines' adapters
-make engines # the engines' tests with the real programs. CI runs it when a pin moves
-make build   # the binary with the web app inside, in target/release/hopper
-make release # the release file for this machine, in target/release-files. Uploads nothing
-make wire    # after changing crates/protocol: the examples the web app's types are checked against
-make linux   # from a Mac: what CI's Linux jobs run, in a container, with the core and the service required
-make linux-clean # removes what `make linux` keeps
-```
-
-- **What fails on Linux only, from a Mac:** `make linux` shows it here, without a pull request and its wait, such as a
-  red Linux job, or work on the login service under systemd, which a Mac cannot run. It needs podman:
-  [references/testing.md](references/testing.md#linux-from-a-mac)
-  says what it covers and what it leaves on the disk.
-- **Without touching a real store:** `export HOPPER_HOME=$(mktemp -d)`, and the same folder in every terminal that runs
-  `hopper`.
-- **The web app while you change it:** `pnpm dev` in `web` uses the server at port 7430. Sign in with the link from
-  `hopper link http://localhost:5173`. `pnpm prototype` there shows the app on made-up data.
-
-## Pull requests
-
-- Work on a branch. Nothing is pushed to main directly, and a PR is squash-merged once its check is green.
-- One coherent piece per PR, with the tests that cover it.
-- Never weaken a test, skip a check or change the branch rules to get one through.
-- Releases and packages wait for the owner's yes.
-- This repository is public. Keep names of machines, people and private projects out of it.
-
-## Releases
-
-A tag makes a release, and only the owner decides on one. Pushing `v<version>` starts `.github/workflows/release.yml`:
-
-1. The tag has to be a commit of main and the version in `Cargo.toml`, and `docs/releases/<version>.md` has to say
-   what is in it and how to install it ([the notes](references/releasing.md#the-notes)).
-2. `make release` builds the file for macOS on Apple silicon and for Linux on x86-64 and arm64, each on its own kind of
-   machine. `SHA256SUMS` covers all three.
-3. It signs where the files come from, and makes a draft release with them and that file as its notes. Nothing is
-   public until the owner publishes the draft. `scripts/install.sh`, which `hopper upgrade` runs too, takes the newest
-   release that is public.
-
-`gh workflow run release.yml` builds the same files, keeps them for a week and publishes nothing. To try them, serve
-their folder and point `HOPPER_RELEASES` at it.
-
 ## Boundaries that `make layout` checks
 
 - Only an engine's own folder in `agents` names it, its flags, file paths or session ids. The binary links the engines,
@@ -80,6 +30,10 @@ their folder and point `HOPPER_RELEASES` at it.
 - Only `crates/host` names Herdr, and it speaks to Herdr's core alone. Nothing may need the Herdr app.
 - Only `crates/store` uses SQLite.
 - `crates/domain` builds with no dependency.
+- `crates/store` and `crates/host` never depend on each other. The server joins them.
+- A test starts Hopper, the core and the system's services only through `Apart`, `Rig` or `Home`
+  (`crates/host/rig/src/apart.rs`, and `web/tests/real/apart.ts` for the web app), so that it never reaches those of
+  whoever runs it.
 
 ## How we write code here
 
@@ -88,22 +42,24 @@ their folder and point `HOPPER_RELEASES` at it.
 - One write path for each fact, in one transaction, with its change record.
 - Refuse in words that say what to do next, and never repeat back text that someone else wrote.
 - A bug fix starts with a test that fails.
-- No shims for old versions until something has shipped.
+- A release is out. The store and `settings.json` that the last release wrote still open after an upgrade. Beyond that,
+  no shim for an old version unless a decision says so.
 - British spelling in prose. Lines up to 120 characters in prose, 100 in Rust.
 - TypeScript uses pnpm.
+- `Floor` is said only in the code: people read "Foreman".
 
-## Glossary
+## Trying it
 
-| Word | Meaning |
-| --- | --- |
-| Worksite | A repository, or a folder in one, that tickets belong to |
-| Floor | One run of a Foreman over a worksite. Only the code says it: people read "Foreman" |
-| Foreman | The agent that files, orders and hands out tickets |
-| Job | One piece of work with its own copy of the repository |
-| Operator | The agent in a Job |
-| Blueprint | How an Operator does its work: the steps, and what has to hold after each. Not an engine's plan mode |
-| Checker | The agent that checks a Job's work |
-| Scratchpad | The notes of a worksite's Foremen, kept from one to the next |
-| Human | You, on the wire |
+- Run the narrowest test for what you changed, such as `cargo test -p hopper-store <name>`, or
+  `pnpm exec vitest run <file>` in `web`. The pull request's build runs everything, and `make check` runs the same here.
+- After changing `crates/protocol`, `make wire` writes the examples that the web app's types are checked against.
+- **Without touching a real store:** `export HOPPER_HOME=$(mktemp -d)`, and the same folder in every terminal that runs
+  `hopper`.
 
-Branches that Hopper makes start with `job/`.
+## Pull requests
+
+- Work on a branch. Nothing is pushed to main directly, and a PR is squash-merged once its check is green.
+- One coherent piece per PR, with the tests that cover it.
+- Never weaken a test, skip a check or change the branch rules to get one through.
+- Releases and packages wait for the owner's yes: a tag makes a release.
+- This repository is public. Keep names of machines, people and private projects out of it.
