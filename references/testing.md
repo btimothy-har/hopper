@@ -25,7 +25,7 @@ turn a skip into a failure, or run what is skipped without them:
 
 | Job | On | Runs |
 | --- | --- | --- |
-| `linux-rust` | Linux | `make check-rust`: layout, the decisions, format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
+| `linux-rust` | Linux | `make check-rust`: layout, the decisions, the test of the script for macOS, format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
 | `linux-web` | Linux | `make check-web`: the web app, with its browser tests also against the built server, and the adapters |
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
 | `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
@@ -117,6 +117,11 @@ that are there already are left alone, also on the machine that runs the Hopper 
   So only one place in the tests runs cargo, `crates/host/rig/src/built.rs`, and `make layout` refuses another. With
   `HOPPER_TEST_ALL_BUILT=1` it builds nothing and takes what is there. `make test` sets that, and so does the test of a
   killed run for the run that it starts (`crates/host/rig/src/killed.rs`).
+- **Once the first group of `make test-side-by-side` runs, nothing builds** (decision 120). The script builds everything,
+  runs the built programs itself, and gives them a `cargo` that only fails and says why (`scripts/no-cargo`). At the end
+  it fails when a built program was put there anew all the same, and names it. A new test program needs nothing for this.
+  Not covered: a build that you start in the same working copy meanwhile, which only the end of the script notices, and
+  tests that you run without `make`, where each test program builds for itself. Do not run two of those at once.
 - **Cargo builds examples only when all of a crate's tests are asked for,** so without that word the tests build the
   fake engine themselves.
 

@@ -162,6 +162,10 @@ date. When a choice is reversed, the old file keeps its words:
 - 104. [An agent's environment is handed to its launcher, and Herdr's core never gets it](104-an-agents-environment-is-handed-to-its-launcher-and-herdrs.md)
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
 
+### crates/host/rig
+
+- 120. [Nothing builds while tests run side by side](120-nothing-builds-while-tests-run-side-by-side.md)
+
 ### crates/host/src/git
 
 - 31. [A working copy gets its branch last](031-a-working-copy-gets-its-branch-last.md)
@@ -265,6 +269,10 @@ date. When a choice is reversed, the old file keeps its words:
 - 91. [Older posts of a channel are folded into one running summary](091-older-posts-of-a-channel-are-folded-into-one-running-summary.md)
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
+
+### scripts
+
+- 120. [Nothing builds while tests run side by side](120-nothing-builds-while-tests-run-side-by-side.md)
 
 ### web
 
