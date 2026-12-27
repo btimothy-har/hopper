@@ -18,6 +18,7 @@ import { ChannelMore } from "./ChannelMore";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
 import { bringOnline, isOffline, Presence, StoppedForeman, useForeman } from "./Foreman";
 import { SessionPage } from "./Session";
+import { SummaryBanner } from "./SummaryBanner";
 import { TicketBeside } from "./Ticket";
 import { AddWorksite, ByWorksite, WorksiteMark } from "./worksites";
 
@@ -317,6 +318,10 @@ function Channel({
     cache.again(queries.posts(id).path);
   });
 
+  const summary = useQuery(queries.summary(id));
+  // A new object for each click, so that the same point leads there again.
+  const [wanted, setWanted] = useState<{ post: number } | null>(null);
+
   const foreman = useForeman(conversation.worksite);
   const starting = useSending(async () => {
     if (foreman !== undefined && isOffline(foreman))
@@ -370,9 +375,18 @@ function Channel({
         </>
       }
     >
-      <FromTheEnd>
-        <Posts id={id} covered={covered} />
-      </FromTheEnd>
+      <div class="channel-body">
+        <SummaryBanner id={id} answer={summary} onShow={(post) => setWanted({ post })} />
+        <FromTheEnd>
+          <Posts
+            id={id}
+            covered={covered}
+            // Its banner takes room from the posts, which would move them after they were opened.
+            ready={summary.data !== undefined || summary.error !== null}
+            wanted={wanted}
+          />
+        </FromTheEnd>
+      </div>
     </Page>
   );
 }

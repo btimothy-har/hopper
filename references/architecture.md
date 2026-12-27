@@ -153,8 +153,8 @@ keys.
   and not while a ticket that is not closed has the file (decision 88).
 - **Summary:** what the older posts of a channel come to, for its Foremen. The posts stay (decision 91).
 - **Channel summary:** what the person sees when they come back to a channel: what waits on them, what happened and what
-  was decided. Each is written anew by a run of its own and takes the place of the last one (decision 116). No page of
-  the web app shows it yet.
+  was decided. Each is written anew by a run of its own and takes the place of the last one (decision 116). A banner on
+  top of the channel's page shows it.
 - **Scratchpad:** private to the Foreman. The person can read it from that agent's page.
 - **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
   can.
