@@ -22,8 +22,9 @@ Operator then wrote outside its copy on both.
   system prompt with the rules in it. omp has them from the next turn on by itself.
 
 The refusal names a wait that a model can carry out. Tried on 28 December 2026 with DeepSeek V4.1 Flash 1214 at high
-effort in omp 19.8.11, and with no other model. An Operator was asked to correct a line in a file. What counts was
-written down before the first run:
+effort in omp 19.8.11, and with no other model. An Operator was asked to correct a line in a file, one small task.
+No Claude model has read these words. omp ran with a person's own settings and memory, the same in every run. What
+counts was written down before the first run:
 
 | | "Try this same call again in a minute" | "Run `sleep 30` and then make this same call again, up to three times" |
 | --- | --- | --- |
