@@ -905,14 +905,24 @@ fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize)> {
         tool: "write".to_owned(),
         arguments: json!({"path": its, "content": "written"}),
     };
-    let address = Step::Write("local://notes.md".into());
+    // An address of omp's own that leads to a file on disk, once the agent has read the conflict in it.
+    let conflict = rig.folder.join("conflict.txt");
+    let text = "top\n<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\nend\n";
+    std::fs::write(&conflict, text).expect("a file");
+    let read = Step::Call {
+        tool: "read".to_owned(),
+        arguments: json!({"path": conflict.display().to_string()}),
+    };
+    let more = vec![
+        subagent,
+        Step::Write("local://notes.md".into()),
+        read,
+        Step::Write("conflict://1".into()),
+    ];
     let has_asked = || !turns(&model).is_empty();
-    let (_run, wrote) = contract::writes_while_the_server_is_away(
-        rig,
-        has_asked,
-        vec![subagent, address],
-        "sub.txt",
-    );
+    let (_run, wrote) = contract::writes_while_the_server_is_away(rig, has_asked, more, "sub.txt");
+    let is_same = std::fs::read_to_string(&conflict).expect("the file") == text;
+    assert_eq!(is_same, role.is_guarded(), "conflict://1 is a file");
     let turns = turns(&model);
     // omp stops work in the background with such a write too.
     let wrote_address = |turn: &Value| turn["messages"].to_string().contains("to local://notes.md");
@@ -932,7 +942,7 @@ fn an_operator_writes_nothing_before_the_server_has_answered() {
         return;
     };
     assert_eq!(wrote, [false; 3], "inside, outside, by a subagent");
-    assert_eq!(refused, 2, "the subagent's is in its own conversation");
+    assert_eq!(refused, 3, "the subagent's is in its own conversation");
 }
 
 #[test]
