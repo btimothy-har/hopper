@@ -1,7 +1,8 @@
 # Engines and sessions
 
 How the server works with an engine, and what a running session says to the server. The Rust trait and the shapes are in
-`crates/engine`, whose comments say what each field means. The reasons are in [plan.md](architecture.md#the-engine-contract).
+`crates/engine`, whose comments say what each field means. The reasons are in
+[architecture.md](architecture.md#the-engine-contract).
 
 ## Two halves
 
@@ -166,10 +167,9 @@ hopper_rig::server_tests!(rig, AfterStop::TakesPosts);
 `AfterStop` says what the engine does with a post once its turn was stopped. What only one engine does has a test in its
 own crate.
 
-`phase_2` is phase 2's test: five agents at once, one killed, the server killed and started again, and unsaved work
-kept. `phase_3` is phase 3's: a post to an idle, a busy and a restarted agent, a long turn that is stopped, and an
-answer in a ticket. `upgrade` works on a ticket while its server is upgraded, `comes_back` starts a core again,
-`own_folders` has a worksite with its own `copies` setting, `guards` tries to write where an agent may not, and
+`phase_2` starts five agents at once, kills one, then kills and restarts the server, and keeps unsaved work.
+`phase_3` posts to an idle, a busy and a restarted agent, stops a long turn, and reads an answer in a ticket. `upgrade` works on a ticket while its server is upgraded, `comes_back` starts a core
+again, `own_folders` has a worksite with its own `copies` setting, `guards` tries to write where an agent may not, and
 `by_hand` and `in_a_workspace` are a person at a terminal. `two_engines` is not in the list. It has two of them in one
 server.
 

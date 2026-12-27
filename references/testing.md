@@ -5,6 +5,8 @@ do. What is marked "seen once" was observed and has no line of code that makes i
 
 ## Tests that skip themselves
 
+The tests need Chrome or another browser of its family.
+
 The check on a pull request and on main has Herdr's core on Linux and on macOS. The jobs that run Rust's tests require
 it, and a login service. There is no omp and no Claude Code, so the tests that need one skip themselves, unless a pull
 request moved a pin. Run those by hand. So do the tests on your own machine that need something it lacks. These settings
@@ -43,6 +45,11 @@ green merges itself. One that is red stays open and shows what the new version b
 it on that pull request's branch. A pin decides only what is tested: Hopper runs the version that is on the person's
 machine, and refuses an engine that is older than the recipe's `OLDEST`.
 
+## The web app while you change it
+
+`pnpm dev` in `web` uses the server at port 7430. Sign in with the link from `hopper link http://localhost:5173`.
+`pnpm prototype` there shows the app on made-up data, with no server.
+
 ## Linux from a Mac
 
 `make linux` (`scripts/linux.sh`) runs in a container what the two Linux jobs run: `make check-rust` and
@@ -51,7 +58,9 @@ required, and the browser tests run with the core. It works from any working cop
 is copied in, with what is not committed yet. No folder of the Mac is shared into the container, so nothing in it
 reaches the real store, core or login service.
 
-It needs podman, with its machine running on a Mac (`podman machine init`, then `podman machine start`).
+It shows here what fails on Linux only, without a pull request and its wait, such as a red Linux job, or work on the
+login service under systemd, which a Mac cannot run. It needs podman, with its machine running on a Mac
+(`podman machine init`, then `podman machine start`).
 
 - **Memory, seen once:** a run takes up to about 4 GB, and two side by side nearly all of a machine with 8 GB. On one
   with less, or for more at once, give it more: `podman machine set --memory`, while it is stopped.
