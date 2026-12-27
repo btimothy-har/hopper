@@ -183,25 +183,32 @@ pub(super) fn known_start_point(
     })
 }
 
-/// What work can start from without the remote.
+/// What work can start from without the remote: the default branch as it was fetched last, only where this repository has
+/// a record of which one that is, or the local default branch, only where nothing was ever fetched.
 fn known_here(git: &Git<'_>) -> Option<(String, Known)> {
     if let Some(name) = recorded_default_branch(git).map(|name| fetched(&name))
         && exists(git, &name)
     {
         return Some((name, Known::Fetched));
     }
-    // A remote that was added by hand may have no record of its default branch. With several, nobody can say which.
     let all = ["for-each-ref", "--format=%(refname)", "refs/remotes/origin"];
-    let all = ask(git, &all).ok()?;
-    let mut all = all.lines().filter(|name| !name.ends_with("/HEAD"));
-    match (all.next(), all.next()) {
-        (Some(only), None) => return Some((only.to_owned(), Known::Fetched)),
-        (Some(_), Some(_)) => return None,
-        (None, _) => {}
+    if !ask(git, &all)
+        .ok()?
+        .lines()
+        .all(|name| is_only_pushed(git, name))
+    {
+        return None;
     }
     let local = local_branch(git)?;
     let name = local.trim_start_matches("refs/heads/").to_owned();
     Some((local, Known::Local(name)))
+}
+
+/// Whether git knows a remote's branch from pushes alone. That says nothing of what else the remote has. One without a
+/// log may have been fetched.
+fn is_only_pushed(git: &Git<'_>, name: &str) -> bool {
+    let log = git.run(&["log", "-g", "--format=%gs", name, "--"]).stdout;
+    !log.is_empty() && log.lines().all(|said| said == "update by push")
 }
 
 fn fetched(branch: &str) -> String {

@@ -114,10 +114,12 @@ fn a_start_asks_the_remote_in_quiet_cleans_up_after_a_hook_and_falls_back_to_loc
         (p == "git" && a.contains(&"ls-remote"))
             .then(|| cmd_out(128, "", "warning: noise\nfatal: auth refused\n"))
     });
-    let repository = s.repository("alpha");
-    let made = crate::git::make_copy(&s.ctx(&fails), &repository, &s.main_dir, None);
-    let unreached = made.unwrap().1.expect("it gave no answer");
-    assert_eq!(unreached.why, "fatal: auth refused");
+    assert!(
+        s.make(&fails, &s.main_dir)
+            .unwrap_err()
+            .message
+            .starts_with("git could not fetch from origin: fatal: auth refused. ")
+    );
 
     // Real failing post-checkout hook leaves no folder and no worktree registration.
     let hooks = s.root.join("fail-hooks");
@@ -370,25 +372,41 @@ fn what_another_start_fetched_meanwhile_is_new_enough_when_the_time_is_over() {
 }
 
 #[test]
-fn without_a_record_of_the_default_branch_only_the_one_that_was_fetched_counts() {
-    let s = Scratch::new("no-record");
+fn a_fetched_branch_is_not_taken_for_the_default_one_without_a_record() {
+    let mut s = Scratch::new("no-record");
+    commit_file(&s.peer, "b.txt", "not on main");
+    run_git(&s.peer, &["push", "-q", "origin", "main:feature"]);
+    let origin = s.origin.to_str().unwrap();
+    let one = ["clone", "-q", "--single-branch", "--branch", "feature"];
+    run_git(&s.root, &[&one[..], &[origin, "one"]].concat());
     run_git(&s.main_dir, &["remote", "set-head", "origin", "-d"]);
-    run_git(&s.main_dir, &["branch", "-m", "main", "topic"]);
-    let known = run_git(&s.main_dir, &["rev-parse", "HEAD"]);
     fs::rename(&s.origin, s.root.join("away")).unwrap();
-    let expected = (known, unreached(&s, Known::Fetched));
-    assert_eq!(starts(&s, &|_| {}), [expected.clone(), expected]);
+    // The first has main alone, and a main of its own. The second has only feature.
+    for folder in [s.main_dir.clone(), s.root.join("one")] {
+        s.main_dir = folder;
+        let why = refusal(&s);
+        assert!(
+            why.starts_with("git could not fetch from origin: "),
+            "{why}"
+        );
+    }
+}
 
-    let trunk = ["update-ref", "refs/remotes/origin/trunk", "HEAD"];
-    run_git(&s.main_dir, &trunk);
-    let ctx = s.ctx(&SandboxRunner);
-    let why = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
-    assert!(
-        why.starts_with("git could not fetch from origin: "),
-        "{why}"
-    );
-    let floor = floor_folder(&ctx, &s.main_dir, &FloorId::mint(8));
-    assert_eq!(floor.unwrap_err().message, why);
+#[test]
+fn a_topic_that_was_pushed_is_not_what_was_fetched_last() {
+    let s = Scratch::new("pushed-topic");
+    run_git(&s.main_dir, &["remote", "remove", "origin"]);
+    let origin = s.origin.to_str().unwrap();
+    run_git(&s.main_dir, &["remote", "add", "origin", origin]);
+    let local = commit_file(&s.main_dir, "b.txt", "not pushed");
+    run_git(&s.main_dir, &["switch", "-qc", "topic"]);
+    commit_file(&s.main_dir, "c.txt", "something else");
+    run_git(&s.main_dir, &["push", "-q", "origin", "topic"]);
+    let pushed = ["rev-parse", "--verify", "refs/remotes/origin/topic"];
+    run_git(&s.main_dir, &pushed);
+    fs::rename(&s.origin, s.root.join("away")).unwrap();
+    let expected = (local, unreached(&s, Known::Local("main".into())));
+    assert_eq!(starts(&s, &|_| {}), [expected.clone(), expected]);
 }
 
 #[test]
