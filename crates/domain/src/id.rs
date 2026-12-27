@@ -127,7 +127,7 @@ mod tests {
             let refusal = JobId::parse(raw).expect_err(raw);
             assert_eq!(
                 refusal,
-                Refusal::invalid("that is not a job id (jb_ and 16 hex digits)"),
+                Refusal::invalid("that is not a Job id (jb_ and 16 hex digits)"),
                 "raw={raw:?}"
             );
         }

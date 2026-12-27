@@ -167,15 +167,6 @@ fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
     }
 }
 
-/// Said with the number of updates that wait.
-fn read_later(waiting: &[News]) -> &'static str {
-    if waiting.iter().all(|news| *news == News::Person) {
-        "Read what the person wrote with read_posts."
-    } else {
-        "Finish with the person first, news can wait. Then read them with read_posts."
-    }
-}
-
 async fn next(
     State(app): State<App>,
     running: Running,
@@ -217,7 +208,7 @@ async fn next(
                 if let Some(jobs) = jobs_line(app.clone(), running.caller.clone()).await? {
                     line = format!("{line}. {jobs}");
                 }
-                let line = format!("{line}. {}", read_later(&about));
+                let line = format!("{line}. {}", deliveries::read_later(&about));
                 let line = Delivery::new(mark, "from Hopper", &line);
                 return Ok(Json(Next::Post(line)));
             }

@@ -27,7 +27,7 @@ fn the_second_claim_of_a_ready_ticket_loses() {
     assert_eq!(refusal.kind, Conflict);
     assert_eq!(
         refusal.message,
-        "ticket #1 is held by job jb_0000000000000001"
+        "ticket #1 is held by Job jb_0000000000000001"
     );
     assert_eq!(board.kinds(ticket).last(), Some(&UpdateKind::Claim));
 }
@@ -376,7 +376,7 @@ fn a_withdrawn_job_waits_until_it_is_assigned_again() {
     let refusal = board.refused(&operator(1), ticket, Action::Claim, "");
     assert_eq!(
         (refusal.kind, refusal.message.as_str()),
-        (Forbidden, "ticket #1 was withdrawn from your job")
+        (Forbidden, "ticket #1 was withdrawn from your Job")
     );
     board
         .assign(&foreman(1), ticket, 1, None)

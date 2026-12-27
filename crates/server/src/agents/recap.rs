@@ -12,7 +12,8 @@ use hopper_engine::{Role, tools as offered};
 use hopper_protocol::{Agent, Blueprint, JobRef, Person, Ticket};
 use hopper_store::{EntrySearch, Store, StoreError, TicketFilter};
 
-const BEFORE: &str = "This is how things stand now. Where you remember it differently, this is right.";
+const BEFORE: &str =
+    "This is how things stand now. Where you remember it differently, this is right.";
 const AFTER_FOREMAN: &str = "What the person settled is in the tickets and the notes. Read a ticket again before you act on it.";
 const AFTER_OPERATOR: &str = "Read your ticket and its posts again before you go on.";
 

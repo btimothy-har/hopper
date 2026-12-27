@@ -204,7 +204,7 @@ How: each skill says which role it is for. An engine puts the ones for a Foreman
 **G11. When the person or a Foreman answers a held blueprint (small fault)**
 
 - Old: " They said:\n\n{text}\n\n"
-- New, the whole notice: "The Foreman approved at step 2:\n\n{text}\n\nStep 3 is open: see read_blueprint."
+- New, the whole notice: "{who} {did} at step {number}:\n\n{text}\n\n{next}", such as "The Foreman approved at step 2:", the text, and "Step 3 is open: see read_blueprint."
 - Why: "They" was one Foreman, and a stray space stood before the last sentence. Without a text it stays "The Foreman approved at step 2. Step 3 is open: see read_blueprint."
 
 **G12. When only the person's posts wait (small fault)**

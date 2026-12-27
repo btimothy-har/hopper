@@ -224,6 +224,15 @@ pub fn count_line(waiting: &[News]) -> String {
     said.collect::<Vec<_>>().join(", ")
 }
 
+/// Said with the number of updates that wait.
+pub fn read_later(waiting: &[News]) -> &'static str {
+    if waiting.iter().all(|news| *news == News::Person) {
+        "Read what the person wrote with read_posts."
+    } else {
+        "Finish with the person first, news can wait. Then read them with read_posts."
+    }
+}
+
 fn done_to_it(change: UpdateKind) -> &'static str {
     match change {
         UpdateKind::Filed => "filed",
@@ -443,6 +452,25 @@ mod tests {
     #[test]
     fn silence_in_a_ticket_is_told_with_its_number() {
         let told = left_unanswered(TicketNumber(7));
-        assert!(told.contains(" in ticket #7,"), "{told}");
+        assert_eq!(
+            told,
+            "You ended your turn without a word in ticket #7, where you were written to. If you were asked something, \
+             answer there with post, also when you said it here. If not, do nothing."
+        );
+    }
+
+    #[test]
+    fn only_news_can_wait_until_the_person_is_done() {
+        use News::{Message, Person};
+        assert_eq!(
+            read_later(&[Person, Person]),
+            "Read what the person wrote with read_posts."
+        );
+        for waiting in [&[Person, Message][..], &[Message]] {
+            assert_eq!(
+                read_later(waiting),
+                "Finish with the person first, news can wait. Then read them with read_posts."
+            );
+        }
     }
 }

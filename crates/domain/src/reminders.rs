@@ -132,7 +132,7 @@ mod tests {
         let said = reminders.due(10 * MINUTE).expect("the hold is due");
         assert!(said.contains("blueprint of swift is held"), "{said}");
         assert!(
-            said.contains("operator of heron has ended its turn"),
+            said.contains("Operator of heron has ended its turn"),
             "{said}"
         );
 

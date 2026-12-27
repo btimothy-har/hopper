@@ -148,6 +148,16 @@ mod tests {
     }
 
     #[test]
+    fn an_archived_channel_takes_no_post_and_names_no_way_back() {
+        assert!(check_takes_posts(false).is_ok());
+        let refused = check_takes_posts(true).expect_err("archived");
+        assert_eq!(
+            refused.message,
+            "that channel is archived and takes no more posts: use another one"
+        );
+    }
+
+    #[test]
     fn an_operator_talks_only_in_its_own_worksites_tickets() {
         let worksite = WorksiteKey::parse("/work/repo").expect("worksite");
         let other = WorksiteKey::parse("/work/other").expect("worksite");
