@@ -61,6 +61,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 94. [A Foreman has a prompt of its own, in the place of the engine's](094-a-foreman-has-a-prompt-of-its-own-in-the-place.md)
 - 102. [Nothing that an agent says is posted for it](102-nothing-that-an-agent-says-is-posted-for-it.md)
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
+- 115. [Hopper's agents load no MCP servers and no omp extensions](115-hoppers-agents-load-no-mcp-servers-and-no-omp-extensions.md)
 
 ### agents/claude-code
 
@@ -286,6 +287,8 @@ date. When a choice is reversed, the old file keeps its words:
 - 79. [Boathouse is called Hopper, and its parts have the names of a workshop](079-boathouse-is-called-hopper-and-its-parts-have-the-names.md)
 - 87. [A place is called a worksite](087-a-place-is-called-a-worksite.md)
 - 92. [What an Operator works through is a blueprint](092-what-an-operator-works-through-is-a-blueprint.md)
+- 113. [A release waits for the owner's yes](113-a-release-waits-for-the-owners-yes.md)
+- 114. [Runs on a real model use DeepSeek through OpenRouter](114-runs-on-a-real-model-use-deepseek-through-openrouter.md)
 
 ## Superseded
 

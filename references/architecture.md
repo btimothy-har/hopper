@@ -1,0 +1,177 @@
+# Architecture
+
+One server, installed as one binary, `hopper`, that serves a web app and runs agents in terminals of Herdr's core.
+`AGENTS.md` says which folder holds what. The reasons are in [the decisions](decisions/README.md).
+
+## What Hopper never guesses
+
+Most failures of a crew of agents come from guessing one of three facts. A change that would guess one is wrong.
+
+| Fact | The rule | Tests |
+| --- | --- | --- |
+| Who an agent is | Not read from names, terminal addresses, clocks or the environment: the server mints an id, and a session's key says which agent asks | `an_agent_is_who_the_records_say_until_its_job_closes` (`crates/store/tests/store.rs`), `each_side_has_its_own_routes_and_an_ended_run_has_none` (`crates/hopper/tests/binary/agents.rs`), `only_this_servers_terminals_on_this_machine_count` (`crates/host/src/terminals/tests.rs`) |
+| Whether a message landed | Sent does not mean received. Only the agent's own side can say that a post was taken | `a_post_is_handed_out_until_it_is_taken_and_then_never_again` (`crates/store/tests/sessions.rs`), `an_idle_a_busy_and_a_restarted_agent_get_each_post_once` and `a_server_that_dies_doubles_nothing` (`crates/hopper/tests/binary/agents.rs`) |
+| What an agent's state means | It never stands for anything else, such as finished work or a failed start. When nobody can tell, it says unknown | `an_agent_waits_when_it_is_stuck_or_stopped_with_open_work` (`crates/domain/src/fleet.rs`), `an_engine_that_never_calls_is_starting_for_as_long_as_its_program_runs` and `an_agent_starts_in_its_folder_with_a_key_and_shows_what_it_does` (`crates/server/src/crew_tests.rs`) |
+
+## The binary
+
+- **Inside:** the server, the command line, the web app, the prompts and each engine's adapter. The machine needs no
+  Node, pnpm or Rust for Hopper.
+- **Outside:** `herdr-core` and the engines, omp and Claude Code. They update on their own. Before each session and
+  check Hopper asks the engine its version and refuses one that is too old, saying what to run. The core's version is
+  not checked.
+- **Files an engine must read** are unpacked into a folder named after what is in it (`crates/host/src/unpack.rs`). An
+  upgrade never changes files under a running session, and a session keeps its version until it restarts.
+- **Install:** one command puts the binary in place, makes Hopper's folders and starts it at login, through launchd on
+  macOS and systemd on Linux (`crates/host/src/service.rs`).
+- **Upgrade:** back up, swap the binary, upgrade the database, restart, and take the running sessions back. If that
+  fails, the old binary and the store as it was are put back (`crates/hopper/src/install.rs`).
+- **Uninstall:** stops the server and removes everything except the data. It refuses while agents are running, unless
+  told `--stop-agents`.
+- **macOS:** without an Apple developer certificate, a copy downloaded in a browser is blocked at first. Installing from
+  the command line avoids that.
+
+The server listens on port 7430 unless the settings say another. Branches that Hopper makes start with `job/`. One
+server at a time has a state folder, by a lock (`crates/server/src/folders.rs`).
+
+## The Herdr boundary
+
+Herdr is a module in `crates/host`, `terminals`. It starts, ends, lists and watches sessions, presses keys, reads the
+screen and attaches a person. Nothing else names Herdr, and agents and adapters never know it is there. It speaks to
+`herdr-core` alone, and nothing may need the Herdr app. Only `Window` there speaks to the app, and only for a person who
+is in it: the app shows no terminal that was started this way, so `hopper open` attaches to it, in a tab of the app when
+it runs in one (decision 62).
+
+| Herdr's core, for every engine | The adapter in the session |
+| --- | --- |
+| Start a session and keep it alive | Say which conversation this is |
+| Report state: working, blocked, done, idle, error, gone | Confirm that a post was picked up |
+| Stop a turn, by pressing Escape | Say that a turn ended and which posts it read |
+| Show the terminal's screen, and press keys | Offer the tools and enforce the guards |
+| | Put before the agent where it stands after compaction |
+
+Sessions outlive the server. When it restarts, it lists the core's terminals and takes back those with its labels. A
+reboot ends them. The server then starts the core if nobody else has, and resumes each conversation in a new session. It
+never stops or restarts a core, because a person's own terminals live in it.
+
+State comes from Herdr's feed and nowhere else. There is no route for an agent to report its own state. Limits:
+
+- **Done means the turn ended, not the work.** An agent that is done and still holds a ticket shows as stopped with open
+  work.
+- **Subagents.** A Claude Code agent counts as working until what it left running has ended (decision 77). From its
+  source, omp keeps saying working while it waits for background subagents, but not after that wait is interrupted.
+- **State never proves that a post landed.** Only `taken` does.
+- **Unknown is a state.** When the feed drops, the web app says so instead of showing the last value.
+- **Settings can switch it off:** omp's `terminal.programStatus`, which `agents/omp/recipe/session.yml` sets to true,
+  and running inside tmux.
+
+The terminal stays, although engines can run without one. Something has to hold a session while the server restarts,
+one mechanism then covers every engine, and a person can still look inside.
+
+## The engine contract
+
+Hopper supports Claude Code and omp alike. A scripted fake engine is for the tests (`crates/engine/fake`).
+[The engines' text](../docs/engines.md) has what a running session says to the server.
+
+The recipe implements `Engine` (`crates/engine/src/contract.rs`) and is linked into the binary. It is a small crate in
+the engine's own folder, and outside that folder only the crate's name says which engine it is.
+
+| Call | What it is for |
+| --- | --- |
+| `can` | What the engine offers: delivery while busy, tool guards, telling subagents apart, its words for efforts, and whether subagents can have a model or an effort of their own |
+| `installed` | The version on this machine, or why it cannot be used |
+| `models` | The models the person can use, for the settings page |
+| `files` | The files its sessions read |
+| `command` | The program, settings and files that start or resume a session. Herdr runs it |
+| `transcript` | Entries in Hopper's own format, for the session view |
+| `run_once` | A prompt and a JSON schema, for a check or the summary of a channel. Answers with a result that fits, or an error |
+
+The adapter runs inside the session and asks the server. The server never calls it, so a session opens no port. It
+sends `session` at the start and whenever the conversation changes, and gets the role's tools, guards and prompt text.
+It asks `next` for posts, says `taken` for each that entered a turn, `turn-ended` with what the agent read, `compacted`
+when the conversation was shortened, and `tool` for a tool call.
+
+- There is no call for state or for stopping a turn: Herdr does both.
+- The session reference is opaque. The server stores it and never reads it.
+- The contract's tests ask of an engine only what its `can` offers. An engine that lacks something needs a fallback in
+  the server first. None is built, since both engines offer all that is needed.
+- Tool names, schemas, texts and handlers live once, in the server. An adapter registers that list the native way of its
+  engine. MCP stays a spare door for an engine with no extension system.
+- Whatever must hold is enforced in the server. A guard inside a session only catches mistakes early.
+- The adapter keeps nothing that a restarted session could not ask the server for.
+- A check that takes minutes answers at once and arrives later as a post.
+
+## Where an agent can stop for a person
+
+Nothing may wait at a terminal, since nobody may be there. Each engine's recipe is where this is set
+(`agents/omp/recipe/src/lib.rs` with `session.yml`, and `agents/claude-code/recipe/src/lib.rs`), and the tests of each
+repeat the stops.
+
+| Stop | omp | Claude Code |
+| --- | --- | --- |
+| Tool approval | `tools.approvalMode` is `yolo` and no folder is restricted. The adapter allows, once, what the person's own settings still ask about. What they forbid stays forbidden | `--permission-mode dontAsk` with a list of allowed tools. What the person's settings deny stays denied, and what they want to be asked about is refused |
+| A question to the person | `ask` is off. The agent asks in a post (decision 86) | No tool that asks is on the list |
+| Plan approval | Plan mode is off. The Foreman approves a Blueprint (decision 84) | No plan mode on the list |
+| A command that wants a password or a yes | The agent starts with no controlling terminal (`crates/host/src/hold.rs`), so nothing can ask there. git and SSH are told never to prompt, and `PI_NO_PTY=1` removes the interactive option | The same launcher, and the same for git and SSH |
+| A form from an MCP server | MCP servers are off (decision 115) | The same, by `--strict-mcp-config` |
+| A dialog from the person's own extensions | Only the adapter is loaded | The person's plugins are off (decision 80) |
+| The agent changes a setting of the engine | Cannot be turned off. `ask.timeout` refuses it after a second | |
+| Consent to report a tool problem | `dev.autoqa` is off | |
+| Sign-in expired, or a usage limit | The turn ends as `error`, with the reason, and its agent counts under Agents. Signing in again happens on the machine | Also asked before each session, so somebody who is signed out is told that |
+| No model chosen, or no sign-in for it | omp would sit at `idle` with the post unsent. The adapter reports an error with the reason, and the post goes in once turns work | |
+| First start | The setup wizard and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it | |
+| Resuming when the folder is gone | By the session file's path, never by its id | By the file's path |
+| Updates | The check at start and updates are off | `DISABLE_AUTOUPDATER=1` |
+| Login shell start-up | The server reads the shell's environment before a start, then starts the agent with no shell (`crates/host/src/shell.rs`) | The same |
+| macOS pop-ups for folder or keychain access | Only the Mac's screen can answer. Clear them once at set-up | The same |
+
+An empty cell means that no such stop is known for that engine. What happens to omp without each setting was caused on
+purpose with omp 19.8.11 on macOS, and [the headless proof](../docs/headless-proof.md) has it.
+
+**Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow
+keys.
+
+## The data model
+
+- **Worksite:** a repository, or a folder in one. It names its store, which is always `local`
+  (`crates/store/migrations/0001_start.sql`). A remote store, if one comes, is the only source of truth and the local
+  server forwards to it. Ticket numbers count per worksite for that reason.
+- **Floor, Job, agent:** ids the server mints. An agent keeps its id across restarts. A session is one run of it.
+- **Ticket:** state, queue rank, holder and assignment. `crates/domain` decides every change.
+- **Conversation:** a channel, a ticket's own, or the direct line to one agent. Everything anybody says is a post in one
+  of these, and a ticket's changes are entries in the same timeline.
+- **Change:** what the live feed sends. It names what to read again and carries nobody's words.
+- **File:** what the person sends with a post. Its bytes are beside the store and go when nobody used them for a while
+  (decision 88).
+- **Summary:** what the older posts of a channel come to, for its Foremen. The posts stay (decision 91).
+- **Scratchpad:** private to the Foreman. The person can read it from that agent's page.
+- **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
+  can.
+
+### One way to talk
+
+- **Who is woken:** the agent holding the ticket, anyone mentioned, whoever finished it until it is closed, and the
+  worksite's Foreman, which gets a line with a count (decision 59). Everyone else sees it as unread.
+- **Receipts:** each post shows posted, taken by the session, then answered.
+- **Answers are posted by the agent:** what it says in its own chat goes nowhere. One that was written to in a ticket
+  and ends its turn without a word there is told so (decision 102).
+- **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
+- **A question is a post:** a Foreman asks the person in a channel, and an Operator asks its Foreman in the ticket
+  (decision 86). Held Blueprints and stopped Operators are the Foreman's too (decision 84).
+
+## The web app
+
+| View | Shows | Can do |
+| --- | --- | --- |
+| Channels | Worksites with their channels, how each one's Foreman is, and unread counts | Read, write, attach files, add a worksite, open and archive a channel, read a ticket or the worksite's agents beside it |
+| Ticket | Text, state, holder, links and what the agents said, beside the board or the channel it was opened from | Edit, assign, change state, comment |
+| Board | Tickets by state, filtered by worksite and label, with a dot for what agents said and the person has not read. One with others under it has a board of those | File, drag to another state or place in the queue, read the worksite's agents beside it |
+| Agents | State, tickets, branch and working copy | Open its session |
+| Session | One agent's conversation as it happens, with tool calls folded, its terminal screen as plain text, a Foreman's notes, and for a Job the check that runs and what earlier ones did | Stop, restart, close, press Enter, Escape or arrow keys |
+| Settings | What `settings.json` says and which engines are ready, in tabs | Change it, but for the port and the host names (decision 78) |
+
+- On a phone, the same pages in one column with four tabs at the bottom: Board, Channels, Agents and Settings.
+- Hopper has a list of allowed host names, so that it can be reached over a private network such as Tailscale
+  (`crates/server/src/hosts.rs`).
+- The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.
+- How the design came about, and what the app leaves out on purpose, is in decision 85.
