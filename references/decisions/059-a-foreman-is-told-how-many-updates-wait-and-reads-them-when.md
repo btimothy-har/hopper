@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server]
+---
+
 ## 59. A Foreman is told how many updates wait, and reads them when that suits it
 
 The person is talking to it. Five Operators that post would each cut in, and fill its context with text it may not need

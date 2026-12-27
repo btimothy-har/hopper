@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, crates/host/src/terminals]
+---
+
 ## 75. How an agent is comes from Herdr, and a Job is open until it is closed
 
 The owner said so. Ending a start because its engine has not called for a while would be a guess from the time that has

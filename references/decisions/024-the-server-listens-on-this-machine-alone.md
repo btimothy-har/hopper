@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server]
+---
+
 ## 24. The server listens on this machine alone
 
 A proxy in front, such as `tailscale serve`, brings it to a phone and speaks HTTPS. So Hopper needs no certificate, and

@@ -1,3 +1,8 @@
+---
+status: active
+areas: [web]
+---
+
 ## 97. The agents of the open worksite can stand beside a channel or the Board
 
 The owner wants to see how the agents are doing without leaving the channel they read.

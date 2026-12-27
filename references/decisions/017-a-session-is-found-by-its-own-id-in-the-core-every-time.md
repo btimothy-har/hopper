@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host/src/terminals, crates/server]
+---
+
 ## 17. A session is found by its own id, in the core, every time
 
 The server never stores an address that Herdr's core gave out. Each terminal carries its owner and session id as labels,

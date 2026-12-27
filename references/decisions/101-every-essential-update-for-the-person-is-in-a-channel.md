@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine/prompts]
+---
+
 ## 101. Every essential update for the person is in a channel, wherever the talk was
 
 The owner's rule. The person reads the channels, so the record of what was decided and finished has to be there. It adds

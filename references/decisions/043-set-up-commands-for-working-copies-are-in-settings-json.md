@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host/src/git, crates/server, web]
+---
+
 ## 43. Set-up commands for working copies are in `settings.json`
 
 `setup` maps a worksite to a command, such as `{"/work/shop": "pnpm install"}`. It runs in every new working copy. The

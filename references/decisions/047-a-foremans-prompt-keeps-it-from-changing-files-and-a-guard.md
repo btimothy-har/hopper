@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine/prompts, agents]
+---
+
 ## 47. A Foreman's prompt keeps it from changing files, and a guard keeps an Operator in its copy
 
 Work belongs in a Job, where it is planned and checked. For a Foreman that is a rule of its role, and its prompt carries

@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host/src/git, crates/server]
+---
+
 ## 76. A worksite can say where its checkouts go, and which folders are in them
 
 `copies` in `settings.json` has both, for a worksite's Jobs and its Foremen:

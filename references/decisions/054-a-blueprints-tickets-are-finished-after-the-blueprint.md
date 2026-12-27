@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain]
+---
+
 ## 54. A blueprint's tickets are finished after the blueprint
 
 Otherwise an Operator could finish a ticket whose check is still open, or that failed it. Blocking and releasing stay

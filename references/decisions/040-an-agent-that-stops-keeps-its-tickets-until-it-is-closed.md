@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/server]
+---
+
 ## 40. An agent that stops keeps its tickets until it is closed
 
 An agent keeps its id, its working copy and its conversation when it runs again, so it goes on where it was. Until then
