@@ -142,7 +142,7 @@ pub(super) fn make_copy(
     ctx: &Context<'_>,
     repository: &Repository,
     folder: &Path,
-    setup: Option<Setup<'_>>,
+    setup: Option<(Setup<'_>, &str)>,
 ) -> Result<WorkingCopy, GitError> {
     super::make_copy(ctx, repository, folder, setup).map(|(copy, _)| copy)
 }

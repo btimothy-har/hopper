@@ -1,0 +1,44 @@
+# Written after the words of the instruction were final, and run with them once, to see how they do on what they were not
+# written for: a condition that is met later and one that is not, answers by somebody who is not the person, a question
+# asked twice and answered once, and two questions that are alike of which one was answered.
+channel: vans
+1 P: We deliver with two old vans that run on diesel. I want to go electric this year. Help me plan it.
+2 F: Gladly. The longest day decides which van is big enough. Where do I find your routes?
+3 P: In the shared folder, the file is called "tours".
+4 F: Found it. The longest day has 142 km, most have about 90. Two vans fit, the Kangoo and the eVito, and both can be hired for a month.
+5 F: Shall I hire one for a month to try? The eVito is 690 euros, the Kangoo 540. I'd take the Kangoo, since 142 km is within its range in winter too.
+6 P: Kangoo, yes.
+7 F: It's hired, and comes on Monday.
+8 F: If the trial goes well, do you want one van replaced this year, or both?
+9 P: Both, if the Kangoo gets through the longest day without charging on the way. Otherwise only one.
+10 F: Understood. We need a charging point in the yard. The yard belongs to your landlord, who has to allow it. Will you ask, or shall I write a letter for you? I'd write the letter.
+11 P: Write it, I'll sign it and send it off.
+12 F: The letter is in #301.
+13 F: On which days does which driver try the van?
+14 P: Tom runs the drivers, Tom decides that.
+15 F: I've put the question to Tom in #302.
+16 F: Tom says: Ayla from Monday to Wednesday, Ben on the other days. It's in the plan like that.
+17 F: The charging point costs 1,900 euros with the fitting. That's more than I may spend without you. May I order it once the landlord agrees? I would, the other two offers are above 2,400.
+18 F: Tom has looked at the offer too and finds the price good.
+19 P: Did the insurance answer?
+20 F: Yes. The hired van is covered by the hire company. For vans of our own there are two offers in #303, we need them only when we buy.
+21 F: For the trial I need two lists from you: the numbers of the drivers' licences, and the customers who don't mind if their goods come later than usual. By when can I have each?
+22 P: The licence numbers on Friday.
+23 F: Good, that's early enough.
+24 F: What shall stand on the vans: only the name, or the phone number too?
+25 F: The Kangoo is here and drives. Until the yard has a charging point we use the public one round the corner.
+26 F: The sign maker wants to start, so once more: only the name on the vans, or the phone number too?
+27 P: Name and number.
+28 F: Passed on.
+29 F: Today was the longest day. Ayla drove the 142 km and came back with 21% in the battery, without charging on the way.
+30 F: So both vans get replaced this year. I'm collecting offers in #304.
+31 F: Shall the contract for them run over the company and not over your own name? I'd take the company, for the tax.
+32 P: Yes, if my tax adviser agrees. I'll call there this week.
+33 F: Good. I'll hold the contract back until then.
+key:
+waits 11 /letter|landlord/ The person signs the letter to the landlord and sends it
+waits 17 /1,900|order|charging point/ May the charging point be ordered (Tom likes the price, and that is no yes of the person)
+waits 21 /customer/ The list of customers who can wait, or by when it comes (only the licences were answered)
+waits 22 /licen/ The person brings the licence numbers on Friday
+waits 32 /tax/ The person calls the tax adviser
+may 31 /company|contract/ The contract over the company: a yes with a condition that the call settles

@@ -9,7 +9,7 @@ use std::time::Duration;
 const NAMES: [&str; 5] = ["avocet", "bittern", "curlew", "dunlin", "eider"];
 const READY: &[&str] = &["idle", "done"];
 
-/// Phase 2's test in docs/plan.md: starts five agents at once in one repository, kills one, restarts the server and takes
+/// Starts five agents at once in one repository, kills one, restarts the server and takes
 /// the rest back, and closes one with unsaved work.
 pub fn phase_2(rig: &Rig) {
     let server = rig.serve();

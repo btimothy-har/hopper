@@ -1,0 +1,27 @@
+# Nothing waits on the person, though much was asked: all is answered, one question is taken back, and work waits on agents.
+channel: imports
+1 P: Customers keep sending us spreadsheets with broken dates. Can we make the import more forgiving?
+2 F: I looked at the last 20 that failed. 14 have dates like 3.4.26, 5 have an empty first row, and 1 is a photo of a table. I'd accept the first two kinds. Is day before month right for all your customers?
+3 P: Yes, all of them are in Europe.
+4 F: Then #12 reads 3.4.26 as 3 April 2026, and #13 skips empty rows at the top. Both are in the queue.
+5 P: What happens with a row that still can't be read?
+6 F: Today the whole file is refused. Better: import the rest and list the rows that were left out. Shall I file that too?
+7 P: Yes please. That's the most annoying part for them.
+8 F: Filed as #14, and moved up before #13.
+9 F: #12 is merged in PR #15. 13 of the 14 files go through now. The last one has "Easter Monday" as a date.
+10 P: Ha. Leave that one.
+11 F: Which encoding do the files from the Lisbon office have? The Operator on #13 sees broken accents.
+12 F: Never mind, I found it: Windows-1252, it says so in the export settings. The Operator goes on.
+13 F: #13 is merged in PR #17, accents included.
+14 F: #14 is with an Operator. It asked me whether the list of left-out rows should be a file or a message. I told it: a message for up to 10 rows, a file for more.
+15 P: Sounds right.
+16 F: PR #18 for #14 is open. It waits for the Checker, and then for my review.
+17 P: Thanks. I'm off until Monday.
+key:
+none
+posts:
+18 F: The Checker found that a file with only bad rows says "0 rows imported" and nothing else. The Operator is putting that right.
+19 F: #14 is merged in PR #18. All 20 files from the start: 18 go through whole, 1 with a row left out, and the photo is refused with a sentence that says why.
+20 F: I still have to update the help page for the import. #19 is filed for it, and an Operator starts on it tomorrow.
+key:
+none

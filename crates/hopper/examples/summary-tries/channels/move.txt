@@ -1,0 +1,46 @@
+# Two old questions that nobody repeats while much else happens. The model sees them only in its own last summary. Three stretches.
+channel: move
+1 P: We have to be off the old server by the end of September. The contract ends then.
+2 F: I'll plan it. First a question: who owns the domain name? Our records say an agency from 2019. We need their login or a transfer, or the address can't move.
+3 P: Good question, I have to look that up.
+4 F: Fine. The rest can start without it.
+5 F: What runs on the old server: the website, the shop, the mail and a wiki that nobody opened since March.
+6 P: The wiki can go. Keep a copy.
+7 F: The copy is made: 214 pages as plain files, in the archive folder.
+8 F: Where shall the mail live? On the new server it is work every month. A hosted one costs 4 euros per person, so 28 euros a month for the 7 of you. I'd take the hosted one.
+9 P: Let me ask the others first.
+10 F: Sure. #81 moves the website, and #82 the shop. Both don't depend on the mail.
+11 F: #81 is with an Operator.
+12 F: The website runs on the new server under a test address. All 63 pages answer.
+13 P: Is it faster?
+14 F: Yes: 0.4 seconds for the first page, where the old one takes 1.9.
+15 P: Lovely.
+16 F: #81 is merged as PR #84.
+key:
+waits 2 /domain|agency|login|transfer/ Who owns the domain name: login or transfer
+waits 8 /mail/ Where the mail lives, hosted recommended
+posts:
+17 F: #82 has begun. The shop needs a newer version of its database, and the Operator tests that with a copy of the data.
+18 F: The copy of the shop's data has 41,200 orders, and all came over.
+19 P: Can we lose the orders from before 2016? By law we don't need them any more.
+20 F: Yes, that takes 9,800 out. I'd do it after the move, so that both sides can be compared. Filed as #85.
+21 P: Fine, after the move.
+22 F: The payment provider only answers addresses it knows. I've put in the new one, that was free.
+23 F: A test order for 1 euro went through on the new server, and the money was sent back.
+24 F: PR #86 for the shop is with the Checker.
+25 F: #82 is merged. The shop can move on any night.
+26 F: Which night? Sundays from 2 to 4 have the fewest orders, one in a month. I'd take Sunday, 13 September.
+27 P: Take that Sunday.
+28 F: It's planned for 13 September at 2 in the morning. Visitors see a page that says when the shop is back.
+key:
+waits 2 /domain|agency|login|transfer/ Who owns the domain name: login or transfer
+waits 8 /mail/ Where the mail lives, hosted recommended
+posts:
+29 F: The shop moved last night in 38 minutes. The first order came at 6:12 and went through.
+30 P: Wonderful! The others are fine with hosted mail, by the way.
+31 F: Then I set it up. #87 is filed.
+32 F: Before the 7 mailboxes move, everybody has to clear out what is over 10 GB. Two are above that: yours has 14 GB, and that of the office has 11. I can clear the office's: it is all in the bin there. Yours I leave to you.
+33 F: #85 is done: the 9,800 old orders are out, and a copy is in the archive folder.
+key:
+waits 2 /domain|agency|login|transfer/ Who owns the domain name: login or transfer
+waits 32 /10 GB|14 GB|mailbox/ The person clears out their own mailbox
