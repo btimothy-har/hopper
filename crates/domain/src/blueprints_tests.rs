@@ -753,10 +753,7 @@ fn random_work_never_passes_a_step_unseen() {
                     let outcome = match roll(5) {
                         0 => Outcome::Failed("x".into()),
                         1 => {
-                            // A later look is not asked about what held, and a word about it changes nothing.
-                            let asked = blueprint.owed().is_some_and(|o| !o.criteria.is_empty());
-                            // It names nothing new.
-                            clean_report = !asked && fixes.iter().all(|(_, fixed)| *fixed);
+                            clean_report = false;
                             says(Holding::ALL[1 + roll(2) as usize], &fixes)
                         }
                         _ => about(&fixes, new),
@@ -970,4 +967,28 @@ fn what_somebody_let_pass_is_not_owed_again() {
     let passed = verdict(&declined, Verdict::Approve).expect("passes");
     assert!(matches!(passed.stage, Stage::Checking { .. }));
     assert_eq!(owed(&passed), (Some("tree"), vec![3], vec![], vec![1]));
+}
+
+/// It was not asked, and a checker that says so all the same has found something.
+#[test]
+fn a_word_against_what_held_is_never_lost() {
+    let once = looked_once(Holding::Holds);
+    let answered = end(&fix(&once, &[1]));
+    let rest = [(2, Holding::Holds), (3, Holding::Holds)];
+    let broke = [(1, Holding::Fails), rest[0], rest[1]];
+    let after = checked(&answered, &second(&broke, &[(1, true)], 0));
+    let step = &after.steps[0];
+    assert_eq!(step.items[1].criterion.as_deref(), Some("one"));
+    assert_eq!((&after.stage, &step.ended), (&Stage::Working, &None));
+    let held = &step.seen.as_ref().expect("a look").criteria;
+    assert!(held.iter().all(|one| one.words != "one"), "{held:?}");
+    let unsure = [(1, Holding::Unchecked), rest[0], rest[1]];
+    let after = checked(&answered, &second(&unsure, &[(1, true)], 0));
+    assert!(matches!(held_because(&after), Reason::NotChecked { .. }));
+    let held = &after.steps[0].seen.as_ref().expect("a look").criteria;
+    assert!(held.iter().all(|one| one.words != "one"), "{held:?}");
+}
+
+fn held_because(blueprint: &Blueprint) -> &Reason {
+    held(blueprint).1
 }

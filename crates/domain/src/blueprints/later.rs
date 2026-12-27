@@ -83,7 +83,7 @@ fn is_about(step: &Step, words: &str, state: &ItemState) -> bool {
         .any(|item| item.criterion.as_ref().is_some_and(about) && item.state == *state)
 }
 
-/// What holds after a look: what it was asked and found to hold, and what held before and was not asked.
+/// What holds after a look: what it found to hold, and what held before and it said nothing about.
 pub(super) fn holding(
     step: &Step,
     all: &[String],
@@ -93,13 +93,13 @@ pub(super) fn holding(
 ) -> Vec<Held> {
     let held = |(at, words): (usize, &String)| {
         let number = at + 1;
-        if !asked.iter().any(|(one, _)| *one == number) {
+        let mut about = said.iter().filter(|one| one.number == number);
+        let judged = about.next().map(|one| one.holding);
+        if judged.is_none() && !asked.iter().any(|(one, _)| *one == number) {
             let kept = before.iter().find(|one| one.words == *words);
             return kept.cloned();
         }
-        let holds = said
-            .iter()
-            .any(|one| one.number == number && one.holding == Holding::Holds);
+        let holds = judged == Some(Holding::Holds);
         // A finding about it that is still open says otherwise.
         (holds && !is_about(step, words, &ItemState::Open)).then(|| Held {
             words: words.clone(),

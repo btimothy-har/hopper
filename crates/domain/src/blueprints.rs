@@ -668,6 +668,7 @@ fn take_report(blueprint: &mut Blueprint, report: &Report, tree: &str) -> Result
     };
     let (asked_criteria, asked_goals) = (own(&owed.criteria), own(&owed.goals));
     let step = blueprint.open().map_err(|e| e.message)?;
+    let goals_now = if whole { goals.clone() } else { Vec::new() };
     let before = step.seen.take();
     for item in &mut step.items {
         let is_fixed = item.id.is_blocking() && matches!(item.state, ItemState::Fixed { .. });
@@ -690,14 +691,22 @@ fn take_report(blueprint: &mut Blueprint, report: &Report, tree: &str) -> Result
         }
     }
     let mut unchecked = Vec::new();
-    for (what, asked, said) in [
-        ("criterion", &asked_criteria, &report.criteria),
-        ("goal", &asked_goals, &report.goals),
+    for (what, all, asked, said) in [
+        (
+            "criterion",
+            step.criteria.clone(),
+            &asked_criteria,
+            &report.criteria,
+        ),
+        ("goal", goals_now, &asked_goals, &report.goals),
     ] {
-        for (number, criterion) in asked.iter().cloned() {
+        for (at, criterion) in all.into_iter().enumerate() {
+            let number = at + 1;
             let mut about = said.iter().filter(|one| one.number == number);
             let judged = match (about.next(), about.next()) {
                 (Some(judged), None) => judged,
+                // What was not asked may go unsaid. A word against it counts all the same.
+                (None, _) if !asked.iter().any(|(one, _)| *one == number) => continue,
                 (None, _) => return Err(format!("The checker said nothing about {what} {number}")),
                 (Some(_), Some(_)) => {
                     return Err(format!("The checker said two things about {what} {number}"));
