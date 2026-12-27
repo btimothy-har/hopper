@@ -104,8 +104,10 @@ when the conversation was shortened, and `tool` for a tool call.
 ## Where an agent can stop for a person
 
 Nothing may wait at a terminal, since nobody may be there. Each engine's recipe is where this is set
-(`agents/omp/recipe/src/lib.rs` with `session.yml`, and `agents/claude-code/recipe/src/lib.rs`), and the tests of each
-repeat the stops.
+(`agents/omp/recipe/src/lib.rs` with `session.yml`, and `agents/claude-code/recipe/src/lib.rs`). The tests in
+`agents/omp/recipe/tests` repeat those of omp's stops that a command, a setting, a sign-in or a missing model can cause.
+Those in `agents/claude-code/recipe/tests` cover some of Claude Code's: approval, the tools it has, the person's plugins
+and a person who is signed out.
 
 | Stop | omp | Claude Code |
 | --- | --- | --- |
@@ -125,8 +127,9 @@ repeat the stops.
 | Login shell start-up | The server reads the shell's environment before a start, then starts the agent with no shell (`crates/host/src/shell.rs`) | The same |
 | macOS pop-ups for folder or keychain access | Only the Mac's screen can answer. Clear them once at set-up | The same |
 
-An empty cell means that no such stop is known for that engine. What happens to omp without each setting was caused on
-purpose with omp 19.8.11 on macOS, and [the headless proof](../docs/headless-proof.md) has it.
+An empty cell means that no such stop is known for that engine. In omp's column, every stop but those of the last three
+rows was caused on purpose with omp 19.8.11 on macOS, and [the headless proof](../docs/headless-proof.md) has what
+happened.
 
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow
 keys.

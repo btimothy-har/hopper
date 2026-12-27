@@ -4,19 +4,19 @@ A release and a package wait for the owner's yes ([decision 113](decisions/113-a
 What the tag starts, and how to build the same files without publishing, is under "Releases" in
 [AGENTS.md](../AGENTS.md#releases). This has what that leaves out.
 
-## Before the tag
+## The notes
 
-- The version is the one in `Cargo.toml`.
-- Its notes are in `docs/releases/<version>.md`. The ones there open with what the release does and whether anything
-  has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
-  `[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check it.
+Each release has its notes in `docs/releases/<version>.md`. The ones there open with what the release does and whether
+anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
+`[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check it.
 
-## After the tag
+`.github/workflows/release.yml` does not read that file: the notes of its draft say only how to install and check the
+release. Replace them by hand with the file's text before the draft is published.
 
-`.github/workflows/release.yml` makes a draft whose notes say only how to install and check it. Replace them by hand
-with `docs/releases/<version>.md`. The owner reads the draft and publishes it. `scripts/install.sh` then takes it, since
-it downloads the newest release that is public. It has files for macOS on Apple silicon and for Linux on x86-64 and
-arm64, and none for a Mac with an Intel processor.
+## What the installer does
+
+`scripts/install.sh` checks what it downloaded against `SHA256SUMS`, refuses a Mac with an Intel processor, and hands the
+rest to `hopper install` of the downloaded program.
 
 ## Trying a release on clean machines
 

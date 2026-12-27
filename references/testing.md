@@ -29,7 +29,8 @@ turn a skip into a failure:
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
 | `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
 
-`macos` is not part of `check`, so it shows red and does not block. To see how a branch does on a platform that you do
+`macos` is not part of `check`, so it shows red and does not block. Making it a required check is the owner's step, once
+it has stayed green for a while. To see how a branch does on a platform that you do
 not have, open a pull request, or run `gh workflow run ci.yml --ref <branch>`, which runs the engines' tests too.
 
 `make engines` runs the tests of every engine, where all of the programs have to be there. CI does that with exact
@@ -66,6 +67,9 @@ measured once:
 | --- | --- | --- |
 | The image `localhost/hopper-linux` | 2.1 GB | Rust, Node, git, a browser and the pinned core. Built anew when one of their versions changes, and the old one is removed |
 | The volume `hopper-linux-cache` | 0.25 GB | What cargo and pnpm downloaded. It grows as dependencies move on |
+
+Two working copies that build the image at once make two for a moment, and the spare one is removed when the last of
+their runs ends.
 
 The container and the build output in it are gone after each run, also one that failed or was stopped with Ctrl-C. A
 run whose script was killed outright ends by itself within an hour. After a Ctrl-C while the image is built, the build
