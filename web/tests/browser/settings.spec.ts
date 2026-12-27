@@ -138,27 +138,40 @@ test("what is changed back is no change", async ({ page, server }) => {
   await expect(save(page)).toHaveCount(0);
 });
 
-test("each level of a Job is set by itself", async ({ page, server }) => {
+test("a level of a Job without a model or an effort takes Default's", async ({ page, server }) => {
   server.workspace.engines = TWO;
   await page.goto("/#/settings");
   const jobs = area(page, "Jobs");
   const of = (level: string, field = "model") => jobs.getByLabel(`${level} ${field}`);
-  const bare = jobs.getByText("A level without a model uses the one that one is set to.");
-  await expect(bare).toBeVisible();
+  await expect(chosen(of("Default"))).toHaveText("As set in one");
+  for (const level of ["High", "Low"]) {
+    await expect(chosen(of(level))).toHaveText("As set in one (same as Default)");
+    await expect(chosen(of(level, "effort"))).toHaveText("As set in one (same as Default)");
+  }
   await of("Default").selectOption("Model X");
   await of("Default", "effort").selectOption("high");
   for (const level of ["High", "Low"]) {
-    await expect(chosen(of(level))).toHaveText("As set in one");
-    await expect(chosen(of(level, "effort"))).toHaveText("As set in one");
+    await expect(chosen(of(level))).toHaveText("Model X (same as Default)");
+    await expect(chosen(of(level, "effort"))).toHaveText("high (same as Default)");
   }
+  // In sight under each picker, which may cut a long name.
+  const [model, effort] = ["Same as Default: Model X", "Same as Default: high"];
+  await expect(jobs.locator(".levels .area-from:visible")).toHaveText([
+    model,
+    effort,
+    model,
+    effort,
+  ]);
   await of("High").selectOption("Tiny");
-  // Only what the model takes can be chosen.
-  await expect(of("High", "effort").locator("option")).toHaveText(["As set in one", "low"]);
+  // Only what the model takes can be chosen. What it takes from Default is said as it is.
+  await expect(of("High", "effort").locator("option")).toHaveText([
+    "high (same as Default)",
+    "low",
+  ]);
   await expect(chosen(of("Default"))).toHaveText("Model X");
   await of("Low").selectOption("Big");
   await expect(of("Low", "effort")).toHaveCount(0);
   await expect(jobs).toContainText("No effort to set");
-  await expect(bare).toHaveCount(0);
   const sent = nextChange(page);
   await save(page).click();
   expect(await sent).toEqual({
@@ -364,13 +377,18 @@ test("an empty picker of a worksite says in sight where its value comes from", a
   await page.getByRole("button", { name: "Change repo" }).click();
   const jobs = page.getByRole("dialog").getByRole("region", { name: "Jobs" });
   await jobs.getByRole("button", { name: "Make it different here" }).click();
-  // Wide enough, the picker itself has room for the words.
+  // Wide enough, only a level that takes Default's says so under its picker as well.
   const words = jobs.locator(".area-from:visible");
   const [everywhere, engine] = ["As everywhere", "As set in one"];
-  const all = [everywhere, everywhere, engine, engine, engine, engine];
-  await expect(words).toHaveText(isMobile ? all : []);
+  const usual = "Same as Default: as set in one";
+  const all = [everywhere, everywhere, engine, engine, usual, usual];
+  await expect(words).toHaveText(isMobile ? all : [usual, usual]);
   await jobs.getByLabel("High model").selectOption("Tiny");
-  await expect(words).toHaveText(isMobile ? all.slice(1) : []);
+  await expect(words).toHaveText(isMobile ? all.slice(1) : [usual, usual]);
+  // The Default of this worksite is what its other levels take.
+  await jobs.getByLabel("Default model").selectOption("Big");
+  await expect(chosen(jobs.getByLabel("Low model"))).toHaveText("Big (same as Default)");
+  await expect(words.filter({ hasText: "Same as Default: Big" })).toHaveCount(1);
 });
 
 test("what waits in the tabs outlasts a worksite's own change, and hides no other one", async ({

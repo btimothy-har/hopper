@@ -693,9 +693,9 @@ effort, for each engine by itself, with an override per worksite. Hopper has no 
 
 - **`models` and `worksite_models` in the settings hold them,** by the name of the engine, since each has its own names
   for models and efforts. The server hands the words on and knows none of them.
-- **What is blank is looked up field by field:** the worksite, then what holds everywhere. If both are blank, the engine
-  gets no word about it and uses what the person has there. Until 0.1.0 a high or low Job took what Job default has
-  before that. Decision 99 says why it no longer does.
+- **What is blank is looked up field by field:** the worksite, then what holds everywhere, and for a high or low Job
+  then the same two for Job default. If all are blank, the engine gets no word about it and uses what the person has
+  there.
 - **The Foreman gives the level when it opens a Job,** and so can the person. It is written down once and stays. Without
   one it is `default`. It says how hard the work is, and the settings say which model that means.
 - **The settings are read each time a session starts.** So a restarted Job keeps its level and may get another model, if
@@ -1003,26 +1003,13 @@ choice.
 
 ## 99. Each level of a Job has a model of its own, and a summary has the Foreman's
 
-The owner wants high, default and low "set specifically". So a level that is not set uses what its engine is set to, and
-nothing from another level. This changes decisions 82 and 91.
+The owner wants high, default and low "set specifically". So the page has a row for each, and each takes a model and an
+effort of its own. This changes decisions 82 and 91.
 
+- **Taken back by decision 105:** that a level without a model or an effort uses what its engine is set to, and nothing
+  from another level.
 - **A summary without a model of its own takes the Foreman's,** field by field like the rest. The Foreman's engine
   writes it. The low Job's model, which it took before, may be one for an engine that no Job works on.
-- **Nobody's Job changes its model with the upgrade.** What is set for Job default is copied once into the levels that
-  took it, for each worksite and for all. A level of a worksite that is set for all stays empty there, since that
-  counted before the worksite's own default. Summaries do change, where no model is set for them.
-- **It happens when the server first starts on a store from before,** ahead of any agent, and only writes when a
-  level is missing something. A new store has nothing to copy. A level that somebody empties afterwards stays empty.
-- **The store remembers that it is due, and not the file.** 0.1.0 refuses a file with a field that it does not know, so
-  a mark in there would keep it from starting when a failed upgrade is taken back. The filled file means the same to it.
-- **An old backup does not bring it back.** That it was done is kept in a file beside the store, `job-levels-copied`,
-  so it still holds when the store is replaced, broken or gone. A machine whose store began new has no such file. An old
-  backup that is restored there has the copy ahead of it, since the old settings may have come with it.
-- **Going back to 0.1.0 takes that back.** An upgrade that fails puts back all that the new version wrote and an older one
-  reads: the store, the settings and that file, from one list. Whoever goes back by hand may leave the file there, so it
-  says when the copy was made. A store in which the older version wrote something after that is copied for again.
-- **When the file cannot be written, the server does not start** and says what to do. Agents would otherwise work with
-  another model than the person chose, without a word.
 
 ## 100. The settings page has four tabs, and what belongs to one kind of agent stands together
 
@@ -1162,6 +1149,19 @@ The owner chose that the launcher (decision 18) fetches the environment from the
   answer.
 - **A program of the same person could ask first.** The agent would then fail to start. Such a program can look into
   that person's processes anyway.
+
+## 105. A level of a Job without a model takes Default's
+
+The owner: "if a model is not set just defer to the default? isnt that the safe path?" So a high or low Job takes what
+Job default has, field by field, in the order of decision 82, as in 0.1.0. High and low may then run on the same model,
+and the owner accepts that.
+
+- **This takes back that part of decision 99.** An upgrade from 0.1.0 changes no Job's model by itself.
+- **So nothing is copied in the settings.** Under decision 99 Default was to be copied once into the empty levels, before
+  anything had shipped with it. That needed a note that it was done, which had to hold through a restored backup, a
+  failed upgrade and a way back to the older version, and a server that would not start when the file could not be
+  written. Cases stayed open. The one rule needs none of it.
+- **The page says it on the row.** A high or low level without a model names Default's.
 
 ## Open
 
