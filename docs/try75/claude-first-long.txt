@@ -1,0 +1,53 @@
+
+running 1 test
+TRY75 1798388857443 test: ==== claude-code, long, a check of 4200 s, step passed: true ====
+TRY75 1798388857620 server: act_on_ticket toolu_0 arrives
+TRY75 1798388857656 server: file_blueprint toolu_1 arrives
+TRY75 1798388857744 server: end_step toolu_2 arrives
+TRY75 1798388857744 server: toolu_2 waits
+TRY75 1798388859866 test: after 2 s the API says "working"
+test server::try75 has been running for over 60 seconds
+TRY75 1798389097744 server: toolu_2 waits no longer
+TRY75 1798389097948 server: end_step toolu_2 arrives
+TRY75 1798389097948 server: toolu_2 waits
+TRY75 1798389337947 server: toolu_2 waits no longer
+TRY75 1798389338351 server: end_step toolu_2 arrives
+TRY75 1798389338351 server: toolu_2 waits
+TRY75 1798389578350 server: toolu_2 waits no longer
+TRY75 1798389579153 server: end_step toolu_2 arrives
+TRY75 1798389579153 server: toolu_2 waits
+TRY75 1798389819153 server: toolu_2 waits no longer
+TRY75 1798389820756 server: end_step toolu_2 arrives
+TRY75 1798389820756 server: toolu_2 waits
+TRY75 1798390060756 server: toolu_2 waits no longer
+TRY75 1798390063760 server: end_step toolu_2 arrives
+TRY75 1798390063761 server: toolu_2 waits
+TRY75 1798390303759 server: toolu_2 waits no longer
+TRY75 1798390306762 server: end_step toolu_2 arrives
+TRY75 1798390306762 server: toolu_2 waits
+TRY75 1798390546762 server: toolu_2 waits no longer
+TRY75 1798390549765 server: end_step toolu_2 arrives
+TRY75 1798390549765 server: toolu_2 waits
+TRY75 1798390789765 server: toolu_2 waits no longer
+TRY75 1798390792769 server: end_step toolu_2 arrives
+TRY75 1798390792769 server: toolu_2 waits
+TRY75 1798391032768 server: toolu_2 waits no longer
+TRY75 1798391035772 server: end_step toolu_2 arrives
+TRY75 1798391035772 server: toolu_2 waits
+TRY75 1798391275772 server: toolu_2 waits no longer
+TRY75 1798391278774 server: end_step toolu_2 arrives
+TRY75 1798391278775 server: toolu_2 waits
+TRY75 1798391518778 server: toolu_2 waits no longer
+TRY75 1798391521778 server: end_step toolu_2 arrives
+TRY75 1798391521778 server: toolu_2 waits
+TRY75 1798391761779 server: toolu_2 waits no longer
+TRY75 1798391764783 server: end_step toolu_2 arrives
+TRY75 1798391764783 server: toolu_2 waits
+TRY75 1798392004783 server: toolu_2 waits no longer
+TRY75 1798392007785 server: end_step toolu_2 arrives
+TRY75 1798392007830 server: toolu_2 waits
+TRY75 1798392247785 server: toolu_2 waits no longer
+TRY75 1798392250787 server: end_step toolu_2 arrives
+TRY75 1798392250787 server: toolu_2 waits
+TRY75 1798392456155 server: toolu_2 is hung up on, since the server stops
+TRY75 1798392456155 server: toolu_2 waits no longer

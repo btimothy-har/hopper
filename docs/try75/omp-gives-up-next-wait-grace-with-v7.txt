@@ -1,0 +1,40 @@
+
+running 1 test
+TRY75 1798392527321 test: ==== omp, gives-up-next, a check of 15 s, step passed: true ====
+TRY75 1798392527547 server: act_on_ticket call_7 arrives
+TRY75 1798392527575 server: file_blueprint call_8 arrives
+TRY75 1798392528170 server: end_step call_10 arrives
+TRY75 1798392528170 server: call_10 waits
+TRY75 1798392533167 server: call_10 waits no longer
+TRY75 1798392533243 server: end_step call_12 arrives
+TRY75 1798392533243 server: call_12 waits
+TRY75 1798392533243 server: call_12 is refused: step 1 is open, not 2
+TRY75 1798392533244 server: call_12 waits no longer
+TRY75 1798392536381 test: after the call was given up the API says "done"
+TRY75 1798392545299 server: check 1 is over, tells by post: true
+TRY75 1798392545326 test: the check is over: stage "working", steps ended [String("passed"), Null]
+TRY75 1798392554337 test: at the end, 27 s in: stage "working"
+  step "Draw it": ended "passed", runs of a check 1
+  step "Build it": ended null, runs of a check 0
+  | told  [post_1196d052e84a00e3 from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY {\"steps\":[{\"wait\":15000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"res
+  | called act_on_ticket 
+  | returned  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobody checks your work.
+  | called file_blueprint 
+  | returned  Filed. Step 1 is open.
+  | called end_step 
+  | returned  FAILED The tool call timed out
+  | called end_step 
+  | returned  FAILED step 1 is open, not 2
+  | said  went on
+  | told  [post_e446ccb424929975 from Hopper, in your direct line]
+  |     Step 1 passed its check. Step 2 is open: see read_blueprint.
+  |     [end of post_e446ccb424929975]
+  | said  went on
+TRY75 1798392554340 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"s
+  > "program" "taken": Step 1 passed its check. Step 2 is open: see read_blueprint.
+test server::try75 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 31.03s
+

@@ -1,0 +1,35 @@
+
+running 1 test
+TRY75 1798392527277 test: ==== omp, gives-up-again, a check of 15 s, step passed: true ====
+TRY75 1798392527533 server: act_on_ticket call_7 arrives
+TRY75 1798392527554 server: file_blueprint call_8 arrives
+TRY75 1798392528117 server: end_step call_10 arrives
+TRY75 1798392528117 server: call_10 waits
+TRY75 1798392533115 server: call_10 waits no longer
+TRY75 1798392533206 server: end_step call_12 arrives
+TRY75 1798392533207 server: call_12 waits
+TRY75 1798392536381 test: after the call was given up the API says "working"
+TRY75 1798392545234 server: check 1 is over, tells by post: false
+TRY75 1798392545235 server: call_12 is answered: Step 1 passed its check. Step 2 is open.
+TRY75 1798392545235 server: call_12 waits no longer
+TRY75 1798392545279 test: the check is over: stage "working", steps ended [String("passed"), Null]
+TRY75 1798392554293 test: at the end, 27 s in: stage "working"
+  step "Draw it": ended "passed", runs of a check 1
+  step "Build it": ended null, runs of a check 0
+  | told  [post_459ac6791356b882 from the person, in your direct line]
+  |     PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"steps":[{"criteria":["PLAY {\"steps\":[{\"wait\":15000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"result\\\":\\\"holds\\\"}],\\\"fixes\\\":[]}\"}"],"goal":"Draw it","kind":"design"},{"criteria":["PLAY {\"steps\":[{\"wait\":5000}],\"say\":\"{\\\"breaks\\\":[],\\\"criteria\\\":[{\\\"how\\\":\\\"seen\\\",\\\"number\\\":1,\\\"res
+  | called act_on_ticket 
+  | returned  Ticket #1 is claimed. Before you change how something behaves, file a blueprint with file_blueprint: without one nobody checks your work.
+  | called file_blueprint 
+  | returned  Filed. Step 1 is open.
+  | called end_step 
+  | returned  FAILED The tool call timed out
+  | called end_step 
+  | returned  Step 1 passed its check. Step 2 is open.
+  | said  went on
+TRY75 1798392554297 test: its direct line, by who wrote and how far it got:
+  > "human" "taken": PLAY {"steps":[{"call":{"tool":"act_on_ticket","arguments":{"action":"claim","number":1}}},{"call":{"tool":"file_blueprint","arguments":{"goals":["It works"],"s
+test server::try75 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 30.94s
+

@@ -23,9 +23,9 @@ fn ours(tool: &str, arguments: Value) -> Step {
 
 /// What the checker does: it is busy for so long, and then says this.
 fn checker(seconds: u64, says: &Value) -> String {
-    let mut steps = vec![Step::Wait(100_000); usize::try_from(seconds / 100).expect("few")];
-    if !seconds.is_multiple_of(100) {
-        steps.push(Step::Wait(seconds % 100 * 1000));
+    let mut steps = vec![Step::Wait(50_000); usize::try_from(seconds / 50).expect("few")];
+    if !seconds.is_multiple_of(50) {
+        steps.push(Step::Wait(seconds % 50 * 1000));
     }
     Script::then_say(steps, &says.to_string()).words()
 }
@@ -188,6 +188,11 @@ pub fn try75(rig: &Rig, engine: &str, after_stop: AfterStop) {
         ours("file_blueprint", blueprint),
         end(1),
     ];
+    match case.as_str() {
+        "gives-up-again" => script.push(end(1)),
+        "gives-up-next" => script.push(end(2)),
+        _ => {}
+    }
     if case == "refused" {
         let fix = json!({"item": "B1", "fixed": true, "remark": "seen"});
         let fixed = json!({"criteria": [], "breaks": [], "fixes": [fix]});
@@ -241,6 +246,15 @@ pub fn try75(rig: &Rig, engine: &str, after_stop: AfterStop) {
             t.shown(&server, &server.agent(&id));
             t.checked(&server, seconds + 60);
             report(&server.agent(&floor), &format!("{engine}-foreman"));
+        }
+        "gives-up-again" | "gives-up-next" | "gives-up-rests" => {
+            std::thread::sleep(Duration::from_secs(6));
+            say(&format!(
+                "after the call was given up the API says {}",
+                server.agent(&id).now()["state"]
+            ));
+            t.checked(&server, seconds + 60);
+            std::thread::sleep(Duration::from_secs(5));
         }
         "plain" | "hold" | "refused" => {
             t.shown(&server, &server.agent(&id));
