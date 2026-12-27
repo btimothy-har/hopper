@@ -131,7 +131,7 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
     let world = World::new();
     world.follow();
     world.all();
-    world.floor();
+    world.session(&world.floor());
     world.memory().no_copy = Some("git said no\u{1b}[2J".into());
     let job = world.job("kestrel");
     let why = world.ended(&job);
@@ -194,7 +194,7 @@ fn an_agent_can_be_restarted_as_soon_as_its_end_is_seen() {
 #[test]
 fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     let mut world = World::new();
-    world.floor();
+    world.session(&world.floor());
     let [kept, lost, crashed] = ["a", "b", "c"].map(|name| {
         let job = world.job(name);
         let session = world.opened(&job, name);
@@ -310,7 +310,7 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
 fn closes_during_a_look(news: impl FnOnce(&World, &SessionId)) {
     let world = World::new();
     world.follow();
-    world.floor();
+    world.session(&world.floor());
     let job = world.job("kestrel");
     let session = world.session(&job);
     let go_on = world.hold_list();

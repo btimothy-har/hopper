@@ -376,6 +376,9 @@ export const editSettings = {
       ]
     }
   },
+  "setup": {
+    "/work/repo": "make"
+  },
   "check_minutes": 90,
   "leftover_days": 0,
   "backups": 3,

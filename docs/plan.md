@@ -180,7 +180,7 @@ keys.
 | Board | Tickets by state, filtered by worksite and label. One with others under it has a board of those | File, drag to another state or place in the queue, read the worksite's agents beside it |
 | Agents | State, tickets, branch and working copy | Open its session |
 | Session | One agent's conversation as it happens, with tool calls folded, its terminal screen as plain text, and a Foreman's notes | Stop, restart, close, press Enter, Escape or arrow keys |
-| Settings | What `settings.json` says and which engines are ready | Change it, but for set-up commands, the port and the host names (decision 78) |
+| Settings | What `settings.json` says and which engines are ready | Change it, but for the port and the host names (decision 78) |
 
 - On a phone, the same pages in one column with four tabs at the bottom: Board, Channels, Agents and Settings.
 - Hopper has a list of allowed host names, so that it can be reached over a private network such as Tailscale.

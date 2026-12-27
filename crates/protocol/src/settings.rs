@@ -64,7 +64,7 @@ pub struct SettingsResponse {
     pub leftover_days: u32,
     pub backups: u32,
     pub log_days: u32,
-    /// Changed only in the file, like the two after it.
+    /// Changed only in the file, like the one after it.
     pub port: u16,
     pub hosts: Vec<String>,
     pub setup: BTreeMap<WorksiteKey, String>,
@@ -77,7 +77,7 @@ pub struct SettingsResponse {
 
 /// Changes what is named here and leaves the rest of the file. A map replaces the one that was there.
 ///
-/// What runs a command or could lock the person out has no field, so no browser can change it.
+/// What could lock the person out has no field, so no browser can change it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EditSettings {
@@ -93,6 +93,9 @@ pub struct EditSettings {
     pub worksite_models: Option<BTreeMap<WorksiteKey, BTreeMap<String, ModelsChoice>>>,
     #[serde(default)]
     pub copies: Option<BTreeMap<WorksiteKey, CopiesChoice>>,
+    /// What runs in every new working copy of a worksite. One that is left out of the map has no command.
+    #[serde(default)]
+    pub setup: Option<BTreeMap<WorksiteKey, String>>,
     #[serde(default)]
     pub check_minutes: Option<u64>,
     #[serde(default)]
