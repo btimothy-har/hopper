@@ -1,6 +1,6 @@
 name: Pins
 
-# A pull request of Dependabot's that moves nothing but a pin merges itself once `check` is green, which runs the
+# A pull request of Dependabot's that moves nothing but a pin merges itself once `check` is green, which waits for the
 # engines' tests on it. This may write, so it runs nothing from the pull request.
 on:
   pull_request:
@@ -24,7 +24,6 @@ jobs:
           PR: ${{ github.event.pull_request.html_url }}
         run: |
           files=$(gh pr diff "$PR" --name-only)
-          # The same pattern as in ci.yml, which runs the engines' tests by it.
           if grep -vE '^(agents/[^/]+|crates/host)/pinned/' <<< "$files"; then
             echo "It changes more than a pin, so somebody has to merge it."
           else

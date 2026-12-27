@@ -77,9 +77,10 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 
 ## Tests that skip themselves
 
-The check on a PR and on main has Herdr's core and a login service, on Linux and on macOS, and requires both. It has no
-omp and no Claude Code, so the tests that need one skip themselves there. Run those by hand. So do the tests on your own
-machine that need something it lacks. These settings turn a skip into a failure:
+CI has Herdr's core and a login service, on Linux and on macOS, and requires both. Only its job `engines` has omp and
+Claude Code, so the tests that need one skip themselves in the other jobs, and nothing in CI runs them on macOS. Run
+those by hand there. So do the tests on your own machine that need something it lacks. These settings turn a skip into a
+failure:
 
 | Needs | Run |
 | --- | --- |
@@ -93,18 +94,26 @@ machine that need something it lacks. These settings turn a skip into a failure:
 
 | Job | On | Runs |
 | --- | --- | --- |
-| `linux-rust` | Linux | `make check-rust`: layout, format, lint and all of Rust's tests. `make engines` when a pin moved |
+| `linux-rust` | Linux | `make check-rust`: layout, format, lint and all of Rust's tests |
 | `linux-web` | Linux | `make check-web`: the web app, with its browser tests against the built server, and the adapters |
 | `macos` | macOS | All of Rust's tests, the slow programs at once, and the browser tests with a core at the desktop size |
-| `check` | Linux | Passes when both Linux jobs did. The branch rules and `pins.yml` name it |
+| `changes` | Linux | Says whether this run needs `engines` |
+| `engines` | Linux | `make engines`: the tests of every engine with the real programs, at their pins |
+| `check` | Linux | Passes when both Linux jobs did, and `engines` unless it was not needed. The branch rules and `pins.yml` name it |
+
+`engines` runs on every push to main, when somebody starts the workflow by hand, and on a pull request unless all it
+changes is in `web/` or `docs/`, is Markdown at the root or is `LICENSE`. That list is short because these tests build the
+`hopper` binary and drive its server: a change to the engines, the server, the store or the command line can break them.
+The web app cannot, since it is not built into the binary there. A file that they come to read from one of those places
+has to leave the list in `.github/workflows/ci.yml`. A pull request that runs them waits for them, so it takes about
+WAIT_WITH minutes instead of WAIT_WITHOUT.
 
 `macos` is not part of `check`, so it shows red and does not block. Making it a required check is the owner's step, once
 it has stayed green for a while. To see how a branch does on a platform that you do not have, open a PR, or run
-`gh workflow run ci.yml --ref <branch>`, which runs the engines' tests too.
+`gh workflow run ci.yml --ref <branch>`.
 
-`make engines` runs the tests of every engine, where all of these have to be there. CI does that with exact versions,
-the pins in `agents/*/pinned` and `crates/host/pinned`, on each PR that moves one. By hand: `gh workflow run ci.yml`,
-with `--ref` for a branch. On your own machine it runs with whatever is installed.
+`make engines` needs every program to be there. CI installs exact versions, the pins in `agents/*/pinned` and
+`crates/host/pinned`. On your own machine it runs with whatever is installed.
 
 Dependabot looks for newer versions every day and opens a PR for each program. One that is green merges itself. One that
 is red stays open and shows what the new version broke, while main keeps the old pin. Fix it on that PR's branch. A pin
