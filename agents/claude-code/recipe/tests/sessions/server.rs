@@ -23,6 +23,8 @@ fn rig() -> Option<(Rig, Arc<contract::Rig>)> {
     std::fs::write(settings, json!({ "env": model }).to_string()).expect("settings");
     let own = Arc::new(own);
     let rig = Rig::new(Binary::AsItShips, Recipe::NAME, &env, own.clone())?;
+    // On a Mac it keeps the machine awake with a helper that it starts and ends by itself.
+    let rig = rig.comes_and_goes(&["caffeinate"]);
     // The person trusts their repository and the test's folder. Nothing says so for the copies of a repository.
     let file = own.folder.join("home/.claude.json");
     let known = std::fs::read_to_string(&file).expect("what it knows");

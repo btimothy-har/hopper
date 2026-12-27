@@ -303,9 +303,10 @@ fn own_blueprint() -> [Tool; 5] {
             "goal": {"type": "string", "description": "What the step is for."},
             "criteria": {
                 "type": "array", "items": {"type": "string"},
-                "description": "How somebody else can tell that the step is done, such as a command that has to pass, \
-                                in the ticket's own words where it has them. The checker sees your working copy and \
-                                nothing else, so never name a ticket, a post or a link. Only research may have none.",
+                "description": "How somebody else can tell that the step is done, in the ticket's own words where it \
+                                has them. Name the narrowest test that shows it, not the whole suite. The checker \
+                                sees your working copy and nothing else, so never name a ticket, a post or a link. \
+                                Only research may have none.",
             },
         },
         "required": ["kind", "goal"],

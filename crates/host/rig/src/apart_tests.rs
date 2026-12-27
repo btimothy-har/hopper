@@ -3,10 +3,12 @@
 use crate::apart::{Apart, BY_NAME, check, check_port};
 use crate::temporary_folder_of;
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::process::CommandExt;
 use std::panic::catch_unwind;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 struct Folder(PathBuf);
@@ -281,6 +283,203 @@ fn an_engine_has_its_home_below_the_folder_for_temporary_files() {
             "{home}"
         );
     }
+}
+
+/// Stands in for what holds a core's terminals: a shell that runs the script `hold` in its folder, with the command line
+/// of the real one. It runs until it is stopped or this is dropped.
+struct Holder(Child);
+
+impl Holder {
+    fn start(folder: &Path, core: &Path, socket: &Path) -> Self {
+        if !socket.exists() {
+            std::fs::write(socket, "").expect("a socket");
+        }
+        std::fs::write(folder.join("hold"), "echo ready\nread -r _\n").expect("a script");
+        let mut child = Command::new("/bin/sh")
+            .arg0(core)
+            .args(["hold", "--socket"])
+            .arg(socket)
+            .current_dir(folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start the holder");
+        let mut ready = [0; 6];
+        let out = child.stdout.as_mut().expect("its output");
+        out.read_exact(&mut ready).expect("it runs");
+        Self(child)
+    }
+
+    fn runs(&mut self) -> bool {
+        self.0.try_wait().expect("look").is_none()
+    }
+}
+
+impl Drop for Holder {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// A stand-in for the program of a core that writes down each call, and the socket that it was handed. Its first stop
+/// ends the holder.
+fn a_core(folder: &Folder) -> (PathBuf, PathBuf) {
+    let core = folder.0.join("a core");
+    let called = folder.0.join("called");
+    let script = format!(
+        "#!/bin/sh\necho \"$2 $HC_SOCKET\" >>'{called}'\n[ \"$2\" = stop ] || exit 0\n\
+         holder='{holder}'-$HC_SESSION\n\
+         if [ -e \"$holder\" ]; then kill \"$(cat \"$holder\")\"; rm \"$holder\"; echo '\"stopped\":true'\n\
+         else echo '\"stopped\":false'; fi\n",
+        called = called.display(),
+        holder = folder.path("holder"),
+    );
+    std::fs::write(&core, script).expect("write");
+    std::fs::set_permissions(&core, PermissionsExt::from_mode(0o755)).expect("make it run");
+    (core, called)
+}
+
+/// A core that runs in these variables, as far as the keeper can see: a holder, and its socket where the core has it.
+struct Untold {
+    holder: Holder,
+    called: PathBuf,
+    /// The core's own socket, by its full path.
+    socket: PathBuf,
+    /// The holder's.
+    held_on: PathBuf,
+}
+
+impl Untold {
+    /// `link` leads from somewhere in the test's folders to somewhere outside, before anything is there.
+    fn start(folder: &Folder, link: Option<(&str, &str)>) -> Self {
+        let (core, called) = a_core(folder);
+        // The folder of its sockets has the name of its program.
+        let sockets = folder.0.join("own/r").join(BY_NAME[1]);
+        std::fs::create_dir_all(folder.0.join("own/r")).expect("a folder");
+        if let Some((from, to)) = link {
+            // Nothing to join would end in a slash, and no link has such a name.
+            let from = match from {
+                "" => sockets.clone(),
+                name => sockets.join(name),
+            };
+            std::fs::create_dir_all(from.parent().expect("a folder")).expect("a folder");
+            symlink(folder.0.join(to), from).expect("a link");
+        }
+        std::fs::create_dir_all(&sockets).expect("a folder");
+        let held_on = sockets.join("t.holder.1.sock");
+        let holder = Holder::start(&folder.0, &core, &held_on);
+        folder.ends_with_session("t", &holder);
+        Self {
+            holder,
+            called,
+            socket: sockets.join("t.sock"),
+            held_on,
+        }
+    }
+
+    /// Runs a keeper that is told there is no core, and answers with what the core's program was asked.
+    fn kept(&self, folder: &Folder) -> String {
+        let out = keep(folder, folder.apart().vars(), Path::new(""));
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
+        std::fs::read_to_string(&self.called).unwrap_or_default()
+    }
+}
+
+impl Folder {
+    /// Tells the core's stand-in which process to end when it is asked to stop this session.
+    fn ends_with_session(&self, session: &str, holder: &Holder) {
+        let file = self.path(&format!("holder-{session}"));
+        std::fs::write(file, holder.0.id().to_string()).expect("write");
+    }
+}
+
+/// A run that was to have no core, and started one all the same.
+#[test]
+fn the_keeper_stops_a_core_that_it_was_not_told_of() {
+    let folder = Folder::new();
+    let mut untold = Untold::start(&folder, None);
+    // Each time it is handed the socket, so that it cannot fall back to another one.
+    let stop = format!("stop {}\n", untold.socket.display());
+    assert_eq!(untold.kept(&folder), stop.repeat(2));
+    assert!(!untold.holder.runs() && !folder.0.join("own").exists());
+}
+
+/// Some tests have a second core beside the one that they tell of, by another name.
+#[test]
+fn the_keeper_stops_a_second_core_beside_the_one_that_it_was_told_of() {
+    let folder = Folder::new();
+    let mut second = Untold::start(&folder, None);
+    let other = second.held_on.with_file_name("t-other.holder.2.sock");
+    let core = folder.0.join("a core");
+    let mut holder = Holder::start(&folder.0, &core, &other);
+    folder.ends_with_session("t-other", &holder);
+    let out = keep(&folder, folder.apart().vars(), &core);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
+    assert!(!second.holder.runs() && !holder.runs());
+}
+
+/// Wherever in the test's folders its socket is, and however the holder spells the path.
+#[test]
+fn the_keeper_stops_a_core_by_any_name_and_spelling() {
+    for (socket, spelled) in [
+        ("own/r/u.holder.1.sock", "own/r/u.holder.1.sock"),
+        ("own/deep/er/u.holder.1.sock", "own/deep/er/u.holder.1.sock"),
+        ("own/deep/u.holder.1.sock", "own/way/u.holder.1.sock"),
+    ] {
+        let folder = Folder::new();
+        let (core, called) = a_core(&folder);
+        let socket = folder.0.join(socket);
+        std::fs::create_dir_all(socket.parent().expect("a folder")).expect("a folder");
+        std::fs::write(&socket, "").expect("a socket");
+        symlink(folder.0.join("own/deep"), folder.0.join("own/way")).expect("a link");
+        let mut holder = Holder::start(&folder.0, &core, &folder.0.join(spelled));
+        folder.ends_with_session("u", &holder);
+        let out = keep(&folder, folder.apart().vars(), Path::new(""));
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
+        assert!(!holder.runs(), "{spelled}");
+        let calls = std::fs::read_to_string(&called).unwrap_or_default();
+        let asked = socket.with_file_name("u.sock");
+        assert_eq!(calls, format!("stop {}\n", asked.display()).repeat(2));
+    }
+}
+
+/// The environment is the test's own, and a link in it leads to the sockets of another core all the same.
+#[test]
+fn the_keeper_leaves_a_core_whose_socket_is_elsewhere() {
+    // The folder of the sockets, the holder's and the core's own.
+    for link in ["", "t.holder.1.sock", "t.sock"] {
+        let folder = Folder::new();
+        std::fs::write(folder.0.join("theirs/socket"), "").expect("write");
+        let to = if link.is_empty() {
+            "theirs"
+        } else {
+            "theirs/socket"
+        };
+        let mut untold = Untold::start(&folder, Some((link, to)));
+        assert_eq!(untold.kept(&folder), "", "{link:?}");
+        assert!(untold.holder.runs(), "{link:?}");
+    }
+}
+
+/// Without its socket there is nothing to say which core it is, though a holder still names the path.
+#[test]
+fn the_keeper_asks_nothing_to_stop_where_the_socket_is_gone() {
+    let folder = Folder::new();
+    let mut untold = Untold::start(&folder, None);
+    std::fs::remove_file(&untold.held_on).expect("remove");
+    assert_eq!(untold.kept(&folder), "");
+    assert!(untold.holder.runs());
+}
+
+/// A killed core leaves its socket behind.
+#[test]
+fn the_keeper_asks_nothing_to_stop_where_nobody_holds_the_socket() {
+    let folder = Folder::new();
+    let mut untold = Untold::start(&folder, None);
+    let _ = untold.holder.0.kill();
+    let _ = untold.holder.0.wait();
+    assert_eq!(untold.kept(&folder), "");
 }
 
 /// These variables with another value for one of them, or without it.
