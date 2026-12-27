@@ -7,8 +7,21 @@ The owner tried a prototype and settled this design, one change after another.
   Agents, and on the Agents toggle of a channel and of the Board (decision 97).
 - **Tickets are where agents talk to each other.** The person reads them, and can file, edit, assign, close and drag
   them. A line under the posts opens into a composer, for a word from the person now and then. It wakes the Operator
-  that holds the ticket, and the Foreman counts it among its updates. It starts nobody, and nothing on a ticket counts
-  as unread.
+  that holds the ticket, and the Foreman counts it among its updates. It starts nobody.
+  - **A ticket has a dot when an agent has said something in it that the person has not read.** The owner asked on 28
+    December, "also we should bring back unreads or something in board tickets". Until then nothing on a ticket counted
+    as unread, since tickets were for reading, and the count included changes of state. The count now leaves them out,
+    the words of a change too: a post that carries a change is the record of that move, and the column already shows
+    where the ticket stands. Lighting the dot for its words would light it for every move, a claim, a block or a
+    finish, which is the noise the rule avoids. The rule lives in the store, where the count is made, so the Board, the
+    channel list and the open ticket all read one number.
+  - **Why a dot and not a number:** agents write a lot in a ticket, and a number would mostly count their talk.
+  - **Why tickets start as read:** the Board would otherwise light up everywhere at once on the day the mark lands. A
+    migration moves each ticket's read point to its newest post, and never backwards.
+  - **Why a parent shows a child's dot:** children are not on the main Board, so the parent is where the person sees it.
+  - **Why no total on the Board's tab:** a total would be a count of agents' talk, which the Board keeps off its cards.
+    The dots already say which tickets to open.
+  - A channel's and a direct line's count stay as they are.
 - **The app shows no blueprints.** They are between an Operator and its Foreman, who answers a held one (decision 84).
   The API still lets the person answer. A plan for the person to read is a message. A Job's own page shows one thing of
   its blueprint: the check that runs and how long it has, and how long each earlier one took. Checks that took half an

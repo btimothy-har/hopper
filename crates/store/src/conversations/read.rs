@@ -9,15 +9,20 @@ use hopper_protocol::{Conversation, ConversationKind, Person, Post, Progress, Re
 use rusqlite::{Connection, Params, Row, params};
 use std::collections::HashMap;
 
+/// `unread` counts what others wrote after the person's read point, and not a change of state, which the Board's
+/// column already shows. So a ticket's dot lights for what agents said in it. A channel has no change of state, so its
+/// count is every post that others wrote.
 const CONVERSATION: &str = "
 SELECT c.id, c.worksite, c.channel, c.archived_at, c.read_through, t.number, t.title, t.state,
-    (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.id > c.read_through AND s.author_kind <> 'human')
-        AS unread,
+    (SELECT COUNT(*) FROM posts s
+        WHERE s.conversation_id = c.id AND s.id > c.read_through
+        AND s.author_kind <> 'human' AND s.change IS NULL) AS unread,
     (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id) AS newest,
     CASE WHEN c.agent_id IS NOT NULL THEN 'agent' END, c.agent_id,
     (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.author_kind = 'human' AND s.change IS NULL
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.post_id = s.id AND d.answer IS NOT NULL)
-        AND c.agent_id IS NULL)
+        AND c.agent_id IS NULL),
+    (SELECT p.number FROM tickets p WHERE p.id = t.parent) AS parent
 FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id";
 
 fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
@@ -39,6 +44,7 @@ fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
             number: TicketNumber(number),
             title: r.get(6)?,
             state: stored::ticket_state(&state)?,
+            parent: r.get::<_, Option<u32>>(13)?.map(TicketNumber),
         },
         _ => return Err(unreadable("a conversation")),
     };
