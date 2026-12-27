@@ -1256,9 +1256,19 @@ nothing behind. The owner: "i think we should still keep checker transcripts tho
     nothing is counted.
   - `PWD` and `OLDPWD` are no keys. They hold the folder a shell is in, and hiding that wherever it turns up would take
     the paths out of a record.
-- **What still gets through:** a key of an unknown form with no telling name beside it, which the page says. A value
-  under 8 characters where it is printed alone. A short word such as `password: hunter`, since code has a type or another
-  name there.
+- **Beside such a name, a value is hidden in these forms and in no other:** `NAME=value`, `name: value` and
+  `name = value` on one line, with or without quotes around the name and the value, the same in JSON inside a text, and
+  `--name value`. Elsewhere it is a guess at every notation there is, and hiding whatever follows a telling name would
+  take plain words out of a record that is there to be read.
+- **So these get through,** unless the value is in the environment or of a well-known form:
+  - a value written in another way beside its name: `'password' => 'x'`, `password := "x"`, `define('DB_PASSWORD', 'x')`,
+    the line of a `.netrc`, a list in brackets or on the next lines, and a name that a terminal coloured;
+  - a value with no telling name beside it;
+  - a short word such as `password: hunter`, since code has a type or another name there.
+
+  A value from the environment gets through when it is under 8 characters and printed without its name. The page warns
+  that a key can get through. What limits the harm is the rest: the file is for the person's account only, and goes
+  after 30 days.
 - **omp itself writes its conversation into a private temporary folder** while it runs, keys included. The folder goes
   when the check is over.
 - **The person reads it on the Job's page,** and a Foreman gets the file's path in `read_blueprint`. An Operator does
