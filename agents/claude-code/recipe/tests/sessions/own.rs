@@ -1,7 +1,7 @@
 //! What only Claude Code can get wrong. Everything that any engine has to do is in the contract.
 
 use crate::support;
-use crate::support::model::{BROKEN, Model, is_judge, words};
+use crate::support::model::{BROKEN, Model, THE_LAST, is_judge, words};
 use hopper_claude_code::Recipe;
 use hopper_engine::wire::{Ending, Guard, Mark, Reference};
 use hopper_engine::{Engine, EntryKind, ModelChoice, Models, Once, Position, Role};
@@ -9,6 +9,7 @@ use hopper_fake_engine::contract::{Rig, Run};
 use hopper_fake_engine::real::{git, play, returned};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
+use hopper_rig::is_running;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -113,6 +114,7 @@ fn an_agent_has_the_tools_it_works_with_and_no_others() {
         "TaskCreate",
         "TaskGet",
         "TaskList",
+        "TaskStop",
         "TaskUpdate",
         "WebFetch",
         "WebSearch",
@@ -138,6 +140,30 @@ fn a_question_without_a_folder_gets_no_tool() {
     let answers = BTreeSet::from(["StructuredOutput"]);
     let requests = model.requests();
     assert!(!requests.is_empty() && requests.iter().all(|one| tools(one) == answers));
+}
+
+#[test]
+fn only_an_agent_can_leave_a_command_running() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let answer = rig.engine.run_once(&Once {
+        prompt: Script::say(r#"{"passed": true}"#).words(),
+        schema: json!({"type": "object", "properties": {"passed": {"type": "boolean"}}}),
+        cwd: Some(rig.folder.join("work")),
+        limit: rig.patience,
+        models: Models::default(),
+    });
+    answer.answer.expect("an answer");
+    let asked = model.requests().len();
+    play(rig, &Script::say("Done."));
+    let requests = model.requests();
+    let can = |request: &Value| {
+        let tools = request["tools"].as_array().expect("tools");
+        let shell = tools.iter().find(|tool| tool["name"] == "Bash");
+        !shell.expect("a shell")["input_schema"]["properties"]["run_in_background"].is_null()
+    };
+    assert_eq!([can(&requests[0]), can(&requests[asked])], [false, true]);
 }
 
 #[test]
@@ -383,6 +409,148 @@ fn delegate_in(
     Some((run, model, post))
 }
 
+/// A command that says which process it is, in a file of this name, and then goes on for long.
+fn endless(pid: &Path) -> String {
+    format!("echo $$ > '{}'; sleep 60; true", pid.display())
+}
+
+fn beside(command: &str) -> Step {
+    let arguments =
+        json!({"command": command, "description": "Run a test", "run_in_background": true});
+    call("Bash", arguments)
+}
+
+/// Waits until something holds.
+fn until(run: &Run, what: &str, holds: impl Fn() -> bool) {
+    let patience = Instant::now() + run.rig.patience;
+    while !holds() {
+        assert!(Instant::now() < patience, "it never came: {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn pid_in(run: &Run, file: &Path) -> u32 {
+    let read = || std::fs::read_to_string(file).ok()?.trim().parse().ok();
+    until(run, "a process id", || read().is_some());
+    read().expect("a process id")
+}
+
+/// What the agent reads of the end of something that went on beside its turn, once it has.
+fn told_of_an_end(run: &Run, model: &Model) -> String {
+    let told = || {
+        let mut requests = model.requests().into_iter();
+        let found = requests.find(|request| request.to_string().contains("<task-notification>"));
+        found.map(|request| words(&json!({"content": request["messages"]})))
+    };
+    until(run, "word of an end", || told().is_some());
+    told().expect("word of an end")
+}
+
+/// The end of a turn that no post was read in.
+fn end_without_a_post(run: &mut Run) -> Ending {
+    run.until("a turn of its own", |heard| {
+        heard.iter().find_map(|heard| match heard {
+            Heard::TurnEnded(end) if end.posts.is_empty() => Some(end.how),
+            _ => None,
+        })
+    })
+}
+
+#[test]
+fn what_ends_after_the_turn_starts_the_next_one() {
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([Step::Wait(2000)], "Looked it up.").words(),
+        "subagent_type": "general-purpose",
+    });
+    let command = beside("sleep 2; echo built");
+    for role in [Role::Foreman, Role::Operator] {
+        for (step, result) in [
+            (call("Agent", task.clone()), "Looked it up."),
+            (command.clone(), "completed (exit code 0)"),
+        ] {
+            let Some((mut rig, model)) = support::set_up(&json!({})) else {
+                return;
+            };
+            rig.role = role;
+            let (mut run, end, _) = play(rig, &Script::then_say([step], "Handed out."));
+            assert_eq!(end.answer.as_deref(), Some("Handed out."));
+            let known = model.requests().len();
+            assert_eq!(end_without_a_post(&mut run), Ending::Finished);
+            let requests = model.requests();
+            assert!(requests.len() > known, "the turn was over before the end");
+            let read = told_of_an_end(&run, &model);
+            assert!(read.contains(result), "{role:?}: {read}");
+        }
+    }
+}
+
+#[test]
+fn an_agent_ends_a_command_that_it_left_running() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let pid = rig.folder.join("tmp/pid");
+    let steps = [
+        beside(&endless(&pid)),
+        Step::Wait(1000),
+        call("TaskStop", json!({"task_id": THE_LAST})),
+    ];
+    let (run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
+    let returned = returned(&entries);
+    assert!(returned.iter().all(|(_, failed)| !failed), "{returned:?}");
+    let pid = pid_in(&run, &pid);
+    until(&run, "its end", || !is_running(pid));
+}
+
+/// Or the agent would count as working for good.
+#[test]
+fn a_command_that_never_ends_is_ended_and_the_agent_hears_of_it() {
+    for by_subagent in [false, true] {
+        let Some((rig, model)) = support::set_up(&json!({})) else {
+            return;
+        };
+        // An hour is too long for a test.
+        let adapter = rig
+            .folder
+            .join("files/claude-code/adapter/hooks/adapter.ts");
+        let text = std::fs::read_to_string(&adapter).expect("the adapter");
+        let short = text.replace("LONGEST = 3_600_000", "LONGEST = 2_000");
+        assert_ne!(text, short);
+        std::fs::write(&adapter, short).expect("a file");
+        let work = rig.folder.join("work");
+        git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+        let file = rig.folder.join("tmp/pid");
+        let command = beside(&endless(&file));
+        let step = if by_subagent {
+            let steps = [Step::Write("a.txt".into()), command];
+            let task = json!({
+                "description": "A test",
+                "prompt": Script::then_say(steps, "It runs.").words(),
+                "subagent_type": "general-purpose",
+                "isolation": "worktree",
+            });
+            call("Agent", task)
+        } else {
+            command
+        };
+        let (run, ..) = play(rig, &Script::then_say([step], "Handed out."));
+        let pid = pid_in(&run, &file);
+        until(&run, "its end", || !is_running(pid));
+        let hears = |what: &str| {
+            let requests = model.requests();
+            requests.iter().any(|one| one.to_string().contains(what))
+        };
+        until(&run, "word of it", || {
+            hears("ran for an hour and was ended")
+        });
+        if by_subagent {
+            assert!(hears("git merge --squash worktree-agent"));
+            assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
+        }
+    }
+}
+
 /// The model and the effort of each request, without those that say the same as the one before.
 fn worked_with(model: &Model) -> Vec<[String; 2]> {
     let word = |value: &Value| value.as_str().unwrap_or_default().to_owned();
@@ -436,7 +604,12 @@ fn an_agent_and_its_subagents_work_with_what_is_set_for_them() {
     let done = delegate_in(rig, model, Role::Foreman, false, &steps);
     let (mut run, model, post) = done.expect("a run");
     run.end_of(&post);
-    assert_eq!(worked_with(&model), [own, subagent, own]);
+    told_of_an_end(&run, &model);
+    // The two work side by side.
+    let worked = worked_with(&model);
+    assert_eq!(worked[0], own);
+    let both = [own, subagent].map(|one| one.map(str::to_owned));
+    assert_eq!(BTreeSet::from_iter(worked), BTreeSet::from(both));
 }
 
 #[test]
@@ -468,6 +641,7 @@ fn what_a_subagent_changes_waits_on_a_branch_and_the_agent_is_told_to_merge_it()
     for role in [Role::Foreman, Role::Operator] {
         let steps = [
             shell("echo new > done.txt; git add -A; git commit -qm Done"),
+            Step::Wait(2000),
             // With Claude Code's own tool, and not committed.
             Step::Write("left.txt".into()),
         ];
@@ -476,11 +650,13 @@ fn what_a_subagent_changes_waits_on_a_branch_and_the_agent_is_told_to_merge_it()
         };
         run.end_of(&post);
         let work = run.rig.folder.join("work");
+        // The agent's turn is over, and the subagent goes on in its copy.
+        assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 2);
+        let read = told_of_an_end(&run, &model);
         let left = left(&work);
         assert_eq!(left.len(), 1, "{left:?}");
         let (branch, files) = &left[0];
         assert_eq!(files, "A\tdone.txt\nA\tleft.txt");
-        let read = json!(model.requests()).to_string();
         assert!(read.contains(&format!("git merge --squash {branch}")));
         // Nothing of it is in the agent's own folder, nor a copy that closing a Job would trip over.
         assert_eq!(git(&work, &["status", "--porcelain"]), "");
@@ -496,11 +672,31 @@ fn a_subagent_that_changed_nothing_leaves_nothing() {
         return;
     };
     run.end_of(&post);
+    let read = told_of_an_end(&run, &model);
     let work = run.rig.folder.join("work");
     assert_eq!(left(&work), []);
     assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
-    let read = json!(model.requests()).to_string();
     assert!(!read.contains("git merge --squash worktree"), "{read}");
+}
+
+/// A person may have set that nothing runs beside a turn.
+#[test]
+fn a_subagent_that_its_agent_waits_for_leaves_a_branch_too() {
+    let settings = json!({"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}});
+    let Some((rig, model)) = support::set_up(&settings) else {
+        return;
+    };
+    let steps = [Step::Write("left.txt".into())];
+    let run = delegate_in(rig, model, Role::Operator, true, &steps);
+    let (mut run, model, post) = run.expect("a run");
+    run.end_of(&post);
+    let work = run.rig.folder.join("work");
+    let left = left(&work);
+    assert_eq!(left.len(), 1, "{left:?}");
+    let read = json!(model.requests()).to_string();
+    assert!(!read.contains("<task-notification>"), "{read}");
+    assert!(read.contains(&format!("git merge --squash {}", left[0].0)));
+    assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
 }
 
 #[test]
@@ -514,6 +710,7 @@ fn a_subagent_without_a_copy_changes_nothing() {
             return;
         };
         run.end_of(&post);
+        told_of_an_end(&run, &model);
         let read = json!(model.requests()).to_string();
         assert!(read.contains(reason), "{read}");
         for path in ["work/a.txt", "work/sub/a.txt"] {
@@ -523,37 +720,46 @@ fn a_subagent_without_a_copy_changes_nothing() {
 }
 
 #[test]
-fn what_a_subagent_did_until_it_was_stopped_is_kept() {
-    let steps = [shell("echo half > half.txt"), Step::Wait(60_000)];
-    let Some((mut run, _model, post)) = delegate(Role::Operator, true, &steps) else {
+fn a_stopped_turn_leaves_nothing_running_and_keeps_what_a_subagent_did() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
         return;
     };
-    let work = run.rig.folder.join("work");
-    let patience = Instant::now() + run.rig.patience;
-    let copies = work.join(".claude/worktrees");
-    let is_there = || {
-        let copies = std::fs::read_dir(&copies).into_iter().flatten().flatten();
-        copies
-            .into_iter()
-            .any(|copy| copy.path().join("half.txt").exists())
-    };
-    while !is_there() {
-        assert!(Instant::now() < patience, "it did nothing");
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let [its, own] = ["its", "own"].map(|name| rig.folder.join("tmp").join(name));
+    let half = format!("echo half > half.txt; {}", endless(&its));
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([shell(&half)], "Never said.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let steps = [
+        beside(&endless(&own)),
+        call("Agent", task),
+        Step::Wait(60_000),
+    ];
+    let mut run = rig.start();
+    let post = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    let pids = [&its, &own].map(|file| pid_in(&run, file));
     std::thread::sleep(Duration::from_millis(500));
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&post).how, Ending::Stopped);
-    while !left(&work).iter().any(|(_, files)| files == "A\thalf.txt") {
-        assert!(Instant::now() < patience, "it is on no branch");
-        std::thread::sleep(Duration::from_millis(100));
+    for pid in pids {
+        until(&run, "the end of all it started", || !is_running(pid));
     }
+    // A Job does not close while a copy is inside it.
+    until(&run, "the end of the copy", || {
+        git(&work, &["worktree", "list"]).lines().count() == 1
+    });
+    let left = left(&work);
+    assert!(
+        matches!(&left[..], [(_, files)] if files == "A\thalf.txt"),
+        "{left:?}"
+    );
     assert_eq!(git(&work, &["status", "--porcelain"]), "");
-    // A Job does not close while one is inside it.
-    while git(&work, &["worktree", "list"]).lines().count() > 1 {
-        assert!(Instant::now() < patience, "its copy stays");
-        std::thread::sleep(Duration::from_millis(100));
-    }
 }
 
 #[test]
@@ -668,10 +874,12 @@ fn a_subagent_is_told_of_its_own_edits() {
         "subagent_type": "general-purpose",
         "isolation": "worktree",
     });
-    let (_run, end, _) = play(rig, &Script::then_say([call("Agent", task)], "Done."));
+    let (run, end, _) = play(rig, &Script::then_say([call("Agent", task)], "Done."));
     assert_eq!(end.how, Ending::Finished);
-    // The agent asks, the subagent writes and reads what came of it, and the agent ends.
-    assert_eq!(with(&model.requests(), false, BROKEN), [0, 0, 1, 0]);
+    told_of_an_end(&run, &model);
+    // The subagent alone, once it has written.
+    let told = with(&model.requests(), false, BROKEN);
+    assert_eq!(told.iter().sum::<usize>(), 1, "{told:?}");
 }
 
 #[test]

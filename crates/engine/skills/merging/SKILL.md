@@ -14,4 +14,4 @@ description: "For the Foreman only. Use before you merge anything, when a branch
 - Before you merge, look at what a push to the default branch sets off. Where it releases or deploys, every merge waits for their yes.
 - The repository's own rules win. Never go around a protected branch or a review that it requires.
 - Without a remote, no work goes to a subagent. Everything goes to a Job.
-- Only the end of a pull request's build tells you nothing. Before you end a turn that waits for one, set yourself a timer in the background. Where your shell runs nothing in the background, stay in the turn until the build is over, with `gh pr checks --watch`.
+- Only the end of a pull request's build tells you nothing. Leave `gh pr checks <number> --watch` running in the background and end your turn: its end starts the next one. Where your shell runs nothing in the background, stay in the turn until the build is over, with the same command.
