@@ -448,6 +448,24 @@ fn a_fetch_that_fails_here_while_the_remote_answers_refuses_the_job() {
     );
 }
 
+#[test]
+fn a_floor_without_anything_fetched_is_told_what_keeps_git_from_fetching() {
+    let locked = with_origin_by_hand("locked-floor");
+    commit_file(&locked.main_dir, "b.txt", "not pushed");
+    let folder = locked.main_dir.join(".git/refs/remotes/origin");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("main.lock"), "").unwrap();
+    let why = refusal(&locked);
+    assert!(why.contains("cannot lock ref"), "{why}");
+
+    // This one answers too, and has branches but no default one.
+    let no_default = with_origin_by_hand("no-default-floor");
+    let nowhere = ["symbolic-ref", "HEAD", "refs/heads/nowhere"];
+    run_git(&no_default.origin, &nowhere);
+    let why = refusal(&no_default);
+    assert!(why.contains("does not say which is its default"), "{why}");
+}
+
 /// Why neither a job nor a floor can start, with the repository's path as `REPO`.
 fn refusal(s: &Scratch) -> String {
     let job = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
