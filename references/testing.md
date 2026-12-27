@@ -111,6 +111,9 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **The server starts one program at a time** (decision 109, `crates/host/src/run.rs`), since macOS can hand a pipe to a
   program that starts in that moment. A test that starts programs beside the runner can hold another test's pipe. The
   test of a killed server has a file of its own for this, `crates/host/tests/killed_server.rs`.
+- **In an engine's test git does not guess who commits.** On a Mac it makes a name up, and on CI's Linux it refuses, so
+  the test's home forbids it on both (`folder` in `crates/engine/fake/src/real.rs`). Name somebody where the test needs
+  one.
 - **Cargo takes a built program away for a moment** when it puts it there anew, also when there is nothing to build. Do
   not run `make web` and `make test` at the same time: both build `target/debug/hopper`, and a test that starts it
   meanwhile finds no file.
