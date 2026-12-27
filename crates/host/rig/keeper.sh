@@ -7,8 +7,8 @@
 # CORE is the program that keeps terminals, or empty for a test without one. It is started and stopped in this
 # script's environment. All the FOLDERs are the test's. Those before `--` are removed at the end.
 #
-# A test without a CORE may start one all the same. It is stopped too, when what holds its terminals has its socket in
-# the folders that are removed. Its program is the one that holds them, and it is handed the path of its socket there.
+# A test may have a core that it did not tell of: one that a test without a CORE started all the same, or a second one
+# beside its own. Each is stopped too, when what holds its terminals has its socket in the FOLDERs.
 #
 # It says `ready`, and then reads what the test says, a line each:
 #
@@ -33,7 +33,8 @@ say() {
 # Whether the program that holds this core's terminals runs. Its socket is in this core's own folder, and a killed one
 # leaves that behind.
 held() {
-  for socket in "$XDG_RUNTIME_DIR/herdr-core/$HC_SESSION".holder.*.sock; do
+  beside=${HC_SOCKET:-$XDG_RUNTIME_DIR/herdr-core/$HC_SESSION.sock}
+  for socket in "${beside%.sock}".holder.*.sock; do
     [ -e "$socket" ] || continue
     case $(ps -axww -o command=) in
       *"$socket"*) return 0 ;;
@@ -61,21 +62,37 @@ stop() {
   return 1
 }
 
-# Looks for a core in the FOLDERs that this script was not told of, and sets `found` to its program and `socket` to the
-# path of its socket. Both folder and sockets are where they seem to be, not led elsewhere by a link, and somebody holds
-# its terminals. Without all that, `found` is empty.
-untold() {
-  found=
-  folder=$XDG_RUNTIME_DIR/herdr-core
-  socket=$folder/$HC_SESSION.sock
-  inside "$folder" "$@" && [ ! -L "$socket" ] || return
-  for held_on in "$folder/$HC_SESSION".holder.*.sock; do
-    [ -e "$held_on" ] && [ ! -L "$held_on" ] || continue
-    found=$(ps -axww -o command= | while IFS= read -r line; do
-      case $line in (*" hold --socket $held_on") printf '%s\n' "${line%" hold --socket $held_on"}" ;; esac
-    done | head -n 1)
-    [ ! -x "$found" ] || return 0
-    found=
+# The command line of what holds the terminals on this socket, however it spells the path.
+holder_of() {
+  ps -axww -o command= | while IFS= read -r line; do
+    held_on=${line#*" hold --socket "}
+    [ "$held_on" != "$line" ] && [ "$held_on" -ef "$1" ] || continue
+    printf '%s\n' "$line"
+    break
+  done
+}
+
+# Stops every core whose terminals are still held on a socket in the FOLDERs, whatever this script was told. The sockets
+# are looked for in the FOLDERs and nowhere else, without following a link, so none of another core can come up. Its
+# program is the one that holds them, and it is handed the path of its socket as it was found.
+stop_the_rest() {
+  for own; do
+    [ "$own" != -- ] && [ -n "$own" ] || continue
+    while IFS= read -r there <&3; do
+      [ -n "$there" ] || continue
+      line=$(holder_of "$there")
+      program=${line%%" hold --socket "*}
+      socket=${there%.holder.*.sock}.sock
+      [ -n "$line" ] && [ -x "$program" ] && [ ! -L "$socket" ] || continue
+      name=${socket##*/}
+      (
+        core=$program
+        export HC_SOCKET="$socket" HC_SESSION="${name%.sock}"
+        stop
+      ) </dev/null || stopped=
+    done 3<<FOUND
+$(find -H "$own" -name '*.holder.*.sock' ! -type l 2>/dev/null)
+FOUND
   done
 }
 
@@ -99,17 +116,17 @@ finish() {
     "$HOPPER_HOME/bin/hopper" uninstall --stop-agents >/dev/null
   fi
   stopped=stopped
-  if [ -z "$core" ]; then
-    untold "$@"
-    if [ -n "$found" ]; then
-      core=$found
-      # This is the socket that it speaks to, whatever a config or a default would say.
-      export HC_SOCKET="$socket"
-    fi
-  fi
   if [ -n "$core" ]; then
     stop || stopped=
   fi
+  stop_the_rest "$@"
+  # What comes after `--` is the test's too, but not removed here.
+  kept=
+  for each; do
+    shift
+    [ "$each" != -- ] || kept=yes
+    [ -n "$kept" ] || set -- "$@" "$each"
+  done
   # What has just ended may still have written a file meanwhile.
   for _ in 1 2 3 4 5; do
     rm -rf "$@" 2>/dev/null && break
@@ -177,14 +194,6 @@ apart() {
 }
 
 apart "$@"
-
-# What comes after `--` is the test's too, but not removed here.
-kept=
-for each; do
-  shift
-  [ "$each" != -- ] || kept=yes
-  [ -n "$kept" ] || set -- "$@" "$each"
-done
 
 # A shell gives what it puts in the background no input, unless it is told which.
 exec 3<&0

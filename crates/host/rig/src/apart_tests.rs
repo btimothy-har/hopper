@@ -291,7 +291,9 @@ struct Holder(Child);
 
 impl Holder {
     fn start(folder: &Path, core: &Path, socket: &Path) -> Self {
-        std::fs::write(socket, "").expect("a socket");
+        if !socket.exists() {
+            std::fs::write(socket, "").expect("a socket");
+        }
         std::fs::write(folder.join("hold"), "echo ready\nread -r _\n").expect("a script");
         let mut child = Command::new("/bin/sh")
             .arg0(core)
@@ -327,7 +329,8 @@ fn a_core(folder: &Folder) -> (PathBuf, PathBuf) {
     let called = folder.0.join("called");
     let script = format!(
         "#!/bin/sh\necho \"$2 $HC_SOCKET\" >>'{called}'\n[ \"$2\" = stop ] || exit 0\n\
-         if [ -e '{holder}' ]; then kill \"$(cat '{holder}')\"; rm '{holder}'; echo '\"stopped\":true'\n\
+         holder='{holder}'-$HC_SESSION\n\
+         if [ -e \"$holder\" ]; then kill \"$(cat \"$holder\")\"; rm \"$holder\"; echo '\"stopped\":true'\n\
          else echo '\"stopped\":false'; fi\n",
         called = called.display(),
         holder = folder.path("holder"),
@@ -366,7 +369,7 @@ impl Untold {
         std::fs::create_dir_all(&sockets).expect("a folder");
         let held_on = sockets.join("t.holder.1.sock");
         let holder = Holder::start(&folder.0, &core, &held_on);
-        std::fs::write(folder.path("holder"), holder.0.id().to_string()).expect("write");
+        folder.ends_with_session("t", &holder);
         Self {
             holder,
             called,
@@ -383,6 +386,14 @@ impl Untold {
     }
 }
 
+impl Folder {
+    /// Tells the core's stand-in which process to end when it is asked to stop this session.
+    fn ends_with_session(&self, session: &str, holder: &Holder) {
+        let file = self.path(&format!("holder-{session}"));
+        std::fs::write(file, holder.0.id().to_string()).expect("write");
+    }
+}
+
 /// A run that was to have no core, and started one all the same.
 #[test]
 fn the_keeper_stops_a_core_that_it_was_not_told_of() {
@@ -392,6 +403,45 @@ fn the_keeper_stops_a_core_that_it_was_not_told_of() {
     let stop = format!("stop {}\n", untold.socket.display());
     assert_eq!(untold.kept(&folder), stop.repeat(2));
     assert!(!untold.holder.runs() && !folder.0.join("own").exists());
+}
+
+/// Some tests have a second core beside the one that they tell of, by another name.
+#[test]
+fn the_keeper_stops_a_second_core_beside_the_one_that_it_was_told_of() {
+    let folder = Folder::new();
+    let mut second = Untold::start(&folder, None);
+    let other = second.held_on.with_file_name("t-other.holder.2.sock");
+    let core = folder.0.join("a core");
+    let mut holder = Holder::start(&folder.0, &core, &other);
+    folder.ends_with_session("t-other", &holder);
+    let out = keep(&folder, folder.apart().vars(), &core);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
+    assert!(!second.holder.runs() && !holder.runs());
+}
+
+/// Wherever in the test's folders its socket is, and however the holder spells the path.
+#[test]
+fn the_keeper_stops_a_core_by_any_name_and_spelling() {
+    for (socket, spelled) in [
+        ("own/r/u.holder.1.sock", "own/r/u.holder.1.sock"),
+        ("own/deep/er/u.holder.1.sock", "own/deep/er/u.holder.1.sock"),
+        ("own/deep/u.holder.1.sock", "own/way/u.holder.1.sock"),
+    ] {
+        let folder = Folder::new();
+        let (core, called) = a_core(&folder);
+        let socket = folder.0.join(socket);
+        std::fs::create_dir_all(socket.parent().expect("a folder")).expect("a folder");
+        std::fs::write(&socket, "").expect("a socket");
+        symlink(folder.0.join("own/deep"), folder.0.join("own/way")).expect("a link");
+        let mut holder = Holder::start(&folder.0, &core, &folder.0.join(spelled));
+        folder.ends_with_session("u", &holder);
+        let out = keep(&folder, folder.apart().vars(), Path::new(""));
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
+        assert!(!holder.runs(), "{spelled}");
+        let calls = std::fs::read_to_string(&called).unwrap_or_default();
+        let asked = socket.with_file_name("u.sock");
+        assert_eq!(calls, format!("stop {}\n", asked.display()).repeat(2));
+    }
 }
 
 /// The environment is the test's own, and a link in it leads to the sockets of another core all the same.
