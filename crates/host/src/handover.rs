@@ -86,8 +86,13 @@ impl Handover {
 
 /// Asks at that socket. An answer that was cut off is no answer.
 pub(crate) fn fetch(socket: &OsStr) -> io::Result<BTreeMap<String, String>> {
-    let mut server = UnixStream::connect(socket)?;
-    server.set_read_timeout(Some(ANSWER))?;
+    receive(UnixStream::connect(socket)?)
+}
+
+fn receive(mut server: UnixStream) -> io::Result<BTreeMap<String, String>> {
+    // macOS refuses this when the server has answered and hung up already. Then nothing is left to wait for: what it
+    // said is there to read, and so is the end.
+    let _ = server.set_read_timeout(Some(ANSWER));
     let mut said = Vec::new();
     server.read_to_end(&mut said)?;
     // Not serde's own words, which could repeat a part of it.
@@ -163,6 +168,16 @@ mod tests {
         std::fs::remove_dir(&long).unwrap();
         assert!(alone.is_err());
         assert!(opened.unwrap().socket().starts_with("/tmp"));
+    }
+
+    /// macOS then refuses to set a time limit on the socket.
+    #[test]
+    fn a_server_that_answered_and_hung_up_at_once_is_heard() {
+        let handover = Handover::open().unwrap();
+        let asks = UnixStream::connect(handover.socket()).unwrap();
+        let env = BTreeMap::from([("A".to_owned(), "1".to_owned())]);
+        handover.give(&env, SOON).unwrap();
+        assert_eq!(receive(asks).unwrap(), env);
     }
 
     #[test]
