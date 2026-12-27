@@ -13,9 +13,19 @@ concurrency:
 permissions:
   contents: read
 
+# Lean builds keep the caches small. A panic still names its file and line.
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+# A pull request waits for the slowest of the three jobs that test, so each has no more than it needs. main runs all of
+# them too: a pull request can only read the caches of main and its own.
 jobs:
-  check:
+  linux-rust:
     runs-on: ubuntu-latest
+    env:
+      HOPPER_REQUIRE_CORE: 1
+      HOPPER_REQUIRE_SERVICE: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,18 +38,18 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: web/package.json
+          key: cargo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          cache: pnpm
-          cache-dependency-path: |
-            web/pnpm-lock.yaml
-            agents/*/adapter/pnpm-lock.yaml
-      - run: make check
+      # Some tests install Hopper as a service of the user.
+      - name: Let the user have services
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: Install the core
+        run: crates/host/use-core.sh
+      - run: make check-rust
 
       # The engines' tests with the real programs, when a pull request moves a pin or somebody starts this by hand.
       - name: See whether a pin moved
@@ -60,16 +70,82 @@ jobs:
             npm ls --prefix "$each"
             echo "$PWD/$each/node_modules/.bin" >> "$GITHUB_PATH"
           done
-          crates/host/pinned/install.sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      # One of the tests installs Hopper as a service of the user.
-      - name: Let the user have services
-        if: steps.pins.outputs.run
-        run: |
-          sudo loginctl enable-linger "$USER"
-          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
       - run: make engines
         if: steps.pins.outputs.run
         env:
           # Some engines need a lot of memory for every agent.
           RUST_TEST_THREADS: 2
+
+  linux-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: |
+            web/pnpm-lock.yaml
+            agents/*/adapter/pnpm-lock.yaml
+      - name: Install the core
+        run: crates/host/use-core.sh
+      - run: make check-web
+
+  # What can differ on macOS: all of Rust's tests, and the browser's with a core. The rest is checked on Linux.
+  macos:
+    runs-on: macos-15
+    env:
+      HOPPER_REQUIRE_CORE: 1
+      HOPPER_REQUIRE_SERVICE: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: |
+            web/pnpm-lock.yaml
+            agents/*/adapter/pnpm-lock.yaml
+      - name: Install the core
+        run: crates/host/use-core.sh
+      - run: make test-side-by-side
+      - run: cd web && pnpm install --frozen-lockfile && pnpm check:real --project desktop --workers 3
+
+  # The one check that the branch rules and pins.yml name. It passes only when every job for Linux did. macOS informs
+  # and does not block: making it a check that is required is the owner's step.
+  check:
+    needs: [linux-rust, linux-web]
+    # Also after a failure or a cancel, since a check that was skipped counts as passed.
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RUST: ${{ needs.linux-rust.result }}
+          WEB: ${{ needs.linux-web.result }}
+        run: |
+          echo "linux-rust: $RUST, linux-web: $WEB"
+          [[ $RUST == success && $WEB == success ]]

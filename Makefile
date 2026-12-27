@@ -1,7 +1,9 @@
-.PHONY: check layout fmt lint test web adapter engines wire build release
+.PHONY: check check-rust check-web layout fmt lint test test-side-by-side web adapter engines wire build release
 
-# What CI runs.
-check: layout fmt lint test web adapter
+# What CI runs on Linux, in a job for each half.
+check: check-rust check-web
+check-rust: layout fmt lint test
+check-web: web adapter
 
 layout:
 	./scripts/check-layout.sh
@@ -14,6 +16,10 @@ lint:
 
 test:
 	cargo test --locked --workspace --all-features
+
+# The same tests with the slow programs at once. CI runs it on macOS.
+test-side-by-side:
+	./scripts/test-side-by-side.sh
 
 # Its own checks are the `check:` scripts in web/package.json, and they run side by side.
 web:
