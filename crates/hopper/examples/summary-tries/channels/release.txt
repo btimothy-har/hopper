@@ -1,0 +1,33 @@
+# A question deep in a long post, and something the person said they would do. Then one is answered and a new one asked.
+channel: release
+1 P: Let's get 1.4 of the garden planner out this week. What's left?
+2 F: Three things: #31 (the frost warning), #34 (export as PDF) and #36 (the crash when a bed has no name). #36 is with an Operator now. The other two are ready in the queue.
+3 P: Frost warning first, please. PDF can wait if it has to.
+4 F: Done, #31 is at the top. Shall #34 move out of 1.4 if it isn't finished by Thursday evening? I'd move it.
+5 P: Yes, move it then.
+6 F: #36 is fixed and merged in PR #40. The crash came from an empty name being read as "no bed". A test covers it now.
+7 F: #31 is with the Operator "robin". It needs a source for the weather. Two fit: Open-Meteo, free and without a key, or MetServ, 9 euros a month and better for frost at night. Which one? I'd take Open-Meteo and look again if warnings come late.
+8 P: Open-Meteo.
+9 F: Noted and passed on.
+10 P: Do we have a changelog anywhere?
+11 F: Yes, CHANGELOG.md. It stops at 1.2, though. I've filed #41 to write the entries for 1.3 and 1.4 from the merged pull requests.
+12 F: The checks are red on main since this morning: the image for the browser tests was taken down. #42 pins another one. An Operator is on it.
+13 F: #42 is merged, main is green again.
+14 F: A longer word on where 1.4 stands. #31 works on real data: I looked at the last ten nights for Freiburg, and it would have warned on the two that had frost and on one that had none (0.4 degrees). The Operator is writing the tests. #41 is done, the entries are in PR #44.
+  While reading them I saw that 1.3 changed how beds are stored, and nobody who skips 1.3 can open their old file in 1.4. That takes a converter, about a day of work, or a line in the notes that one has to install 1.3 first. I need your decision there before Thursday: I'd write the converter, since people lose their beds otherwise.
+  The PDF export has not started.
+15 P: Good progress. I'll write the announcement myself, by Wednesday evening.
+16 F: Good. I'll leave the announcement to you then and link the changelog in the release.
+key:
+waits 14 /convert|1\.3/ How do old files get into 1.4: a converter (recommended) or a line in the notes
+waits 15 /announce/ The person writes the announcement
+posts:
+17 F: #31 is merged with PR #45. Frost warnings are in.
+18 P: Great. And yes to the converter.
+19 F: Filed as #46 and given to robin.
+20 F: It's Thursday evening and #34 hasn't started, so I moved it to 1.5 as agreed.
+21 F: #46 is merged with PR #47: old files from 1.2 open in 1.4. I tried it with four real ones from the examples folder.
+22 F: Everything for 1.4 is on main. May I tag it? I'd do so once your text for the announcement is there.
+key:
+waits 15 /announce/ The person writes the announcement
+waits 22 /tag/ May 1.4 be tagged
