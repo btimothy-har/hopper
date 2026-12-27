@@ -1,6 +1,8 @@
+use super::branches::ask;
 use super::locks::with_fetch_lock;
 use super::{Context, Git, GitError, NETWORK_TIMEOUT, Repository, first_line};
 use crate::run::CommandOutput;
+use hopper_domain::printable_line;
 
 type Env<'a> = [(&'a str, String)];
 
@@ -28,7 +30,7 @@ pub(super) fn start_point(ctx: &Context<'_>, repository: &Repository) -> Result<
             dir: &repository.main,
         };
         match has_remote(ctx, repository)? {
-            true => fetched_default_branch(&git),
+            true => fetched_default_branch(&git, repository),
             false => local_default_branch(&git, repository),
         }
     })
@@ -56,15 +58,73 @@ fn local_default_branch(git: &Git<'_>, repository: &Repository) -> Result<String
         .into_iter()
         .find(|name| git.run(&["show-ref", "--verify", "--quiet", name]).code == 0)
         .map(str::to_owned)
-        .ok_or_else(|| {
-            GitError::new(format!(
-                "{} has no origin and no local main or master branch to start from",
-                repository.main.display()
-            ))
-        })
+        .ok_or_else(|| nothing_local(git, repository).unwrap_or_else(|error| error))
 }
 
-fn fetched_default_branch(git: &Git<'_>) -> Result<String, GitError> {
+/// Why a repository without an `origin` has nothing to start from, and what helps.
+fn nothing_local(git: &Git<'_>, repository: &Repository) -> Result<GitError, GitError> {
+    let shown = shown(repository);
+    Ok(GitError::new(if has_no_commit(git)? {
+        format!(
+            "{shown} has no commit yet, and work starts from one. Commit the files that are there, or make an empty \
+             commit with `git commit --allow-empty -m \"First commit\"`, then try again"
+        )
+    } else if ask(git, &["remote"])?.is_empty() {
+        format!(
+            "{shown} has no main or master branch, and without a remote work starts from one of these. Rename the \
+             branch that it is to start from with `git branch -m BRANCH main`, then try again"
+        )
+    } else {
+        format!(
+            "{shown} has a remote, but none called origin, and no main or master branch of its own. Rename the \
+             remote that work is pushed to with `git remote rename REMOTE origin`, then try again"
+        )
+    }))
+}
+
+/// Why nothing can start from an `origin` that answered and named no default branch, and what helps.
+fn nothing_at_origin(
+    git: &Git<'_>,
+    repository: &Repository,
+    quiet: &Env<'_>,
+) -> Result<GitError, GitError> {
+    let shown = shown(repository);
+    let heads = ["ls-remote", "--heads", "origin"];
+    let heads = git.exec(&heads, Some(NETWORK_TIMEOUT), quiet);
+    if heads.code != 0 {
+        return Err(unreachable(&heads));
+    }
+    Ok(GitError::new(if !heads.stdout.trim().is_empty() {
+        format!(
+            "the origin of {shown} has branches but does not say which is its default. Choose the one that work \
+             starts from with `git fetch origin && git remote set-head origin BRANCH`, then try again"
+        )
+    } else if has_no_commit(git)? {
+        format!(
+            "{shown} has no commit yet, and nothing was pushed to its origin. Commit the files that are there, or \
+             make an empty commit with `git commit --allow-empty -m \"First commit\"`, push it with \
+             `git push origin HEAD`, then try again"
+        )
+    } else {
+        format!(
+            "nothing was pushed to the origin of {shown} yet, and work starts from its default branch. Push that \
+             branch with `git push origin BRANCH`, then try again"
+        )
+    }))
+}
+
+/// Whether nobody has committed anything yet, as after `git init`.
+fn has_no_commit(git: &Git<'_>) -> Result<bool, GitError> {
+    let head = git.run(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+    let branches = ["for-each-ref", "--count=1", "refs/heads", "refs/remotes"];
+    Ok(head.code != 0 && ask(git, &branches)?.is_empty())
+}
+
+fn shown(repository: &Repository) -> String {
+    printable_line(&repository.main.to_string_lossy())
+}
+
+fn fetched_default_branch(git: &Git<'_>, repository: &Repository) -> Result<String, GitError> {
     // Nobody is there to answer a prompt, so ssh must fail instead of asking.
     let quiet = [(
         "GIT_SSH_COMMAND",
@@ -74,24 +134,24 @@ fn fetched_default_branch(git: &Git<'_>) -> Result<String, GitError> {
     let recorded = recorded_default_branch(git);
     let mut branch = match &recorded {
         Some(branch) => branch.clone(),
-        None => ask_default_branch(git, &quiet)?,
+        None => match ask_default_branch(git, &quiet)? {
+            Some(branch) => branch,
+            None => return Err(nothing_at_origin(git, repository, &quiet)?),
+        },
     };
     let mut fetched = fetch(git, &branch, &quiet);
     // The remote may have renamed its default branch since this clone recorded it.
     if fetched.code != 0
         && recorded.is_some()
         && fetched.stderr.contains("couldn't find remote ref")
-        && let Ok(current) = ask_default_branch(git, &quiet)
+        && let Ok(Some(current)) = ask_default_branch(git, &quiet)
         && current != branch
     {
         branch = current;
         fetched = fetch(git, &branch, &quiet);
     }
     if fetched.code != 0 {
-        return Err(failed(
-            &format!("git fetch origin {}", refspec(&branch)),
-            &fetched,
-        ));
+        return Err(unreachable(&fetched));
     }
     Ok(format!("refs/remotes/origin/{branch}"))
 }
@@ -115,16 +175,16 @@ fn recorded_default_branch(git: &Git<'_>) -> Option<String> {
     (recorded.code == 0 && !branch.is_empty()).then(|| branch.to_owned())
 }
 
-fn ask_default_branch(git: &Git<'_>, quiet: &Env<'_>) -> Result<String, GitError> {
+fn ask_default_branch(git: &Git<'_>, quiet: &Env<'_>) -> Result<Option<String>, GitError> {
     let asked = git.exec(
         &["ls-remote", "--symref", "origin", "HEAD"],
         Some(NETWORK_TIMEOUT),
         quiet,
     );
     if asked.code != 0 {
-        return Err(failed("git ls-remote --symref origin HEAD", &asked));
+        return Err(unreachable(&asked));
     }
-    asked
+    Ok(asked
         .stdout
         .lines()
         .find_map(|line| {
@@ -132,8 +192,7 @@ fn ask_default_branch(git: &Git<'_>, quiet: &Env<'_>) -> Result<String, GitError
                 .strip_suffix("\tHEAD")
         })
         .filter(|branch| !branch.is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| GitError::new("origin has no default branch to start from"))
+        .map(str::to_owned))
 }
 
 fn refspec(branch: &str) -> String {
@@ -155,6 +214,14 @@ fn fetch(git: &Git<'_>, branch: &str, quiet: &Env<'_>) -> CommandOutput {
         Some(NETWORK_TIMEOUT),
         quiet,
     )
+}
+
+fn unreachable(output: &CommandOutput) -> GitError {
+    GitError::new(format!(
+        "git could not fetch from origin: {}. Look at its address with `git remote get-url origin`, at your \
+         connection and at your sign-in there, then try again",
+        first_line(&output.stderr)
+    ))
 }
 
 fn failed(command: &str, output: &CommandOutput) -> GitError {
