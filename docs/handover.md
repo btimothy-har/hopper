@@ -141,7 +141,7 @@ tried with Docker.
 - **Memory:** a run takes up to about 4 GB, and two side by side nearly all of a machine with 8 GB. On one with less,
   or for more at once, give it more: `podman machine set --memory`, while it is stopped.
 - **Time:** on the Mac it was tried on, about two minutes, and two side by side two and a half each. The first run
-  builds the image as well.
+  takes about three, since it builds the image.
 - **Not covered:** x86-64, unless the machine is one, and macOS. The engines' tests with the real programs skip, as in
   CI's check of most PRs: the container has no omp and no Claude Code. That is `make engines`.
 
@@ -153,7 +153,8 @@ tried with Docker.
 | The volume `hopper-linux-cache` | 0.25 GB | What cargo and pnpm downloaded. It grows as dependencies move on |
 
 The container and the build output in it are gone after each run, also one that failed or was stopped with Ctrl-C. A
-run whose script was killed outright ends by itself within an hour. The base image, `debian:trixie-slim` of about
+run whose script was killed outright ends by itself within an hour. After a Ctrl-C while the image is built, the build
+may go on for a few minutes in podman's machine, and then its container is gone. The base image, `debian:trixie-slim` of about
 100 MB, is left, since others may use it.
 
 ## Traps
