@@ -1203,8 +1203,10 @@ nothing behind. The owner: "i think we should still keep checker transcripts tho
   with the Job. Jobs close within hours, and the question may come later. The age of the file decides, so one that a
   crash left goes too.
 - **Keys are hidden before the file is written:** the values of environment variables whose names say that they are
-  keys, what stands beside such a name, and keys of a well-known form. One of an unknown form with no such name beside
-  it gets through, and the page says so. omp itself writes its conversation into a private temporary folder while it
+  keys, what stands beside such a name, and keys of a well-known form. In doubt a name counts as one
+  that says so: a value hidden for nothing costs less than a key that is shown. It stays a guess. A key of an unknown
+  form with no such name beside it gets through, and the page says so. So does a short word such as `password: hunter`,
+  since code has a type or another name there. omp itself writes its conversation into a private temporary folder while it
   runs, keys included, and that folder goes when the check is over.
 - **The person reads it on the Job's page,** and a Foreman gets the file's path in `read_blueprint`. An Operator does
   not: it is told what was found, and not how it was looked for.

@@ -33,7 +33,7 @@ const BEGINNINGS: [&str; 22] = [
 const SHORTEST: usize = 16;
 
 /// What a word of a name ends with when the name's value is a key, such as `PGPASSWORD` and `authtoken`.
-const TELLING: [&str; 13] = [
+const TELLING: [&str; 17] = [
     "token",
     "secret",
     "secrets",
@@ -43,34 +43,61 @@ const TELLING: [&str; 13] = [
     "passphrase",
     "credential",
     "credentials",
+    "cred",
+    "creds",
     "authorization",
     "apikey",
     "apikeys",
+    "authkey",
+    "secretkey",
     "privatekey",
 ];
-/// Words of a name that is about a key, and whose value is none: `TOKEN_COUNT` or `PASSWORD_FILE`.
-const ABOUT: [&str; 20] = [
-    "count", "limit", "length", "size", "max", "min", "total", "used", "usage", "file", "path",
-    "dir", "url", "type", "name", "ttl", "timeout", "expires", "expiry", "columns",
+/// What a longer name ends with when its value is a key. Alone these are the folder a shell is in, a test that passed,
+/// or any key at all.
+const TELLING_LAST: [&str; 8] = ["key", "keys", "pass", "pwd", "pat", "auth", "psk", "jwt"];
+/// Words that end like one of those and are none of them.
+const OTHERS: [&str; 8] = [
+    "oldpwd", "bypass", "compass", "monkey", "hotkey", "turkey", "hockey", "donkey",
+];
+/// What a name ends with that is about a key, and whose value is none: `TOKEN_COUNT` or `PASSWORD_FILE`.
+const ABOUT: [&str; 18] = [
+    "count", "limit", "length", "size", "total", "used", "usage", "file", "path", "dir", "type",
+    "name", "id", "ttl", "timeout", "expires", "expiry", "columns",
 ];
 
-/// Whether the name of a variable, a field or an option says that its value is a key.
+/// Whether the name of a variable, a field or an option says that its value is a key. In doubt it does, since a value
+/// that is hidden for nothing costs less than a key that is shown.
 pub fn names_a_key(name: &str) -> bool {
-    let words = words(name);
-    if words.iter().any(|word| ABOUT.contains(&word.as_str())) {
+    let mut words = words(name);
+    // `PASSWORD_2` is another password.
+    while words.last().is_some_and(|word| word.chars().all(is_digit)) {
+        words.pop();
+    }
+    let Some(last) = words.last().map(String::as_str) else {
+        return false;
+    };
+    if ABOUT.contains(&last) {
         return false;
     }
     let is_variable = !name.chars().any(|c| c.is_ascii_lowercase());
-    words.iter().enumerate().any(|(at, word)| {
-        // Alone, these are the folder a shell is in, a test that passed, or any key at all.
-        let is_last_of_more = at > 0 && at + 1 == words.len();
-        match word.as_str() {
-            "pwd" | "pass" | "pat" => is_last_of_more,
-            "key" | "keys" => is_last_of_more || at > 0 && is_variable,
-            "tokens" => is_variable,
-            word => TELLING.iter().any(|end| word.ends_with(end)),
-        }
-    })
+    let ends_so = |word: &str| TELLING_LAST.iter().any(|end| word.ends_with(end));
+    let says_so = match last {
+        "tokens" => is_variable && !words.iter().any(|word| word == "max" || word == "min"),
+        last if words.len() == 1 && TELLING_LAST.contains(&last) => false,
+        last if TELLING_LAST.contains(&last) => true,
+        // Written together, as in `SSHPASS`.
+        last => is_variable && ends_so(last) && !OTHERS.contains(&last),
+    };
+    // Something may come after it, as in `SECRET_KEY_BASE`.
+    says_so
+        || words
+            .iter()
+            .any(|word| TELLING.iter().any(|end| word.ends_with(end)))
+        || is_variable
+            && words
+                .iter()
+                .skip(1)
+                .any(|word| word == "key" || word == "keys")
 }
 
 /// `openaiApiKey`, `OPENAI_API_KEY` and `openai-api-key` have the same words.
@@ -354,6 +381,36 @@ mod tests {
             "Password",
             "AWS_SECRET_ACCESS_KEY",
             "PASSWORD_2",
+            // A word that says what a value is about counts only at the end.
+            "FILE_ENCRYPTION_KEY",
+            "URL_SIGNING_KEY",
+            "UPLOAD_URL_SECRET",
+            "NAME_COM_API_TOKEN",
+            "MAX_API_KEY",
+            // Common ones that write words together or cut them short.
+            "SSHPASS",
+            "SMTP_USERPASS",
+            "TS_AUTHKEY",
+            "AWS_SECRETKEY",
+            "MASTERKEY",
+            "DB_CREDS",
+            "GCP_CRED",
+            "MYSQLPWD",
+            "NPM_AUTH",
+            "WIFI_PSK",
+            "SESSION_JWT",
+            "PASSWORD_SALT",
+            "GH_PAT",
+            "GITHUB_TOKEN",
+            "HF_TOKEN",
+            "KUBECONFIG_SECRET",
+            "TWILIO_AUTH_TOKEN",
+            "VAULT_TOKEN_1",
+            "STRIPE_SECRET",
+            "aws_secret_access_key",
+            "x-api-key",
+            "secretKey",
+            "db-pass",
         ] {
             assert!(names_a_key(name), "{name}");
         }
@@ -372,6 +429,14 @@ mod tests {
             "KEYBOARD",
             "monkey",
             "compass",
+            "BYPASS",
+            "HOTKEY",
+            "AWS_ACCESS_KEY_ID",
+            "SSH_AUTH_SOCK",
+            "XAUTHORITY",
+            "GIT_AUTHOR_NAME",
+            "HOPPER_REQUIRE_CORE",
+            "tokens",
             "",
         ] {
             assert!(!names_a_key(name), "{name}");
