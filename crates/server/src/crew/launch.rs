@@ -12,7 +12,7 @@ use hopper_protocol::Person;
 use hopper_store::{NewToken, Run, StoreError};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard};
 
 impl Crew {
     /// On a thread of its own, since a working copy can take minutes and nothing waits for it.
@@ -20,17 +20,24 @@ impl Crew {
         let (crew, agent) = (Arc::clone(self), agent.clone());
         std::thread::spawn(move || {
             let mine = crew.lock_of(&agent);
-            let _held = lock(&mine);
-            crew.launch(&agent);
+            crew.launch(&agent, lock(&mine));
         });
     }
 
-    /// Starts an agent that is to run. The caller holds its lock.
-    pub(super) fn launch(&self, agent: &AgentId) {
+    /// Starts an agent that is to run.
+    pub(super) fn launch(&self, agent: &AgentId, held: MutexGuard<'_, ()>) {
         if let Err(why) = self.try_launch(agent) {
-            // Also when the store fails now: the next start of the server finds an agent without a session.
-            let _ = self.store.agent_ended(agent, &printable_line(&why), now());
+            self.ended(agent, held, &why);
         }
+    }
+
+    /// Writes down why an agent ended, and lets go of it. Whoever sees the end may restart it at once: nobody gets at
+    /// the lock of an agent between the two.
+    pub(super) fn ended(&self, agent: &AgentId, held: MutexGuard<'_, ()>, why: &str) {
+        let _nobody_asks = lock(&self.busy);
+        // Also when the store fails now: the next start of the server finds an agent without a session.
+        let _ = self.store.agent_ended(agent, &printable_line(why), now());
+        drop(held);
     }
 
     fn try_launch(&self, agent: &AgentId) -> Result<(), String> {
