@@ -192,3 +192,24 @@ fn a_folder_outside_git_has_a_foreman_and_refuses_jobs_in_words() {
     let posts = server.get(&format!("/api/v1/conversations/{line}/posts"));
     assert_eq!(posts["posts"], json!([]));
 }
+
+#[test]
+fn before_the_first_commit_a_foreman_starts_and_a_job_is_told_what_is_missing() {
+    let home = Home::with_agents();
+    let folder = home.path("fresh");
+    std::fs::create_dir(&folder).expect("a folder");
+    git(&folder, &["init", "-q", "-b", "main"]);
+    let server = home.serve();
+    server.post("/api/v1/worksites", &json!({"key": folder}));
+    let floor = server.post("/api/v1/foremen", &json!({"worksite": folder}));
+    let job = json!({"worksite": folder, "name": "kestrel"});
+    let job = server.post("/api/v1/jobs", &job);
+    // As far as an agent gets here: nothing answers for the terminals.
+    assert!(ended(&server, &floor).ends_with("not in a test"));
+    let why = ended(&server, &job);
+    assert!(why.contains("has no commit yet"), "{why}");
+
+    git(&folder, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    server.post(&path(&job, "/restart"), &json!({}));
+    assert!(ended(&server, &job).ends_with("not in a test"));
+}

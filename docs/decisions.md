@@ -476,6 +476,12 @@ works in a worktree of the default branch, or in the folder in it that matches i
 - It is on no branch, and is named after its Floor. So a restart finds it again without the store keeping its path.
 - Closing the Floor removes it like a Job's copy: what was not committed is saved as a patch, and commits that nothing
   else holds get a branch.
+- The remote is `origin`, or else the only one there is, whatever its name, also when that one is there for something
+  else, such as a deployment. Several without an `origin` count as none, since nobody can say which it is.
+- Without a remote it starts from local `main` or `master`, or else from the branch that the person has checked out, and
+  moves with them when they check out another. A Job's branch never counts, so that looking at its work changes nothing.
+  Where several remotes count as none, neither does the branch that is checked out. The clean-up of branches never goes
+  by it: it would take the real default branch for an old one.
 - It starts where a Job's copy does: from the remote's default branch, fetched then. A remote that gives no answer is
   asked three times, after pauses of 2 and 5 seconds, and once more if it answers right after that. No try begins once
   15 seconds have passed.
@@ -493,7 +499,10 @@ works in a worktree of the default branch, or in the folder in it that matches i
   one: new starts, the refresh of a Foreman's checkout, the look whether work has landed and the clean-up of branches
   all go by the old one, until somebody runs `git remote set-head origin -a`.
 - The repository's set-up command does not run in it. A Foreman reads, and does not build.
-- Outside git it works in the worksite itself.
+- Outside git it works in the worksite itself. So it does before the first commit, when there is nothing to check out,
+  unless a remote has something: a Foreman has a checkout from its next start after that commit. A Job is refused, and
+  told which command makes a commit. Giving each Job a branch without a commit would not do: git refuses to merge the
+  second one, whose history has nothing in common with the first.
 - omp goes back to the folder that a conversation began in, whatever folder it is started in. A conversation from
   another folder is therefore forked into the agent's own.
 

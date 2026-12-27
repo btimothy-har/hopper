@@ -20,7 +20,7 @@ fn name(floor: &FloorId) -> String {
 
 /// The folder a floor over `worksite` works in: its own checkout, or the folder in it that matches the worksite. It is
 /// made when it is not there, and when the remote gave no answer then, that is said beside it. Outside git it is the
-/// worksite itself.
+/// worksite itself, and so it is before the first commit.
 pub fn floor_folder(
     ctx: &Context<'_>,
     worksite: &Path,
@@ -34,10 +34,12 @@ pub fn floor_folder(
     let inside = worksite_inside(ctx, worksite);
     let mut unreached = None;
     if !path.exists() {
+        let Some(start) = start_of_floor(ctx, &repository)? else {
+            return Ok((worksite.to_owned(), None));
+        };
         let root = ctx.checkouts_for(&repository);
         private_dir(&root)
             .map_err(|e| GitError::new(format!("cannot create {}: {e}", root.display())))?;
-        let start = start_of_floor(ctx, &repository)?;
         add_worktree(ctx, &repository, &path, &start.base, inside.as_deref())
             .map_err(|error| give_up(ctx, &repository, &path, error))?;
         unreached = start.unreached;
@@ -270,6 +272,19 @@ mod tests {
         assert!(patch.contains("open.txt"));
         let holds = run_git(&s.main_dir, &["branch", "--contains", &commit]);
         assert!(holds.contains("job/floor-"), "{holds}");
+    }
+
+    #[test]
+    fn before_the_first_commit_a_floor_has_no_checkout_to_refresh_or_remove() {
+        let s = Scratch::new("floor-unborn");
+        let ctx = s.ctx(&SandboxRunner);
+        let fresh = s.root.join("fresh");
+        run_git(&s.root, &["init", "-q", "-b", "main", "fresh"]);
+        assert_eq!(floor_folder(&ctx, &fresh, &floor()).unwrap(), fresh);
+        let refreshed = refresh_floor_folder(&ctx, &fresh, &floor(), &|| true);
+        assert_eq!(refreshed, Ok(None));
+        assert_eq!(remove_floor_folder(&ctx, &fresh, &floor()), None);
+        assert!(fresh.join(".git").is_dir());
     }
 
     #[test]

@@ -3,7 +3,7 @@
 
 use super::branches::{ask, delete_branch, tip_of};
 use super::copy::BRANCH_PREFIX;
-use super::fetch::known_start_point;
+use super::fetch::{known_start_point, remote_of};
 use super::locks::with_worktree_lock;
 use super::{
     Context, Git, GitError, Repository, TREE_TIMEOUT, WorkingCopy, first_line, real, remove_copy,
@@ -128,7 +128,9 @@ pub fn clear_branch(
     let name = format!("refs/heads/{branch}");
     let checked_out = ask(&git, &["for-each-ref", "--format=%(worktreepath)", &name])?;
     let default = known_start_point(ctx, repository)?;
-    let is_default = [&name, &format!("refs/remotes/origin/{branch}")].contains(&&default);
+    let remote = remote_of(ctx, repository)?;
+    let is_default =
+        default == name || remote.is_some_and(|remote| default == remote.tracked(branch));
     if is_default || !checked_out.is_empty() {
         return Ok(Cleared::InUse);
     }

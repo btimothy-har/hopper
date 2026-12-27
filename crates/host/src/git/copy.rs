@@ -42,7 +42,7 @@ pub struct Setup<'a> {
 
 /// Makes a working copy of `repository` for work in `folder`, which is the repository or a folder inside it.
 ///
-/// It is cut from the default branch as the remote has it now, or from local `main` or `master` when there is no
+/// It is cut from the default branch as the remote has it now, or from the local one when there is no
 /// remote. Without an answer from the remote it is cut from what is known here, and that is said beside it. A copy that
 /// cannot be finished leaves no folder, no worktree and no branch behind.
 pub fn make_copy(

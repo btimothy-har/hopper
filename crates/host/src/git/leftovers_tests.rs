@@ -126,8 +126,20 @@ fn the_default_branch_stays() {
     let case = Case::new("left-main");
     case.git(&["switch", "-qc", "one"]);
     assert_eq!(case.branch("main", later()), Ok(Cleared::InUse));
-    case.git(&["remote", "remove", "origin"]);
+    case.git(&["remote", "rename", "origin", "upstream"]);
     assert_eq!(case.branch("main", later()), Ok(Cleared::InUse));
+    case.git(&["remote", "remove", "upstream"]);
+    assert_eq!(case.branch("main", later()), Ok(Cleared::InUse));
+}
+
+#[test]
+fn without_a_remote_the_branch_that_is_checked_out_makes_no_other_one_unused() {
+    let case = Case::new("left-trunk");
+    case.git(&["remote", "remove", "origin"]);
+    case.git(&["branch", "-m", "main", "trunk"]);
+    case.git(&["switch", "-qc", "one"]);
+    assert!(case.branch("trunk", later()).is_err());
+    assert!(case.present().has_branch("trunk"));
 }
 
 #[test]

@@ -82,15 +82,27 @@ fn full_copy_fetches_origin_tip_preserves_ssh_command_and_handles_nested_subfold
 }
 
 #[test]
-fn a_repository_with_an_origin_has_a_remote_and_a_broken_answer_is_no_no() {
+fn an_origin_or_the_only_remote_is_the_remote_and_a_broken_answer_is_no_no() {
     let s = Scratch::new("remote");
     let repository = s.repository("r");
     let git = Intercept::new(|_, _, _| None);
     assert_eq!(has_remote(&s.ctx(&git), &repository), Ok(true));
     let broken = Intercept::new(|_, _, _| Some(cmd_out(128, "", "fatal: bad config\n")));
     assert!(has_remote(&s.ctx(&broken), &repository).is_err());
-    run_git(&s.main_dir, &["remote", "remove", "origin"]);
-    assert_eq!(has_remote(&s.ctx(&git), &repository), Ok(false));
+    for (what, change, expected) in [
+        ("alone", &["rename", "origin", "upstream"][..], true),
+        ("one of two", &["add", "fork", "/nowhere"], false),
+        ("beside an origin", &["rename", "fork", "origin"], true),
+        ("alone again", &["remove", "origin"], true),
+        ("none", &["remove", "upstream"], false),
+    ] {
+        run_git(&s.main_dir, &[&["remote"], change].concat());
+        assert_eq!(
+            has_remote(&s.ctx(&git), &repository),
+            Ok(expected),
+            "{what}"
+        );
+    }
 }
 
 #[test]
@@ -530,23 +542,44 @@ fn helped(s: &Scratch, commands: &[&[&str]]) -> String {
 
 const FIRST: &[&str] = &["commit", "--allow-empty", "-m", "First commit"];
 
+/// The folder of a floor before the first commit, and why a job cannot start.
+fn unborn(s: &Scratch) -> (PathBuf, String) {
+    let inside = s.main_dir.join("inside");
+    fs::create_dir(&inside).unwrap();
+    let floor = floor_folder(&s.ctx(&SandboxRunner), &inside, &FloorId::mint(7));
+    assert_eq!(floor, Ok((inside, None)));
+    let floor = floor_folder(&s.ctx(&SandboxRunner), &s.main_dir, &FloorId::mint(7));
+    let (folder, unreached) = floor.unwrap();
+    assert_eq!(unreached, None);
+    let why = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
+    (folder, in_words(s, &why))
+}
+
 #[test]
-fn before_the_first_commit_the_refusal_says_how_to_make_one() {
+fn before_the_first_commit_a_floor_works_in_the_worksite_and_a_job_is_told_to_make_one() {
     let s = fresh("unborn");
+    let (folder, why) = unborn(&s);
+    assert_eq!(folder, s.main_dir);
     assert_eq!(
-        refusal(&s),
+        why,
         "REPO has no commit yet, and work starts from one. Commit the files that are there, or make an empty commit \
          with `git commit --allow-empty -m \"First commit\"`, then try again"
     );
-    assert_eq!(helped(&s, &[FIRST]), "refs/heads/main");
+    run_git(&s.main_dir, FIRST);
+    let first = (run_git(&s.main_dir, &["rev-parse", "HEAD"]), None);
+    assert_eq!(starts(&s, &|_| {}), [first.clone(), first]);
+    let floor = floor_folder(&s.ctx(&SandboxRunner), &s.main_dir, &FloorId::mint(7));
+    assert!(floor.unwrap().0.starts_with(&s.copies));
 }
 
 #[test]
 fn before_the_first_commit_an_empty_origin_needs_a_push_too() {
     let s = fresh("unborn-origin");
     with_empty_origin(&s);
+    let (folder, why) = unborn(&s);
+    assert_eq!(folder, s.main_dir);
     assert_eq!(
-        refusal(&s),
+        why,
         "REPO has no commit yet, and nothing was pushed to its origin. Commit the files that are there, or make an \
          empty commit with `git commit --allow-empty -m \"First commit\"`, push it with `git push origin HEAD`, then \
          try again"
@@ -556,49 +589,88 @@ fn before_the_first_commit_an_empty_origin_needs_a_push_too() {
 }
 
 #[test]
-fn without_a_remote_a_branch_of_another_name_has_to_be_renamed() {
+fn without_a_remote_and_a_usual_name_work_starts_from_the_branch_that_is_checked_out() {
     let s = Scratch::new("trunk");
     run_git(&s.main_dir, &["remote", "remove", "origin"]);
+    run_git(&s.main_dir, &["branch", "older"]);
     run_git(&s.main_dir, &["branch", "-m", "main", "trunk"]);
-    assert_eq!(
-        refusal(&s),
-        "REPO has no main or master branch, and without a remote work starts from one of these. Rename the branch \
-         that it is to start from with `git branch -m BRANCH main`, then try again"
-    );
-    let rename: &[&str] = &["branch", "-m", "trunk", "main"];
-    assert_eq!(helped(&s, &[rename]), "refs/heads/main");
+    let newest = (commit_file(&s.main_dir, "b.txt", "two"), None);
+    assert_eq!(starts(&s, &|_| {}), [newest.clone(), newest]);
+}
+
+#[test]
+fn without_a_branch_of_the_persons_checked_out_the_refusal_says_to_check_one_out() {
+    let s = Scratch::new("no-branch-out");
+    run_git(&s.main_dir, &["remote", "remove", "origin"]);
+    run_git(&s.main_dir, &["branch", "-m", "main", "trunk"]);
+    for elsewhere in [&["--detach"][..], &["-c", "job/heron"]] {
+        run_git(&s.main_dir, &[&["switch", "-q"], elsewhere].concat());
+        assert_eq!(
+            refusal(&s),
+            "REPO has no main or master branch, and no other branch of yours is checked out. Check out the one that \
+             work is to start from with `git switch BRANCH`, then try again",
+            "{elsewhere:?}"
+        );
+    }
+    let switch: &[&str] = &["switch", "-q", "trunk"];
+    assert_eq!(helped(&s, &[switch]), "refs/heads/trunk");
 }
 
 /// git lists an origin that a person has settings for in every repository, also where there is none.
 #[test]
-fn settings_for_an_origin_that_is_not_there_make_no_remote() {
+fn settings_for_a_remote_that_is_not_there_make_none() {
     let s = Scratch::new("settings");
-    run_git(&s.main_dir, &["remote", "remove", "origin"]);
-    run_git(&s.main_dir, &["branch", "-m", "main", "trunk"]);
+    run_git(&s.main_dir, &["remote", "rename", "origin", "upstream"]);
     let with_settings = Intercept::new(|program, args, options| {
         let mut env = options.env.to_vec();
-        env.push(("GIT_CONFIG_COUNT", "1".into()));
+        env.push(("GIT_CONFIG_COUNT", "2".into()));
         env.push(("GIT_CONFIG_KEY_0", "remote.origin.prune".into()));
         env.push(("GIT_CONFIG_VALUE_0", "true".into()));
+        env.push(("GIT_CONFIG_KEY_1", "remote.fork.prune".into()));
+        env.push(("GIT_CONFIG_VALUE_1", "true".into()));
         let options = RunOptions {
             env: &env,
             ..*options
         };
         Some(SandboxRunner.run(program, args, options))
     });
-    let why = s.make(&with_settings, &s.main_dir).unwrap_err().message;
-    assert!(why.contains("without a remote"), "{why}");
+    let base = || s.make(&with_settings, &s.main_dir).unwrap().base;
+    assert_eq!(base(), "refs/remotes/upstream/main");
+    run_git(&s.main_dir, &["remote", "remove", "upstream"]);
+    assert_eq!(base(), "refs/heads/main");
 }
 
 #[test]
-fn a_remote_that_is_not_called_origin_has_to_be_renamed() {
+fn the_only_remote_is_fetched_from_and_named_whatever_it_is_called() {
     let s = Scratch::new("upstream");
     run_git(&s.main_dir, &["remote", "rename", "origin", "upstream"]);
+    let newest = commit_file(&s.peer, "b.txt", "two");
+    run_git(&s.peer, &["push", "-q", "origin", "main"]);
+    let expected = (newest.clone(), None);
+    assert_eq!(starts(&s, &|_| {}), [expected.clone(), expected]);
+
+    fs::rename(&s.origin, s.root.join("away")).unwrap();
+    let made = crate::git::make_copy(
+        &s.ctx(&SandboxRunner),
+        &s.repository("alpha"),
+        &s.main_dir,
+        None,
+    );
+    let (copy, of_job) = made.unwrap();
+    assert_eq!(run_git(&copy.path, &["rev-parse", "HEAD"]), newest);
+    assert_eq!(of_job.expect("it is told").remote, "upstream");
+}
+
+#[test]
+fn several_remotes_without_an_origin_need_one() {
+    let s = Scratch::new("several");
+    run_git(&s.main_dir, &["remote", "rename", "origin", "upstream"]);
+    run_git(&s.main_dir, &["remote", "add", "fork", "/nowhere"]);
     run_git(&s.main_dir, &["branch", "-m", "main", "topic"]);
     assert_eq!(
         refusal(&s),
-        "REPO has a remote, but none called origin, and no main or master branch of its own. Rename the remote that \
-         work is pushed to with `git remote rename REMOTE origin`, then try again"
+        "REPO has several remotes, but none called origin, and no main or master branch of its own. Rename the remote \
+         that work is pushed to with `git remote rename REMOTE origin`, then try again"
     );
     let rename: &[&str] = &["remote", "rename", "upstream", "origin"];
     assert_eq!(helped(&s, &[rename]), "refs/remotes/origin/main");
@@ -688,8 +760,8 @@ fn commits_on_no_branch_need_one() {
     run_git(&s.main_dir, &["branch", "-D", "main"]);
     assert_eq!(
         refusal(&s),
-        "REPO has commits but no branch, and without a remote work starts from main or master. Make one from the \
-         commit that is checked out with `git branch main`, then try again"
+        "REPO has commits but no branch of yours, and without a remote work starts from one. Make one from the commit \
+         that is checked out with `git branch main`, then try again"
     );
     assert_eq!(helped(&s, &[&["branch", "main"]]), "refs/heads/main");
 }

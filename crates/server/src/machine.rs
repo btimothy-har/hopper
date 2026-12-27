@@ -93,7 +93,8 @@ pub(crate) trait Machine: Send + Sync {
     fn clear(&self, repository: &str, thing: &Thing, since: i64) -> Result<Cleared, String>;
     /// Lets go of the last commit of a deleted branch.
     fn forget_kept(&self, repository: &str, kept: &str) -> Result<(), String>;
-    /// The folder a foreman works in, made when it is not there: a checkout of its own, or the worksite outside git.
+    /// The folder a foreman works in, made when it is not there: a checkout of its own, or the worksite outside git
+    /// and before the first commit.
     /// Says beside it when it was made now and the remote gave no answer.
     fn floor_folder(
         &self,
