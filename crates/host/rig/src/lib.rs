@@ -383,13 +383,20 @@ pub fn lasting_programs_in(folder: &Path) -> Vec<u32> {
     })
 }
 
+/// Panics unless each id can be of a process of the test's own. `kill` takes 0 for the group of the test itself, 1 is
+/// the machine's first process, and an id that is too large for the system reads as a negative one, such as -1 for all.
+fn refuse_others(pids: &[u32]) {
+    assert!(
+        pids.iter()
+            .all(|&pid| i32::try_from(pid).is_ok_and(|pid| pid > 1)),
+        "{pids:?} has an id that is not of a process of the test's own: give ones of programs the test started"
+    );
+}
+
 /// These processes and all that they started, with everything that those started. Refuses 0 and 1: from either, the walk
 /// goes over the whole machine, and what it lists gets killed.
 pub fn with_descendants(mut pids: Vec<u32>) -> Vec<u32> {
-    assert!(
-        pids.iter().all(|pid| *pid > 1),
-        "{pids:?} has an id that is not of a process of the test's own: give ones of programs the test started"
-    );
+    refuse_others(&pids);
     let out = Command::new("ps").args(["-axo", "pid=,ppid="]).output();
     let out = String::from_utf8(out.expect("run ps").stdout).expect("text");
     let all: Vec<(u32, u32)> = out
@@ -420,13 +427,19 @@ pub fn is_running(pid: u32) -> bool {
 /// As a crash would, or somebody else's `kill -9`. One that ended by itself meanwhile, such as a git of the server, is
 /// as gone as it should be.
 pub fn kill(pids: &[u32]) {
-    let signal = |name: &str, pid: &u32| {
+    kill_by(pids, |name, pid| {
         let mut kill = Command::new("kill");
         kill.args([name, &pid.to_string()]).stderr(Stdio::null());
         kill.status().expect("run kill").success()
-    };
+    });
+}
+
+/// [`kill`], with what sends a signal and says whether it could: a test of what is refused must send none.
+fn kill_by(pids: &[u32], mut signal: impl FnMut(&str, u32) -> bool) {
     assert!(!pids.is_empty(), "nothing to kill");
-    for pid in pids {
+    // All of them first, so that nothing is signalled when one is refused.
+    refuse_others(pids);
+    for &pid in pids {
         assert!(
             signal("-9", pid) || !signal("-0", pid),
             "{pid} was not killed"
