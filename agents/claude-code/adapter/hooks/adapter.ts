@@ -674,10 +674,10 @@ function hearOfEnds(text: string): void {
 const cut = new Set<string>();
 
 /**
- * The subagents whose start was answered: with their report, or with word that a notice of their end will come. Of one
+ * How the start of each subagent was answered: with its report, or with word that a notice of its end will come. Of one
  * that was waited for when Escape came, Claude Code tells nothing.
  */
-const answered = new Set<string>();
+const answered = new Map<string, "report" | "notice">();
 
 /**
  * Puts right what Claude Code says of an end. It names a subagent's folder, which is gone by then, and not what to do
@@ -706,9 +706,14 @@ async function stopAll($: Claude): Promise<void> {
   await Promise.all(ids.map((id) => stop($, id)));
   for (const id of commands) started.delete(id);
   for (const id of [...copies.keys()]) await putAwayOf($, id);
-  const unanswered = [...saved].filter(([id]) => !answered.has(id));
+  // Escape can cut off the saving too, and then nobody reads the report. So a copy that is still there is told of.
+  const left = await copiesBelow($, await copiesIn($, folder)).catch(() => []);
+  const isLeft = (id: string) => left.some((copy) => nameOf(copy) === `agent-${id}`);
+  const untold = [...saved].filter(
+    ([id]) => !answered.has(id) || (answered.get(id) === "report" && isLeft(id)),
+  );
   saved.clear();
-  for (const [id, where] of unanswered) {
+  for (const [id, where] of untold) {
     await write(
       $,
       `Your subagent ${id} had not finished when your turn was stopped, and it does not go on, so its work may be ` +
@@ -873,12 +878,15 @@ export function register(on: On): void {
     const reason = await refusal($, event);
     if (reason !== undefined) return { deny: reason };
     const done = await next(event);
-    const { backgroundTaskId, agentId } = (done.result ?? {}) as {
+    const { backgroundTaskId, agentId, isAsync } = (done.result ?? {}) as {
       backgroundTaskId?: string;
       agentId?: string;
+      isAsync?: boolean;
     };
     if (backgroundTaskId !== undefined) mind($, backgroundTaskId, event.agentId);
-    if (event.tool === "Agent" && agentId !== undefined) answered.add(agentId);
+    if (event.tool === "Agent" && agentId !== undefined) {
+      answered.set(agentId, isAsync ? "notice" : "report");
+    }
     if (event.tool === "TaskStop" && done.deny === undefined) started.delete(`${event.task_id}`);
     return done;
   }).catch(() => ({ deny: "Hopper could not check this call. Try it again." }));

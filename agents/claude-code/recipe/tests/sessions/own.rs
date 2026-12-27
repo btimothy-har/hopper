@@ -1057,6 +1057,55 @@ fn after_escape_the_agent_reads_of_a_subagent_that_it_waited_for() {
     );
 }
 
+/// The subagent has reported by then, but its agent never reads that report.
+#[test]
+fn after_escape_the_agent_reads_of_a_copy_whose_saving_was_cut_off() {
+    let settings = json!({"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}});
+    let Some((rig, model)) = support::set_up(&settings) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    std::fs::write(work.join(".gitattributes"), "*.slow filter=slow\n").expect("the attributes");
+    git(&work, &["add", "-A"]);
+    git(&work, &["commit", "-q", "-m", "Start"]);
+    let saving = rig.folder.join("tmp").join("saving");
+    let slow = format!("echo $$ > '{}'; sleep 6; cat", saving.display());
+    git(&work, &["config", "filter.slow.clean", &slow]);
+    let steps = [shell("echo half > half.slow")];
+    let run = delegate_in(rig, model, Role::Operator, true, &steps);
+    let (mut run, model, post) = run.expect("a run");
+    pid_in(&run, &saving);
+    let before = model.requests().len();
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "a turn that nobody asked for"
+    );
+
+    run.types(&Script::say("As you say.").words());
+    let next = || {
+        let mut requests = model.requests().into_iter().skip(before);
+        requests.find(|request| request.to_string().contains("half.slow"))
+    };
+    until(&run, "a turn", || next().is_some());
+    let read = next().expect("a turn").to_string();
+    let copies = git(&work, &["worktree", "list", "--porcelain"]);
+    let copy = copies
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .nth(1);
+    let copy = copy.expect("its copy");
+    assert!(Path::new(copy).join("half.slow").exists(), "{copy}");
+    assert_eq!(
+        read.matches(&format!("is only in {copy}")).count(),
+        1,
+        "{read}"
+    );
+}
+
 /// Whatever the person set for their own commits may refuse this one, or leave a part of the work out.
 #[test]
 fn what_a_subagent_left_is_committed_whatever_is_set_for_commits() {
