@@ -355,7 +355,14 @@ export interface LabelsResponse {
 
 export type ConversationKind =
   | { kind: "channel"; name: string; archived_at: Millis | null }
-  | { kind: "ticket"; number: TicketNumber; title: string; state: TicketState }
+  | {
+      kind: "ticket";
+      number: TicketNumber;
+      title: string;
+      state: TicketState;
+      /** The ticket it is under, if any. */
+      parent: TicketNumber | null;
+    }
   /** The person and one agent. */
   | { kind: "direct"; agent: Person };
 

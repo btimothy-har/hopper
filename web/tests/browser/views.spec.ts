@@ -327,6 +327,30 @@ test("a parent keeps its dot when a child is closed while agents' talk in it is 
   await expect(dot(page, "Whole")).toHaveCount(1);
 });
 
+test("the board does not ask for closed tickets while they are not shown", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.file(ticket("Whole"));
+  workspace.file(ticket("Part", { parent: 1 }));
+  workspace.act(REPO, 2, { action: "close", reason: "dropped", text: "Dropped for now." }, FOREMAN);
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/tickets") asked.push(request.url());
+  });
+
+  await page.goto("/");
+  await expect(column(page, "New").locator(".card", { hasText: "Whole" })).toHaveCount(1);
+  // Closed tickets come with their text, so the Board asks for them only when it shows them.
+  expect(asked.length).toBeGreaterThan(0);
+  const withClosed = asked.filter((url) =>
+    (new URL(url).searchParams.get("state") ?? "").includes("closed"),
+  );
+  expect(withClosed).toEqual([]);
+});
+
 test("a ticket opens beside the board, and the board stays as it was", async ({ page, server }, {
   project,
 }) => {

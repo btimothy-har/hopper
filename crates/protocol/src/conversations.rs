@@ -15,6 +15,8 @@ pub enum ConversationKind {
         number: TicketNumber,
         title: String,
         state: TicketState,
+        /// The ticket it is under, if any: so a dot can be shown on that one too.
+        parent: Option<TicketNumber>,
     },
     /// The person and one agent.
     Direct { agent: Person },

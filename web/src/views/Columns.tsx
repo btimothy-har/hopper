@@ -4,19 +4,22 @@ import { type Drop, dropOn, rankAt } from "../moves";
 import { type BoardRoute, hrefTo, type OpenTicket } from "../route";
 import { Labels, Progress } from "../ui/bits";
 import { ActionButton, Failure } from "../ui/Dialog";
-import type { ActOnTicket, Ticket, TicketState } from "../wire";
+import type { ActOnTicket, Ticket, TicketNumber, TicketState, WorksiteKey } from "../wire";
 import { personName, reasonNames, stateNames, type TicketOffer, whyOf } from "../words";
 import { ActionDialog } from "./ticket-dialogs";
 import { WorksiteMark } from "./worksites";
 
 /** What a card shows besides its ticket. */
+/** A ticket among the tickets of every worksite, by its worksite and number. */
+export const ticketKey = (worksite: WorksiteKey, number: TicketNumber) => `${number} ${worksite}`;
+
 interface Facts {
   board: BoardRoute;
   open: OpenTicket | null;
   /** Whether tickets of every worksite are shown, so that each has to say which one it is in. */
   inEvery: boolean;
-  /** The conversations of the tickets that show a dot: something agents said that the person has not read. */
-  dots: ReadonlySet<number>;
+  /** The tickets that show a dot, by `ticketKey`: something agents said that the person has not read. */
+  dots: ReadonlySet<string>;
 }
 
 /** Where a dragged card would land: before the card at `index` of a column. */
@@ -204,7 +207,7 @@ function Card({
       <p class="card-head">
         {inEvery && <WorksiteMark worksite={worksite} size="small" />}
         <span>#{number}</span>
-        {dots.has(ticket.conversation_id) && (
+        {dots.has(ticketKey(worksite, number)) && (
           <>
             <span class="card-dot" aria-hidden="true" />
             <span class="hidden">Something unread</span>

@@ -668,7 +668,7 @@ export class Workspace {
       return { ...shared, kind: "channel", name: about.channel, archived_at: about.archived_at };
     }
     if ("direct" in about) return { ...shared, kind: "direct", agent: about.direct };
-    const { number, title, state } = this.ticket(worksite, about.ticket);
-    return { ...shared, kind: "ticket", number, title, state };
+    const { number, title, state, parent } = this.ticket(worksite, about.ticket);
+    return { ...shared, kind: "ticket", number, title, state, parent };
   }
 }

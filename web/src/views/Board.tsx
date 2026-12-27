@@ -8,11 +8,9 @@ import { Empty, Page } from "../ui/Shell";
 import type { Ticket, TicketLabel, TicketNumber, Worksite, WorksiteKey } from "../wire";
 import { STATES } from "../words";
 import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
-import { Columns } from "./Columns";
+import { Columns, ticketKey } from "./Columns";
 import { TicketBeside } from "./Ticket";
 import { AddWorksite } from "./worksites";
-
-const ticketKey = (worksite: WorksiteKey, number: TicketNumber) => `${number} ${worksite}`;
 
 /** The board, with the open ticket beside it. A phone shows one of the two. */
 export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket | null }) {
@@ -84,18 +82,12 @@ function Tickets({
   const parentOf = ({ worksite, parent }: Ticket) =>
     parent === null ? undefined : byKey.get(ticketKey(worksite, parent));
   // A dot, with no number, for a ticket that has something unread from agents, and for the parent of one that has. The
-  // dots look at every ticket, closed ones too: a closed child with unread talk still lights its parent.
-  const every = useQuery(queries.tickets({ worksite, states: STATES })).data?.tickets ?? [];
-  const everyByKey = new Map(every.map((one) => [ticketKey(one.worksite, one.number), one]));
-  const unread = new Set(
-    talk.filter((one) => one.kind === "ticket" && one.unread > 0).map((one) => one.id),
-  );
-  const dots = new Set<number>();
-  for (const one of every.filter((ticket) => unread.has(ticket.conversation_id))) {
-    dots.add(one.conversation_id);
-    const up =
-      one.parent === null ? undefined : everyByKey.get(ticketKey(one.worksite, one.parent));
-    if (up) dots.add(up.conversation_id);
+  // conversations hold every such ticket, closed ones too, and each says its parent: no other ticket is asked for.
+  const dots = new Set<string>();
+  for (const line of talk) {
+    if (line.kind !== "ticket" || line.unread === 0) continue;
+    dots.add(ticketKey(line.worksite, line.number));
+    if (line.parent !== null) dots.add(ticketKey(line.worksite, line.parent));
   }
   // A ticket under another is on that one's own board. A filter looks for it wherever it is, and one whose parent is
   // not here has no other place to be.

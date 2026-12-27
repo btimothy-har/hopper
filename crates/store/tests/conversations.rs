@@ -471,3 +471,37 @@ fn tickets_that_exist_when_the_dot_comes_start_as_read_and_a_channel_does_not_mo
         "a channel does not move"
     );
 }
+
+#[test]
+fn a_ticket_line_says_the_ticket_it_is_under() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let parent = file(&store, "whole");
+    let child = store
+        .file_ticket(
+            &Human,
+            &FileTicket {
+                parent: Some(parent),
+                ..wanted("part")
+            },
+            0,
+            1,
+        )
+        .expect("file")
+        .number;
+    let line = |number: TicketNumber| {
+        store
+            .conversations(&Human, Some(&repo()), true)
+            .expect("list")
+            .into_iter()
+            .find(|c| matches!(c.about, ConversationKind::Ticket { number: n, .. } if n == number))
+            .expect("the ticket's line")
+    };
+    let parent_of = |c: &Conversation| match &c.about {
+        ConversationKind::Ticket { parent, .. } => *parent,
+        _ => panic!("a ticket's line"),
+    };
+    assert_eq!(parent_of(&line(child)), Some(parent));
+    assert_eq!(parent_of(&line(parent)), None);
+}

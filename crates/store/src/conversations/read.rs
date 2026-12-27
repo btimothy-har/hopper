@@ -21,7 +21,8 @@ SELECT c.id, c.worksite, c.channel, c.archived_at, c.read_through, t.number, t.t
     CASE WHEN c.agent_id IS NOT NULL THEN 'agent' END, c.agent_id,
     (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.author_kind = 'human' AND s.change IS NULL
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.post_id = s.id AND d.answer IS NOT NULL)
-        AND c.agent_id IS NULL)
+        AND c.agent_id IS NULL),
+    (SELECT p.number FROM tickets p WHERE p.id = t.parent) AS parent
 FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id";
 
 fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
@@ -43,6 +44,7 @@ fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
             number: TicketNumber(number),
             title: r.get(6)?,
             state: stored::ticket_state(&state)?,
+            parent: r.get::<_, Option<u32>>(13)?.map(TicketNumber),
         },
         _ => return Err(unreadable("a conversation")),
     };
