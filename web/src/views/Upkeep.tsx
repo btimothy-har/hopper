@@ -99,8 +99,7 @@ function OnlyInTheFile({ settings }: { settings: SettingsResponse }) {
       <h2 id="settings-file">Only in the file</h2>
       <p>
         These are changed in <code>{settings.file}</code> on the machine that Hopper runs on. A
-        wrong port or name would lock you out of this page, and a set-up command runs on that
-        machine.
+        wrong port or name would lock you out of this page.
       </p>
       <dl class="facts">
         <div>
@@ -114,16 +113,6 @@ function OnlyInTheFile({ settings }: { settings: SettingsResponse }) {
             Other names it is reached under (<code>hosts</code>)
           </dt>
           <dd>{settings.hosts.join(", ") || "None"}. A change needs a restart</dd>
-        </div>
-        <div>
-          <dt>
-            Set-up commands (<code>setup</code>)
-          </dt>
-          <dd>
-            {Object.keys(settings.setup).length > 0
-              ? "Shown with their worksites. A change counts for the next working copy"
-              : "None"}
-          </dd>
         </div>
       </dl>
     </section>
