@@ -96,7 +96,7 @@
   margin: calc(0.25rem * var(--room)) 0;
   padding: calc(0.625rem * var(--room)) calc(0.75rem * var(--room));
   background: var(--raised);
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-detail);
 }
 
 .screen pre {
@@ -116,7 +116,7 @@
 
 .entry time {
   color: var(--muted);
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-detail);
 }
 
 .notes {
