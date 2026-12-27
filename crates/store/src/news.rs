@@ -3,7 +3,7 @@
 use crate::conversations::{self, Audience, NewPost};
 use crate::{Result, Store, unreadable};
 use hopper_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
-use hopper_domain::fleet::{Finding, LeftBehind, OtherDefault};
+use hopper_domain::fleet::{Finding, LeftBehind, OtherDefault, SETUP_LEFT_FILES, SetupFailed};
 use hopper_domain::{Actor, AgentId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -163,6 +163,16 @@ impl Store {
             Finding::Unreached(it) => tell(tx, agent, News::Folder, &it.told_foreman(), now),
             Finding::OtherDefault(it) => tell_other_default(tx, agent, it, now),
         })
+    }
+
+    /// Tells a foreman that the set-up command did not succeed in its checkout.
+    pub fn folder_not_set_up(&self, agent: &AgentId, failed: &SetupFailed, now: i64) -> Result<()> {
+        self.write(|tx| tell(tx, agent, News::Folder, &failed.told_foreman(), now))
+    }
+
+    /// Tells a foreman that the set-up command left files that hold its checkout where it is.
+    pub fn folder_holds_setup_files(&self, agent: &AgentId, now: i64) -> Result<()> {
+        self.write(|tx| tell(tx, agent, News::Folder, SETUP_LEFT_FILES, now))
     }
 
     /// Tells a foreman again of what waits for it.
