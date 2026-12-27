@@ -68,7 +68,7 @@ fn checked(blueprint: &Blueprint, outcome: &Outcome) -> Blueprint {
     let Stage::Checking { check } = blueprint.stage else {
         panic!("not being checked: {:?}", blueprint.stage);
     };
-    look(blueprint, check, outcome, &[], 0).expect("it waits for this check")
+    look(blueprint, check, outcome, &[], "tree", 0).expect("it waits for this check")
 }
 
 fn end(blueprint: &Blueprint) -> Blueprint {
@@ -416,9 +416,9 @@ fn every_check_says_what_it_took_whatever_came_of_it() {
     };
     let first = end(&blueprint(&[StepKind::Build]));
     let failed = Outcome::Failed("x".into());
-    let failed = look(&first, 1, &failed, &[used("a")], 0).expect("held");
+    let failed = look(&first, 1, &failed, &[used("a")], "tree", 0).expect("held");
     let again = verdict(&failed, Verdict::Continue).expect("again");
-    let passed = look(&again, 3, &report(0), &[used("b"), used("c")], 0).expect("passes");
+    let passed = look(&again, 3, &report(0), &[used("b"), used("c")], "tree", 0).expect("passes");
     let checks = [(1, vec![used("a")]), (3, vec![used("b"), used("c")])];
     let checks = checks.map(|(number, used)| Check {
         number,
@@ -449,7 +449,7 @@ fn every_run_of_a_check_says_how_long_it_took() {
     let both = [(1, Spent::CutOff), (1, Spent::Running(MINUTE))];
     assert_eq!(spent(&again, 11 * MINUTE), both);
     let failed = Outcome::Failed("too slow".into());
-    let held_one = look(&again, 1, &failed, &[], 70 * MINUTE).expect("held");
+    let held_one = look(&again, 1, &failed, &[], "tree", 70 * MINUTE).expect("held");
     let took = [(1, Spent::CutOff), (1, Spent::Took(limit))];
     assert_eq!(spent(&held_one, 99 * MINUTE), took);
     let why = "too slow (it ran for 60 minutes, and the limit is 60 minutes)";
@@ -485,13 +485,14 @@ fn a_late_answer_meets_nothing() {
     };
     let failed = checked(&first, &Outcome::Failed("x".into()));
     let again = verdict(&failed, Verdict::Continue).expect("again");
-    assert_eq!(look(&again, check, &report(0), &[], 0), None);
+    assert_eq!(look(&again, check, &report(0), &[], "tree", 0), None);
     assert_eq!(
         look(
             &stop(&again, "enough", 0).expect("stops"),
             check + 2,
             &report(0),
             &[],
+            "tree",
             0
         ),
         None
@@ -758,7 +759,7 @@ fn random_work_never_passes_a_step_unseen() {
                         _ => about(&fixes, new),
                     };
                     clean_report &= matches!(outcome, Outcome::Reported(_));
-                    look(&blueprint, blueprint.count, &outcome, &[], 0)
+                    look(&blueprint, blueprint.count, &outcome, &[], "tree", 0)
                         .ok_or_else(|| Refusal::conflict("no check"))
                 }
                 6 => {
@@ -816,4 +817,178 @@ fn random_work_never_passes_a_step_unseen() {
         finished > 100 && holds > 100,
         "{finished} finished, {holds} holds"
     );
+}
+
+/// A last build step with three criteria, checked once: the first holds, the second fails and the third could not be.
+fn looked_once(goal: Holding) -> Blueprint {
+    let mut filed = blueprint(&[StepKind::Build]);
+    filed.steps[0].criteria = ["one", "two", "three"].map(str::to_owned).to_vec();
+    let how = [Holding::Holds, Holding::Fails, Holding::Unchecked];
+    let report = Report {
+        criteria: says_of(&[(1, how[0]), (2, how[1]), (3, how[2])]),
+        goals: says_of(&[(1, goal)]),
+        ..Report::default()
+    };
+    checked(&end(&filed), &Outcome::Reported(report))
+}
+
+fn says_of(all: &[(usize, Holding)]) -> Vec<Judged> {
+    let judged = |(number, holding): &(usize, Holding)| Judged {
+        number: *number,
+        holding: *holding,
+        how: "looked".into(),
+    };
+    all.iter().map(judged).collect()
+}
+
+fn second(criteria: &[(usize, Holding)], fixes: &[(u32, bool)], breaks: usize) -> Outcome {
+    let Outcome::Reported(report) = about(fixes, breaks) else {
+        panic!("a report");
+    };
+    Outcome::Reported(Report {
+        criteria: says_of(criteria),
+        goals: vec![],
+        ..report
+    })
+}
+
+fn owed(blueprint: &Blueprint) -> (Option<&str>, Vec<usize>, Vec<usize>, Vec<usize>) {
+    let owed = blueprint.owed().expect("an open step");
+    let numbers = |all: &[(usize, &str)]| all.iter().map(|one| one.0).collect::<Vec<_>>();
+    (
+        owed.since,
+        numbers(&owed.criteria),
+        numbers(&owed.goals),
+        numbers(&owed.held_criteria),
+    )
+}
+
+#[test]
+fn a_later_look_owes_only_what_did_not_hold() {
+    let first = blueprint(&[StepKind::Build]);
+    assert_eq!(owed(&first), (None, vec![1], vec![1], vec![]));
+    let once = looked_once(Holding::Holds);
+    assert_eq!(owed(&once), (Some("tree"), vec![2, 3], vec![], vec![1]));
+    let held_goals = once.owed().expect("open").held_goals;
+    assert_eq!(held_goals, [(1, "show the queue")]);
+    // A goal that did not hold is owed like a criterion.
+    assert_eq!(owed(&looked_once(Holding::Fails)).2, [1]);
+}
+
+#[test]
+fn what_held_stays_on_the_step_with_the_look_that_saw_it() {
+    let once = looked_once(Holding::Holds);
+    let twice = checked(
+        &end(&fix(&once, &[1])),
+        &second(&[(2, Holding::Holds), (3, Holding::Holds)], &[(1, true)], 0),
+    );
+    assert_eq!(twice.stage, Stage::Finished);
+    let last = twice.steps[0].seen.as_ref().expect("a look");
+    let held: Vec<_> = last
+        .criteria
+        .iter()
+        .map(|one| (one.words.as_str(), one.look))
+        .collect();
+    assert_eq!(held, [("one", 1), ("two", 2), ("three", 2)]);
+    assert_eq!(last.goals[0].look, 1);
+}
+
+#[test]
+fn a_new_finding_at_a_later_look_holds_the_blueprint_as_at_a_first_one() {
+    let mut blueprint = looked_once(Holding::Holds);
+    for _ in 0..2 {
+        let report = second(&[(2, Holding::Holds), (3, Holding::Holds)], &[(1, true)], 1);
+        let report = match blueprint.steps[0].looks {
+            1 => report,
+            _ => second(&[], &[(2, true)], 1),
+        };
+        let fixed = if blueprint.steps[0].looks == 1 { 1 } else { 2 };
+        blueprint = checked(&end(&fix(&blueprint, &[fixed])), &report);
+    }
+    assert_eq!(held(&blueprint).1, &Reason::NotSettled);
+}
+
+#[test]
+fn a_criterion_that_changed_is_the_only_held_one_to_be_owed_again() {
+    let once = looked_once(Holding::Holds);
+    let criteria = ["other", "two", "three"].map(str::to_owned).to_vec();
+    let change_of = Change {
+        reason: "why".into(),
+        criteria: Some(criteria),
+        ..Change::default()
+    };
+    let asked = change(&once, &change_of).expect("asks");
+    let agreed = verdict(&asked, Verdict::Approve).expect("agreed");
+    assert_eq!(owed(&agreed), (Some("tree"), vec![1, 2, 3], vec![], vec![]));
+    let goals = Change {
+        reason: "why".into(),
+        goals: Some(vec!["show it all".into()]),
+        ..Change::default()
+    };
+    let asked = change(&once, &goals).expect("asks");
+    let agreed = verdict(&asked, Verdict::Approve).expect("agreed");
+    assert_eq!(owed(&agreed), (Some("tree"), vec![2, 3], vec![1], vec![1]));
+}
+
+#[test]
+fn a_step_that_became_the_last_build_step_since_its_look_gets_a_full_one() {
+    let filed = blueprint(&[StepKind::Build, StepKind::Build]);
+    let once = checked(&end(&filed), &report(1));
+    assert_eq!(owed(&once), (Some("tree"), vec![], vec![], vec![1]));
+    let less = Change {
+        reason: "why".into(),
+        later_steps: Some(vec![]),
+        ..Change::default()
+    };
+    let last = change(&once, &less).expect("changes");
+    assert_eq!(owed(&last), (None, vec![1], vec![1], vec![]));
+}
+
+#[test]
+fn a_check_without_a_result_is_not_built_on() {
+    let failed = Outcome::Failed("x".into());
+    let first = checked(&end(&blueprint(&[StepKind::Build])), &failed);
+    let again = verdict(&first, Verdict::Continue).expect("again");
+    assert_eq!(owed(&again), (None, vec![1], vec![1], vec![]));
+    let once = looked_once(Holding::Holds);
+    let second_failed = checked(&end(&fix(&once, &[1])), &failed);
+    let again = verdict(&second_failed, Verdict::Continue).expect("again");
+    assert_eq!(again.steps[0].seen, once.steps[0].seen);
+    // A report that is not taken is no look either.
+    let unreadable = checked(&again, &second(&[], &[(1, true)], 0));
+    assert!(matches!(held(&unreadable).1, Reason::CheckFailed { .. }));
+    assert_eq!(unreadable.steps[0].seen, once.steps[0].seen);
+}
+
+#[test]
+fn what_somebody_let_pass_is_not_owed_again() {
+    let once = looked_once(Holding::Holds);
+    let declined = end(&decline(&once, ItemId::Blocking(1)));
+    let passed = verdict(&declined, Verdict::Approve).expect("passes");
+    assert!(matches!(passed.stage, Stage::Checking { .. }));
+    assert_eq!(owed(&passed), (Some("tree"), vec![3], vec![], vec![1]));
+}
+
+/// It was not asked, and a checker that says so all the same has found something.
+#[test]
+fn a_word_against_what_held_is_never_lost() {
+    let once = looked_once(Holding::Holds);
+    let answered = end(&fix(&once, &[1]));
+    let rest = [(2, Holding::Holds), (3, Holding::Holds)];
+    let broke = [(1, Holding::Fails), rest[0], rest[1]];
+    let after = checked(&answered, &second(&broke, &[(1, true)], 0));
+    let step = &after.steps[0];
+    assert_eq!(step.items[1].criterion.as_deref(), Some("one"));
+    assert_eq!((&after.stage, &step.ended), (&Stage::Working, &None));
+    let held = &step.seen.as_ref().expect("a look").criteria;
+    assert!(held.iter().all(|one| one.words != "one"), "{held:?}");
+    let unsure = [(1, Holding::Unchecked), rest[0], rest[1]];
+    let after = checked(&answered, &second(&unsure, &[(1, true)], 0));
+    assert!(matches!(held_because(&after), Reason::NotChecked { .. }));
+    let held = &after.steps[0].seen.as_ref().expect("a look").criteria;
+    assert!(held.iter().all(|one| one.words != "one"), "{held:?}");
+}
+
+fn held_because(blueprint: &Blueprint) -> &Reason {
+    held(blueprint).1
 }

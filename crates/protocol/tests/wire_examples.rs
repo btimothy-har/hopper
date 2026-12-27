@@ -5,8 +5,8 @@
 
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::blueprints::{
-    self, Check, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage,
-    Step, StepKind, Unchecked, Used,
+    self, Check, Ended, Evidence, Held, Item, ItemId, ItemState, Judge, LastLook, NewStep, Reason,
+    Seen, Stage, Step, StepKind, Unchecked, Used,
 };
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::sign_in::SignInCode;
@@ -332,6 +332,7 @@ fn blueprint(stage: Stage) -> Blueprint {
         result: None,
         looks: 0,
         look_due: true,
+        seen: None,
         items: vec![],
         checks: vec![],
         ended,
@@ -371,6 +372,15 @@ fn blueprint(stage: Stage) -> Blueprint {
                     result: Some("The board reads the ranks".into()),
                     looks: 2,
                     look_due: false,
+                    seen: Some(LastLook {
+                        tree: "a1b2c3d".into(),
+                        whole: true,
+                        criteria: vec![Held {
+                            words: "The first ticket is on top".into(),
+                            look: 1,
+                        }],
+                        goals: vec![],
+                    }),
                     checks: vec![
                         Check {
                             number: 1,
