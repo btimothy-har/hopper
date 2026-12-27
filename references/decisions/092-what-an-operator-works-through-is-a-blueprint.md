@@ -1,3 +1,7 @@
+---
+status: active
+---
+
 ## 92. What an Operator works through is a blueprint
 
 The engines have a plan mode of their own, which is off here, and the word "plan" sent models to it. The owner chose

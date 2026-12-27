@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, crates/engine, agents]
+---
+
 ## 29. A post is known by a mark in its text
 
 The server mints the mark when it hands the post out, after its words were written. An adapter that finds the mark in a

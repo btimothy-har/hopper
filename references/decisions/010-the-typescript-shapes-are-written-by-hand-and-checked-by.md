@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/protocol, web]
+---
+
 ## 10. The TypeScript shapes are written by hand and checked by examples
 
 A generator would add a build step and types nobody wants to read. Instead a Rust test writes one example of each shape,

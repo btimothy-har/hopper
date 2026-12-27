@@ -1,3 +1,10 @@
+---
+status: active
+areas: [crates/engine, crates/server]
+supersedes: [44]
+amends: [61, 67, 84]
+---
+
 ## 86. A question is a post
 
 The owner said so: asking is just a message. The same holds for an Operator and its Foreman. So there is

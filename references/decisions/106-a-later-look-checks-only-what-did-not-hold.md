@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain]
+---
+
 ## 106. A later look checks only what did not hold
 
 A step keeps what its last taken look found to hold, each criterion and goal by its words, and the files that look was

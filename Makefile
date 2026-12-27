@@ -1,12 +1,17 @@
-.PHONY: check check-rust check-web layout fmt lint test test-side-by-side web adapter engines wire build release linux linux-clean
+.PHONY: check check-rust check-web layout decisions fmt lint test test-side-by-side web adapter engines wire build release linux linux-clean
 
 # What CI runs on Linux, in a job for each half.
 check: check-rust check-web
-check-rust: layout fmt lint test
+check-rust: layout decisions fmt lint test
 check-web: web adapter
 
 layout:
 	./scripts/check-layout.sh
+
+# The files of references/decisions, their links and their index, and the test of what checks them.
+decisions:
+	node scripts/decisions.mjs check
+	node --test scripts/decisions.test.mjs
 
 fmt:
 	cargo fmt --all --check

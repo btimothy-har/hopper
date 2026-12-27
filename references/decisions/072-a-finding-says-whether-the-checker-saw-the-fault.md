@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/engine]
+---
+
 ## 72. A finding says whether the Checker saw the fault
 
 Something that must be fixed was plain text, so an Operator could not tell a test that fails from a guess. It now

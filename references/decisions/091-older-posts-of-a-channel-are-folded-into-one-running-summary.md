@@ -1,3 +1,9 @@
+---
+status: active
+areas: [crates/domain, crates/store, crates/server]
+amended_by: [99]
+---
+
 ## 91. Older posts of a channel are folded into one running summary
 
 The owner asked for it: a channel is shortened like an agent's own conversation, and a ticket is not. A Foreman gets

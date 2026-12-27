@@ -1,3 +1,9 @@
+---
+status: active
+areas: [crates/server, crates/store]
+amended_by: [86]
+---
+
 ## 67. A post in a channel waits its turn, and stays open until it is answered
 
 The owner said that only the person makes channels, and that a post in one never cuts into the Foreman's turn. Who wants

@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, crates/host/src/git]
+---
+
 ## 70. The server keeps a Foreman's checkout current between turns
 
 Leaving it to the Foreman would not do: a reset discards what is there, and a model has to remember it.

@@ -1,3 +1,10 @@
+---
+status: active
+areas: [crates/server, web]
+amends: [82, 91]
+amended_by: [105]
+---
+
 ## 99. Each level of a Job has a model of its own, and a summary has the Foreman's
 
 The owner wants high, default and low "set specifically". So the page has a row for each, and each takes a model and an

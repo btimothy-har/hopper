@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/engine]
+---
+
 ## 51. A blueprint is changed as a whole list
 
 An Operator sends all steps after the open one, instead of an action each for adding, moving and dropping a step. Other

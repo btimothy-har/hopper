@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host, crates/server]
+---
+
 ## 57. The server starts Herdr's core when none runs, and never stops or restarts one
 
 After a reboot nothing else starts the core, and the agents would wait for somebody to notice. A person's own terminals
