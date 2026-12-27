@@ -5,8 +5,8 @@ mod used;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Models, OfferedModel,
-    Once, Page, Position, Role, rules, skill_files, skills,
+    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, ModelChoice, Models,
+    OfferedModel, Once, Page, Position, Role, rules, skill_files, skills,
 };
 use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
@@ -341,6 +341,10 @@ impl Engine for Recipe {
 
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         transcript::read(Path::new(&conversation.0), from)
+    }
+
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        transcript::newest(Path::new(&conversation.0))
     }
 
     fn run_once(&self, once: &Once) -> Answered {

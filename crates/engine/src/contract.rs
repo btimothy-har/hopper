@@ -31,6 +31,9 @@ pub trait Engine: Send + Sync {
     /// What was said and done in a conversation, from where the last page stopped.
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError>;
 
+    /// The end of a conversation, however long that is: as much of what was said and done last as fits on a page.
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError>;
+
     /// Asks one question outside any session and waits for an answer that fits a schema.
     fn run_once(&self, once: &Once) -> Answered;
 }

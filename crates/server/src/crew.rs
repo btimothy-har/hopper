@@ -188,6 +188,7 @@ impl Crew {
         address: String,
         records: Records,
     ) -> Result<Arc<Self>, StoreError> {
+        let waits = Arc::new(Waits::new(machine.answer_times()));
         let crew = Self {
             store,
             machine,
@@ -199,7 +200,7 @@ impl Crew {
             left_open: Mutex::new(HashMap::new()),
             looked: Mutex::new(HashMap::new()),
             reminders: Mutex::new(HashMap::new()),
-            waits: Arc::default(),
+            waits,
         };
         // The first engine is the one there was before a session had a name for it.
         crew.store.name_engine(&crew.machine.first_engine())?;

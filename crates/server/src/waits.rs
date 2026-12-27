@@ -5,9 +5,23 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-/// An adapter that lost its connection asks again within three seconds. Until then its call counts as waiting. For as
-/// long, an answer may not have been read yet.
-const GRACE: Duration = Duration::from_secs(5);
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Times {
+    /// An adapter that lost its connection asks again within three seconds. Until then its call counts as waiting. For
+    /// as long, an answer may not have been read yet.
+    pub grace: Duration,
+    /// Between two looks for an answer in a conversation.
+    pub look: Duration,
+}
+
+impl Default for Times {
+    fn default() -> Self {
+        Self {
+            grace: Duration::from_secs(5),
+            look: Duration::from_millis(250),
+        }
+    }
+}
 
 /// An answer, by the call that it was for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,13 +56,13 @@ struct Calls {
 
 impl Calls {
     /// For how long one that was cut off may still come again.
-    fn grace(&self) -> Option<Duration> {
-        GRACE.checked_sub(self.cut_off?.elapsed())
+    fn grace(&self, most: Duration) -> Option<Duration> {
+        most.checked_sub(self.cut_off?.elapsed())
     }
 }
 
-#[derive(Default)]
 pub(crate) struct Waits {
+    pub times: Times,
     of: Mutex<HashMap<AgentId, Calls>>,
     changed: Condvar,
 }
@@ -78,6 +92,14 @@ pub(crate) enum Answer {
 pub(crate) struct Before(u64);
 
 impl Waits {
+    pub fn new(times: Times) -> Self {
+        Self {
+            times,
+            of: Mutex::default(),
+            changed: Condvar::new(),
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, HashMap<AgentId, Calls>> {
         self.of.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -106,7 +128,7 @@ impl Waits {
     pub fn turn_ended(&self, agent: &AgentId, is_cut_off: bool) {
         self.change(agent, |calls| {
             if let Last::Sent(at, given) = &calls.last {
-                calls.last = if is_cut_off && at.elapsed() < GRACE {
+                calls.last = if is_cut_off && at.elapsed() < self.times.grace {
                     Last::CutOff(given.clone())
                 } else {
                     Last::Read
@@ -138,7 +160,9 @@ impl Waits {
             if waits {
                 Look::Found(Before(calls.answered))
             } else {
-                calls.grace().map_or(Look::Nothing, Look::Again)
+                calls
+                    .grace(self.times.grace)
+                    .map_or(Look::Nothing, Look::Again)
             }
         })
     }
@@ -148,7 +172,9 @@ impl Waits {
         let found = self.look(agent, |calls| {
             if calls.answered == before.0 {
                 return if calls.waiting.is_empty() {
-                    calls.grace().map_or(Look::Nothing, Look::Again)
+                    calls
+                        .grace(self.times.grace)
+                        .map_or(Look::Nothing, Look::Again)
                 } else {
                     // It says when it ends.
                     Look::Again(Duration::MAX)
@@ -157,7 +183,7 @@ impl Waits {
             match &calls.last {
                 Last::Read => Look::Found(Answer::Read),
                 Last::CutOff(given) => Look::Found(Answer::CutOff(given.clone())),
-                Last::Sent(at, given) => match GRACE.checked_sub(at.elapsed()) {
+                Last::Sent(at, given) => match self.times.grace.checked_sub(at.elapsed()) {
                     Some(left) => Look::Again(left),
                     None => Look::Found(Answer::Sent(given.clone())),
                 },
@@ -224,7 +250,11 @@ mod tests {
 
     #[test]
     fn an_answer_counts_only_when_its_agent_went_on_after_it() {
-        let (waits, agent) = (Arc::new(Waits::default()), AgentId::mint(1));
+        let times = Times {
+            grace: Duration::from_millis(200),
+            ..Times::default()
+        };
+        let (waits, agent) = (Arc::new(Waits::new(times)), AgentId::mint(1));
         let given = Given {
             session: TokenId::mint(1),
             call: "one".to_owned(),

@@ -1,6 +1,8 @@
 //! The checks of Blueprints, on a machine in memory.
 
 use super::*;
+use crate::waits::Given;
+use hopper_domain::TokenId;
 use hopper_domain::blueprints::{
     Change, Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind, Unchecked,
 };
@@ -608,4 +610,42 @@ fn a_later_look_with_nothing_left_to_ask_has_no_part_for_it() {
     assert_eq!(second.schema["properties"]["criteria"], Value::Null);
     assert_eq!(second.schema["properties"]["goals"], Value::Null);
     assert_eq!(second.schema["required"], json!(["breaks", "fixes"]));
+}
+
+#[test]
+fn a_job_that_was_closed_is_not_told_what_its_last_call_was_answered() {
+    for is_closed in [false, true] {
+        let work = Work::new(&[StepKind::Build]);
+        let (crew, store) = (&work.world.crew, &work.world.store);
+        let given = Given {
+            session: TokenId::mint(99),
+            call: "its call".into(),
+        };
+        let wait = crew.waits.begin(&work.job, given);
+        work.end("done");
+        let stop = ActOnBlueprint::Stop {
+            text: "not needed".into(),
+        };
+        let stopped = crew.act_on_blueprint(&Caller::Human, work.blueprint().id, &stop);
+        stopped.expect("stops");
+        // Its session is over by now, and its conversation says nothing of the answer.
+        wait.answered();
+        let line = store.agent(&work.job).expect("an agent").conversation_id;
+        if is_closed {
+            let closed = store.close_agent(&Caller::Human, &work.job, None, 9);
+            closed.expect("closes");
+        }
+        let told = || {
+            let posts = store.posts(&Caller::Human, line, None, None);
+            let posts = posts.expect("posts").posts;
+            posts.iter().any(|post| post.text.contains("not needed"))
+        };
+        if is_closed {
+            // Four times as long as an open one waits for it.
+            std::thread::sleep(Duration::from_secs(1));
+            assert!(!told());
+        } else {
+            until("the post", || told().then_some(()));
+        }
+    }
 }

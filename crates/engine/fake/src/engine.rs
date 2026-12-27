@@ -2,12 +2,12 @@ use crate::script::{Script, Step};
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
     Answered, Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, OfferedModel,
-    Once, Page, Position, Used,
+    Once, Page, Position, Used, lines,
 };
 use serde_json::Value;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Starts the program of this crate as if it were an engine.
@@ -100,6 +100,12 @@ impl Engine for Fake {
         Ok(Page {
             entries: entries.map_err(|error| EngineError::Failed(error.to_string()))?,
             next: Position(from.0 + whole as u64),
+        })
+    }
+
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        lines::newest(Path::new(&conversation.0), |line, entries| {
+            entries.extend(serde_json::from_value::<Entry>(line.clone()));
         })
     }
 

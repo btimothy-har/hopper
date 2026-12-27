@@ -615,24 +615,6 @@ fn a_result_is_posted_after_all_when_the_turn_was_stopped_as_it_was_answered() {
 }
 
 #[test]
-fn a_job_that_was_closed_is_told_nothing_more() {
-    let job = Job::new();
-    job.file(&waits(&job.home.path("never"), &[]));
-    let call = job.ends("end", 1);
-    job.is_checked(&call);
-    let stop = json!({"job": "swift", "reason": "not needed"});
-    job.good("foreman", "stop_blueprint", stop);
-    call.join().expect("joins").json();
-    let store = Store::open(&job.home.path("state/hopper.db")).expect("open");
-    let closed = store.close_agent(&Caller::Human, &AgentId::mint(2), None, 9);
-    let line = closed.expect("closes").conversation_id;
-    // Longer than what was not read is waited for.
-    std::thread::sleep(Duration::from_secs(8));
-    let posts = store.posts(&Caller::Human, line, None, None);
-    assert_eq!(posts.expect("posts").posts, []);
-}
-
-#[test]
 fn a_server_stops_at_once_while_a_step_is_checked() {
     let mut job = Job::new();
     let go = job.home.path("go");
