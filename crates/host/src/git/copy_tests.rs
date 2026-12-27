@@ -110,6 +110,7 @@ fn a_start_asks_the_remote_in_quiet_cleans_up_after_a_hook_and_falls_back_to_loc
                 .any(|(k, v)| k == "GIT_SSH_COMMAND" && v.contains("-o BatchMode=yes"))
     }));
 
+    run_git(&s.main_dir, &["remote", "set-head", "origin", "-d"]);
     let fails = Intercept::new(|p, a, _| {
         (p == "git" && a.contains(&"ls-remote"))
             .then(|| cmd_out(128, "", "warning: noise\nfatal: auth refused\n"))
@@ -257,10 +258,7 @@ fn a_remote_that_stays_away_leaves_what_was_fetched_last() {
 
 #[test]
 fn a_remote_that_was_never_fetched_and_is_away_leaves_the_local_default_branch() {
-    let s = Scratch::new("never-fetched");
-    run_git(&s.main_dir, &["remote", "remove", "origin"]);
-    let origin = s.origin.to_str().unwrap();
-    run_git(&s.main_dir, &["remote", "add", "origin", origin]);
+    let s = with_origin_by_hand("never-fetched");
     let local = commit_file(&s.main_dir, "b.txt", "not pushed");
     run_git(&s.main_dir, &["switch", "-qc", "topic"]);
     commit_file(&s.main_dir, "c.txt", "something else");
@@ -371,42 +369,67 @@ fn what_another_start_fetched_meanwhile_is_new_enough_when_the_time_is_over() {
     assert_eq!(unreached, None);
 }
 
-#[test]
-fn a_fetched_branch_is_not_taken_for_the_default_one_without_a_record() {
-    let mut s = Scratch::new("no-record");
-    commit_file(&s.peer, "b.txt", "not on main");
-    run_git(&s.peer, &["push", "-q", "origin", "main:feature"]);
+/// A repository that was made here, with an origin added by hand.
+fn with_origin_by_hand(tag: &str) -> Scratch {
+    let s = Scratch::new(tag);
+    run_git(&s.main_dir, &["remote", "remove", "origin"]);
     let origin = s.origin.to_str().unwrap();
-    let one = ["clone", "-q", "--single-branch", "--branch", "feature"];
-    run_git(&s.root, &[&one[..], &[origin, "one"]].concat());
-    run_git(&s.main_dir, &["remote", "set-head", "origin", "-d"]);
-    fs::rename(&s.origin, s.root.join("away")).unwrap();
-    // The first has main alone, and a main of its own. The second has only feature.
-    for folder in [s.main_dir.clone(), s.root.join("one")] {
-        s.main_dir = folder;
+    run_git(&s.main_dir, &["remote", "add", "origin", origin]);
+    s
+}
+
+#[test]
+fn no_branch_of_an_origin_that_is_away_is_taken_for_its_default_one_without_a_record() {
+    let clone_of_one = |tag, branch| {
+        let mut s = Scratch::new(tag);
+        run_git(&s.peer, &["push", "-q", "origin", "main:other"]);
+        run_git(&s.origin, &["symbolic-ref", "HEAD", "refs/heads/other"]);
+        let origin = s.origin.to_str().unwrap();
+        let one = ["clone", "-q", "--single-branch", "--branch", branch];
+        run_git(&s.root, &[&one[..], &[origin, "one"]].concat());
+        s.main_dir = s.root.join("one");
+        s
+    };
+    let pushed = clone_of_one("no-record-pushed", "main");
+    commit_file(&pushed.main_dir, "b.txt", "two");
+    run_git(&pushed.main_dir, &["push", "-q", "origin", "main"]);
+    let topic = with_origin_by_hand("no-record-topic");
+    run_git(&topic.main_dir, &["push", "-q", "origin", "main:topic"]);
+    for (what, s) in [
+        ("a clone of one branch", clone_of_one("no-record", "main")),
+        ("the same, pushed to", pushed),
+        ("a topic that was pushed", topic),
+    ] {
+        commit_file(&s.main_dir, "c.txt", "not pushed");
+        fs::rename(&s.origin, s.root.join("away")).unwrap();
         let why = refusal(&s);
-        assert!(
-            why.starts_with("git could not fetch from origin: "),
-            "{why}"
-        );
+        let expected = "git could not fetch from origin: ";
+        assert!(why.starts_with(expected), "{what}: {why}");
     }
 }
 
 #[test]
-fn a_topic_that_was_pushed_is_not_what_was_fetched_last() {
-    let s = Scratch::new("pushed-topic");
-    run_git(&s.main_dir, &["remote", "remove", "origin"]);
-    let origin = s.origin.to_str().unwrap();
-    run_git(&s.main_dir, &["remote", "add", "origin", origin]);
-    let local = commit_file(&s.main_dir, "b.txt", "not pushed");
-    run_git(&s.main_dir, &["switch", "-qc", "topic"]);
-    commit_file(&s.main_dir, "c.txt", "something else");
-    run_git(&s.main_dir, &["push", "-q", "origin", "topic"]);
-    let pushed = ["rev-parse", "--verify", "refs/remotes/origin/topic"];
-    run_git(&s.main_dir, &pushed);
+fn a_start_that_reaches_the_remote_records_its_default_branch_for_one_that_does_not() {
+    let s = with_origin_by_hand("records");
+    run_git(&s.main_dir, &["push", "-qu", "origin", "main"]);
+    let pushed = run_git(&s.main_dir, &["rev-parse", "HEAD"]);
+    s.make(&SandboxRunner, &s.main_dir).unwrap();
+    commit_file(&s.main_dir, "b.txt", "not pushed");
     fs::rename(&s.origin, s.root.join("away")).unwrap();
-    let expected = (local, unreached(&s, Known::Local("main".into())));
+    let expected = (pushed, unreached(&s, Known::Fetched));
     assert_eq!(starts(&s, &|_| {}), [expected.clone(), expected]);
+}
+
+#[test]
+fn a_record_of_the_default_branch_that_is_there_is_not_changed() {
+    let s = Scratch::new("record-stays");
+    let record = "refs/remotes/origin/HEAD";
+    // It names a branch that this clone does not have, so a start asks the remote.
+    let odd = ["symbolic-ref", record, "refs/remotes/elsewhere/main"];
+    run_git(&s.main_dir, &odd);
+    s.make(&SandboxRunner, &s.main_dir).unwrap();
+    let now = run_git(&s.main_dir, &["symbolic-ref", record]);
+    assert_eq!(now, "refs/remotes/elsewhere/main");
 }
 
 #[test]
@@ -548,10 +571,10 @@ fn an_origin_that_nothing_was_pushed_to_needs_a_push() {
 fn an_origin_without_a_default_branch_has_to_be_told_which_one_it_is() {
     let s = fresh("no-default");
     with_empty_origin(&s);
-    let local = commit_file(&s.main_dir, "a.txt", "one");
+    commit_file(&s.main_dir, "a.txt", "one");
     run_git(&s.main_dir, &["push", "-q", "origin", "main:trunk"]);
     assert_eq!(
-        refusal_of_job(&s, &local),
+        refusal(&s),
         "the origin of REPO has branches but does not say which is its default. Choose the one that work starts from \
          with `git fetch origin BRANCH:refs/remotes/origin/BRANCH && git remote set-head origin BRANCH`, then try again"
     );

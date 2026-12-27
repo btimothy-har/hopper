@@ -184,7 +184,7 @@ pub(super) fn known_start_point(
 }
 
 /// What work can start from without the remote: the default branch as it was fetched last, only where this repository has
-/// a record of which one that is, or the local default branch, only where nothing was ever fetched.
+/// a record of which one that is, or the local default branch, only where it has no ref of the remote at all.
 fn known_here(git: &Git<'_>) -> Option<(String, Known)> {
     if let Some(name) = recorded_default_branch(git).map(|name| fetched(&name))
         && exists(git, &name)
@@ -192,23 +192,12 @@ fn known_here(git: &Git<'_>) -> Option<(String, Known)> {
         return Some((name, Known::Fetched));
     }
     let all = ["for-each-ref", "--format=%(refname)", "refs/remotes/origin"];
-    if !ask(git, &all)
-        .ok()?
-        .lines()
-        .all(|name| is_only_pushed(git, name))
-    {
+    if !ask(git, &all).ok()?.is_empty() {
         return None;
     }
     let local = local_branch(git)?;
     let name = local.trim_start_matches("refs/heads/").to_owned();
     Some((local, Known::Local(name)))
-}
-
-/// Whether git knows a remote's branch from pushes alone. That says nothing of what else the remote has. One without a
-/// log may have been fetched.
-fn is_only_pushed(git: &Git<'_>, name: &str) -> bool {
-    let log = git.run(&["log", "-g", "--format=%gs", name, "--"]).stdout;
-    !log.is_empty() && log.lines().all(|said| said == "update by push")
 }
 
 fn fetched(branch: &str) -> String {
@@ -335,7 +324,21 @@ fn fetched_default_branch(git: &Git<'_>, repository: &Repository) -> Result<Stri
     if fetched.code != 0 {
         return Err(no_answer(&fetched));
     }
+    if recorded.is_none() {
+        record_default_branch(git, &branch);
+    }
     Ok(format!("refs/remotes/origin/{branch}"))
+}
+
+/// Keeps which branch is the remote's default where git has no record of it, so that a start without the remote knows it.
+/// git does so itself when it clones, and since 2.48 at a plain fetch. Without the record that start is refused, so
+/// nothing is said of a failure.
+fn record_default_branch(git: &Git<'_>, branch: &str) {
+    let record = "refs/remotes/origin/HEAD";
+    let is_there = git.run(&["symbolic-ref", "--quiet", record]).code == 0 || exists(git, record);
+    if !is_there {
+        git.run(&["remote", "set-head", "origin", branch]);
+    }
 }
 
 /// Nobody is there to answer a prompt, so ssh must fail instead of asking.
