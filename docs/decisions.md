@@ -680,6 +680,11 @@ their phone. All of that costs room in every request and is of no use to an agen
   one into a folder of its own, which is removed when the check is over.
 - **Agents do not get it.** `read_blueprint` leaves it out, since it would take room in every answer and help with
   nothing.
+- **It keeps when each run began and ended, and its limit.** A check that a restarted server runs again has a run for
+  each time. The one that was cut off has no end, since nobody knows when it stopped. A check from before this has no
+  times, and none are made up.
+- **A hold after a check without a result says both,** how long it ran and what the limit was, in its `why`.
+- **Agents get the times,** as words beside the blueprint in `read_blueprint` and in `list_jobs`.
 
 ## 82. The person sets a model and an effort for each role, and a Job has a level
 
@@ -747,7 +752,9 @@ The owner tried a prototype and settled this design, one change after another.
   that holds the ticket, and the Foreman counts it among its updates. It starts nobody, and nothing on a ticket counts
   as unread.
 - **The app shows no blueprints.** They are between an Operator and its Foreman, who answers a held one (decision 84).
-  The API still lets the person answer. A plan for the person to read is a message.
+  The API still lets the person answer. A plan for the person to read is a message. A Job's own page shows one thing of
+  its blueprint: the check that runs and how long it has, and how long each earlier one took. Checks that took half an
+  hour as a rule went unseen until four ran out of their hour. Goals, criteria and findings are not there.
 - **A message brings a Foreman online.** Each worksite shows how its Foreman is. When none runs, sending a message opens
   a Floor, or restarts the Foreman that is there. It then hears of the message, since it gets what nobody has read
   (decision 67). The message is kept when the start fails, and the page says so.

@@ -375,6 +375,9 @@ fn blueprint(stage: Stage) -> Blueprint {
                         Check {
                             number: 1,
                             used: vec![],
+                            started_at: None,
+                            ended_at: None,
+                            limit_ms: None,
                         },
                         Check {
                             number: 2,
@@ -385,6 +388,9 @@ fn blueprint(stage: Stage) -> Blueprint {
                                 cache_read: 240_000,
                                 cache_write: 8_000,
                             }],
+                            started_at: Some(1_800_000_000_000),
+                            ended_at: Some(1_800_000_060_000),
+                            limit_ms: Some(3_600_000),
                         },
                     ],
                     items: items

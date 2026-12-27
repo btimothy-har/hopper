@@ -7,6 +7,7 @@ import type {
   AssignTicket,
   Attachment,
   AttachmentId,
+  Blueprint,
   ChangeBody,
   Conversation,
   EditSettings,
@@ -69,6 +70,7 @@ export class Workspace {
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
+  readonly blueprints: Blueprint[] = [];
   /** The first does what nobody set. */
   engines: EngineState[] = [{ name: "one", version: "1.2", problem: null, offers: null }];
   settings: SettingsResponse = {
@@ -174,6 +176,15 @@ export class Workspace {
       .filter((one) => idOf(one.holder) === id)
       .map(({ number, title, state, closed_as }) => ({ number, title, state, closed_as }));
     return { ...agent, holds } as Agent;
+  }
+
+  /** Keeps a blueprint, in the place of the one with its number. */
+  keepBlueprint(blueprint: Blueprint): void {
+    const at = this.blueprints.findIndex((one) => one.id === blueprint.id);
+    if (at < 0) this.blueprints.unshift(blueprint);
+    else this.blueprints[at] = blueprint;
+    const { id, worksite } = blueprint;
+    this.tell({ type: "blueprint_changed", blueprint_id: id, worksite });
   }
 
   private assign(worksite: string, number: number, request: AssignTicket): AssignResponse {
@@ -438,6 +449,11 @@ export class Workspace {
         return answer(this.shown(this.editSettings(body as EditSettings)));
       case "GET engines":
         return answer({ engines: this.engines });
+      case "GET blueprints": {
+        const agent = query.get("agent");
+        const blueprints = this.blueprints.filter((one) => idOf(one.operator) === agent);
+        return answer({ blueprints });
+      }
       case "GET worksites":
         return answer({ worksites: this.worksites });
       case "POST worksites": {

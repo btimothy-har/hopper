@@ -40,6 +40,16 @@
   margin: 0;
 }
 
+.session-about .check-times {
+  margin: 0 0 calc(0.75rem * var(--room));
+}
+
+.session-about .check-times ul {
+  margin: calc(0.25rem * var(--room)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 .session-line {
   margin: 0 0 calc(0.75rem * var(--room));
   overflow-wrap: anywhere;
