@@ -4,6 +4,9 @@
 //! An engine's crate writes a function that sets it up and names it in [`server_tests!`], which has every test that all
 //! engines share.
 
+mod apart;
+#[cfg(test)]
+mod apart_tests;
 mod by_hand;
 mod comes_back;
 mod guards;
@@ -17,6 +20,7 @@ mod server;
 mod two_engines;
 mod upgrade;
 
+pub use apart::{Apart, Program};
 pub use by_hand::{by_hand, in_a_workspace};
 pub use comes_back::comes_back;
 pub use guards::guards;
@@ -30,11 +34,12 @@ pub use upgrade::upgrade;
 use hopper_fake_engine::real::is_required;
 use keeper::Keeper;
 use serde_json::json;
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// For anything that is meant to happen. Generous, since a busy machine is slow and a failure is rare.
@@ -48,7 +53,7 @@ pub enum Binary {
 }
 
 /// Makes a test of everything that an engine has to do in the built server. The function answers with a [`Rig`] and
-/// whatever has to outlive it, or with `None` where the engine or Herdr's core is missing. The second argument is the
+/// whatever else its engine's tests want, or with `None` where the engine or Herdr's core is missing. The second argument is the
 /// engine's [`AfterStop`].
 #[macro_export]
 macro_rules! server_tests {
@@ -68,10 +73,7 @@ macro_rules! server_tests {
     ($rig:path: $($name:ident: $test:expr),+ $(,)?) => {
         $(#[test]
         fn $name() {
-            if let Some((rig, keep)) = $rig() {
-                // The one that is named last goes first, after a failure too.
-                let _keep = keep;
-                let rig = rig;
+            if let Some((rig, _)) = $rig() {
                 ($test)(&rig);
             }
         })+
@@ -125,10 +127,21 @@ impl Binary {
     }
 }
 
+/// The folder below the one for temporary files that this is in. Panics when it is somewhere else, since that is no
+/// folder of a test.
+fn temporary_folder_of(path: &Path) -> PathBuf {
+    let all = std::env::temp_dir().canonicalize().expect("a real path");
+    let first = path
+        .strip_prefix(&all)
+        .ok()
+        .and_then(|rest| rest.components().next());
+    let first = first.expect("give an engine a home below the folder for temporary files");
+    all.join(first)
+}
+
 /// Whether the core is installed. `HOPPER_REQUIRE_CORE=1` makes a no a failure.
 fn has_core() -> bool {
-    let found = Command::new("herdr-core").arg("--version").output();
-    let found = found.is_ok_and(|out| out.status.success());
+    let found = apart::has_core_program();
     assert!(
         found || !is_required("HOPPER_REQUIRE_CORE"),
         "a core is required and there is no herdr-core"
@@ -148,17 +161,25 @@ pub struct Rig {
     home: PathBuf,
     /// The worksite that the agents work in.
     pub repository: PathBuf,
-    env: BTreeMap<String, String>,
+    env: Apart,
     program: PathBuf,
     keeper: Keeper,
+    /// Fields go after `drop`, and so after the core. In which order a test lets go of its own does not matter.
+    _keep: Arc<dyn Any + Send + Sync>,
 }
 
 impl Rig {
     /// `None` where the core is not installed. `HOPPER_REQUIRE_CORE=1` makes that a failure instead.
     ///
     /// The settings name `engine` for every role, so that no test runs on whichever is the default.
-    /// `env` is laid over a home of the rig's own, for an engine that needs one with its settings in it.
-    pub fn new(binary: Binary, engine: &str, env: &[(String, String)]) -> Option<Self> {
+    /// `env` is laid over a home of the rig's own, for an engine that needs one with its settings in it. `keep` is
+    /// whatever has to outlive the core, such as the folder with that home.
+    pub fn new(
+        binary: Binary,
+        engine: &str,
+        env: &[(String, String)],
+        keep: Arc<dyn Any + Send + Sync>,
+    ) -> Option<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         if !has_core() {
             return None;
@@ -169,37 +190,6 @@ impl Rig {
         let folder = std::env::temp_dir().join(format!("hr{}-{n}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
         let folder = folder.canonicalize().expect("a real path");
-        let sub = |name: &str| {
-            let path = folder.join(name);
-            std::fs::create_dir_all(&path).expect("a folder");
-            path.display().to_string()
-        };
-        let mut all = BTreeMap::from([
-            ("PATH".to_owned(), std::env::var("PATH").expect("a PATH")),
-            ("SHELL".to_owned(), "/bin/sh".to_owned()),
-            ("HOME".to_owned(), sub("h")),
-            ("XDG_STATE_HOME".to_owned(), sub("s")),
-            ("XDG_CONFIG_HOME".to_owned(), sub("c")),
-            ("XDG_DATA_HOME".to_owned(), sub("d")),
-            ("XDG_CACHE_HOME".to_owned(), sub("e")),
-        ]);
-        all.extend(env.iter().cloned());
-        // systemd is reached through the user's own one. The core's name keeps it apart from any other there.
-        let runtime = std::env::var("XDG_RUNTIME_DIR").ok();
-        let runtime = runtime.filter(|_| cfg!(target_os = "linux"));
-        let name = match &runtime {
-            Some(_) => folder.file_name().expect("a name").to_string_lossy(),
-            None => "t".into(),
-        };
-        let name = name.into_owned();
-        all.extend([
-            ("TMPDIR".to_owned(), sub("t")),
-            (
-                "XDG_RUNTIME_DIR".to_owned(),
-                runtime.unwrap_or_else(|| sub("r")),
-            ),
-            ("HC_SESSION".to_owned(), name),
-        ]);
         // A session keeps the address it was started with, so the server has to come back on the same one.
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .and_then(|free| free.local_addr())
@@ -218,21 +208,29 @@ impl Rig {
         });
         std::fs::create_dir_all(home.join("config")).expect("a folder");
         std::fs::write(home.join("config/settings.json"), settings).expect("settings");
-        all.insert("HOPPER_HOME".to_owned(), home.display().to_string());
-        // The files of a login shell may set `PATH` afresh, and the server starts the core with what that shell knows.
-        let login = Path::new(&all["HOME"]);
-        std::fs::create_dir_all(login).expect("a folder");
-        let profile = login.join(".profile");
-        std::fs::write(profile, format!("PATH='{}'\n", all["PATH"])).expect("a file");
+        // An engine's home is in a folder of its own.
+        let engines: Vec<_> = env
+            .iter()
+            .filter(|(name, _)| name == "HOME")
+            .map(|(_, home)| temporary_folder_of(Path::new(home)))
+            .collect();
         let both = home.parent().expect("the folder of both");
-        let keeper = Keeper::start(&all, &[&folder, both]);
+        let mut folders = vec![folder.as_path(), both];
+        folders.extend(engines.iter().map(PathBuf::as_path));
+        let env = Apart::new(&folders, &home, env).with_services();
+        // The files of a login shell may set `PATH` afresh, and the server starts the core with what that shell knows.
+        let login = Path::new(&env.vars()["HOME"]);
+        let profile = login.join(".profile");
+        std::fs::write(profile, format!("PATH='{}'\n", env.vars()["PATH"])).expect("a file");
+        let keeper = Keeper::start(&env, &folders[..2], &folders[2..]);
         let rig = Self {
             folder,
             home,
             repository,
-            env: all,
+            env,
             program,
             keeper,
+            _keep: keep,
         };
         rig.git(&rig.repository, &["init", "-q", "-b", "main"]);
         std::fs::write(rig.repository.join("a.txt"), "one\n").expect("a file");
@@ -267,13 +265,8 @@ impl Rig {
         found.into_iter().next()
     }
 
-    fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
-        let mut command = Command::new(program);
-        command
-            .env_clear()
-            .envs(&self.env)
-            .current_dir(&self.folder);
-        command
+    fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Program {
+        self.env.command(program)
     }
 
     fn core(&self, what: &str) -> serde_json::Value {

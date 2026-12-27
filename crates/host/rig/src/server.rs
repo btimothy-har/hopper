@@ -1,10 +1,10 @@
-use crate::until_or;
+use crate::{Program, until_or};
 use hopper_fake_engine::Script;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 /// A running server, and the person's own way to ask it.
@@ -28,7 +28,7 @@ fn read(home: &Path, file: &str) -> String {
 
 impl Server {
     /// Says its process id as soon as there is one, before it listens.
-    pub(crate) fn start(mut command: Command, home: &Path, started: impl FnOnce(u32)) -> Self {
+    pub(crate) fn start(mut command: Program, home: &Path, started: impl FnOnce(u32)) -> Self {
         let child = command.arg("serve").stdout(Stdio::piped()).spawn();
         let mut child = child.expect("start the server");
         started(child.id());

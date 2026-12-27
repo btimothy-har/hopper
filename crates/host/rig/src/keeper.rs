@@ -1,10 +1,9 @@
 //! What ends a test's core when the test cannot. `keeper.sh` says how.
 
-use std::collections::BTreeMap;
+use crate::apart::{Apart, Program};
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{ChildStdin, ChildStdout, Command, Output, Stdio};
+use std::process::{ChildStdin, ChildStdout, Output, Stdio};
 
 pub struct Keeper {
     tells: ChildStdin,
@@ -12,17 +11,17 @@ pub struct Keeper {
 }
 
 impl Keeper {
-    /// Starts the core that `env` is about. The first of the folders is where it works, and all of them go at the end.
-    pub fn start(env: &BTreeMap<String, String>, folders: &[&Path]) -> Self {
-        let mut script = Command::new("/bin/sh")
+    /// Starts the core that `apart` is about. The folders go at the end, except for those that somebody else `keeps`.
+    pub fn start(apart: &Apart, folders: &[&Path], keeps: &[&Path]) -> Self {
+        let mut script = apart
+            .command("/bin/sh")
             .args(["-c", include_str!("../keeper.sh"), "keeper", "herdr-core"])
             .args(folders)
-            .env_clear()
-            .envs(env)
-            .current_dir(folders[0])
+            .arg("--")
+            .args(keeps)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .process_group(0)
+            .alone()
             .spawn()
             .expect("start the keeper");
         let mut keeper = Self {
@@ -30,7 +29,10 @@ impl Keeper {
             says: BufReader::new(script.stdout.take().expect("its output")),
         };
         // It goes on in the background.
-        assert!(script.wait().expect("wait").success());
+        assert!(
+            script.wait().expect("wait").success(),
+            "the keeper refused, and said why"
+        );
         assert!(keeper.says("ready"), "the core did not start");
         keeper
     }
@@ -48,17 +50,8 @@ impl Keeper {
 
     /// Runs a command of Hopper to its end. It starts only once the keeper knows of it, which then waits for it.
     #[allow(dead_code, reason = "not every test with a core runs one")]
-    pub fn runs(&self, command: &Command) -> Output {
-        let mut waits = Command::new("/bin/sh");
-        waits
-            .args(["-c", "read -r _ && exec \"$0\" \"$@\" </dev/null"])
-            .arg(command.get_program())
-            .args(command.get_args())
-            .env_clear()
-            .envs(command.get_envs().filter_map(|(k, v)| Some((k, v?))));
-        if let Some(folder) = command.get_current_dir() {
-            waits.current_dir(folder);
-        }
+    pub fn runs(&self, program: &Program) -> Output {
+        let mut waits = program.behind("read -r _ && exec \"$0\" \"$@\" </dev/null");
         waits.stdin(Stdio::piped()).stdout(Stdio::piped());
         let mut child = waits.stderr(Stdio::piped()).spawn().expect("run hopper");
         writeln!(&self.tells, "program {}", child.id()).expect("tell the keeper");

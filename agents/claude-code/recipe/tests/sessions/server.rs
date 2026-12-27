@@ -7,9 +7,10 @@ use hopper_fake_engine::{Script, Step};
 use hopper_rig::{AfterStop, Binary, Rig, server_tests};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-/// Claude Code's own folder has to outlive everything that runs in it.
-fn rig() -> Option<(Rig, contract::Rig)> {
+/// With Claude Code's own folder.
+fn rig() -> Option<(Rig, Arc<contract::Rig>)> {
     let (own, _) = support::set_up(&json!({}))?;
     let text = |value: &std::ffi::OsStr| value.to_str().expect("text").to_owned();
     let env: Vec<_> = own.env.iter().map(|(k, v)| (text(k), text(v))).collect();
@@ -20,7 +21,8 @@ fn rig() -> Option<(Rig, contract::Rig)> {
     let model: BTreeMap<_, _> = model.cloned().collect();
     let settings = own.folder.join("home/.claude/settings.json");
     std::fs::write(settings, json!({ "env": model }).to_string()).expect("settings");
-    let rig = Rig::new(Binary::AsItShips, Recipe::NAME, &env)?;
+    let own = Arc::new(own);
+    let rig = Rig::new(Binary::AsItShips, Recipe::NAME, &env, own.clone())?;
     // The person trusts their repository and the test's folder. Nothing says so for the copies of a repository.
     let file = own.folder.join("home/.claude.json");
     let known = std::fs::read_to_string(&file).expect("what it knows");
