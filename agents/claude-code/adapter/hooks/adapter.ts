@@ -507,41 +507,63 @@ async function copiesBelow($: Claude, parent: string): Promise<string[]> {
 
 const nameOf = (copy: string): string => copy.slice(copy.lastIndexOf("/") + 1);
 
-/** Whether the folder that a copy was made in has a commit already, so that there is nothing to merge. */
-async function hasAlready($: Claude, copy: string, commit: string): Promise<boolean> {
-  const from = copy.slice(0, copy.lastIndexOf("/.claude/worktrees/"));
-  const argv = ["git", "merge-base", "--is-ancestor", commit, "HEAD"];
-  return (await $.process.run(argv, { cwd: from })).exitCode === 0;
+async function isIn($: Claude, commit: string, later: string): Promise<boolean> {
+  const argv = ["git", "merge-base", "--is-ancestor", commit, later];
+  return (await $.process.run(argv, { cwd: folder })).exitCode === 0;
+}
+
+/** The branch that a folder is on, or nothing. */
+const branchAt = ($: Claude, at: string): Promise<string> =>
+  git($, at, "symbolic-ref", "-q", "HEAD").catch(() => "");
+
+/** Deletes a branch that is still at this commit. Git refuses one that any folder is on. */
+async function drop($: Claude, branch: string, tip: string): Promise<boolean> {
+  try {
+    if ((await git($, folder, "rev-parse", `refs/heads/${branch}`)) !== tip) return false;
+    await git($, folder, "branch", "-q", "-D", branch);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Takes a copy away when a branch has all of it, and says where its work is. */
 async function put($: Claude, copy: string): Promise<string | undefined> {
+  const kept: string[] = [];
   try {
     await commit($, copy);
     const branch = await git($, copy, "symbolic-ref", "--short", "HEAD");
     const end = await git($, copy, "rev-parse", "HEAD");
     const start = await startOf($, copy);
-    const isMerged = async (commit: string) =>
-      commit === start || (await hasAlready($, copy, commit));
-    const isDone = await isMerged(end);
-    // Only the branch that was made with the copy may go. The subagent may have gone to another, or deleted this one.
-    const own = `refs/heads/worktree-${nameOf(copy)}`;
-    const tip = await git($, copy, "rev-parse", "--verify", "-q", own).catch(() => "");
-    const isSpare = tip !== "" && (await isMerged(tip));
+    const own = `worktree-${nameOf(copy)}`;
+    const tip = await git($, copy, "rev-parse", "-q", "--verify", `refs/heads/${own}`).catch(
+      () => "",
+    );
+    // Doubt keeps a branch and tells of it: that costs the agent a glance, and a branch deleted wrongly costs work. So
+    // only the one made with the copy may go, when it is untouched or in the history of another branch that the agent is
+    // on. A commit that the agent only looks at, on the subagent's branch or on none, is not in its history.
+    const from = await branchAt($, copy.slice(0, copy.lastIndexOf("/.claude/worktrees/")));
+    const isOther = from !== "" && ![own, branch].includes(from.slice("refs/heads/".length));
+    const isDone = async (commit: string) =>
+      commit === start || (isOther && (await isIn($, commit, from)));
+    const isSpare = tip !== "" && (await isDone(tip));
+    if (!(await isDone(end))) kept.push(branch);
+    const isTold = tip === "" || (kept.length > 0 && (await isIn($, tip, end)));
     // One that could not be put away would go with this one.
     if ((await copiesBelow($, copy)).length > 0) throw new Error("another copy is inside");
     // Twice, since Claude Code may not have unlocked it yet.
     await git($, folder, "worktree", "remove", "--force", "--force", copy);
     made.delete(copy);
-    if (isSpare) await git($, folder, "update-ref", "-d", own, tip).catch(() => {});
-    if (isDone) return undefined;
-    return (
-      `What it changed is committed on the branch ${branch}, and is not in your folder. If it has not gone out in a ` +
-      `pull request, look at it and merge what you want to keep: git merge --squash ${branch}`
-    );
+    if (!(isSpare && (await drop($, own, tip))) && !isTold) kept.push(own);
   } catch {
     return `What it changed is only in ${copy}. Commit it there, and merge what you want to keep.`;
   }
+  const told = kept.map(
+    (branch) =>
+      `What it changed is committed on the branch ${branch}, and is not in your folder. If it has not gone out in a ` +
+      `pull request, look at it and merge what you want to keep: git merge --squash ${branch}`,
+  );
+  return told.length > 0 ? told.join("\n\n") : undefined;
 }
 
 /** What came of each copy that is put away or about to be. The turn's end and the subagent's own can both ask. */

@@ -719,6 +719,16 @@ fn only_the_branch_of_a_copy_without_work_goes() {
     let own = format!("git checkout -qb feature; {COMMIT}");
     let pushed = format!("{COMMIT}; git push -q origin HEAD");
     let slow = format!("{COMMIT}; sleep 3");
+    let went_on =
+        format!("{COMMIT}; git checkout -qb feature; git commit -q --allow-empty -m Two; sleep 3");
+    let elsewhere = format!("{own}; sleep 3");
+    let went_back = format!("{COMMIT}; git checkout -q same");
+    // The agent only looks at what the subagent committed, on its branch or on none.
+    let look = "until git checkout -q \"$(git branch --list --format='%(refname:short)' 'worktree-*')\"; \
+                do sleep 0.1; done";
+    let detach = "until git show \"$(git branch --list --format='%(refname)' 'worktree-*'):done.txt\"; \
+                  do sleep 0.1; done; \
+                  git checkout -q --detach \"$(git branch --list --format='%(refname)' 'worktree-*')\"";
     // What the agent commits meanwhile the subagent fetches, and what the subagent commits its agent merges.
     let fetch = "until git merge --ff-only main | grep Fast; do sleep 0.1; done";
     let merge = "until git merge $(git branch --list --format='%(refname)' 'worktree-*') | \
@@ -756,6 +766,25 @@ fn only_the_branch_of_a_copy_without_work_goes() {
             None,
         ),
         (&slow, merge, &["main", "theirs"], None),
+        (
+            &went_on,
+            look,
+            &["feature", "main", "theirs", "*"],
+            Some("feature"),
+        ),
+        (
+            &elsewhere,
+            look,
+            &["feature", "main", "theirs", "*"],
+            Some("feature"),
+        ),
+        (&slow, detach, &["main", "theirs", "*"], Some("*")),
+        (
+            &went_back,
+            "true",
+            &["main", "same", "theirs", "*"],
+            Some("*"),
+        ),
     ] {
         let Some((rig, model)) = support::set_up(&json!({})) else {
             return;
@@ -786,7 +815,8 @@ fn only_the_branch_of_a_copy_without_work_goes() {
         let (run, ..) = play(rig, &Script::then_say(steps, "Done."));
         let read = told_of_an_end(&run, &model);
 
-        let branches = git(&work, &["branch", "--format=%(refname:short)"]);
+        let every = ["for-each-ref", "--format=%(refname:short)", "refs/heads"];
+        let branches = git(&work, &every);
         let own = branches
             .lines()
             .find(|name| name.starts_with("worktree-agent-"));
