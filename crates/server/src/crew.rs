@@ -2,7 +2,7 @@
 //! says it, and `transcript` reads what was said.
 //!
 //! The store says which agents there should be, the machine says which there are, and this brings the two together. One
-//! thing at a time happens to an agent: whoever starts, ends or closes it holds its lock.
+//! thing at a time happens to an agent: whoever starts, ends or closes it holds its locks.
 
 mod follow;
 mod launch;
@@ -22,8 +22,9 @@ use hopper_host::terminals::{End, Key, Session, TerminalError};
 use hopper_protocol::{Agent, AgentTerminal, EngineState, ModelsOffered, OpenJob, Person};
 use hopper_store::{AgentRecord, Run, Store, StoreError};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
+use std::time::Duration;
 
 /// How the sessions are, as the machine told it last.
 enum Sight {
@@ -41,6 +42,71 @@ impl Sight {
     }
 }
 
+/// The locks of one agent. Whoever starts or closes it holds both, `work` first. Whoever only looks whether its session
+/// is gone holds `look`: others wait for that, and are told that it is being started or closed only while there is work.
+#[derive(Default)]
+struct Locks {
+    work: Mutex<()>,
+    look: Look,
+}
+
+/// A lock that can be waited for with a limit.
+#[derive(Default)]
+struct Look {
+    is_taken: Mutex<bool>,
+    freed: Condvar,
+}
+
+/// Held by whoever looks. Dropping it lets the next one in.
+struct Looking<'a>(&'a Look);
+
+/// Held by whoever starts or closes an agent.
+struct Held<'a> {
+    _look: Looking<'a>,
+    _work: MutexGuard<'a, ()>,
+}
+
+impl Look {
+    fn take(&self) -> Looking<'_> {
+        let is_taken = lock(&self.is_taken);
+        let free = self.freed.wait_while(is_taken, |is_taken| *is_taken);
+        *free.unwrap_or_else(PoisonError::into_inner) = true;
+        Looking(self)
+    }
+
+    /// Nothing when it is still taken after `limit`.
+    fn take_within(&self, limit: Duration) -> Option<Looking<'_>> {
+        let is_taken = lock(&self.is_taken);
+        let waited = self
+            .freed
+            .wait_timeout_while(is_taken, limit, |is_taken| *is_taken);
+        let (mut is_taken, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        if *is_taken {
+            return None;
+        }
+        *is_taken = true;
+        Some(Looking(self))
+    }
+}
+
+impl Drop for Looking<'_> {
+    fn drop(&mut self) {
+        *lock(&self.0.is_taken) = false;
+        self.0.freed.notify_all();
+    }
+}
+
+impl Locks {
+    /// Waits until nothing else happens to the agent.
+    fn hold(&self) -> Held<'_> {
+        let work = lock(&self.work);
+        Held {
+            _look: self.look.take(),
+            _work: work,
+        }
+    }
+}
+
 pub(crate) struct Crew {
     pub(crate) store: Arc<Store>,
     pub(crate) machine: Arc<dyn Machine>,
@@ -49,7 +115,7 @@ pub(crate) struct Crew {
     sight: Mutex<Sight>,
     /// Held by whoever starts what holds the terminals, so that it is tried once at a time.
     waking: Mutex<()>,
-    busy: Mutex<HashMap<AgentId, Arc<Mutex<()>>>>,
+    busy: Mutex<HashMap<AgentId, Arc<Locks>>>,
     /// What each foreman was told that a job leaves behind, so that it hears of that once.
     left_open: Mutex<HashMap<AgentId, String>>,
     /// When each foreman's checkout was last looked at, and whether it was told that it stays behind.
@@ -197,24 +263,35 @@ impl Crew {
         })
     }
 
-    fn lock_of(&self, agent: &AgentId) -> Arc<Mutex<()>> {
+    fn locks_of(&self, agent: &AgentId) -> Arc<Locks> {
         Arc::clone(lock(&self.busy).entry(agent.clone()).or_default())
     }
 
-    /// Runs `work` alone on an agent, or refuses when something is going on with it.
+    /// Runs `work` alone on an agent. Refuses when it is being started or closed, or looked at for too long.
     fn alone<T>(
         &self,
         agent: &AgentId,
         work: impl FnOnce() -> Result<T, ApiError>,
     ) -> Result<T, ApiError> {
-        let mine = self.lock_of(agent);
-        let _held = match mine.try_lock() {
+        let mine = self.locks_of(agent);
+        let held = match mine.work.try_lock() {
             Ok(held) => held,
             Err(TryLockError::Poisoned(held)) => held.into_inner(),
             Err(TryLockError::WouldBlock) => {
                 let message = "that agent is just being started or closed: try again shortly";
                 return Err(Refusal::conflict(message).into());
             }
+        };
+        // Going on beside a look is not safe: one that ends late could write down the end of what was just started.
+        let Some(look) = mine.look.take_within(self.machine.look_limit()) else {
+            return Err(ApiError::unavailable(
+                "nothing was changed: the terminals take too long to say whether that agent still runs. Try again in \
+                 a minute",
+            ));
+        };
+        let _held = Held {
+            _look: look,
+            _work: held,
         };
         work()
     }
