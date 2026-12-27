@@ -208,9 +208,10 @@ conversation.
 `GET /api/v1/waiting` answers with `WaitingResponse`: the Blueprints that are held, and the agents that do not go on
 without the person, in every worksite. Those are the agents that are `blocked`, `failed` or `ended`, and those that are
 `idle` or `done` while they hold tickets. One that is `stopped` is not among them. One whose blueprint is held shows
-only as that blueprint, and one whose blueprint is being checked waits for nobody. Held Blueprints and stopped Operators
-are the Foreman's to deal with, and it is told of them again until it does (decision 84). Read it again on every change
-that says `posted`, `agent_changed` or `blueprint_changed`, or that a ticket moved.
+only as that blueprint, and one whose blueprint is being checked waits for nobody. Held Blueprints and Operators that
+ended are the Foreman's to deal with, and it is told of them again until it does (decision 84), but for those of an
+Operator that the person stopped (decision 117). Read it again on every change that says `posted`, `agent_changed` or
+`blueprint_changed`, or that a ticket moved.
 
 ## Agents
 
@@ -244,9 +245,8 @@ that says `posted`, `agent_changed` or `blueprint_changed`, or that a ticket mov
   branch goes too when its work has landed on the default branch, and stays otherwise. This can take a while.
 - Without an answer from the terminals, `stop`, `keys`, `screen`, `restart` and `close` are refused with `503` and
   change nothing. While an agent is just being started, stopped or closed, `stop`, `restart` and `close` are refused
-  with `409`. While Hopper
-  looks whether the agent's session is gone, they wait for that for up to 10 seconds. After that they are refused with
-  `503` and change nothing.
+  with `409`. While Hopper looks whether the agent's session is gone, they wait for that for up to 10 seconds. After
+  that they are refused with `503` and change nothing.
 - An agent whose terminal was lost, for example with a restart of the machine, starts again by itself. One whose program
   ended does not. One whose engine has not called yet is `starting` for as long as its program runs, and `since` says
   from when.

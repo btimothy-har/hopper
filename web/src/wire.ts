@@ -1,4 +1,4 @@
-// The shapes that cross the wire, as `crates/protocol` defines them. `docs/api.md` says which route takes and answers
+// The shapes that cross the wire, as `crates/protocol` defines them. `references/api.md` says which route takes and answers
 // with which. Written by hand: `tests/wire/examples.ts` holds what the Rust side really sends, and the type check
 // compares the two.
 
@@ -622,7 +622,7 @@ export type BlueprintStage =
   | { stage: "finished" }
   | { stage: "stopped"; why: string };
 
-/** What each can be answered with is in `docs/api.md`. */
+/** What each can be answered with is in `references/api.md`. */
 export type HoldReason =
   /** The Operator declined something that the Checker says must be fixed. */
   | { kind: "declined" }

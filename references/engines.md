@@ -1,7 +1,7 @@
 # Engines and sessions
 
 How the server works with an engine, and what a running session says to the server. The Rust trait and the shapes are in
-`crates/engine`, whose comments say what each field means. The reasons are in [plan.md](plan.md#the-engine-contract).
+`crates/engine`, whose comments say what each field means. The reasons are in [plan.md](architecture.md#the-engine-contract).
 
 ## Two halves
 

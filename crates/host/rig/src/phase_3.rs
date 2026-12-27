@@ -15,8 +15,8 @@ pub enum AfterStop {
     WaitsForTyping,
 }
 
-/// Phase 3's test in docs/plan.md: posts to an idle agent, a busy one and a restarted one, stops a long turn
-/// at its terminal and one with its program, and reads the answer that the agent posts in the ticket.
+/// Posts to an idle agent, a busy one and a restarted one, stops a long turn at its terminal and one with its program,
+/// and reads the answer that the agent posts in the ticket.
 pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     let server = rig.serve();
     server.open_floor(&rig.repository).reaches(READY);
