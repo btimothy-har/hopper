@@ -441,8 +441,8 @@ mod tests {
     /// A server that starts at login has a `PATH` of its own, which has next to nothing on it.
     #[test]
     fn the_program_is_found_on_the_path_of_the_persons_shell() {
-        let folder = std::env::temp_dir().join(format!("hopper-path-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let temporary = hopper_host::PrivateFolder::new().expect("a folder");
+        let folder = temporary.path().to_owned();
         let program = folder.join("omp");
         // Written by another process: Linux runs no file that is open for writing, and a program that another test
         // starts at that moment would hold it open.
@@ -456,7 +456,6 @@ mod tests {
         let env = |path: &Path| [("PATH".to_owned(), path.display().to_string())];
         let found = Recipe::from_env(&env(&folder)).installed();
         let missing = Recipe::from_env(&env(&folder.join("none"))).installed();
-        std::fs::remove_dir_all(&folder).unwrap();
         assert!(found.unwrap().contains("99.1.2"));
         assert!(matches!(missing, Err(EngineError::NotInstalled(_))));
     }
