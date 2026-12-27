@@ -20,7 +20,7 @@ pub use feed::{News, Watch};
 pub use wake::{CORE_PROGRAM, can_start_core};
 pub use window::{APP_PROGRAM, View, Window, has_pressed_enter, mark_trouble};
 
-use crate::hold::KEEP;
+use crate::handover::{FROM, Handover};
 use hopper_domain::SessionId;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -49,6 +49,8 @@ struct Limits {
     answer: Duration,
     /// The core asks a program to stop, then insists, then kills it.
     ending: Duration,
+    /// How long a new terminal may take to ask for its environment. A busy machine is slow to start a program.
+    asking: Duration,
     /// The core sends a sign of life every 15 seconds.
     silence: Duration,
     retry: Duration,
@@ -62,6 +64,7 @@ impl Default for Limits {
         Self {
             answer: Duration::from_secs(10),
             ending: Duration::from_secs(30),
+            asking: Duration::from_secs(30),
             silence: Duration::from_secs(45),
             retry: Duration::from_millis(100),
             longest_retry: Duration::from_secs(5),
@@ -70,7 +73,8 @@ impl Default for Limits {
     }
 }
 
-/// What to run for one session. `env` is all of its environment, apart from what the terminal says about itself.
+/// What to run for one session. `env` is all of its environment, apart from what the terminal says about itself. The core
+/// never gets it.
 #[derive(Debug, Clone, Copy)]
 pub struct Start<'a> {
     pub session: &'a SessionId,
@@ -217,19 +221,22 @@ impl Terminals {
 
     /// Starts a session. A session starts once, also when two of these come together: the core allows one live terminal
     /// of a name, and only one that belongs to somebody else makes this one take a longer name.
+    ///
+    /// Comes back once the launcher has the environment. After an error there may be a terminal, without an engine in it.
     pub fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
         let mut line = self.connect()?;
         if self.find(&mut line, start.session)?.is_some() {
             return Err(TerminalError::AlreadyStarted);
         }
         let argv: Vec<&String> = self.launcher.iter().chain(start.program).collect();
-        let names: Vec<&str> = start.env.keys().map(String::as_str).collect();
-        let mut env = start.env.clone();
-        env.insert(KEEP.into(), names.join(","));
+        let no_env = |what: &str, why: std::io::Error| {
+            TerminalError::CannotStart(format!("{what} its environment: {why}"))
+        };
+        let handover = Handover::open().map_err(|e| no_env("nothing can hand over", e))?;
         let mut asked = json!({
             "argv": argv,
             "cwd": start.cwd,
-            "env": env,
+            "env": { FROM: handover.socket() },
             "labels": self.labels(start.session),
             "name": start.name,
             "no_parent": true,
@@ -246,7 +253,9 @@ impl Terminals {
             answer = line.ask("terminal.run", asked, self.limits.answer);
         }
         match answer {
-            Ok(_) => Ok(()),
+            Ok(_) => handover
+                .give(start.env, self.limits.asking)
+                .map_err(|e| no_env("its terminal did not get", e)),
             Err(Failure::Refused { kind, .. }) if kind == "name_taken" => {
                 Err(TerminalError::AlreadyStarted)
             }

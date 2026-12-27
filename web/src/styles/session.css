@@ -40,6 +40,16 @@
   margin: 0;
 }
 
+.session-about .check-times {
+  margin: 0 0 calc(0.75rem * var(--room));
+}
+
+.session-about .check-times ul {
+  margin: calc(0.25rem * var(--room)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 .session-line {
   margin: 0 0 calc(0.75rem * var(--room));
   overflow-wrap: anywhere;
@@ -96,7 +106,7 @@
   margin: calc(0.25rem * var(--room)) 0;
   padding: calc(0.625rem * var(--room)) calc(0.75rem * var(--room));
   background: var(--raised);
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-detail);
 }
 
 .screen pre {
@@ -116,7 +126,7 @@
 
 .entry time {
   color: var(--muted);
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-detail);
 }
 
 .notes {

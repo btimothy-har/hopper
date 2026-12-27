@@ -4,7 +4,7 @@
 use super::{ONLY_SOME_FOLDERS, posts};
 use crate::answer::ApiError;
 use crate::{App, now, random};
-use hopper_domain::blueprints::{ItemAnswer, Stage};
+use hopper_domain::blueprints::{ItemAnswer, Spent, Stage};
 use hopper_domain::fleet::Status;
 use hopper_domain::tickets::BlueprintDuty;
 use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
@@ -291,11 +291,18 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 (None, Caller::Operator { agent, .. }) => store.blueprint_of(caller, agent)?,
                 (None, _) => return Err(ApiError::internal("a blueprint of nobody")),
             };
-            // What the checks took is for the person.
+            let looks = blueprint.blueprint.looks(now());
+            // The runs in the blueprint itself say what tokens they took, which is for the person.
             for step in &mut blueprint.blueprint.steps {
                 step.checks.clear();
             }
-            Ok(text(&blueprint))
+            let looks = looks.into_iter().map(
+                |look| json!({"step": look.step, "look": look.look, "time": look.spent.words()}),
+            );
+            Ok(text(&ReadBlueprint {
+                blueprint: &blueprint,
+                looks: looks.collect(),
+            }))
         }
         Call::FileBlueprint(wanted) => {
             crew.file_blueprint(caller, (&wanted.goals, &wanted.tickets, &wanted.steps))?;
@@ -341,6 +348,24 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
     }
 }
 
+/// A blueprint as an agent reads it.
+#[derive(Serialize)]
+struct ReadBlueprint<'a> {
+    #[serde(flatten)]
+    blueprint: &'a Blueprint,
+    /// How long each run of a check took, or has taken.
+    looks: Vec<serde_json::Value>,
+}
+
+/// The check of a blueprint that runs now, in words.
+fn looking(blueprint: &Blueprint) -> Option<String> {
+    let looks = blueprint.blueprint.looks(now()).into_iter();
+    let mut running = looks.filter(|look| matches!(look.spent, Spent::Running(_)));
+    let look = running.next()?;
+    let (step, number, time) = (look.step, look.look, look.spent.words());
+    Some(format!("step {step}, look {number}, {time}"))
+}
+
 /// What an operator has to do now that its blueprint is where it is.
 fn goes_on(blueprint: &Blueprint) -> String {
     match &blueprint.blueprint.stage {
@@ -373,15 +398,19 @@ fn job(agent: &Agent, status: Status, blueprints: &[Blueprint]) -> Option<serde_
         operator["for_minutes"] = json!((now() - since).max(0) / 60_000);
     }
     let mut its = blueprints.iter().filter(|one| one.operator == agent.person);
-    let stage = its.next().map(|one| &one.blueprint.stage);
-    Some(json!({
+    let its = its.next();
+    let mut line = json!({
         "job": job.name,
         "level": agent.level,
         "operator": operator,
         "holds": agent.holds,
         "working_copy": agent.copy,
-        "blueprint": stage,
-    }))
+        "blueprint": its.map(|one| &one.blueprint.stage),
+    });
+    if let Some(looking) = its.and_then(looking) {
+        line["check"] = json!(looking);
+    }
+    Some(line)
 }
 
 fn operator(store: &Store, worksite: &WorksiteKey, name: &str) -> Result<AgentRecord, ApiError> {

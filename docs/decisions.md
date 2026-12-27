@@ -680,6 +680,11 @@ their phone. All of that costs room in every request and is of no use to an agen
   one into a folder of its own, which is removed when the check is over.
 - **Agents do not get it.** `read_blueprint` leaves it out, since it would take room in every answer and help with
   nothing.
+- **It keeps when each run began and ended, and its limit.** A check that a restarted server runs again has a run for
+  each time. The one that was cut off has no end, since nobody knows when it stopped. A check from before this has no
+  times, and none are made up.
+- **A hold after a check without a result says both,** how long it ran and what the limit was, in its `why`.
+- **Agents get the times,** as words beside the blueprint in `read_blueprint` and in `list_jobs`.
 
 ## 82. The person sets a model and an effort for each role, and a Job has a level
 
@@ -747,7 +752,9 @@ The owner tried a prototype and settled this design, one change after another.
   that holds the ticket, and the Foreman counts it among its updates. It starts nobody, and nothing on a ticket counts
   as unread.
 - **The app shows no blueprints.** They are between an Operator and its Foreman, who answers a held one (decision 84).
-  The API still lets the person answer. A plan for the person to read is a message.
+  The API still lets the person answer. A plan for the person to read is a message. A Job's own page shows one thing of
+  its blueprint: the check that runs and how long it has, and how long each earlier one took. Checks that took half an
+  hour as a rule went unseen until four ran out of their hour. Goals, criteria and findings are not there.
 - **A message brings a Foreman online.** Each worksite shows how its Foreman is. When none runs, sending a message opens
   a Floor, or restarts the Foreman that is there. It then hears of the message, since it gets what nobody has read
   (decision 67). The message is kept when the start fails, and the page says so.
@@ -999,7 +1006,7 @@ choice.
 The owner wants high, default and low "set specifically". So the page has a row for each, and each takes a model and an
 effort of its own. This changes decisions 82 and 91.
 
-- **Taken back by decision 104:** that a level without a model or an effort uses what its engine is set to, and nothing
+- **Taken back by decision 105:** that a level without a model or an effort uses what its engine is set to, and nothing
   from another level.
 - **A summary without a model of its own takes the Foreman's,** field by field like the rest. The Foreman's engine
   writes it. The low Job's model, which it took before, may be one for an engine that no Job works on.
@@ -1121,7 +1128,29 @@ and named no channel. The last column is ten more runs, on the program with all 
 The seven in `general` had seen the list. The prompt and the `post` tool name `general` first, and some Foremen gave
 that as their reason. One of the two that posted in no channel posted in a ticket.
 
-## 104. A level of a Job without a model takes Default's
+## 104. An agent's environment is handed to its launcher, and Herdr's core never gets it
+
+Herdr's core writes what a terminal was started with to its state and keeps it there for as long as the terminal is
+listed. That was the whole environment of the person's login shell, with every key in it, and the session's own key.
+The owner chose that the launcher (decision 18) fetches the environment from the server instead.
+
+- **The core gets the path of a socket and nothing else.** The socket is new for each start, in a folder that only the
+  person can open. It is in `/tmp` when the path of the usual folder for temporary files is too long for a socket. It
+  answers one time and is then removed, so the path is worth nothing afterwards.
+- **It is needed for a moment only.** The core never runs a terminal's command a second time: programs go on when it is
+  restarted or killed, and have ended when it is stopped. So agents outlive the server as before.
+- **Without the environment no engine starts.** The launcher says so in the terminal, and that the agent has to be
+  restarted. A server that is killed in that moment leaves a folder `hopper-env-…` with a dead socket among the
+  temporary files, and no value in it.
+- **The shell is asked afresh whenever an engine is to run:** for the start of an agent, for a check and for a summary.
+  Nothing keeps what an agent had before: the person's shell changes, and an agent that is started again is meant to get
+  that. A shell that does not answer fails the start. Every start takes as long as the shell's files do: with a
+  `sleep 2` in them, 2.2 seconds instead of 0.2. What runs no engine, such as the list of models, takes the shell's last
+  answer.
+- **A program of the same person could ask first.** The agent would then fail to start. Such a program can look into
+  that person's processes anyway.
+
+## 105. A level of a Job without a model takes Default's
 
 The owner: "if a model is not set just defer to the default? isnt that the safe path?" So a high or low Job takes what
 Job default has, field by field, in the order of decision 82, as in 0.1.0. High and low may then run on the same model,

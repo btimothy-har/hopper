@@ -22,7 +22,7 @@
   min-height: calc(3.25rem * var(--control-room));
   border-radius: 0.5rem;
   color: var(--nav-text);
-  font-size: calc(0.6875rem * var(--text-scale));
+  font-size: var(--text-nav);
   font-weight: 600;
   text-decoration: none;
 }
@@ -79,12 +79,12 @@
 }
 
 .gate h1 {
-  font-size: calc(1.375rem * var(--text-scale));
+  font-size: var(--text-display);
 }
 
 .gate h2 {
   margin: calc(2rem * var(--room)) 0 0;
-  font-size: calc(1rem * var(--text-scale));
+  font-size: var(--text-heading);
 }
 
 .gate code {
@@ -92,7 +92,7 @@
 }
 
 .code-field {
-  font-size: calc(1.25rem * var(--text-scale));
+  font-size: var(--text-code);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.15em;
 }
@@ -134,7 +134,7 @@
   overflow: hidden;
   min-width: 4em;
   margin: 0;
-  font-size: calc(1.0625rem * var(--text-scale));
+  font-size: var(--text-title);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

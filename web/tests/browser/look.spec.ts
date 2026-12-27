@@ -1,13 +1,8 @@
 import { NOTHING } from "../../src/views/areas";
 import { fill } from "../prototype/sample";
-import { expect, expectToFit, type Page, test } from "./stand";
+import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 
 const SHOP = "/work/tea-shop";
-/**
- * The app takes the machine's own font, and Linux's is wider than a Mac's. What is about room is tried with
- * a wide one, so that it holds on both: Verdana and DejaVu Sans are about as wide as each other.
- */
-const WIDE_FONT = 'body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }';
 const TEXT = { Small: 1, Normal: 1.1, Large: 1.25, Larger: 1.4 };
 const SPACING = {
   desktop: { Tight: 1, Normal: 1.35, Roomy: 1.75 },
@@ -16,6 +11,32 @@ const SPACING = {
 
 const tab = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name });
+
+/** The names of the text sizes, and the pixels of each at factor 1. */
+const NAMED_TEXT = {
+  nav: 11,
+  small: 12,
+  detail: 13,
+  body: 15,
+  heading: 16,
+  title: 17,
+  lead: 18,
+  display: 22,
+  code: 20,
+};
+
+/** The pixels that each name comes to. */
+const named = (page: Page) =>
+  page.evaluate((names) => {
+    const probe = document.body.appendChild(document.createElement("span"));
+    const sizes = names.map((name) => {
+      // A name that is gone leaves this size, which is none of them.
+      probe.style.fontSize = `var(--text-${name}, 1px)`;
+      return [name, Number.parseFloat(getComputedStyle(probe).fontSize)] as const;
+    });
+    probe.remove();
+    return Object.fromEntries(sizes);
+  }, Object.keys(NAMED_TEXT));
 
 /** The pixels that a property of the first such part comes to. */
 const px = (page: Page, selector: string, property: string) =>
@@ -30,8 +51,9 @@ const px = (page: Page, selector: string, property: string) =>
 /** Several kinds of text and several distances on the settings page, in pixels. */
 async function measure(page: Page) {
   const text = {
-    title: await px(page, ".page-head h1", "font-size"),
-    heading: await px(page, "#settings-look", "font-size"),
+    ...(await named(page)),
+    pageTitle: await px(page, ".page-head h1", "font-size"),
+    groupTitle: await px(page, "#settings-look", "font-size"),
     words: await px(page, ".settings-group .quiet", "font-size"),
     section: await px(page, ".sections a", "font-size"),
     step: await px(page, ".look-steps .chip", "font-size"),
@@ -50,9 +72,17 @@ async function measure(page: Page) {
   return { text: { ...text, hint }, distances: { ...distances, field } };
 }
 
-/** The same at factor 1, which is how the app was before there was a choice. */
+/** The same at factor 1. */
 const TODAY = {
-  text: { title: 17, heading: 17, words: 15, section: 11, step: 13, hint: 13 },
+  text: {
+    ...NAMED_TEXT,
+    pageTitle: 17,
+    groupTitle: 17,
+    words: 15,
+    section: 11,
+    step: 13,
+    hint: 13,
+  },
   distances: { page: 20, group: 20, bar: 4, step: 10, field: 14 },
 };
 

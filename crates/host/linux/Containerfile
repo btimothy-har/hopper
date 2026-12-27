@@ -1,0 +1,61 @@
+# The Linux that `make linux` tests in, from a Mac: what CI's job for Linux has on a machine of GitHub's. It holds no
+# part of the repository but the pin of the core. `scripts/linux.sh` builds it, with the folder above as its context,
+# and names it after what went into it, so a change here or to a version builds it anew.
+FROM docker.io/library/debian:trixie-slim
+
+# The versions that the repository says, handed in by the script.
+ARG RUST_VERSION
+ARG PNPM_VERSION
+# Debian's git is older than the recording tests need, so it is built from source.
+ARG GIT_VERSION=2.56.1
+ARG NODE_VERSION=26.15.1
+
+ENV RUSTUP_HOME=/opt/rust/rustup CARGO_HOME=/opt/rust/cargo
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential ca-certificates chromium curl dbus-user-session fonts-liberation jq libpam-systemd lsof perl \
+      procps systemd systemd-sysv xz-utils zlib1g-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+# Each download is checked against the sums that stand beside it.
+RUN set -eu; mkdir /tmp/git; cd /tmp/git; \
+    from=https://mirrors.edge.kernel.org/pub/software/scm/git; \
+    curl -fsSLO "$from/git-$GIT_VERSION.tar.xz"; \
+    curl -fsSL "$from/sha256sums.asc" | grep " git-$GIT_VERSION.tar.xz\$" | sha256sum -c; \
+    tar -xJf "git-$GIT_VERSION.tar.xz"; \
+    make -C "git-$GIT_VERSION" -j"$(nproc)" prefix=/usr/local \
+      NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 NO_OPENSSL=1 NO_PERL=1 NO_PYTHON=1 NO_RUST=1 NO_TCLTK=1 install >/dev/null; \
+    rm -rf /tmp/git
+
+RUN set -eu; mkdir /tmp/node; cd /tmp/node; \
+    case $(uname -m) in aarch64) arch=arm64 ;; *) arch=x64 ;; esac; \
+    file=node-v$NODE_VERSION-linux-$arch.tar.xz; from=https://nodejs.org/dist/v$NODE_VERSION; \
+    curl -fsSLO "$from/$file"; \
+    curl -fsSL "$from/SHASUMS256.txt" | grep " $file\$" | sha256sum -c; \
+    mkdir /opt/node; tar -xJf "$file" -C /opt/node --strip-components=1; \
+    PATH=/opt/node/bin:$PATH npm install --global --no-audit --no-fund "pnpm@$PNPM_VERSION"; \
+    rm -rf /tmp/node /root/.npm
+
+RUN set -eu; cd /tmp; \
+    from=https://static.rust-lang.org/rustup/dist/$(uname -m)-unknown-linux-gnu; \
+    curl -fsSLO "$from/rustup-init"; \
+    curl -fsSL "$from/rustup-init.sha256" | sed 's/\*.*/rustup-init/; s/ rustup-init/  rustup-init/' | sha256sum -c; \
+    chmod +x rustup-init; \
+    ./rustup-init -y --no-modify-path --profile minimal --default-toolchain "$RUST_VERSION" -c clippy -c rustfmt; \
+    rm rustup-init
+
+# The pinned core, outside of the folders that a login shell has on its `PATH`, as on a machine of GitHub's.
+COPY pinned /tmp/pinned
+RUN set -eu; HOME=/tmp/core /tmp/pinned/install.sh; \
+    install -D /tmp/core/.local/bin/herdr-core /opt/core/bin/herdr-core; \
+    rm -rf /tmp/core /tmp/pinned
+
+# The tests run as somebody who is not root, has services of their own, and keeps what was downloaded in /cache.
+RUN useradd --create-home --uid 1000 tester \
+ && mkdir -p /var/lib/systemd/linger /work /cache \
+ && touch /var/lib/systemd/linger/tester \
+ && chown tester: /work /cache
+
+ENV PATH=/opt/rust/cargo/bin:/opt/node/bin:/opt/core/bin:/usr/local/bin:/usr/bin:/bin \
+    HOPPER_TEST_CORE=/opt/core/bin/herdr-core

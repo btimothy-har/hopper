@@ -1,5 +1,6 @@
 //! What a server started ends when the server is killed.
 
+use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
 use std::fs;
 use std::path::Path;
@@ -47,8 +48,8 @@ fn the_one_that_is_killed() {
 
 #[test]
 fn a_killed_server_takes_its_programs_along() {
-    let folder = std::env::temp_dir().join(format!("hopper-ends-{}", std::process::id()));
-    fs::create_dir_all(&folder).expect("a folder");
+    let temporary = PrivateFolder::new().expect("a folder");
+    let folder = temporary.path().to_owned();
     let mut server = Command::new(std::env::current_exe().expect("this test"))
         .args(["--exact", "the_one_that_is_killed"])
         .env(FOLDER, &folder)
@@ -64,7 +65,6 @@ fn a_killed_server_takes_its_programs_along() {
     server.kill().expect("kill");
     server.wait().expect("wait");
     until("the end of both", || !pids.iter().any(|pid| runs(pid)));
-    fs::remove_dir_all(&folder).expect("clean up");
 }
 
 #[test]

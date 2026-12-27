@@ -1,4 +1,4 @@
-.PHONY: check check-rust check-web layout fmt lint test test-side-by-side web adapter engines wire build release
+.PHONY: check check-rust check-web layout fmt lint test test-side-by-side web adapter engines wire build release linux linux-clean
 
 # What CI runs on Linux, in a job for each half.
 check: check-rust check-web
@@ -43,6 +43,14 @@ build:
 # The release file for this machine, in target/release-files. Uploads nothing.
 release:
 	./scripts/release.sh
+
+# What CI runs on Linux, in a container, from a Mac. It needs podman. AGENTS.md says when to use it.
+linux:
+	./scripts/linux.sh
+
+# Removes what `make linux` keeps.
+linux-clean:
+	./scripts/linux.sh clean
 
 # Writes the examples that the web app checks its types against. Run it after changing crates/protocol.
 wire:

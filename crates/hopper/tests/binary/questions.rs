@@ -8,8 +8,8 @@ use std::time::Duration;
 /// Both keep their question in a folder below the same one, for as long as it takes to answer.
 #[test]
 fn two_engines_answer_at_the_same_time() {
-    let folder = std::env::temp_dir().join(format!("hopper-questions-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).expect("a folder");
+    let temporary = hopper_host::PrivateFolder::new().expect("a folder");
+    let folder = temporary.path().to_owned();
     let program = folder.join("engine");
     // Written by another process: Linux runs no file that is open for writing, and a program that another test starts
     // at that moment would hold it open.
@@ -42,7 +42,6 @@ fn two_engines_answer_at_the_same_time() {
         let second = scope.spawn(|| ask(&second));
         [first, second].map(|asked| asked.join().expect("an answer"))
     });
-    std::fs::remove_dir_all(&folder).expect("the folder");
     for why in said {
         assert!(why.ends_with("exit code 9"), "{why}");
     }

@@ -14,8 +14,9 @@ use hopper_server::now;
 use hopper_store::{NewToken, Store};
 use serde_json::{Value, json};
 use std::io::Write;
-use std::net::TcpListener;
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// A worksite with a floor, a job named swift, and ticket 1 in the queue.
@@ -58,12 +59,7 @@ fn operator() -> AgentId {
 
 impl Crew {
     fn new() -> Self {
-        // A session keeps the address it was started with, so the server has to come back at the same one.
-        let port = TcpListener::bind("127.0.0.1:0")
-            .and_then(|taken| taken.local_addr())
-            .expect("a free port")
-            .port();
-        let home = Home::with(&format!(r#"{{"port": {port}}}"#));
+        let home = Home::new();
         let server = home.serve();
         let repository = empty_repository(&home);
         server.post("/api/v1/worksites", &json!({"key": repository}));
@@ -119,6 +115,11 @@ impl Crew {
 
     /// Starts the engine for the run that was recorded last.
     fn launch(&self, server: &Server, session: &SessionId) -> Engineer {
+        self.launch_at(&server.host, session)
+    }
+
+    /// The same for an engine that is to reach its server at another address.
+    fn launch_at(&self, host: &str, session: &SessionId) -> Engineer {
         std::fs::create_dir_all(self.home.path("talks")).expect("a folder");
         let resume = self.store().last_talk(&operator()).expect("look");
         let launch = Launch {
@@ -127,7 +128,7 @@ impl Crew {
             cwd: self.home.path(""),
             files: self.home.path("files"),
             resume: resume.map(|last| Reference(last.reference)),
-            server: format!("http://{}", server.host),
+            server: format!("http://{host}"),
             key: Key::new(self.secret()),
             models: hopper_engine::Models::default(),
         };
@@ -187,6 +188,48 @@ impl Crew {
         let text = result["text"].as_str().expect("a text").to_owned();
         (result["failed"] == false, text)
     }
+}
+
+/// An address that stays while servers come and go behind it, since a session keeps the one it was started with. A
+/// server that stops lets its port go, and anything may take it before the next one asks for it.
+struct Door {
+    host: String,
+    behind: Arc<Mutex<String>>,
+}
+
+impl Door {
+    fn to(server: &Server) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let host = listener.local_addr().expect("its address").to_string();
+        let behind = Arc::new(Mutex::new(server.host.clone()));
+        let asked = Arc::clone(&behind);
+        std::thread::spawn(move || {
+            for caller in listener.incoming().flatten() {
+                let host = asked.lock().expect("the address").clone();
+                // With no server there, the caller is hung up on.
+                if let Ok(server) = TcpStream::connect(host) {
+                    join(&caller, &server);
+                    join(&server, &caller);
+                }
+            }
+        });
+        Self { host, behind }
+    }
+
+    /// Leads to this server from now on.
+    fn leads_to(&self, server: &Server) {
+        *self.behind.lock().expect("the address") = server.host.clone();
+    }
+}
+
+/// Carries what one side says to the other, until it has said all.
+fn join(from: &TcpStream, to: &TcpStream) {
+    let mut from = from.try_clone().expect("a second hold");
+    let mut to = to.try_clone().expect("a second hold");
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut from, &mut to);
+        let _ = to.shutdown(Shutdown::Write);
+    });
 }
 
 /// The conversation of the operator's direct line.
@@ -287,7 +330,8 @@ fn a_server_that_dies_doubles_nothing() {
     let run = crew.enlist(&operator());
     let mut server = crew.home.serve();
     let line = line(&server);
-    let _agent = crew.launch(&server, &run);
+    let door = Door::to(&server);
+    let _agent = crew.launch_at(&door.host, &run);
     for n in 0..4 {
         let words = format!("answer {n}");
         let post = say(
@@ -298,6 +342,7 @@ fn a_server_that_dies_doubles_nothing() {
         std::thread::sleep(Duration::from_millis(n * 10));
         server.kill();
         server = crew.home.serve();
+        door.leads_to(&server);
         crew.says(&words);
         progress(&server, line, post, "taken");
         assert_eq!(crew.heard(&words), 1, "{words}");

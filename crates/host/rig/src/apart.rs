@@ -33,6 +33,21 @@ impl Apart {
     ///
     /// Panics when something leads out of them, or when one is not where tests have their folders.
     pub fn new(folders: &[&Path], home: &Path, env: &[(String, String)]) -> Self {
+        let apart = Self::unmade(folders, home, env);
+        for (name, place) in &apart.vars {
+            if (is_place(name) && name != "HC_SOCKET") || name == "TMPDIR" {
+                std::fs::create_dir_all(place).expect("a folder");
+            }
+        }
+        apart
+    }
+
+    /// The same, checked in the same way, but nothing is made: for `Keeper::making`, whose script makes the home.
+    #[allow(
+        dead_code,
+        reason = "crates/host's tests take this file too, and make their folders first"
+    )]
+    pub fn unmade(folders: &[&Path], home: &Path, env: &[(String, String)]) -> Self {
         for folder in folders {
             assert!(
                 is_a_tests(folder),
@@ -62,13 +77,7 @@ impl Apart {
         // An engine's folder for temporary files is not where a test's agents may write.
         vars.insert("TMPDIR".to_owned(), temporary);
         let folders = folders.iter().map(|&folder| folder.to_owned()).collect();
-        let apart = Self { folders, vars }.checked();
-        for (name, place) in &apart.vars {
-            if (is_place(name) && name != "HC_SOCKET") || name == "TMPDIR" {
-                std::fs::create_dir_all(place).expect("a folder");
-            }
-        }
-        apart
+        Self { folders, vars }.checked()
     }
 
     /// For a test that needs the login service. On Linux that is reached in the person's own folder for sockets, where

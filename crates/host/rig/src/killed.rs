@@ -1,7 +1,7 @@
 //! What a test started ends when the test is killed, which leaves it no time to clean up.
 
 use crate::upgrade::{domain, has_service};
-use crate::{Binary, Rig, has_core, kill, until};
+use crate::{Binary, Rig, has_core, is_running, kill, kill_by, until, with_descendants};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -11,34 +11,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const FOLDER: &str = "HOPPER_TEST_FOLDER";
-
-/// These processes and all that they started, with everything that those started.
-fn with_descendants(mut pids: Vec<u32>) -> Vec<u32> {
-    let out = Command::new("ps").args(["-axo", "pid=,ppid="]).output();
-    let out = String::from_utf8(out.expect("run ps").stdout).expect("text");
-    let all: Vec<(u32, u32)> = out
-        .lines()
-        .map(|line| {
-            let mut ids = line.split_whitespace().map(|id| id.parse().expect("an id"));
-            (ids.next().expect("a pid"), ids.next().expect("a parent"))
-        })
-        .collect();
-    let mut next = 0;
-    while let Some(&parent) = pids.get(next) {
-        let children = all.iter().filter(|(_, its)| *its == parent);
-        pids.extend(children.map(|(pid, _)| pid));
-        next += 1;
-    }
-    pids
-}
-
-fn runs(pid: u32) -> bool {
-    let out = Command::new("ps")
-        .args(["-o", "stat=", "-p", &pid.to_string()])
-        .output()
-        .expect("run ps");
-    out.status.success() && !out.stdout.starts_with(b"Z")
-}
 
 /// A run that is to be killed is in a process group of its own, so nobody who ends its test ends it too. That test holds
 /// the other end of the input, which closes with it.
@@ -111,7 +83,7 @@ fn a_killed_run_leaves_no_process_and_no_folder() {
     let started = started(&mut run, &folder);
     let pids: Vec<u32> = serde_json::from_value(started["pids"].clone()).expect("pids");
     // The core, what holds its terminals, the agent's program in one of them, its engine, and the server.
-    assert!(pids.len() >= 5 && pids.iter().all(|pid| runs(*pid)));
+    assert!(pids.len() >= 5 && pids.iter().all(|pid| is_running(*pid)));
 
     // Some end the process group, and others every descendant.
     let descendants = with_descendants(vec![run.id()]);
@@ -128,7 +100,7 @@ fn a_killed_run_leaves_no_process_and_no_folder() {
     let (mut left, mut kept) = (pids, folders);
     while !(left.is_empty() && kept.is_empty()) && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(100));
-        left.retain(|pid| runs(*pid));
+        left.retain(|pid| is_running(*pid));
         kept.retain(|path| Path::new(path).exists());
     }
     // A failure leaves nothing behind either.
@@ -139,6 +111,41 @@ fn a_killed_run_leaves_no_process_and_no_folder() {
     assert_eq!((left, kept), (vec![], vec![]), "what the run left");
 }
 
+/// What comes of it is killed by some. Nothing here is.
+#[test]
+fn only_what_is_below_a_process_of_the_tests_own_is_listed() {
+    // `launchd`, or `init`, is 1 and the parent of all, and 0 is its parent.
+    for id in [0, 1] {
+        let listed = std::panic::catch_unwind(|| with_descendants(vec![std::process::id(), id]));
+        assert!(listed.is_err(), "{id} was walked");
+    }
+    let own = std::process::id();
+    assert!(with_descendants(vec![own]).contains(&own));
+}
+
+/// The signals go to a stand-in that only writes them down.
+#[test]
+fn only_a_process_of_the_tests_own_is_signalled() {
+    let own = std::process::id();
+    let mut sent = Vec::new();
+    // As `kill` reads it, the last one is -1: every process there is.
+    for id in [0, 1, u32::MAX] {
+        let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            kill_by(&[own, id], |name, pid| {
+                sent.push((name.to_owned(), pid));
+                true
+            });
+        }));
+        assert!(asked.is_err(), "{id} was taken");
+        assert_eq!(sent, [], "before {id} was refused");
+    }
+    kill_by(&[own], |name, pid| {
+        sent.push((name.to_owned(), pid));
+        true
+    });
+    assert_eq!(sent, [("-9".to_owned(), own)]);
+}
+
 /// Looks whether the core still runs when an engine's folder would go.
 struct Kept {
     core: AtomicU32,
@@ -147,7 +154,7 @@ struct Kept {
 
 impl Drop for Kept {
     fn drop(&mut self) {
-        *self.ran.lock().expect("nobody failed") = Some(runs(*self.core.get_mut()));
+        *self.ran.lock().expect("nobody failed") = Some(is_running(*self.core.get_mut()));
     }
 }
 
@@ -195,7 +202,7 @@ fn a_test_that_ends_while_its_core_restarts_leaves_nothing_that_starts_it_again(
         restart.wait().expect("wait");
         drop(rig);
 
-        let left: Vec<u32> = pids.into_iter().filter(|pid| runs(*pid)).collect();
+        let left: Vec<u32> = pids.into_iter().filter(|pid| is_running(*pid)).collect();
         // A failure leaves nothing behind either.
         if !left.is_empty() {
             kill(&left);
@@ -276,13 +283,13 @@ fn a_run_that_is_killed_alone_leaves_nothing_of_what_it_installs() {
             while !is_over(pids) && Instant::now() < end {
                 service = service_in(&homes[0]).or(service.take());
                 std::thread::sleep(Duration::from_millis(20));
-                pids.retain(|pid| runs(*pid));
+                pids.retain(|pid| is_running(*pid));
             }
             service.clone()
         };
         let are_gone = |_: &[u32]| !folders.iter().any(|path| path.exists());
         look(&mut pids, &are_gone);
-        pids.retain(|pid| runs(*pid));
+        pids.retain(|pid| is_running(*pid));
         let still_run = pids.clone();
         // A failure leaves nothing behind either.
         let service = look(&mut pids, &<[u32]>::is_empty);

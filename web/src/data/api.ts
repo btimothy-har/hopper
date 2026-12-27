@@ -7,6 +7,7 @@ import type {
   AssignResponse,
   AssignTicket,
   Attachment,
+  BlueprintsResponse,
   Change,
   Conversation,
   ConversationsResponse,
@@ -185,6 +186,12 @@ export const queries = {
       change.type === "agent_changed"
         ? change.agent_id === id
         : aboutTickets(change) && within(held.worksite, change),
+  }),
+
+  /** The blueprints of one Job, also those that are over. */
+  blueprints: (agent: AgentId): Query<BlueprintsResponse> => ({
+    path: withQuery("/api/v1/blueprints", { agent, over: true }),
+    touchedBy: (change) => change.type === "blueprint_changed",
   }),
 
   scratchpad: (id: AgentId, worksite: WorksiteKey): Query<EntriesResponse> => ({

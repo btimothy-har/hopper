@@ -619,15 +619,22 @@ export interface Step extends NewStep {
   /** Something was done that no Checker has seen. */
   look_due: boolean;
   items: BlueprintItem[];
-  /** Every check of it that came to an end, the oldest first. One that failed is among them. */
+  /** Every run of a check of it, the oldest first. One that failed is among them, and one that was cut off. */
   checks: Check[];
   ended: StepEnded | null;
 }
 
+/** One run of a check. A check that a restarted server runs again has a run for each time, with the same number. */
 export interface Check {
   number: number;
   /** One entry for each model that worked on it. None when the engine did not say. */
   used: Used[];
+  /** Null for a check from before times were kept. */
+  started_at: Millis | null;
+  /** Null while it runs, and for a run that was cut off. */
+  ended_at: Millis | null;
+  /** How long it was allowed to take, in milliseconds. */
+  limit_ms: number | null;
 }
 
 /** The tokens that one model read and wrote. */

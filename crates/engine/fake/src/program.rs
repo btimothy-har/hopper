@@ -114,17 +114,19 @@ fn converse(folder: &Path, resume: Option<String>, server: Server) -> io::Result
     std::fs::create_dir_all(folder)?;
     let transcript = OpenOptions::new().create(true).append(true).open(&path)?;
     let conversation = Reference(path.display().to_string());
+    // It listens before it asks for anything, because its terminal may go while the server is out of reach.
+    let (sender, events) = channel();
+    let keys = sender.clone();
+    thread::spawn(move || listen(&keys));
     let Ok(brief) = server.ask(wire::SESSION, &Opened { conversation }) else {
         return Ok(Ended);
     };
 
-    let (sender, events) = channel();
     let holding = Arc::new(Mutex::new(Vec::new()));
     let ended = {
-        let (server, sender, holding) = (server.clone(), sender.clone(), Arc::clone(&holding));
+        let (server, holding) = (server.clone(), Arc::clone(&holding));
         thread::spawn(move || fetch(&server, &path, &holding, &sender))
     };
-    thread::spawn(move || listen(&sender));
     let mut agent = Agent {
         server,
         events,
@@ -195,6 +197,9 @@ fn fetch(server: &Server, transcript: &Path, holding: &Mutex<Vec<Mark>>, sender:
 }
 
 /// Turns keys into lines and escapes. A line comes whole, and an escape that starts another key is not one.
+///
+/// Ends the program when the input does: its terminal is gone then. Every other thread may be asking a server that never
+/// answers again, and without a controlling terminal no signal says so.
 fn listen(sender: &Sender<Event>) {
     let (mut line, mut buffer) = (Vec::new(), [0; 1024]);
     while let Ok(read @ 1..) = io::stdin().read(&mut buffer) {
@@ -215,6 +220,7 @@ fn listen(sender: &Sender<Event>) {
             }
         }
     }
+    std::process::exit(0);
 }
 
 /// Says what it is doing in the way that the host understands.
