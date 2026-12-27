@@ -19,7 +19,7 @@ refuse() {
 }
 
 # People may write about anything in these. A lock file is full of hashes, which can spell any short word. Prompts are Markdown too, and they get no such freedom.
-prose=(':!web/pnpm-lock.yaml' ':!docs/' ':(exclude,glob)**/README.md' ':!AGENTS.md' ':!scripts/check-layout.sh')
+prose=(':!web/pnpm-lock.yaml' ':!docs/' ':!references/' ':(exclude,glob)**/README.md' ':!AGENTS.md' ':!scripts/check-layout.sh')
 
 # The binary links every engine, and so do a few of its examples and tests.
 links_claude_code=(Cargo.lock crates/hopper/Cargo.toml crates/hopper/src/main.rs

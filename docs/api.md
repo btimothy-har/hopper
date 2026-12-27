@@ -82,7 +82,10 @@ A worksite starts with one channel, `general`, which cannot be archived.
 - `version` in a change is the one from the answer that the person looked at. When the file is another one by now, the
   change is refused with `409`: read it again and show what is new.
 - A map in a change replaces the whole one. What a change leaves out stays.
-- `setup`, `port` and `hosts` are changed only in the file. A change that names one is refused.
+- `port` and `hosts` are changed only in the file. A change that names one is refused.
+- `setup` has a shell command by worksite. As any map it replaces the whole one, so a worksite that is left out has no
+  command. A command that is new or changed is refused when it is blank or holds a NUL character; one that the file has
+  already is taken as it is.
 - `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
   `job_default`, `job_low`, `checker`, `summary` and `subagents`. `worksite_models` has the same for a worksite, and
   what is `null` there comes from `models`. What is `null` in both of them `job_high` and `job_low` take from
