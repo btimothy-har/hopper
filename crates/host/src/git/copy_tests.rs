@@ -1,6 +1,7 @@
 use super::*;
 use crate::Random;
 use crate::git::NETWORK_TIMEOUT;
+use crate::git::fetch::start_point;
 use crate::git::locks::{is_fetching, with_fetch_lock};
 use crate::git::test_support::{make_copy, *};
 use crate::git::{Checkout, floor_folder, has_remote, remove_copy};
@@ -9,7 +10,7 @@ use hopper_domain::FloorId;
 use hopper_domain::fleet::Known;
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Barrier, Mutex, mpsc};
 use std::thread;
 use std::time::Instant;
@@ -289,7 +290,7 @@ fn a_start_that_waited_for_another_does_not_ask_again_when_its_time_is_over() {
             let (has_it, waits) = mpsc::channel();
             let (main, late) = (&s.main_dir, &late);
             scope.spawn(move || {
-                with_fetch_lock(main, || {
+                with_fetch_lock(main, |_| {
                     has_it.send(()).unwrap();
                     thread::sleep(Duration::from_millis(100));
                     late.store(true, Ordering::SeqCst);
@@ -308,6 +309,86 @@ fn a_start_that_waited_for_another_does_not_ask_again_when_its_time_is_over() {
     let calls = tries.git_calls();
     let fetches = calls.iter().filter(|call| call.contains(&"fetch".into()));
     assert_eq!(fetches.count(), 1);
+}
+
+#[test]
+fn a_remote_that_comes_back_after_the_last_pause_is_not_missed() {
+    let s = Scratch::new("last-moment");
+    let newest = commit_file(&s.peer, "b.txt", "two");
+    run_git(&s.peer, &["push", "-q", "origin", "main"]);
+    let away = s.root.join("away");
+    // The first question whether it is there at all comes after the last try.
+    let git = Intercept::new(|_, args, _| {
+        if args.contains(&"ls-remote") && away.exists() {
+            fs::rename(&away, &s.origin).unwrap();
+        }
+        None
+    });
+    let ctx = s.ctx(&git);
+    fs::rename(&s.origin, &away).unwrap();
+    let (floor, of_floor) = floor_folder(&ctx, &s.main_dir, &FloorId::mint(7)).unwrap();
+    let back = ["update-ref", "refs/remotes/origin/main", "main"];
+    run_git(&s.main_dir, &back);
+    fs::rename(&s.origin, &away).unwrap();
+    let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
+    let (copy, of_job) = made.unwrap();
+    for (folder, unreached) in [(floor, of_floor), (copy.path, of_job)] {
+        assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), newest);
+        assert_eq!(unreached, None);
+    }
+}
+
+#[test]
+fn what_another_start_fetched_meanwhile_is_new_enough_when_the_time_is_over() {
+    let s = Scratch::new("meanwhile");
+    let newest = commit_file(&s.peer, "b.txt", "two");
+    run_git(&s.peer, &["push", "-q", "origin", "main"]);
+    let away = s.root.join("away");
+    fs::rename(&s.origin, &away).unwrap();
+    let (begun, seconds) = (Instant::now(), AtomicU64::new(0));
+    let clock = || begun + Duration::from_secs(seconds.load(Ordering::SeqCst));
+    let pause = |_| {
+        fs::rename(&away, &s.origin).unwrap();
+        seconds.store(10, Ordering::SeqCst);
+        let other = Context {
+            clock: &clock,
+            ..s.ctx(&SandboxRunner)
+        };
+        start_point(&other, &s.repository("alpha")).unwrap();
+        fs::rename(&s.origin, &away).unwrap();
+        seconds.store(17, Ordering::SeqCst);
+    };
+    let ctx = Context {
+        pause: &pause,
+        clock: &clock,
+        ..s.ctx(&SandboxRunner)
+    };
+    let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
+    let (copy, unreached) = made.unwrap();
+    assert_eq!(run_git(&copy.path, &["rev-parse", "HEAD"]), newest);
+    assert_eq!(unreached, None);
+}
+
+#[test]
+fn without_a_record_of_the_default_branch_only_the_one_that_was_fetched_counts() {
+    let s = Scratch::new("no-record");
+    run_git(&s.main_dir, &["remote", "set-head", "origin", "-d"]);
+    run_git(&s.main_dir, &["branch", "-m", "main", "topic"]);
+    let known = run_git(&s.main_dir, &["rev-parse", "HEAD"]);
+    fs::rename(&s.origin, s.root.join("away")).unwrap();
+    let expected = (known, unreached(&s, Known::Fetched));
+    assert_eq!(starts(&s, &|_| {}), [expected.clone(), expected]);
+
+    let trunk = ["update-ref", "refs/remotes/origin/trunk", "HEAD"];
+    run_git(&s.main_dir, &trunk);
+    let ctx = s.ctx(&SandboxRunner);
+    let why = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
+    assert!(
+        why.starts_with("git could not fetch from origin: "),
+        "{why}"
+    );
+    let floor = floor_folder(&ctx, &s.main_dir, &FloorId::mint(8));
+    assert_eq!(floor.unwrap_err().message, why);
 }
 
 #[test]

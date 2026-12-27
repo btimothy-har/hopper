@@ -1,5 +1,5 @@
 use super::branches::ask;
-use super::locks::with_fetch_lock;
+use super::locks::{LastFetch, with_fetch_lock};
 use super::{ANSWERS_WITHIN, Context, Git, GitError, NETWORK_TIMEOUT, Repository, first_line};
 use crate::run::CommandOutput;
 use hopper_domain::fleet::{Known, Unreached, ask_again_after, may_ask_again};
@@ -79,38 +79,54 @@ pub(super) fn start_of_floor(
 }
 
 fn patient_start(ctx: &Context<'_>, repository: &Repository) -> Result<Start, Unfetched> {
+    let git = Git {
+        ctx,
+        dir: &repository.main,
+    };
+    let is_known = |base| Start {
+        base,
+        unreached: None,
+    };
     let mut first = None;
     let mut tries = 0;
     let mut said = String::new();
+    // Whether the remote answered when all tries were over, so that one more is worth it.
+    let mut is_back = false;
     loop {
         // The time counts from when it is this one's turn, and is looked at again then: a fetch before it may hang.
-        let found = with_fetch_lock(&repository.main, || {
+        let turn = with_fetch_lock(&repository.main, |last| {
             let first = *first.get_or_insert_with(ctx.clock);
-            may_ask_again((ctx.clock)() - first).then(|| newest(ctx, repository))
-        });
-        match found {
-            Some(Ok(base)) => {
-                let unreached = None;
-                return Ok(Start { base, unreached });
+            // Somebody else reached the remote meanwhile, which is as good.
+            if let Some(last) = last.as_ref().filter(|last| last.at > first) {
+                return Some(Ok(last.branch.clone()));
             }
+            let is_in_time = may_ask_again((ctx.clock)() - first);
+            is_in_time.then(|| newest(ctx, repository, last))
+        });
+        match turn {
+            Some(Ok(base)) => return Ok(is_known(base)),
             Some(Err(Unfetched::NoAnswer(why))) => said = why,
             Some(Err(refused)) => return Err(refused),
             None => break,
+        }
+        if is_back {
+            // It answers and cannot be fetched from: something here is wrong, and will be tomorrow too.
+            if answers(&git) {
+                return Err(not_fetched(repository, &said).into());
+            }
+            break;
         }
         tries += 1;
         let since_first = first.map_or(Duration::ZERO, |first| (ctx.clock)() - first);
         match ask_again_after(tries, since_first) {
             Some(pause) => (ctx.pause)(pause),
-            None => break,
+            None => {
+                is_back = may_ask_again(since_first) && answers(&git);
+                if !is_back {
+                    break;
+                }
+            }
         }
-    }
-    let git = Git {
-        ctx,
-        dir: &repository.main,
-    };
-    // Then something here keeps git from fetching, and it would tomorrow too. Somebody has to hear of that.
-    if answers(&git) {
-        return Err(not_fetched(repository, &said).into());
     }
     let Some((base, from)) = known_here(&git) else {
         return Err(Unfetched::NoAnswer(said));
@@ -126,20 +142,29 @@ fn patient_start(ctx: &Context<'_>, repository: &Repository) -> Result<Start, Un
 /// The newest default branch: the remote's, fetched now, or local `main` or `master` when the repository has no remote
 /// called `origin`. The remote is asked once.
 pub(super) fn start_point(ctx: &Context<'_>, repository: &Repository) -> Result<String, GitError> {
-    with_fetch_lock(&repository.main, || newest(ctx, repository))
+    with_fetch_lock(&repository.main, |last| newest(ctx, repository, last))
         .map_err(|error| error.into_error(repository))
 }
 
 /// Only for whoever holds the fetch lock.
-fn newest(ctx: &Context<'_>, repository: &Repository) -> Result<String, Unfetched> {
+fn newest(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    last: &mut Option<LastFetch>,
+) -> Result<String, Unfetched> {
     let git = Git {
         ctx,
         dir: &repository.main,
     };
-    match has_remote(ctx, repository)? {
-        true => fetched_default_branch(&git, repository),
-        false => Ok(local_default_branch(&git, repository)?),
+    if !has_remote(ctx, repository)? {
+        return Ok(local_default_branch(&git, repository)?);
     }
+    let branch = fetched_default_branch(&git, repository)?;
+    *last = Some(LastFetch {
+        at: (ctx.clock)(),
+        branch: branch.clone(),
+    });
+    Ok(branch)
 }
 
 /// The same, but from what was fetched last when the remote cannot be asked now.
@@ -160,19 +185,23 @@ pub(super) fn known_start_point(
 
 /// What work can start from without the remote.
 fn known_here(git: &Git<'_>) -> Option<(String, Known)> {
-    if let Some(fetched) = known_default_branch(git) {
-        return Some((fetched, Known::Fetched));
+    if let Some(name) = recorded_default_branch(git).map(|name| fetched(&name))
+        && exists(git, &name)
+    {
+        return Some((name, Known::Fetched));
+    }
+    // A remote that was added by hand may have no record of its default branch. With several, nobody can say which.
+    let all = ["for-each-ref", "--format=%(refname)", "refs/remotes/origin"];
+    let all = ask(git, &all).ok()?;
+    let mut all = all.lines().filter(|name| !name.ends_with("/HEAD"));
+    match (all.next(), all.next()) {
+        (Some(only), None) => return Some((only.to_owned(), Known::Fetched)),
+        (Some(_), Some(_)) => return None,
+        (None, _) => {}
     }
     let local = local_branch(git)?;
     let name = local.trim_start_matches("refs/heads/").to_owned();
     Some((local, Known::Local(name)))
-}
-
-/// What was fetched last of the remote's default branch. A remote that was added by hand has no record of which that is.
-fn known_default_branch(git: &Git<'_>) -> Option<String> {
-    let usual = ["main", "master"].map(str::to_owned);
-    let mut names = recorded_default_branch(git).into_iter().chain(usual);
-    names.find_map(|name| Some(fetched(&name)).filter(|name| exists(git, name)))
 }
 
 fn fetched(branch: &str) -> String {
