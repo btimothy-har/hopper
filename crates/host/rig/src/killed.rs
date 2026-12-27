@@ -111,6 +111,18 @@ fn a_killed_run_leaves_no_process_and_no_folder() {
     assert_eq!((left, kept), (vec![], vec![]), "what the run left");
 }
 
+/// What comes of it is killed by some. Nothing here is.
+#[test]
+fn only_what_is_below_a_process_of_the_tests_own_is_listed() {
+    // `launchd`, or `init`, is 1 and the parent of all, and 0 is its parent.
+    for id in [0, 1] {
+        let listed = std::panic::catch_unwind(|| with_descendants(vec![std::process::id(), id]));
+        assert!(listed.is_err(), "{id} was walked");
+    }
+    let own = std::process::id();
+    assert!(with_descendants(vec![own]).contains(&own));
+}
+
 /// Looks whether the core still runs when an engine's folder would go.
 struct Kept {
     core: AtomicU32,

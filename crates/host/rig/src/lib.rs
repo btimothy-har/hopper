@@ -383,8 +383,13 @@ pub fn lasting_programs_in(folder: &Path) -> Vec<u32> {
     })
 }
 
-/// These processes and all that they started, with everything that those started.
+/// These processes and all that they started, with everything that those started. Refuses 0 and 1: from either, the walk
+/// goes over the whole machine, and what it lists gets killed.
 pub fn with_descendants(mut pids: Vec<u32>) -> Vec<u32> {
+    assert!(
+        pids.iter().all(|pid| *pid > 1),
+        "{pids:?} has an id that is not of a process of the test's own: give ones of programs the test started"
+    );
     let out = Command::new("ps").args(["-axo", "pid=,ppid="]).output();
     let out = String::from_utf8(out.expect("run ps").stdout).expect("text");
     let all: Vec<(u32, u32)> = out
