@@ -3,6 +3,7 @@
 use crate::text::one_line;
 use crate::tickets::words;
 use crate::{Caller, FloorId, Refusal, WorksiteKey};
+use std::fmt;
 use std::time::Duration;
 
 const MAX_NAME: usize = 40;
@@ -218,6 +219,28 @@ pub struct Unreached {
     pub from: Known,
 }
 
+impl Unreached {
+    /// What an operator is told of its new working copy.
+    pub fn told_operator(&self) -> String {
+        let Self { remote, why, from } = self;
+        format!(
+            "Your working copy may be behind: the remote `{remote}` could not be reached when it was made ({why}). It \
+             starts from {from}. Go on with your work. Before you hand it in, run `git fetch {remote}` and merge the \
+             remote's default branch into yours. If the remote is still away then, say so in your ticket."
+        )
+    }
+
+    /// What a foreman is told of its new checkout.
+    pub fn told_foreman(&self) -> String {
+        let Self { remote, why, from } = self;
+        format!(
+            "Your folder may be behind: the remote `{remote}` could not be reached when it was made ({why}). It starts \
+             from {from}, and is brought up to date between your turns once the remote answers. A Job that starts \
+             meanwhile may be behind too, and its Operator is told."
+        )
+    }
+}
+
 /// What such work starts from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Known {
@@ -225,6 +248,18 @@ pub enum Known {
     Fetched,
     /// This local branch, since nothing was ever fetched.
     Local(String),
+}
+
+impl fmt::Display for Known {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fetched => f.write_str("what was fetched last"),
+            Self::Local(name) => write!(
+                f,
+                "the local branch `{name}`, since nothing was ever fetched"
+            ),
+        }
+    }
 }
 
 /// What a checkout would lose if it followed the default branch.
@@ -338,6 +373,29 @@ mod tests {
         ] {
             assert_eq!(pause, expected, "{what}");
         }
+    }
+
+    #[test]
+    fn whoever_starts_without_the_remote_is_told_why_and_how_to_catch_up() {
+        let unreached = |from| Unreached {
+            remote: "origin".into(),
+            why: "fatal: no route".into(),
+            from,
+        };
+        assert_eq!(
+            unreached(Known::Fetched).told_operator(),
+            "Your working copy may be behind: the remote `origin` could not be reached when it was made (fatal: no \
+             route). It starts from what was fetched last. Go on with your work. Before you hand it in, run `git fetch \
+             origin` and merge the remote's default branch into yours. If the remote is still away then, say so in \
+             your ticket."
+        );
+        assert_eq!(
+            unreached(Known::Local("main".into())).told_foreman(),
+            "Your folder may be behind: the remote `origin` could not be reached when it was made (fatal: no route). \
+             It starts from the local branch `main`, since nothing was ever fetched, and is brought up to date between \
+             your turns once the remote answers. A Job that starts meanwhile may be behind too, and its Operator is \
+             told."
+        );
     }
 
     #[test]

@@ -4,7 +4,7 @@ use super::follow::STOPPING;
 use super::*;
 use crate::engines::Work;
 use hopper_domain::blueprints::{Change, NewStep, Stage, StepKind};
-use hopper_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Status, Unsaved};
+use hopper_domain::fleet::{Known, LOOK_EVERY_MS, LeftBehind, Status, Unreached, Unsaved};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::tickets::CloseReason;
 use hopper_engine::{EngineError, Once};
@@ -651,6 +651,46 @@ fn a_foremans_checkout_is_brought_up_to_date_between_its_turns() {
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(told(), 1, "it is told once");
     assert_eq!(world.memory().refreshed, [true; 3]);
+}
+
+#[test]
+fn agents_that_start_while_the_remote_is_away_run_and_are_told_once() {
+    let mut world = World::new();
+    let unreached = Unreached {
+        remote: "origin".into(),
+        why: "fatal: no route".into(),
+        from: Known::Fetched,
+    };
+    world.memory().unreached = Some(unreached.clone());
+    let (floor, job) = (world.floor(), world.job("kestrel"));
+    let told = |world: &World, agent: &AgentId| -> Vec<String> {
+        let line = world.store.agent(agent).expect("it").conversation_id;
+        let page = world.store.posts(&Caller::Human, line, None, None);
+        page.expect("posts")
+            .posts
+            .into_iter()
+            .map(|p| p.text)
+            .collect()
+    };
+    for restarts_server in [false, true] {
+        if restarts_server {
+            world.restart_server();
+        }
+        for (agent, words) in [
+            (&floor, unreached.told_foreman()),
+            (&job, unreached.told_operator()),
+        ] {
+            world.opened(agent, "talk");
+            assert_eq!(told(&world, agent), [words]);
+            let again = world.crew.restart(&Caller::Human, agent);
+            again.expect("restart");
+            world.session(agent);
+        }
+    }
+    world.memory().unreached = None;
+    let later = world.job("swift");
+    world.opened(&later, "talk");
+    assert_eq!(told(&world, &later), [""; 0]);
 }
 
 #[test]

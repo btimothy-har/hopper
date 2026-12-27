@@ -40,7 +40,7 @@ pub enum News {
     Blueprint,
     /// An operator does not go on.
     Job(Trouble),
-    /// A foreman's own checkout stays behind.
+    /// The agent's own checkout is behind, or may be.
     Folder,
     /// Something that a foreman heard of before still waits for it.
     Reminder,

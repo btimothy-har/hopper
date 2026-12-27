@@ -3,7 +3,7 @@
 use crate::conversations::{self, Audience, NewPost};
 use crate::{Result, Store, unreadable};
 use hopper_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
-use hopper_domain::fleet::LeftBehind;
+use hopper_domain::fleet::{LeftBehind, Unreached};
 use hopper_domain::{Actor, AgentId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -138,6 +138,11 @@ impl Store {
     /// Tells a foreman that its checkout stays behind.
     pub fn folder_left_behind(&self, agent: &AgentId, left: LeftBehind, now: i64) -> Result<()> {
         self.write(|tx| tell(tx, agent, News::Folder, &left.told(), now))
+    }
+
+    /// Tells a foreman that its checkout was made without the remote.
+    pub fn folder_unreached(&self, agent: &AgentId, unreached: &Unreached, now: i64) -> Result<()> {
+        self.write(|tx| tell(tx, agent, News::Folder, &unreached.told_foreman(), now))
     }
 
     /// Tells a foreman again of what waits for it.

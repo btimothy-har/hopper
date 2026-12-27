@@ -449,6 +449,39 @@ fn a_fetch_that_fails_here_while_the_remote_answers_refuses_the_job() {
 }
 
 #[test]
+fn a_fault_here_with_a_slow_remote_is_in_what_whoever_starts_is_told() {
+    let s = Scratch::new("slow-locked");
+    commit_file(&s.peer, "b.txt", "two");
+    run_git(&s.peer, &["push", "-q", "origin", "main"]);
+    let lock = s.main_dir.join(".git/refs/remotes/origin/main.lock");
+    fs::write(&lock, "").unwrap();
+    let (begun, seconds) = (Instant::now(), AtomicU64::new(0));
+    let clock = || begun + Duration::from_secs(seconds.load(Ordering::SeqCst));
+    let slow = Intercept::new(|_, args, _| {
+        if args.contains(&"fetch") {
+            seconds.fetch_add(16, Ordering::SeqCst);
+        }
+        None
+    });
+    let ctx = Context {
+        clock: &clock,
+        ..s.ctx(&slow)
+    };
+    let of_floor = floor_folder(&ctx, &s.main_dir, &FloorId::mint(7))
+        .unwrap()
+        .1;
+    let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
+    let of_job = made.unwrap().1;
+    for told in [
+        of_floor.expect("it is told").told_foreman(),
+        of_job.expect("it is told").told_operator(),
+    ] {
+        let why = "(error: cannot lock ref 'refs/remotes/origin/main'";
+        assert!(told.contains(why), "{told}");
+    }
+}
+
+#[test]
 fn a_floor_without_anything_fetched_is_told_what_keeps_git_from_fetching() {
     let locked = with_origin_by_hand("locked-floor");
     commit_file(&locked.main_dir, "b.txt", "not pushed");

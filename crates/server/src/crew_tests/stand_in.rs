@@ -154,6 +154,10 @@ pub(super) struct Memory {
     pub(super) news: VecDeque<News>,
     /// Why the next copy cannot be made.
     pub(super) no_copy: Option<String>,
+    /// Set while the remote is away, for every folder that is made then.
+    pub(super) unreached: Option<Unreached>,
+    /// The folders that foremen have.
+    pub(super) floors: Vec<FloorId>,
     pub(super) unreachable: bool,
     /// Why what holds the terminals does not start, and how often it was seen to.
     pub(super) no_wake: Option<String>,
@@ -251,7 +255,7 @@ impl Machine for Shared {
         Ok(PathBuf::from("/files"))
     }
 
-    fn make_copy(&self, _: &WorksiteKey) -> Result<CopyRecord, String> {
+    fn make_copy(&self, _: &WorksiteKey) -> Result<(CopyRecord, Option<Unreached>), String> {
         let mut memory = lock(&self.0.0);
         if let Some(why) = memory.no_copy.take() {
             return Err(why);
@@ -259,12 +263,13 @@ impl Machine for Shared {
         // Folders that are there: the crew looks before it starts a program in one.
         let path = std::env::temp_dir().display().to_string();
         memory.copies.push(path.clone());
-        Ok(CopyRecord {
+        let copy = CopyRecord {
             path,
             branch: "job/x".into(),
             base: "refs/heads/main".into(),
             subfolder: None,
-        })
+        };
+        Ok((copy, memory.unreached.clone()))
     }
 
     fn remove_copy(&self, _: &WorksiteKey, _: &CopyRecord) -> String {
@@ -345,8 +350,18 @@ impl Machine for Shared {
         Ok(())
     }
 
-    fn floor_folder(&self, worksite: &WorksiteKey, _: &FloorId) -> Result<PathBuf, String> {
-        Ok(PathBuf::from(worksite.as_str()))
+    fn floor_folder(
+        &self,
+        worksite: &WorksiteKey,
+        floor: &FloorId,
+    ) -> Result<(PathBuf, Option<Unreached>), String> {
+        let mut memory = lock(&self.0.0);
+        let is_new = !memory.floors.contains(floor);
+        if is_new {
+            memory.floors.push(floor.clone());
+        }
+        let unreached = memory.unreached.clone().filter(|_| is_new);
+        Ok((PathBuf::from(worksite.as_str()), unreached))
     }
 
     fn refresh_floor_folder(

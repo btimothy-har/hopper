@@ -476,8 +476,22 @@ works in a worktree of the default branch, or in the folder in it that matches i
 - It is on no branch, and is named after its Floor. So a restart finds it again without the store keeping its path.
 - Closing the Floor removes it like a Job's copy: what was not committed is saved as a patch, and commits that nothing
   else holds get a branch.
-- When the remote cannot be asked, it starts from what was fetched last. A Job is refused then, since its work would be
-  behind from the start.
+- It starts where a Job's copy does: from the remote's default branch, fetched then. A remote that gives no answer is
+  asked three times, after pauses of 2 and 5 seconds, and once more if it answers right after that. No try begins once
+  15 seconds have passed.
+- When the remote stays away, both start from the default branch as it was fetched last, only where git has a record of
+  which one that is (`refs/remotes/origin/HEAD`), or from the local default branch, only where the repository has no ref
+  of the remote at all. Everything else is refused with git's reason. Refusing a Job always, as was done at first, since
+  its work would be behind from the start, stopped work whenever the remote was away for seconds.
+- Whoever starts that way is told once, in its own line, that it may be behind, why, and how it catches up. A slow
+  remote together with a fault here, such as a leftover lock of git's, counts as a remote that is away, and git's reason
+  is in what they are told.
+- A remote that answers and is empty still refuses a Job: the first branch pushed there may become the default, and that
+  would be the Job's own. A Foreman starts, since it can help the person to push.
+- A start that reaches the remote writes that record where there is none, so that a repository made here has it like a
+  clone. Like a clone, it then stays with that branch when the remote makes another one its default and keeps the old
+  one: new starts, the refresh of a Foreman's checkout, the look whether work has landed and the clean-up of branches
+  all go by the old one, until somebody runs `git remote set-head origin -a`.
 - The repository's set-up command does not run in it. A Foreman reads, and does not build.
 - Outside git it works in the worksite itself.
 - omp goes back to the folder that a conversation began in, whatever folder it is started in. A conversation from
@@ -493,7 +507,12 @@ Leaving it to the Foreman would not do: a reset discards what is there, and a mo
 - A checkout with files that are not committed, or with commits that are not on the default branch, stays as it is. The
   Foreman is told so once, among its other updates, until it is current again.
 - Nothing is ever discarded, not even a file that git ignores.
-- A remote that cannot be reached is asked again the next time, and nobody is told. Opening a Job says why it fails.
+- A remote that cannot be reached is asked once and again the next time, and nobody is told. Whoever starts then is told
+  (decision 69).
+- Nothing else that reaches for the remote ends an agent while it is away. The branch of a Job that closes stays, since
+  nobody can say whether it has landed. The clean-up of old branches goes by the default branch as it was fetched last,
+  or leaves a branch for the next time where there is no record of it. Pushing and opening a pull request are commands
+  of the agent's own: they fail in its terminal, and it goes on.
 
 ## 71. The Foreman or the person merges, and the Foreman needs no yes
 
