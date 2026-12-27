@@ -253,7 +253,7 @@ fn save_and_remove(
         }
         Err(why) => return stays(why.message),
     }
-    if hides_work(&copy.path) {
+    if hides_work(&copy.path, false) {
         return stays(
             "a folder in it cannot be read, so no patch can save what is in it: make it readable with `chmod -R u+rwX` \
              on the copy, save what you want to keep, and remove it by hand"
@@ -422,21 +422,36 @@ fn save_and_remove(
     }
 }
 
-/// Whether some folder at or under `path` holds what cannot be read. git passes over it without failing, so no patch has
-/// it. An empty folder that cannot be listed holds nothing, and is removed here. A link is not followed.
-fn hides_work(path: &Path) -> bool {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_dir() => match fs::read_dir(path) {
-            Ok(mut inside) => {
-                inside.any(|entry| entry.map_or(true, |entry| hides_work(&entry.path())))
-            }
-            // Only an empty folder can be removed like this.
-            Err(_) => fs::remove_dir(path).is_err(),
-        },
-        Ok(_) => false,
-        // Its folder can be listed and not searched.
-        Err(_) => true,
+/// Whether `path` has files that git cannot read. It passes over them without failing, so no patch has them. A folder
+/// closed to its owner is opened to see whether it has any, and closed again before this answers: nothing is changed.
+/// What is gone is not hidden, and a link is not followed. `closed` says that a folder around `path` is closed.
+fn hides_work(path: &Path, closed: bool) -> bool {
+    let denied = |e: std::io::Error| e.kind() == ErrorKind::PermissionDenied;
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) => return denied(e),
+    };
+    if !meta.is_dir() {
+        return closed;
     }
+    // Listing a folder needs one permission, and reaching what is in it another.
+    let shut = fs::read_dir(path).is_err_and(denied)
+        || fs::symlink_metadata(path.join(".")).is_err_and(denied);
+    let mode = meta.permissions();
+    let open = fs::Permissions::from_mode(mode.mode() | 0o700);
+    if shut && fs::set_permissions(path, open).is_err() {
+        return true;
+    }
+    let hides = match fs::read_dir(path) {
+        Ok(inside) => inside
+            .flatten()
+            .any(|entry| hides_work(&entry.path(), closed || shut)),
+        Err(e) => denied(e),
+    };
+    if shut {
+        let _ = fs::set_permissions(path, mode);
+    }
+    hides
 }
 
 /// Removes what git left of a copy, after making the folders in it writable.
