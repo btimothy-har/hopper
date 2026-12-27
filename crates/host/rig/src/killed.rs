@@ -1,7 +1,7 @@
 //! What a test started ends when the test is killed, which leaves it no time to clean up.
 
 use crate::upgrade::{domain, has_service};
-use crate::{Binary, Rig, has_core, is_running, kill, until, with_descendants};
+use crate::{Binary, Rig, has_core, is_running, kill, kill_by, until, with_descendants};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -109,6 +109,41 @@ fn a_killed_run_leaves_no_process_and_no_folder() {
     }
     std::fs::remove_dir_all(&folder).expect("clean up");
     assert_eq!((left, kept), (vec![], vec![]), "what the run left");
+}
+
+/// What comes of it is killed by some. Nothing here is.
+#[test]
+fn only_what_is_below_a_process_of_the_tests_own_is_listed() {
+    // `launchd`, or `init`, is 1 and the parent of all, and 0 is its parent.
+    for id in [0, 1] {
+        let listed = std::panic::catch_unwind(|| with_descendants(vec![std::process::id(), id]));
+        assert!(listed.is_err(), "{id} was walked");
+    }
+    let own = std::process::id();
+    assert!(with_descendants(vec![own]).contains(&own));
+}
+
+/// The signals go to a stand-in that only writes them down.
+#[test]
+fn only_a_process_of_the_tests_own_is_signalled() {
+    let own = std::process::id();
+    let mut sent = Vec::new();
+    // As `kill` reads it, the last one is -1: every process there is.
+    for id in [0, 1, u32::MAX] {
+        let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            kill_by(&[own, id], |name, pid| {
+                sent.push((name.to_owned(), pid));
+                true
+            });
+        }));
+        assert!(asked.is_err(), "{id} was taken");
+        assert_eq!(sent, [], "before {id} was refused");
+    }
+    kill_by(&[own], |name, pid| {
+        sent.push((name.to_owned(), pid));
+        true
+    });
+    assert_eq!(sent, [("-9".to_owned(), own)]);
 }
 
 /// Looks whether the core still runs when an engine's folder would go.
