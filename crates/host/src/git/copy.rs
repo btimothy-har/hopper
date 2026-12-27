@@ -35,11 +35,13 @@ pub(super) const SETUP_TIMEOUT: Duration = Duration::from_secs(600);
 /// that is worked in) and `HOPPER_MAIN` (the person's own checkout). In a job's copy `HOPPER_JOB` is the job's name and
 /// `HOPPER_BRANCH` the branch that the job gets once this has succeeded. In a floor's checkout `HOPPER_FOREMAN` is `1`.
 /// Whichever of the three does not apply is empty.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct Setup<'a> {
     pub command: &'a str,
     /// The environment of the person's login shell, or the command would miss the tools they have.
     pub env: &'a [(String, String)],
+    /// Told `true` when the command begins and `false` when it has ended.
+    pub running: &'a dyn Fn(bool),
 }
 
 /// Who a set-up command runs for.
@@ -174,7 +176,9 @@ pub(super) fn set_up(
         ends_with_us: true,
         ..Default::default()
     };
+    (setup.running)(true);
     let out = ctx.runner.run("/bin/sh", &["-c", setup.command], options);
+    (setup.running)(false);
     if out.code == 0 {
         return Ok(());
     }
