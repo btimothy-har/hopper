@@ -4,7 +4,7 @@ use super::{
     Context, Git, GitError, Repository, TREE_TIMEOUT, first_line, io_error_code, private_dir, real,
 };
 use crate::run::RunOptions;
-use hopper_domain::fleet::Unreached;
+use hopper_domain::fleet::Finding;
 use hopper_domain::printable_line;
 use std::fs;
 use std::io::ErrorKind;
@@ -63,14 +63,14 @@ const STOPPED: [i32; 5] = [129, 130, 131, 137, 143];
 /// Makes a working copy of `repository` for work in `folder`, which is the repository or a folder inside it.
 ///
 /// It is cut from the default branch as the remote has it now, or from the local one when there is no
-/// remote. Without an answer from the remote it is cut from what is known here, and that is said beside it. A copy that
-/// cannot be finished leaves no folder, no worktree and no branch behind.
+/// remote. Without an answer from the remote it is cut from what is known here. What there is to say of the remote comes
+/// beside it. A copy that cannot be finished leaves no folder, no worktree and no branch behind.
 pub fn make_copy(
     ctx: &Context<'_>,
     repository: &Repository,
     folder: &Path,
     setup: Option<(Setup<'_>, &str)>,
-) -> Result<(WorkingCopy, Option<Unreached>), GitError> {
+) -> Result<(WorkingCopy, Option<Finding>), GitError> {
     make_copy_within(ctx, repository, folder, setup, SETUP_TIMEOUT)
 }
 
@@ -80,7 +80,7 @@ fn make_copy_within(
     folder: &Path,
     setup: Option<(Setup<'_>, &str)>,
     limit: Duration,
-) -> Result<(WorkingCopy, Option<Unreached>), GitError> {
+) -> Result<(WorkingCopy, Option<Finding>), GitError> {
     let start = start_of_job(ctx, repository)?;
     let root = ctx.checkouts_for(repository);
     private_dir(&root).map_err(|e| cannot_create(&root, &e))?;
@@ -104,7 +104,7 @@ fn make_copy_within(
             ran.map_err(|failed| failed.error)?;
         }
         start_branch(ctx, &copy)?;
-        Ok((copy, start.unreached))
+        Ok((copy, start.found))
     });
     finished.map_err(|error| give_up(ctx, repository, &path, error))
 }

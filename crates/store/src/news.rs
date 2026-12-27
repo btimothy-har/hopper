@@ -3,7 +3,7 @@
 use crate::conversations::{self, Audience, NewPost};
 use crate::{Result, Store, unreadable};
 use hopper_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
-use hopper_domain::fleet::{LeftBehind, SETUP_LEFT_FILES, SetupFailed, Unreached};
+use hopper_domain::fleet::{Finding, LeftBehind, OtherDefault, SETUP_LEFT_FILES, SetupFailed};
 use hopper_domain::{Actor, AgentId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -61,6 +61,23 @@ fn say(
         },
     };
     conversations::say(tx, line, &Actor::Program, &post, now).map(drop)
+}
+
+/// Tells a foreman that the remote has another default branch, once for each change from one to another.
+pub(crate) fn tell_other_default(
+    tx: &Transaction<'_>,
+    foreman: &AgentId,
+    other: &OtherDefault,
+    now: i64,
+) -> Result<()> {
+    let OtherDefault { remote, from, to } = other;
+    // No caller's key has a colon, and neither has a name that git takes for a remote or a branch.
+    let key = format!("other-default:{}:{remote}:{from}:{to}", foreman.as_str());
+    if conversations::find_key(tx, &key)?.is_some() {
+        return Ok(());
+    }
+    let text = other.told_foreman();
+    tell_once(tx, foreman, News::Message, &text, &key, now)
 }
 
 /// What a session is to be told of the posts that wait to be read.
@@ -140,9 +157,12 @@ impl Store {
         self.write(|tx| tell(tx, agent, News::Folder, &left.told(), now))
     }
 
-    /// Tells a foreman that its checkout was made without the remote.
-    pub fn folder_unreached(&self, agent: &AgentId, unreached: &Unreached, now: i64) -> Result<()> {
-        self.write(|tx| tell(tx, agent, News::Folder, &unreached.told_foreman(), now))
+    /// Tells a foreman what was found out about the remote when its checkout was made.
+    pub fn floor_started(&self, agent: &AgentId, found: &Finding, now: i64) -> Result<()> {
+        self.write(|tx| match found {
+            Finding::Unreached(it) => tell(tx, agent, News::Folder, &it.told_foreman(), now),
+            Finding::OtherDefault(it) => tell_other_default(tx, agent, it, now),
+        })
     }
 
     /// Tells a foreman that the set-up command did not succeed in its checkout.

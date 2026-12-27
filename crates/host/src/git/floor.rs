@@ -13,7 +13,7 @@ use super::{
     first_line, private_dir, remove_copy,
 };
 use hopper_domain::FloorId;
-use hopper_domain::fleet::{LeftBehind, SetupFailed, Unreached, Unsaved};
+use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed, Unsaved};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -25,8 +25,8 @@ fn name(floor: &FloorId) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FloorFolder {
     pub path: PathBuf,
-    /// It was made now, and the remote gave no answer.
-    pub unreached: Option<Unreached>,
+    /// What there is to say of the remote, when it was made now.
+    pub found: Option<Finding>,
     /// The set-up command ran now and did not succeed.
     pub setup_failed: Option<SetupFailed>,
     /// The set-up command ran now and left files that git does not ignore, which holds the checkout where it is.
@@ -37,7 +37,7 @@ impl FloorFolder {
     fn plain(path: PathBuf) -> Self {
         Self {
             path,
-            unreached: None,
+            found: None,
             setup_failed: None,
             setup_left_files: false,
         }
@@ -73,7 +73,7 @@ fn floor_folder_within(
     let repository = find_repository(ctx, worksite)?;
     let path = path_of(ctx, &repository, floor)?;
     let inside = worksite_inside(ctx, worksite);
-    let mut unreached = None;
+    let mut found = None;
     let is_new = !path.exists();
     if is_new {
         let Some(start) = start_of_floor(ctx, &repository)? else {
@@ -84,7 +84,7 @@ fn floor_folder_within(
             .map_err(|e| GitError::new(format!("cannot create {}: {e}", root.display())))?;
         add_worktree(ctx, &repository, &path, &start.base, inside.as_deref())
             .map_err(|error| give_up(ctx, &repository, &path, error))?;
-        unreached = start.unreached;
+        found = start.found;
     } else if !is_linked_worktree(ctx, &repository, &path).map_err(GitError::new)? {
         return Err(GitError::new(format!(
             "{} is in the way: it is no checkout of this repository. Move it somewhere else",
@@ -124,7 +124,7 @@ fn floor_folder_within(
     }
     Ok(FloorFolder {
         path: folder,
-        unreached,
+        found,
         setup_failed,
         setup_left_files,
     })

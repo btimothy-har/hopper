@@ -61,6 +61,17 @@ fn wrong_copies(set: &CopiesChoice) -> Option<String> {
     ))
 }
 
+/// Why this cannot be a new set-up command. One that the file has already is not asked, so that a file written by hand
+/// stays as it is.
+fn wrong_setup(command: &str) -> Option<&'static str> {
+    if command.trim().is_empty() {
+        return Some("a set-up command cannot be blank. Leave the worksite out to run nothing");
+    }
+    command
+        .contains('\0')
+        .then_some("a set-up command cannot hold a NUL character. Take it out")
+}
+
 /// A word that an engine is given as it is. One that starts with `-` would be read as an option.
 fn wrong_word(set: &ModelsChoice) -> Option<String> {
     let every = [
@@ -231,6 +242,11 @@ impl SettingsFile {
         if edit.check_minutes == Some(0) {
             return Err(ApiError::invalid("a check needs at least one minute"));
         }
+        let new = edit.setup.iter().flatten();
+        let mut new = new.filter(|(worksite, command)| before.setup.get(worksite) != Some(command));
+        if let Some(why) = new.find_map(|(_, command)| wrong_setup(command)) {
+            return Err(ApiError::invalid(why));
+        }
         let mut all: Map<String, Value> = match raw.as_deref() {
             Some(raw) => serde_json::from_str(raw).map_err(|e| fix_first(e.to_string()))?,
             None => Map::new(),
@@ -265,6 +281,7 @@ impl SettingsFile {
             edit.copies.map(|v| json!(v)),
             json!(before.copies),
         );
+        put("setup", edit.setup.map(|v| json!(v)), json!(before.setup));
         put(
             "check_minutes",
             edit.check_minutes.map(|v| json!(v)),

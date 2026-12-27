@@ -169,8 +169,8 @@ pub(super) struct Memory {
     pub(super) setup_fails: Option<SetupFailed>,
     /// Set when it leaves files that git does not ignore in every checkout that is made then.
     pub(super) setup_leaves_files: bool,
-    /// Set while the remote is away, for every folder that is made then.
-    pub(super) unreached: Option<Unreached>,
+    /// What there is to say of the remote, for every folder that is made now.
+    pub(super) found: Option<Finding>,
     /// The folders that foremen have.
     pub(super) floors: Vec<FloorId>,
     pub(super) unreachable: bool,
@@ -292,7 +292,7 @@ impl Machine for Shared {
         &self,
         _: &WorksiteKey,
         job: &str,
-    ) -> Result<(CopyRecord, Option<Unreached>), String> {
+    ) -> Result<(CopyRecord, Option<Finding>), String> {
         let mut memory = lock(&self.0.0);
         memory.copied_for.push(job.to_owned());
         if let Some(why) = memory.no_copy.take() {
@@ -307,7 +307,7 @@ impl Machine for Shared {
             base: "refs/heads/main".into(),
             subfolder: None,
         };
-        Ok((copy, memory.unreached.clone()))
+        Ok((copy, memory.found.clone()))
     }
 
     fn remove_copy(&self, _: &WorksiteKey, _: &CopyRecord) -> String {
@@ -396,7 +396,7 @@ impl Machine for Shared {
         }
         Ok(FloorFolder {
             path: PathBuf::from(worksite.as_str()),
-            unreached: memory.unreached.clone().filter(|_| is_new),
+            found: memory.found.clone().filter(|_| is_new),
             setup_failed: memory.setup_fails.clone().filter(|_| is_new),
             setup_left_files: memory.setup_leaves_files && is_new,
         })

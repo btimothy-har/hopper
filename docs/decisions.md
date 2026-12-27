@@ -239,8 +239,9 @@ agent starts a new one, because what it was told is still in Hopper.
 ## 43. Set-up commands for working copies are in `settings.json`
 
 `setup` maps a worksite to a command, such as `{"/work/shop": "pnpm install"}`. It runs in every new working copy. The
-command runs on the person's machine with their environment, so only someone who can write their files may set it, and
-not every signed-in browser.
+command runs on the person's machine with their environment. It is set in the file, or on the settings' Worksites tab by
+a signed-in browser, by the owner's decision: a browser is signed in only with a link or a code made at the machine's
+own terminal, and a signed-in browser can already have agents run commands there.
 
 ## 45. A Foreman hears of everything in the tickets of its worksite
 
@@ -517,7 +518,20 @@ works in a worktree of the default branch, or in the folder in it that matches i
 - A start that reaches the remote writes that record where there is none, so that a repository made here has it like a
   clone. Like a clone, it then stays with that branch when the remote makes another one its default and keeps the old
   one: new starts, the refresh of a Foreman's checkout, the look whether work has landed and the clean-up of branches
-  all go by the old one, until somebody runs `git remote set-head origin -a`.
+  all go by the old one, until somebody runs `git fetch origin && git remote set-head origin -a`. Without the fetch git
+  refuses, since Hopper fetches the old branch only. Hopper never changes a record that is there: pull requests and
+  open Jobs still aim at the old branch.
+- A start that reached the remote notices such a change. After the fetch it asks which branch is the default, for 10
+  seconds at most, and goes on without an answer. The refresh and the clean-up do not ask. The answer is compared with
+  the branch that the start uses, and not with the record: where the recorded branch is gone from the remote, a start
+  goes on from the new default already, and there is nothing to tell.
+- The Foreman is told of it, also when a Job's start found it, and tells the person. The Operator is not. A Foreman is
+  told once for each change from one branch to another, which the key of the message holds, so a restart does not repeat
+  it, and a new Foreman hears it once too. One gap is accepted: when the default goes back and then moves to the same
+  branch again, and nobody changed the record, the second time is not told.
+- In a clone that holds one branch, as `--single-branch` and `--depth 1` make it, the command that the Foreman passes on
+  fails, since the fetch does not bring the new branch, and the record stays. There `git remote set-branches origin '*'`
+  comes first. From then on such a clone fetches every branch, so the message does not advise it.
 - The worksite's set-up command runs in it when it is made, with the same limit as in a Job's copy. Without what it
   installs, a Foreman of a worksite that needs packages could run nothing there. It is not run again when the checkout
   is brought up to date.
@@ -711,7 +725,7 @@ tool that names what to merge, and a branch in the agent's own repository, since
 own. An Operator would then choose what it takes, and two subagents could no longer collide when their changes are put
 back. It would also have to remember to, where omp now does it by itself.
 
-## 78. Settings can be changed in the browser, but for a command and the way in
+## 78. Settings can be changed in the browser, but for the way in
 
 The owner asked for a page. `settings.json` stays the one place where settings are, so an editor and the page change the
 same thing.
@@ -719,9 +733,12 @@ same thing.
 - **The file is read whenever a setting is needed.** So a change counts without a restart, also one made by hand. Only
   `port` and `hosts` are read at the start, and the page says when the file and the running server differ in them. While
   the file cannot be read, what it said last holds, the page says why, and nothing can be changed there.
-- **`setup` is shown and not changed.** It runs a command on the machine (decision 43). `port` and `hosts` are not
-  changed there either, since a wrong value would lock the person out of the page. The request has no field for them.
-- **`copies` can be changed.** It names folders, not commands. Hopper makes its own checkouts in there and removes only
+- **`port` and `hosts` are shown and not changed,** since a wrong value would lock the person out of the page. The
+  request has no field for them.
+- **`setup` can be changed.** It runs a command on the machine, and a signed-in browser may set it (decision 43): it is
+  signed in only with a link or a code made at the machine's own terminal, and can already have agents run commands
+  there.
+- **`copies` can be changed.** It names folders. Hopper makes its own checkouts in there and removes only
   those, and nobody can name a folder outside the repository in `only`.
 - **A change says which file it was made from,** and is refused when the file is another one by now. What the server
   would not start with is refused too, and a new file replaces the old one whole, so a crash leaves one or the other.
