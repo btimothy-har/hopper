@@ -4,7 +4,7 @@ use super::*;
 use hopper_domain::blueprints::{
     Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind, Unchecked,
 };
-use hopper_protocol::{ActOnBlueprint, Blueprint};
+use hopper_protocol::{ActOnBlueprint, Blueprint, Said};
 use serde_json::{Value, json};
 
 struct Work {
@@ -455,4 +455,32 @@ fn a_checker_works_on_the_engine_that_is_set_for_it() {
         work.world.memory().worked,
         ["first", "first", "second checks"]
     );
+}
+
+#[test]
+fn what_a_checker_did_can_be_read_afterwards_also_when_it_was_given_up() {
+    type Plays = fn(&mut Memory) -> Result<Value, EngineError>;
+    let plays: [Plays; 2] = [|_| Ok(nothing()), |_| Err(EngineError::TimedOut)];
+    for play in plays {
+        let work = Work::new(&[StepKind::Build]);
+        work.end("built");
+        let id = work.blueprint().id;
+        let read = |run, from: Option<&str>| {
+            let crew = &work.world.crew;
+            crew.record_of_check(&Caller::Human, (id, 1, run), from)
+        };
+        work.asked(0);
+        assert!(read(1, None).is_err(), "it still runs");
+        work.answer(play);
+        work.after_check();
+        let page = read(1, None).expect("a record");
+        let text = "looked around with password: [hidden]".to_owned();
+        assert_eq!(page.entries.len(), 1);
+        assert_eq!(page.entries[0].said, Said::Said { text });
+        let rest = read(1, Some(&page.next)).expect("a page");
+        assert!(rest.entries.is_empty() && !rest.fresh);
+        for missing in [0, 2] {
+            assert!(read(missing, None).is_err());
+        }
+    }
 }

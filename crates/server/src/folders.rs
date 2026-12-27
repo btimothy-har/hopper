@@ -84,6 +84,11 @@ impl Folders {
         self.state.join("attachments")
     }
 
+    /// What the checkers did.
+    pub(crate) fn records(&self) -> PathBuf {
+        self.state.join("checks")
+    }
+
     pub(crate) fn logs(&self) -> PathBuf {
         self.state.join("logs")
     }

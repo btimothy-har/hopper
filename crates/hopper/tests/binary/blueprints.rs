@@ -185,6 +185,12 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     // What the check took is for the person.
     assert_eq!(blueprint["steps"][0]["checks"][0]["used"][0]["output"], 10);
     assert!(!read.contains("\"used\""), "{read}");
+    // Only the foreman is told where the record of what the checker did is.
+    let of_foreman = job.good("foreman", "read_blueprint", json!({"job": "swift"}));
+    let of_foreman: Value = serde_json::from_str(&of_foreman).expect("JSON");
+    let record = of_foreman["looks"][0]["record"].as_str().expect("a path");
+    let record = std::fs::read_to_string(record).expect("a record");
+    assert!(record.contains("cat sum.txt"), "{record}");
     // How long it took is for the operator too.
     let looks = r#""looks":[{"look":1,"step":1,"time":"took under a minute"}]"#;
     assert!(read.contains(looks), "{read}");

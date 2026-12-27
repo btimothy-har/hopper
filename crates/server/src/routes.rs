@@ -66,6 +66,10 @@ pub(crate) fn router(app: App) -> Router {
         ("/blueprints", get(blueprints)),
         ("/blueprints/{id}", get(blueprint)),
         ("/blueprints/{id}/act", post(act_on_blueprint)),
+        (
+            "/blueprints/{id}/steps/{step}/checks/{run}/record",
+            get(record_of_check),
+        ),
         ("/foremen", post(start_foreman)),
         ("/jobs", post(open_job)),
         ("/agents/{id}/stop", post(stop_turn)),
@@ -463,6 +467,19 @@ async fn blueprint(
     app.store(move |store| store.blueprint(&who.caller, id))
         .await
         .map(Json)
+}
+
+async fn record_of_check(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(which): Number<(i64, usize, usize)>,
+    Asked(asked): Asked<FromWhere>,
+) -> Answer<TranscriptResponse> {
+    crew(app, move |crew| {
+        crew.record_of_check(&who.caller, which, asked.from.as_deref())
+    })
+    .await
+    .map(Json)
 }
 
 async fn act_on_blueprint(

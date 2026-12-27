@@ -4,10 +4,11 @@
 use crate::answer::ApiError;
 use crate::crew::Crew;
 use crate::engines::{Runs, Work};
+use crate::machine::Ready;
 use crate::now;
 use hopper_domain::blueprints::{
     Change, Evidence, Finding, Fix, Holding, Item, ItemAnswer, ItemId, ItemState, Judged, NewStep,
-    Outcome, Report, Seen, Stage, Used,
+    Outcome, Report, Seen, Stage, Used, record_name,
 };
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::{AgentId, Caller, Refusal};
@@ -115,20 +116,24 @@ impl Crew {
             };
             let limit = crew.machine.check_limit();
             let limit_ms = i64::try_from(limit.as_millis()).unwrap_or(i64::MAX);
-            loop {
+            let started = loop {
+                let at = now();
                 match crew
                     .store
-                    .blueprint_check_begins(blueprint, due.check, limit_ms, now())
+                    .blueprint_check_begins(blueprint, due.check, limit_ms, at)
                 {
-                    Ok(true) => break,
+                    Ok(true) => break at,
                     Ok(false) | Err(StoreError::Refused(_)) => return,
                     Err(StoreError::Broken(_)) => std::thread::sleep(PAUSE),
                 }
-            }
+            };
+            let run = record_name(blueprint, due.check, started);
             // A blueprint must never wait for a check that nobody runs any more, whatever went wrong with it.
             let mut used = Vec::new();
-            let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due, limit, &mut used)))
-                .unwrap_or_else(|_| Err("Hopper itself failed during the check".to_owned()));
+            let done = catch_unwind(AssertUnwindSafe(|| {
+                crew.check(&due, (limit, &run), &mut used)
+            }))
+            .unwrap_or_else(|_| Err("Hopper itself failed during the check".to_owned()));
             // A checker may try things out in the files, and none of it is the operator's work.
             let back = crew.machine.put_back(&due.copy, &due.end_tree);
             let outcome = back.and(done).unwrap_or_else(Outcome::Failed);
@@ -148,11 +153,11 @@ impl Crew {
         });
     }
 
-    /// An error is why there is no result. `used` learns what it took either way.
+    /// An error is why there is no result. `used` learns what it took either way, and what was done is kept as `run`.
     fn check(
         &self,
         due: &DueCheck,
-        limit: Duration,
+        (limit, run): (Duration, &str),
         used: &mut Vec<Used>,
     ) -> Result<Outcome, String> {
         let files = &due.end_tree;
@@ -166,7 +171,7 @@ impl Crew {
         let path = Path::new(&due.copy.path);
         let worksite = &due.blueprint.worksite;
         let name = self.machine.engine_for(worksite, Work::Checker);
-        let engine = self.machine.engine_afresh(&name)?.check()?.engine;
+        let Ready { engine, env } = self.machine.engine_afresh(&name)?.check()?;
         let models = self.models(worksite, (&name, engine.as_ref()), Runs::Checker)?;
         let once = Once {
             prompt: message(&due.blueprint, (from, files)),
@@ -180,6 +185,10 @@ impl Crew {
         };
         let answered = engine.run_once(&once);
         *used = answered.used;
+        // The result counts without it, such as on a disk that is full.
+        if let Err(why) = self.records.keep(run, answered.record, &env) {
+            eprintln!("hopper: the record of a check was not kept: {why}");
+        }
         let answer = answered.answer.map_err(|e| e.to_string())?;
         let said: Said = serde_json::from_value(answer)
             .map_err(|_| "The checker's answer does not have the form that was asked for")?;
