@@ -109,14 +109,30 @@ impl Job {
         said
     }
 
+    /// The same job on a new server, after the old one was killed.
+    fn restarted(self) -> Self {
+        self.server.kill();
+        let server = self.home.serve();
+        Self { server, ..self }
+    }
+
     fn file(&self, criterion: &str) {
-        let step = json!({"kind": "build", "goal": "add", "criteria": [criterion]});
-        let blueprint = json!({"goals": ["sums are right"], "tickets": [1], "steps": [step]});
+        self.file_steps(&[criterion]);
+    }
+
+    fn file_steps(&self, criteria: &[&str]) {
+        let step = |one: &&str| json!({"kind": "build", "goal": "add", "criteria": [one]});
+        let steps: Vec<_> = criteria.iter().map(step).collect();
+        let blueprint = json!({"goals": ["sums are right"], "tickets": [1], "steps": steps});
         self.good("operator", "file_blueprint", blueprint);
     }
 
     fn end(&self) {
-        let said = self.good("operator", "end_step", json!({"result": "I added"}));
+        let said = self.good(
+            "operator",
+            "end_step",
+            json!({"step": 1, "result": "I added"}),
+        );
         assert!(said.contains("being checked"), "{said}");
     }
 
@@ -149,8 +165,8 @@ fn a_foreman_sees_which_look_runs_and_for_how_long() {
         floor: FloorId::mint(1),
         worksite: worksite.expect("a worksite"),
     };
-    let checking = store.end_blueprint_step(&operator, "I added", "tree", 2);
-    let id = checking.expect("ends").id;
+    let checking = store.end_blueprint_step(&operator, (1, "I added"), "tree", 2);
+    let id = checking.expect("ends").blueprint.id;
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("after 1970")
@@ -194,7 +210,7 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     // How long it took is for the operator too.
     let looks = r#""looks":[{"look":1,"step":1,"time":"took under a minute"}]"#;
     assert!(read.contains(looks), "{read}");
-    let (failed, said) = job.call("operator", "end_step", json!({"result": "so?"}));
+    let (failed, said) = job.call("operator", "end_step", json!({"step": 1, "result": "so?"}));
     assert!(failed && said.contains("B1"), "{said}");
     let finish = json!({"number": 1, "action": "finish", "text": "done"});
     let (failed, said) = job.call("operator", "act_on_ticket", finish.clone());
@@ -202,7 +218,11 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
 
     let decline = json!({"answers": [{"item": "B1", "answer": "declined", "text": "it is 5"}]});
     job.good("operator", "answer_items", decline);
-    let said = job.good("operator", "end_step", json!({"result": "it is 5"}));
+    let said = job.good(
+        "operator",
+        "end_step",
+        json!({"step": 1, "result": "it is 5"}),
+    );
     assert!(said.contains("held"), "{said}");
     let held = job.server.get("/api/v1/waiting")["blueprints"][0].clone();
     assert_eq!(held["because"]["kind"], "declined");
@@ -299,7 +319,7 @@ fn a_call_that_comes_again_moves_a_blueprint_once_and_nobody_else_reads_it() {
         assert_eq!((&first, &first["failed"]), (&second, &json!(false)));
     };
     twice("file", "file_blueprint", &blueprint);
-    twice("end", "end_step", &json!({"result": "seen"}));
+    twice("end", "end_step", &json!({"step": 1, "result": "seen"}));
     let shown = job.blueprint();
     assert_eq!(
         (
@@ -326,6 +346,34 @@ fn a_call_that_comes_again_moves_a_blueprint_once_and_nobody_else_reads_it() {
     job.server
         .ask("GET", "/api/v1/blueprints/99", None)
         .refused(404, "not_found");
+}
+
+#[test]
+fn a_call_that_comes_again_to_a_new_server_hands_in_no_other_step() {
+    let holds = json!([{"number": 1, "result": "holds", "how": "read it"}]);
+    let passes = |goals: &Value| {
+        let report = json!({"criteria": holds, "goals": goals, "breaks": [], "fixes": []});
+        plays(&report.to_string())
+    };
+    let mut job = Job::new();
+    job.file_steps(&[&passes(&json!([])), &passes(&holds)]);
+    for (step, words) in [
+        (1, "Step 1 passed its check. Step 2 is open."),
+        (
+            2,
+            "Step 2 passed its check. The blueprint is finished, so finish its tickets.",
+        ),
+    ] {
+        let end = json!({"step": step, "result": "I added"});
+        let call = format!("end-{step}");
+        job.send("operator", &call, "end_step", &end);
+        let checked = job.after_check();
+        // The answer was lost with the server, so the adapter sends the same call to the next one.
+        job = job.restarted();
+        let again = job.send("operator", &call, "end_step", &end).json();
+        assert_eq!(again, json!({"text": words, "failed": false}));
+        assert_eq!(job.blueprint(), checked);
+    }
 }
 
 #[test]

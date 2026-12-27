@@ -163,7 +163,7 @@ const WRITES: &[Work] = &[
         file_blueprint(s, 1, &[number(8)], &[StepKind::Build], 50).map(drop)
     }),
     ("end a step", |s| {
-        s.end_blueprint_step(&operator(2), "did it", "tree", 50)
+        s.end_blueprint_step(&operator(2), (1, "did it"), "tree", 50)
             .map(drop)
     }),
     ("stop a blueprint", |s| {
@@ -239,9 +239,9 @@ fn fill(store: &Store) {
         moved(store, &operator(job), ticket, TicketAction::Claim);
     }
     file_blueprint(store, 3, &[number(7)], &[StepKind::Build], 40).expect("a blueprint");
-    let checking = store.end_blueprint_step(&operator(3), "did it", "tree", 40);
+    let checking = store.end_blueprint_step(&operator(3), (1, "did it"), "tree", 40);
     assert_eq!(
-        checking.expect("ends").blueprint.stage,
+        checking.expect("ends").blueprint.blueprint.stage,
         Stage::Checking { check: 1 }
     );
     let link = NewToken {

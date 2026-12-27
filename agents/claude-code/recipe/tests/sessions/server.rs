@@ -227,7 +227,7 @@ fn a_step_does_not_end_while_something_still_runs() {
     let criterion = Script::say(&passes.to_string()).words();
     let step = json!({"kind": "build", "goal": "Build it", "criteria": [criterion]});
     let blueprint = json!({"goals": ["It works"], "tickets": [number], "steps": [step]});
-    let end = || ours("end_step", json!({"result": "Built it"}));
+    let end = || ours("end_step", json!({"step": 1, "result": "Built it"}));
     let steps = [
         ours(
             "act_on_ticket",

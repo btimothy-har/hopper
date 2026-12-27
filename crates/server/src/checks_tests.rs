@@ -95,7 +95,9 @@ impl Work {
 
     fn end(&self, files: &str) -> Blueprint {
         self.world.memory().files = files.into();
-        let ended = self.world.crew.end_step(&self.operator, "I did it");
+        let open = self.blueprint().blueprint.open_step();
+        let step = open.expect("an open step") + 1;
+        let ended = self.world.crew.end_step(&self.operator, step, "I did it");
         ended.expect("ends")
     }
 

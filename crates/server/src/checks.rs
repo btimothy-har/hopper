@@ -63,10 +63,22 @@ impl Crew {
         Ok(self.store.change_blueprint(who, wanted, now())?)
     }
 
-    pub fn end_step(self: &Arc<Self>, who: &Caller, result: &str) -> Result<Blueprint, ApiError> {
+    /// Hands in a step by its number. One that was handed in before gets no second check.
+    pub fn end_step(
+        self: &Arc<Self>,
+        who: &Caller,
+        step: usize,
+        result: &str,
+    ) -> Result<Blueprint, ApiError> {
         let files = self.files_of(own(who)?)?;
-        let blueprint = self.store.end_blueprint_step(who, result, &files, now())?;
-        Ok(self.checking(blueprint))
+        let done = self
+            .store
+            .end_blueprint_step(who, (step, result), &files, now())?;
+        Ok(if done.is_new {
+            self.checking(done.blueprint)
+        } else {
+            done.blueprint
+        })
     }
 
     pub fn act_on_blueprint(

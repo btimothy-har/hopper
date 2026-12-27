@@ -2,7 +2,8 @@
 //! whoever could not know.
 
 use crate::{
-    CopyRecord, Result, Store, agents, changes, fleet, news, people, stored, unreadable, worksites,
+    CopyRecord, Result, Store, StoreError, agents, changes, fleet, news, people, stored,
+    unreadable, worksites,
 };
 use hopper_domain::blueprints::{
     self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Used, Verdict,
@@ -21,6 +22,14 @@ pub(crate) struct Row {
     step_tree: String,
     end_tree: Option<String>,
     seen_tree: Option<String>,
+}
+
+/// What became of a step that was handed in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandedIn {
+    pub blueprint: Blueprint,
+    /// This call handed it in. Otherwise an earlier one did, and nothing changed.
+    pub is_new: bool,
 }
 
 /// A check that the server has to run.
@@ -112,9 +121,18 @@ fn own_job(caller: &Caller) -> Result<&JobId> {
 
 /// The caller's own blueprint that is not over.
 fn own(db: &Connection, caller: &Caller) -> Result<Row> {
-    open_of(db, own_job(caller)?)?.ok_or_else(|| {
-        Refusal::conflict("you have no open blueprint: file one with file_blueprint").into()
-    })
+    open_of(db, own_job(caller)?)?.ok_or_else(has_none)
+}
+
+/// The caller's own blueprint that it filed last, over or not. A job has one open at a time, so no older one is.
+fn own_newest(db: &Connection, caller: &Caller) -> Result<Row> {
+    let newest = "WHERE p.job_id = ?1 ORDER BY p.id DESC LIMIT 1";
+    let mut found = select(db, newest, [own_job(caller)?.as_str()])?;
+    found.pop().ok_or_else(has_none)
+}
+
+fn has_none() -> StoreError {
+    Refusal::conflict("you have no open blueprint: file one with file_blueprint").into()
 }
 
 fn person(blueprint: &Blueprint) -> Result<(&str, &JobId, &hopper_domain::FloorId)> {
@@ -271,24 +289,32 @@ impl Store {
         })
     }
 
-    /// Ends the open step of the caller's blueprint. When the blueprint is `checking` after it, the server has a check
-    /// to run.
+    /// Hands in a step of the caller's newest blueprint, by its number from 1. When that is new and the blueprint is
+    /// `checking` after it, the server has a check to run.
     pub fn end_blueprint_step(
         &self,
         caller: &Caller,
-        result: &str,
+        (step, result): (usize, &str),
         tree: &str,
         now: i64,
-    ) -> Result<Blueprint> {
+    ) -> Result<HandedIn> {
         self.write(|tx| {
-            let row = own(tx, caller)?;
+            let row = own_newest(tx, caller)?;
             let files = if row.seen_tree.as_deref() == Some(tree) {
                 Files::Seen
             } else {
                 Files::Unseen
             };
-            let next = rules::end_step(&row.blueprint.blueprint, result, files)?;
-            go_on(tx, &row, &next, (Mover::Operator, ""), tree, now)
+            match rules::hand_in(&row.blueprint.blueprint, step, result, files)? {
+                rules::HandedIn::Now(next) => Ok(HandedIn {
+                    blueprint: go_on(tx, &row, &next, (Mover::Operator, ""), tree, now)?,
+                    is_new: true,
+                }),
+                rules::HandedIn::Before => Ok(HandedIn {
+                    blueprint: row.blueprint,
+                    is_new: false,
+                }),
+            }
         })
     }
 

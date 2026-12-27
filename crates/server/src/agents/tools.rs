@@ -4,7 +4,7 @@
 use super::{ONLY_SOME_FOLDERS, posts};
 use crate::answer::ApiError;
 use crate::{App, now, random};
-use hopper_domain::blueprints::{ItemAnswer, Spent, Stage};
+use hopper_domain::blueprints::{ItemAnswer, Spent, Stage, came_of};
 use hopper_domain::fleet::Status;
 use hopper_domain::tickets::BlueprintDuty;
 use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
@@ -338,7 +338,11 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             crew.answer_items(caller, &answers)?;
             Ok("Noted. End the step again once every item has an answer.".to_owned())
         }
-        Call::EndStep(result) => Ok(goes_on(&crew.end_step(caller, &result)?)),
+        Call::EndStep(offered::StepResult { step, result }) => {
+            let blueprint = crew.end_step(caller, step, &result)?;
+            let came_of = came_of(&blueprint.blueprint, step);
+            Ok(came_of.unwrap_or_else(|| goes_on(&blueprint)))
+        }
         Call::ChangeBlueprint(wanted) => Ok(goes_on(&crew.change_blueprint(caller, &wanted)?)),
         Call::AnswerHold(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
