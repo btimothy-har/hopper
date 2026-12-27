@@ -203,7 +203,10 @@ pub fn count_line(waiting: &[News]) -> String {
                 News::Blueprint => format!("{n} blueprint{} held", s(n)),
                 News::Job(trouble) => match (trouble, n) {
                     // The job itself is still open.
-                    (Trouble::Ended, _) => format!("{n} Operator{} stopped", s(n)),
+                    (Trouble::Ended, _) => format!("{n} Operator{} ended", s(n)),
+                    (Trouble::Stopped, _) => {
+                        format!("{n} Operator{} stopped by the person", s(n))
+                    }
                     (Trouble::Failed, _) => format!("{n} Job{} failed", s(n)),
                     (Trouble::Waits, 1) => "1 Job waits at a dialog".to_owned(),
                     (Trouble::Waits, _) => format!("{n} Jobs wait at a dialog"),
@@ -442,10 +445,11 @@ mod tests {
             count_line(&[Message, Blueprint]),
             "2 updates: 1 blueprint held, 1 new message"
         );
-        let [ended, _, waits, idle] = Trouble::ALL.map(Job);
+        let [ended, stopped, _, waits, idle] = Trouble::ALL.map(Job);
         assert_eq!(
-            count_line(&[idle, waits, ended, ended, waits]),
-            "5 updates: 2 Operators stopped, 2 Jobs wait at a dialog, 1 Job idle with work"
+            count_line(&[idle, waits, ended, stopped, ended, waits]),
+            "6 updates: 2 Operators ended, 1 Operator stopped by the person, 2 Jobs wait at a dialog, 1 Job idle \
+             with work"
         );
     }
 

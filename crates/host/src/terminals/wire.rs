@@ -151,6 +151,9 @@ pub(super) struct Terminal {
     pub(super) address: String,
     #[serde(default, deserialize_with = "or_default")]
     pub(super) labels: BTreeMap<String, String>,
+    /// The program in it, for as long as that runs.
+    #[serde(default)]
+    pub(super) pid: Option<libc::pid_t>,
     #[serde(default)]
     state: String,
     #[serde(default)]

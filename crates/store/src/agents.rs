@@ -37,6 +37,10 @@ pub enum Run {
         why: String,
         at: i64,
     },
+    /// The person ended it, and it stays so until somebody starts it again.
+    Stopped {
+        at: i64,
+    },
     Closed {
         note: Option<String>,
         at: i64,
@@ -61,7 +65,7 @@ SELECT a.id, d.worksite, c.id,
     b.copy_path, b.copy_branch, b.copy_base, b.copy_subfolder,
     COALESCE(b.closed_at, d.ended_at), a.closed_note,
     s.id, s.started_at, s.opened_at IS NOT NULL,
-    a.ended_why, a.ended_at, b.level
+    a.ended_why, a.ended_at, b.level, a.stopped_at
 FROM agents a
 JOIN floors d ON d.id = a.floor_id
 JOIN conversations c ON c.agent_id = a.id
@@ -94,6 +98,9 @@ fn run(r: &Row<'_>) -> Result<Run> {
             started_at: r.get(10)?,
             opened: r.get(11)?,
         });
+    }
+    if let Some(at) = r.get(15)? {
+        return Ok(Run::Stopped { at });
     }
     match r.get(12)? {
         Some(why) => Ok(Run::Ended {
@@ -280,11 +287,11 @@ impl Store {
     }
 
     /// Notes that an agent does not run any more, or could not be started, and ends its session and credential. A
-    /// closed agent stays closed.
+    /// closed agent stays closed, and one that the person stopped stays stopped.
     pub fn agent_ended(&self, agent: &AgentId, why: &str, now: i64) -> Result<()> {
         self.write(|tx| {
             let record = one(tx, agent)?;
-            if matches!(record.run, Run::Closed { .. }) {
+            if matches!(record.run, Run::Closed { .. } | Run::Stopped { .. }) {
                 return Ok(());
             }
             sessions::end_of(tx, agent, now)?;
@@ -293,6 +300,26 @@ impl Store {
                 params![agent.as_str(), why, now],
             )?;
             tell_trouble(tx, &record, Trouble::Ended, why, now)?;
+            announce(tx, &record.worksite, agent, now)
+        })
+    }
+
+    /// Notes that the person stopped an agent that ran, and ends its session and credential.
+    pub fn stop_agent(&self, caller: &Caller, agent: &AgentId, now: i64) -> Result<()> {
+        self.write(|tx| {
+            if !matches!(caller, Caller::Human) {
+                return Err(Refusal::forbidden("only the person stops an agent").into());
+            }
+            let record = one(tx, agent)?;
+            if !matches!(record.run, Run::Running { .. }) {
+                return Err(Refusal::conflict("that agent does not run").into());
+            }
+            sessions::end_of(tx, agent, now)?;
+            tx.execute(
+                "UPDATE agents SET stopped_at = ?2 WHERE id = ?1",
+                params![agent.as_str(), now],
+            )?;
+            tell_trouble(tx, &record, Trouble::Stopped, "", now)?;
             announce(tx, &record.worksite, agent, now)
         })
     }
@@ -307,7 +334,8 @@ impl Store {
             }
             sessions::end_of(tx, agent, now)?;
             tx.execute(
-                "UPDATE agents SET ended_why = NULL, ended_at = NULL, told_of = NULL WHERE id = ?1",
+                "UPDATE agents SET ended_why = NULL, ended_at = NULL, stopped_at = NULL, told_of = NULL
+                 WHERE id = ?1",
                 [agent.as_str()],
             )?;
             announce(tx, &record.worksite, agent, now)?;

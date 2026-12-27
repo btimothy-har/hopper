@@ -45,6 +45,8 @@ pub enum Standing {
     Busy,
     /// Its turn is over and nothing is wrong.
     AtRest,
+    /// The person ended it, so they know.
+    Stopped,
     /// It does not go on without the person: something waits at its terminal, its turn failed or its program ended.
     Stuck,
 }
@@ -54,7 +56,7 @@ pub enum Standing {
 /// comes by itself: an answer to a held blueprint, or the result of a check.
 pub fn waits_for_person(standing: Standing, holds_tickets: bool, waits_elsewhere: bool) -> bool {
     match standing {
-        Standing::Busy => false,
+        Standing::Busy | Standing::Stopped => false,
         Standing::AtRest => holds_tickets && !waits_elsewhere,
         Standing::Stuck => true,
     }
@@ -74,6 +76,8 @@ pub enum Status {
     Starting,
     /// Its program does not run any more, and the job is still open.
     Ended,
+    /// The person ended its program, and the job is still open.
+    Stopped,
     /// Nobody can tell right now.
     Unseen,
 }
@@ -87,24 +91,18 @@ impl Status {
             Self::Error => "error",
             Self::Starting => "starting",
             Self::Ended => "ended",
+            Self::Stopped => "stopped by the person",
             Self::Unseen => "cannot be seen",
         }
     }
 }
 
-/// How many jobs are how: "Jobs: 2 working, 1 idle, 1 stopped". `None` without a job. One whose program ended counts as
-/// stopped, the word that the person reads for it.
+/// How many jobs are how: "Jobs: 2 working, 1 idle, 1 ended". `None` without a job.
 pub fn jobs_line(mut jobs: Vec<Status>) -> Option<String> {
     jobs.sort_unstable();
     let counts: Vec<String> = jobs
         .chunk_by(|a, b| a == b)
-        .map(|same| {
-            let how = match same[0] {
-                Status::Ended => "stopped",
-                other => other.as_str(),
-            };
-            format!("{} {how}", same.len())
-        })
+        .map(|same| format!("{} {}", same.len(), same[0].as_str()))
         .collect();
     (!counts.is_empty()).then(|| format!("Jobs: {}", counts.join(", ")))
 }
@@ -114,6 +112,8 @@ pub fn jobs_line(mut jobs: Vec<Status>) -> Option<String> {
 pub enum Trouble {
     /// Its program does not run any more.
     Ended,
+    /// The person ended its program.
+    Stopped,
     /// Its turn failed.
     Failed,
     /// Something waits for an answer at its terminal.
@@ -123,11 +123,18 @@ pub enum Trouble {
 }
 
 impl Trouble {
-    pub const ALL: [Self; 4] = [Self::Ended, Self::Failed, Self::Waits, Self::Idle];
+    pub const ALL: [Self; 5] = [
+        Self::Ended,
+        Self::Stopped,
+        Self::Failed,
+        Self::Waits,
+        Self::Idle,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Ended => "job_ended",
+            Self::Stopped => "job_stopped",
             Self::Failed => "job_failed",
             Self::Waits => "job_waits",
             Self::Idle => "job_idle",
@@ -150,6 +157,10 @@ impl Trouble {
                  reopen_job, and it goes on where it was. If that did not help before, see read_screen, close the \
                  Job and assign the ticket to another one. Say there which branch has the work so far. Without a \
                  ticket, close the Job."
+            ),
+            Self::Stopped => format!(
+                "The person stopped the Operator of {job}. Leave it stopped: only they start it again. Its Job keeps \
+                 its tickets, so give them to nobody else unless the person asks for it."
             ),
             Self::Failed => format!(
                 "The last turn of the Operator of {job} failed{shown}. See read_screen. It goes on when you write to \
@@ -478,11 +489,11 @@ mod tests {
 
     #[test]
     fn jobs_are_counted_by_how_they_are() {
-        use Status::{Blocked, Ended, Idle, Unseen, Working};
+        use Status::{Blocked, Ended, Idle, Stopped, Unseen, Working};
         assert_eq!(jobs_line(vec![]), None);
         assert_eq!(
-            jobs_line(vec![Ended, Working, Idle, Blocked, Working]).as_deref(),
-            Some("Jobs: 2 working, 1 idle, 1 blocked, 1 stopped")
+            jobs_line(vec![Stopped, Ended, Working, Idle, Blocked, Working]).as_deref(),
+            Some("Jobs: 2 working, 1 idle, 1 blocked, 1 ended, 1 stopped by the person")
         );
         assert_eq!(
             jobs_line(vec![Unseen, Unseen]).as_deref(),
@@ -543,6 +554,7 @@ mod tests {
     fn an_agent_waits_when_it_is_stuck_or_stopped_with_open_work() {
         for (holds, asks) in [(false, false), (false, true), (true, false), (true, true)] {
             assert!(!waits_for_person(Standing::Busy, holds, asks));
+            assert!(!waits_for_person(Standing::Stopped, holds, asks));
             assert!(waits_for_person(Standing::Stuck, holds, asks));
             let at_rest = waits_for_person(Standing::AtRest, holds, asks);
             assert_eq!(at_rest, holds && !asks);
@@ -561,6 +573,11 @@ mod tests {
         assert!(
             ended.contains("by itself. If it has a ticket, start it again"),
             "{ended}"
+        );
+        assert_eq!(
+            Trouble::Stopped.told("heron", ""),
+            "The person stopped the Operator of heron. Leave it stopped: only they start it again. Its Job keeps its \
+             tickets, so give them to nobody else unless the person asks for it."
         );
     }
 

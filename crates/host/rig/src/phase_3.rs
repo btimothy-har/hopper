@@ -7,7 +7,7 @@ const READY: &[&str] = &["idle", "done"];
 /// Longer than any test waits.
 const FOR_EVER: Step = Step::Wait(300_000);
 
-/// What an engine does with a post that comes after its turn was stopped.
+/// What an engine does with a post that comes after Escape stopped its turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AfterStop {
     TakesPosts,
@@ -15,8 +15,8 @@ pub enum AfterStop {
     WaitsForTyping,
 }
 
-/// Posts to an idle agent, a busy one and a restarted one, stops a long turn, and
-/// reads the answer that the agent posts in the ticket.
+/// Posts to an idle agent, a busy one and a restarted one, stops a long turn at its terminal and one with its program,
+/// and reads the answer that the agent posts in the ticket.
 pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     let server = rig.serve();
     server.open_floor(&rig.repository).reaches(READY);
@@ -36,7 +36,8 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     job.progress(endless, "taken");
     job.reaches(&["working"]);
     let stopping = Instant::now();
-    job.act("/stop");
+    let keys = format!("/api/v1/agents/{}/keys", job.id);
+    server.ask("POST", &keys, Some(&json!({"key": "escape"})));
     job.reaches(READY);
     assert!(stopping.elapsed() < Duration::from_secs(20));
     if after_stop == AfterStop::TakesPosts {
@@ -50,6 +51,20 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
         job.progress(waits, "taken");
         job.said_once("typed after the stop");
     }
+
+    // Nothing of it runs after the person's Stop, and a post waits for them to start it again.
+    let cut = job.tell(&Script::then_say([FOR_EVER], "cut by the person"));
+    job.progress(cut, "taken");
+    assert_eq!(job.act("/stop")["state"], "stopped");
+    let left = programs_in(&job.folder());
+    assert!(left.is_empty(), "{left:?}");
+    let waits = job.tell(&Script::say("while it was stopped"));
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(job.now()["state"], "stopped");
+    job.progress(waits, "posted");
+    job.act("/restart");
+    job.progress(waits, "taken");
+    job.said_once("while it was stopped");
 
     // It dies in the middle of a turn, and the next post comes while nobody is there.
     let cut = job.tell(&Script::then_say([FOR_EVER], "cut off"));

@@ -15,5 +15,5 @@ that tool is gone, since a message does most of what it was for.
   Operator runs.
 - **One that hangs** is given up: closing the Job saves what was not committed as a patch, and the ticket goes to
   another one.
-- **The person keeps Stop and Restart in the app.** Only a restart helps an Operator of omp that found no model. Claude
-  Code takes no message after a Stop until somebody has typed (decision 77), so the person who stopped one starts it.
+- **The person keeps Stop and Restart in the app.** Only a restart helps an Operator of omp that found no model. Stop
+  ends the program, and no message starts it again (decision 117).
