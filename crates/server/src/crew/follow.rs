@@ -14,7 +14,7 @@ use hopper_host::terminals::{End, News, Session, State};
 use hopper_protocol::{JobRef, Person};
 use hopper_store::{AgentRecord, Run, StoreError, TicketFilter};
 use std::collections::HashMap;
-use std::sync::{Arc, TryLockError};
+use std::sync::{Arc, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
@@ -177,14 +177,13 @@ impl Crew {
         std::thread::spawn(move || {
             std::thread::sleep(pause);
             let mine = crew.lock_of(&agent);
-            let _held = lock(&mine);
-            crew.look_after(&agent, &session);
+            crew.look_after(&agent, &session, lock(&mine));
         });
     }
 
-    /// Deals with a session that seems to be gone. The caller holds the agent's lock, and what was heard may be older
-    /// than what the last one with it did, so both sides are asked again.
-    fn look_after(&self, agent: &AgentId, session: &SessionId) {
+    /// Deals with a session that seems to be gone. What was heard may be older than what the last one who held the agent
+    /// did, so both sides are asked again.
+    fn look_after(&self, agent: &AgentId, session: &SessionId, held: MutexGuard<'_, ()>) {
         let Ok(record) = self.store.agent(agent) else {
             return;
         };
@@ -205,14 +204,13 @@ impl Crew {
                     End::Exited(0) => String::new(),
                     _ => self.last_line(session),
                 };
-                let why = printable_line(&format!("{}{last}", why_it_ended(end)));
-                let _ = self.store.agent_ended(agent, &why, now());
+                self.ended(agent, held, &format!("{}{last}", why_it_ended(end)));
             }
             // The machine or what holds the terminals was restarted. The agent did nothing wrong, so it goes on.
             None | Some(State::Gone(End::Lost)) => {
                 let _ = self.machine.end(session);
                 if self.store.run_again(&Caller::Human, agent, now()).is_ok() {
-                    self.launch(agent);
+                    self.launch(agent, held);
                 }
             }
             Some(_) => {}
