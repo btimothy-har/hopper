@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentId,
+  Blueprint,
   CloseReason,
   Conversation,
   Person,
@@ -244,6 +245,61 @@ export function dayName(at: number, now: number): string {
   if (sameDay(at, now)) return "Today";
   if (sameDay(at, midnight(now) - 1)) return "Yesterday";
   return day.format(at);
+}
+
+export type Spent =
+  | { how: "running" | "took"; ms: number }
+  /** The server ended while it ran, or the check is from before times were kept. */
+  | { how: "cut off" | "not kept" };
+
+/**
+ * Every run of every check of a blueprint, as the server counts them too: a run that was cut off and its run again are
+ * the same look. Steps and looks are counted from 1.
+ */
+export function checkRuns(
+  blueprint: Blueprint,
+  now: number,
+): { step: number; look: number; spent: Spent }[] {
+  const open = blueprint.steps.findIndex((step) => step.ended === null);
+  return blueprint.steps.flatMap(({ checks }, at) => {
+    const numbers = [...new Set(checks.map((run) => run.number))];
+    return checks.map((run, index) => {
+      const running =
+        blueprint.stage === "checking" &&
+        blueprint.check === run.number &&
+        open === at &&
+        index === checks.length - 1;
+      const { started_at: from, ended_at: to } = run;
+      const spent: Spent =
+        from === null
+          ? { how: "not kept" }
+          : to !== null
+            ? { how: "took", ms: Math.max(0, to - from) }
+            : running
+              ? { how: "running", ms: Math.max(0, now - from) }
+              : { how: "cut off" };
+      return { step: at + 1, look: numbers.indexOf(run.number) + 1, spent };
+    });
+  });
+}
+
+const minutes = (ms: number) => {
+  const count = Math.floor(ms / 60_000);
+  if (count === 0) return "under a minute";
+  return count === 1 ? "1 minute" : `${count} minutes`;
+};
+
+export function spentWords(spent: Spent): string {
+  switch (spent.how) {
+    case "running":
+      return `running for ${minutes(spent.ms)}`;
+    case "took":
+      return `took ${minutes(spent.ms)}`;
+    case "cut off":
+      return "cut off when the server ended";
+    case "not kept":
+      return "its time was not kept";
+  }
 }
 
 /** Labels as typed: separated by commas or spaces. The server says what is wrong with one. */

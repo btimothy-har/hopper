@@ -1,11 +1,12 @@
 //! Blueprints on the built server: an operator's calls, checks in a real repository, and the person's answers.
 
 use crate::machine::{Answer, Home, Server, send, until};
-use hopper_domain::{AgentId, FloorId, JobId, SessionId, TokenId, WorksiteKey};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, SessionId, TokenId, WorksiteKey};
 use hopper_store::{CopyRecord, NewToken, Store};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 fn git(folder: &Path, args: &[&str]) {
     let done = Command::new("git")
@@ -136,6 +137,37 @@ impl Job {
 }
 
 #[test]
+fn a_foreman_sees_which_look_runs_and_for_how_long() {
+    let job = Job::new();
+    job.file("the sum is right");
+    // Kept in the store directly, so that the server runs no checker and the check stays under way.
+    let store = Store::open(&job.home.path("state/hopper.db")).expect("open");
+    let worksite = WorksiteKey::parse(&job.home.path("repo").display().to_string());
+    let operator = Caller::Operator {
+        agent: AgentId::mint(2),
+        job: JobId::mint(1),
+        floor: FloorId::mint(1),
+        worksite: worksite.expect("a worksite"),
+    };
+    let checking = store.end_blueprint_step(&operator, "I added", "tree", 2);
+    let id = checking.expect("ends").id;
+    let started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("after 1970")
+        .as_millis();
+    let started = i64::try_from(started).expect("milliseconds") - 4 * 60_000 - 1_000;
+    let begins = store.blueprint_check_begins(id, 1, 60 * 60_000, started);
+    assert_eq!(begins, Ok(true));
+
+    let jobs: Value =
+        serde_json::from_str(&job.good("foreman", "list_jobs", json!({}))).expect("JSON");
+    assert_eq!(jobs[0]["check"], "step 1, look 1, running for 4 minutes");
+    let read = job.good("foreman", "read_blueprint", json!({"job": "swift"}));
+    let looks = r#""looks":[{"look":1,"step":1,"time":"running for 4 minutes"}]"#;
+    assert!(read.contains(looks), "{read}");
+}
+
+#[test]
 fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     let job = Job::new();
     let fault = json!({"wrong": "2 + 2 is not 5", "how_to_see": "cat sum.txt", "reproduced": true});
@@ -153,6 +185,9 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     // What the check took is for the person.
     assert_eq!(blueprint["steps"][0]["checks"][0]["used"][0]["output"], 10);
     assert!(!read.contains("\"used\""), "{read}");
+    // How long it took is for the operator too.
+    let looks = r#""looks":[{"look":1,"step":1,"time":"took under a minute"}]"#;
+    assert!(read.contains(looks), "{read}");
     let (failed, said) = job.call("operator", "end_step", json!({"result": "so?"}));
     assert!(failed && said.contains("B1"), "{said}");
     let finish = json!({"number": 1, "action": "finish", "text": "done"});

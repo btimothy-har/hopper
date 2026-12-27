@@ -1,6 +1,6 @@
 //! What Hopper tells the two agents of a blueprint when it goes on, is held or stops.
 
-use super::{Blueprint, Judge, Reason, Stage, Verdict};
+use super::{Blueprint, Judge, Reason, Stage, Verdict, runs};
 
 /// How much of a criterion is in a notice. The blueprint has all of it.
 const MOST_SHOWN: usize = 200;
@@ -69,7 +69,13 @@ pub fn notices(before: &Blueprint, after: &Blueprint, by: Mover, job: &str, text
                     "its operator will not fix something that the checker says must be. ".to_owned()
                 }
                 Reason::NotSettled => "the checker still finds something wrong. ".to_owned(),
-                Reason::CheckFailed { .. } => "its check gave no result. ".to_owned(),
+                Reason::CheckFailed { .. } => {
+                    let checks = after.open_step().map(|at| &after.steps[at].checks);
+                    match checks.and_then(|checks| runs::lasted(checks.last()?)) {
+                        Some(lasted) => format!("its check gave no result: {lasted}. "),
+                        None => "its check gave no result. ".to_owned(),
+                    }
+                }
                 Reason::NotChecked { what } => {
                     let short = |text: &str| text.chars().take(MOST_SHOWN).collect::<String>();
                     let what = what.iter().map(|one| {

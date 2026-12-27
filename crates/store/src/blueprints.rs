@@ -208,7 +208,7 @@ fn go_on(
 /// A blueprint ends with its job. Its operator is gone, so nobody is told.
 pub(crate) fn stop_with_job(tx: &Transaction<'_>, job: &JobId, now: i64) -> Result<()> {
     if let Some(row) = open_of(tx, job)? {
-        let next = rules::stop(&row.blueprint.blueprint, "The job was closed")?;
+        let next = rules::stop(&row.blueprint.blueprint, "The job was closed", now)?;
         store(tx, &row, &next, &row.step_tree, now)?;
     }
     Ok(())
@@ -324,7 +324,7 @@ impl Store {
                 ActOnBlueprint::Approve { hold, text } => (*hold, Verdict::Approve, text),
                 ActOnBlueprint::Refuse { hold, text } => (*hold, Verdict::Refuse, text),
                 ActOnBlueprint::Stop { text } => {
-                    let next = rules::stop(before, text)?;
+                    let next = rules::stop(before, text, now)?;
                     store(tx, &row, &next, tree, now)?;
                     let notice = rules::stop_notice(judge, text.trim());
                     news::tell(tx, &row.operator, News::Blueprint, &notice, now)?;
@@ -334,6 +334,28 @@ impl Store {
             let next = rules::answer_hold(before, judge, hold, verdict, text)?;
             let by = (Mover::Judge(judge, verdict), text.trim());
             go_on(tx, &row, &next, by, tree, now)
+        })
+    }
+
+    /// Keeps that a run of a check begins now, and how long it may take. False when the blueprint does not wait for the
+    /// check any more.
+    pub fn blueprint_check_begins(
+        &self,
+        id: i64,
+        check: u32,
+        limit_ms: i64,
+        now: i64,
+    ) -> Result<bool> {
+        self.write(|tx| {
+            let row = load(tx, id)?;
+            let Some(next) = rules::begin(&row.blueprint.blueprint, check, limit_ms, now) else {
+                return Ok(false);
+            };
+            // Neither the stage nor the files that are being checked change.
+            tx.prepare_cached("UPDATE blueprints SET body = ?2, updated_at = ?3 WHERE id = ?1")?
+                .execute(params![id, written(&next)?, now])?;
+            announce(tx, &row.blueprint.worksite, id, now)?;
+            Ok(true)
         })
     }
 
@@ -348,7 +370,8 @@ impl Store {
     ) -> Result<Option<Blueprint>> {
         self.write(|tx| {
             let row = load(tx, id)?;
-            let Some(next) = rules::look(&row.blueprint.blueprint, check, outcome, used) else {
+            let Some(next) = rules::look(&row.blueprint.blueprint, check, outcome, used, now)
+            else {
                 return Ok(None);
             };
             if matches!(outcome, Outcome::Reported(_)) {
