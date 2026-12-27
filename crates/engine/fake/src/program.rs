@@ -22,6 +22,8 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const RETRY: Duration = Duration::from_millis(200);
+/// How often it looks for a file that it waits for.
+const LOOK: Duration = Duration::from_millis(50);
 
 enum Event {
     Post(Delivery),
@@ -284,6 +286,14 @@ impl Agent {
                 Some(Step::Wait(ms)) => {
                     if self.stopped_within(Duration::from_millis(ms)) {
                         break Ending::Stopped;
+                    }
+                }
+                Some(Step::Until(path)) => {
+                    if !path.exists() {
+                        steps.push_front(Step::Until(path));
+                        if self.stopped_within(LOOK) {
+                            break Ending::Stopped;
+                        }
                     }
                 }
                 Some(Step::Call { tool, arguments }) => self.call(tool, arguments, false)?,

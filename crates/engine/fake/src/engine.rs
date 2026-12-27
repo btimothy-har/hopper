@@ -8,6 +8,7 @@ use serde_json::Value;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 /// Starts the program of this crate as if it were an engine.
 #[derive(Debug, Clone)]
@@ -128,7 +129,17 @@ impl Engine for Fake {
                 }));
             }
         }
-        if u128::from(busy) > once.limit.as_millis() {
+        let end = Instant::now() + once.limit;
+        let awaited = script.steps.iter().filter_map(|step| match step {
+            Step::Until(path) => Some(path),
+            _ => None,
+        });
+        for path in awaited {
+            while !path.exists() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        if u128::from(busy) > once.limit.as_millis() || Instant::now() >= end {
             return Answered {
                 record,
                 ..EngineError::TimedOut.into()

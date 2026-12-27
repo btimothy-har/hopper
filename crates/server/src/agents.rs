@@ -3,6 +3,7 @@
 //! A session repeats a request until it is answered, so each of these can come twice. Nothing here answers with a
 //! refusal that asking again would not change, except that the session was ended.
 
+mod ending;
 mod posts;
 mod recap;
 mod tools;
@@ -350,6 +351,7 @@ async fn tool(
     let read = offered::read(running.role(), &call);
     let result = match read {
         Err(text) => ToolResult { text, failed: true },
+        Ok(offered::Call::EndStep(wanted)) => ending::end_step(app, running, wanted).await?,
         Ok(wanted) => {
             blocking(move || {
                 let from = tools::From {

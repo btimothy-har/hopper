@@ -4,7 +4,7 @@
 use super::{ONLY_SOME_FOLDERS, posts};
 use crate::answer::ApiError;
 use crate::{App, now, random};
-use hopper_domain::blueprints::{ItemAnswer, Spent, Stage, came_of};
+use hopper_domain::blueprints::{ItemAnswer, Spent, Stage};
 use hopper_domain::fleet::Status;
 use hopper_domain::tickets::BlueprintDuty;
 use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
@@ -74,7 +74,6 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
             | Call::ReopenJob(_)
             | Call::CloseJob(_)
             | Call::FileBlueprint(_)
-            | Call::EndStep(_)
             | Call::ChangeBlueprint(_)
             | Call::AnswerHold(_)
             | Call::StopBlueprint(_)
@@ -338,11 +337,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             crew.answer_items(caller, &answers)?;
             Ok("Noted. End the step again once every item has an answer.".to_owned())
         }
-        Call::EndStep(offered::StepResult { step, result }) => {
-            let blueprint = crew.end_step(caller, step, &result)?;
-            let came_of = came_of(&blueprint.blueprint, step);
-            Ok(came_of.unwrap_or_else(|| goes_on(&blueprint)))
-        }
+        Call::EndStep(_) => Err(ApiError::internal("a step that nobody waits for")),
         Call::ChangeBlueprint(wanted) => Ok(goes_on(&crew.change_blueprint(caller, &wanted)?)),
         Call::AnswerHold(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
@@ -393,9 +388,7 @@ fn goes_on(blueprint: &Blueprint) -> String {
             let open = blueprint.blueprint.open_step().map_or(0, |open| open + 1);
             format!("Step {open} is open.")
         }
-        Stage::Checking { .. } => {
-            "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
-        }
+        Stage::Checking { .. } => "The open step is being checked.".to_owned(),
         Stage::Held { .. } => {
             "The blueprint is held until your Foreman answers. It was told, so do not ask it as well. End your turn: \
              the answer starts the next one."

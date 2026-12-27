@@ -6,7 +6,8 @@ use hopper_store::{CopyRecord, NewToken, Store};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn git(folder: &Path, args: &[&str]) {
     let done = Command::new("git")
@@ -109,9 +110,34 @@ impl Job {
         said
     }
 
-    /// The same job on a new server, after the old one was killed.
-    fn restarted(self) -> Self {
-        self.server.kill();
+    /// The operator hands in a step, and what it is answered comes later.
+    fn ends(&self, call: &str, step: usize) -> JoinHandle<Answer> {
+        let host = self.server.host.clone();
+        let arguments = json!({"step": step, "result": "I added"});
+        let body =
+            json!({"call": call, "name": "end_step", "arguments": arguments, "by_subagent": false});
+        std::thread::spawn(move || {
+            let key = "Authorization: Bearer operator";
+            send(&host, "POST", "/agent/v1/tool", &[key], Some(&body)).expect("an answer")
+        })
+    }
+
+    /// Until a checker runs. The call that had it run must still be open then.
+    fn is_checked(&self, call: &JoinHandle<Answer>) {
+        until("a check", || {
+            let blueprint = self.blueprint();
+            let steps = blueprint["steps"].as_array()?.iter();
+            let mut runs = steps.flat_map(|step| step["checks"].as_array().into_iter().flatten());
+            let runs =
+                blueprint["stage"] == "checking" && runs.any(|run| run["ended_at"].is_null());
+            runs.then_some(())
+        });
+        assert!(!call.is_finished(), "answered before the check was over");
+    }
+
+    /// The same job on a new server, after `end` ended the old one.
+    fn restarted(self, end: impl FnOnce(Server)) -> Self {
+        end(self.server);
         let server = self.home.serve();
         Self { server, ..self }
     }
@@ -128,12 +154,8 @@ impl Job {
     }
 
     fn end(&self) {
-        let said = self.good(
-            "operator",
-            "end_step",
-            json!({"step": 1, "result": "I added"}),
-        );
-        assert!(said.contains("being checked"), "{said}");
+        let end = json!({"step": 1, "result": "I added"});
+        self.good("operator", "end_step", end);
     }
 
     fn blueprint(&self) -> Value {
@@ -369,11 +391,108 @@ fn a_call_that_comes_again_to_a_new_server_hands_in_no_other_step() {
         job.send("operator", &call, "end_step", &end);
         let checked = job.after_check();
         // The answer was lost with the server, so the adapter sends the same call to the next one.
-        job = job.restarted();
+        job = job.restarted(Server::kill);
         let again = job.send("operator", &call, "end_step", &end).json();
         assert_eq!(again, json!({"text": words, "failed": false}));
         assert_eq!(job.blueprint(), checked);
     }
+}
+
+/// A checker's part that lasts until there is a file. Then it says that all holds, and what the change breaks.
+fn waits(go: &Path, breaks: &[Value]) -> String {
+    let holds = json!([{"number": 1, "result": "holds", "how": "read it"}]);
+    let report = json!({"criteria": holds, "goals": holds, "breaks": breaks, "fixes": []});
+    let steps = [json!({"until": go})];
+    format!(
+        "PLAY {}",
+        json!({"steps": steps, "say": report.to_string()})
+    )
+}
+
+#[test]
+fn a_step_answers_with_what_came_of_its_check() {
+    let job = Job::new();
+    let go = |name: &str| job.home.path(name);
+    let fault = json!({"wrong": "2 + 2 is not 5", "how_to_see": "cat sum.txt", "reproduced": true});
+    job.file_steps(&[
+        &waits(&go("one"), &[]),
+        &waits(&go("two"), &[fault]),
+        "nobody can check this",
+        &waits(&go("last"), &[]),
+    ]);
+    let says = |step: usize, file: &str| {
+        let call = job.ends(&format!("end-{file}"), step);
+        if step != 3 {
+            job.is_checked(&call);
+            std::fs::write(go(file), "").expect("a file");
+        }
+        let answer = call.join().expect("joins").json();
+        assert_eq!(answer["failed"], json!(false), "{answer}");
+        answer["text"].as_str().expect("words").to_owned()
+    };
+    assert_eq!(says(1, "one"), "Step 1 passed its check. Step 2 is open.");
+    assert_eq!(
+        says(2, "two"),
+        "The check of step 2 found something. See read_blueprint, answer every open item with answer_items, and end \
+         the step again."
+    );
+    let holds = json!([{"number": 1, "result": "holds", "how": "read it"}]);
+    let fix = json!([{"item": "B1", "fixed": true, "remark": "yes"}]);
+    let fixed = json!({"criteria": holds, "goals": holds, "breaks": [], "fixes": fix});
+    let answer = json!({"item": "B1", "answer": "fixed", "text": plays(&fixed.to_string())});
+    job.good("operator", "answer_items", json!({"answers": [answer]}));
+    let again = json!({"step": 2, "result": "I fixed it"});
+    let said = job.good("operator", "end_step", again);
+    assert_eq!(said, "Step 2 passed its check. Step 3 is open.");
+
+    let held = "Step 3 did not pass: the blueprint is held until your Foreman answers. It was told, so do not ask it \
+                as well. End your turn: the answer starts the next one.";
+    assert_eq!(says(3, "held"), held);
+    let hold = job.blueprint()["hold"].clone();
+    let approve = json!({"job": "swift", "hold": hold, "answer": "approve", "text": "I looked"});
+    job.good("foreman", "answer_hold", approve);
+    assert_eq!(says(3, "approved"), "Step 3 was approved. Step 4 is open.");
+    assert_eq!(
+        says(4, "last"),
+        "Step 4 passed its check. The blueprint is finished, so finish its tickets."
+    );
+}
+
+#[test]
+fn a_step_answers_with_what_came_of_its_check_when_the_blueprint_was_stopped() {
+    let job = Job::new();
+    job.file(&waits(&job.home.path("never"), &[]));
+    let call = job.ends("end", 1);
+    job.is_checked(&call);
+    let stop = json!({"job": "swift", "reason": "not needed"});
+    job.good("foreman", "stop_blueprint", stop);
+    let answer = call.join().expect("joins").json();
+    let words = "Your blueprint was stopped: not needed";
+    assert_eq!(answer, json!({"text": words, "failed": false}));
+}
+
+#[test]
+fn a_server_stops_at_once_while_a_step_is_checked() {
+    let mut job = Job::new();
+    let go = job.home.path("go");
+    // The check lasts for as long as this file is not there, which is until the next server runs.
+    job.file(&waits(&go, &[]));
+    let call = job.ends("end", 1);
+    job.is_checked(&call);
+    let began = Instant::now();
+    job = job.restarted(|server| {
+        assert!(server.stop());
+        let took = began.elapsed();
+        assert!(took < Duration::from_secs(5), "{took:?}");
+    });
+    call.join().expect("joins").refused(503, "unavailable");
+
+    let again = job.ends("end", 1);
+    job.is_checked(&again);
+    std::fs::write(go, "").expect("a file");
+    let words = "Step 1 passed its check. The blueprint is finished, so finish its tickets.";
+    let answer = again.join().expect("joins").json();
+    assert_eq!(answer, json!({"text": words, "failed": false}));
 }
 
 #[test]
