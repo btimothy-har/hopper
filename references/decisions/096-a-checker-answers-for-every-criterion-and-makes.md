@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/engine]
+---
+
 ## 96. A Checker answers for every criterion, and makes no suggestions
 
 A Checker used to list what must be fixed and what could be better. A criterion that it had not looked at went by in

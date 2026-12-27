@@ -1,3 +1,9 @@
+---
+status: active
+areas: [crates/server]
+amends: [99]
+---
+
 ## 105. A level of a Job without a model takes Default's
 
 The owner: "if a model is not set just defer to the default? isnt that the safe path?" So a high or low Job takes what

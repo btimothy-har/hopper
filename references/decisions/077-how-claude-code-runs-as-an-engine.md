@@ -1,3 +1,8 @@
+---
+status: active
+areas: [agents/claude-code]
+---
+
 ## 77. How Claude Code runs as an engine
 
 By the owner's decision it is an isolated adapter, with settings per role. Its session starts with no permission

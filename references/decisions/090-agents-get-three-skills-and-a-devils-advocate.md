@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine/skills, crates/engine/subagents, agents]
+---
+
 ## 90. Agents get three skills and a devil's advocate
 
 The owner chose three skills and one subagent.
