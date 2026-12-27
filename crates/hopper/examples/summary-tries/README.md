@@ -6,7 +6,8 @@ after each stretch of posts. It was written by hand and committed before a model
 
 ## Running it
 
-It costs money, so no check runs it. omp has to be set up on the machine, and no key is handled here.
+It costs money, so no check runs it. The engine of `hopper-omp` has to be set up on the machine, and no key is handled
+here.
 
 ```sh
 cargo build -p hopper --bin hopper --example summary-tries
@@ -23,8 +24,8 @@ point that is left over does not wait. "May" in a key is something that can be l
 
 ## 28 December 2026
 
-DeepSeek V4.1 Flash 1214 through OpenRouter at high effort (`openrouter/deepseek/deepseek-v4.1-flash-1214`), in omp
-19.8.11, and no other model. "Old" is the instruction as it was agreed at first. "New" has the three changes below.
+DeepSeek V4.1 Flash 1214 through OpenRouter at high effort (`openrouter/deepseek/deepseek-v4.1-flash-1214`), in
+version 19.8.11 of the engine of `hopper-omp`, and no other model. "Old" is the instruction as it was agreed at first. "New" has the three changes below.
 
 | | Old | New |
 | --- | --- | --- |
