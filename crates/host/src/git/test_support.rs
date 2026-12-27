@@ -227,6 +227,7 @@ impl Scratch {
             runner,
             random,
             pause: &|_| {},
+            clock: &std::time::Instant::now,
             now: fixed_time(),
             copies: self.copies.clone(),
             checkout: Checkout::default(),

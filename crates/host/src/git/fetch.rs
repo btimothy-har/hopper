@@ -1,10 +1,10 @@
 use super::branches::ask;
 use super::locks::with_fetch_lock;
-use super::{Context, Git, GitError, NETWORK_TIMEOUT, Repository, first_line};
+use super::{ANSWERS_WITHIN, Context, Git, GitError, NETWORK_TIMEOUT, Repository, first_line};
 use crate::run::CommandOutput;
-use hopper_domain::fleet::{Known, Unreached, ask_again_after};
+use hopper_domain::fleet::{Known, Unreached, ask_again_after, may_ask_again};
 use hopper_domain::printable_line;
-use std::time::Instant;
+use std::time::Duration;
 
 type Env<'a> = [(&'a str, String)];
 
@@ -79,54 +79,67 @@ pub(super) fn start_of_floor(
 }
 
 fn patient_start(ctx: &Context<'_>, repository: &Repository) -> Result<Start, Unfetched> {
-    let begun = Instant::now();
+    let mut first = None;
     let mut tries = 0;
-    let why = loop {
-        match newest(ctx, repository) {
-            Ok(base) => {
+    let mut said = String::new();
+    loop {
+        // The time counts from when it is this one's turn, and is looked at again then: a fetch before it may hang.
+        let found = with_fetch_lock(&repository.main, || {
+            let first = *first.get_or_insert_with(ctx.clock);
+            may_ask_again((ctx.clock)() - first).then(|| newest(ctx, repository))
+        });
+        match found {
+            Some(Ok(base)) => {
                 let unreached = None;
                 return Ok(Start { base, unreached });
             }
-            Err(Unfetched::NoAnswer(why)) => {
-                tries += 1;
-                // Nobody holds the fetch lock now, so others get their turn meanwhile.
-                match ask_again_after(tries, begun.elapsed()) {
-                    Some(pause) => (ctx.pause)(pause),
-                    None => break why,
-                }
-            }
-            Err(refused) => return Err(refused),
+            Some(Err(Unfetched::NoAnswer(why))) => said = why,
+            Some(Err(refused)) => return Err(refused),
+            None => break,
         }
-    };
+        tries += 1;
+        let since_first = first.map_or(Duration::ZERO, |first| (ctx.clock)() - first);
+        match ask_again_after(tries, since_first) {
+            Some(pause) => (ctx.pause)(pause),
+            None => break,
+        }
+    }
     let git = Git {
         ctx,
         dir: &repository.main,
     };
+    // Then something here keeps git from fetching, and it would tomorrow too. Somebody has to hear of that.
+    if answers(&git) {
+        return Err(not_fetched(repository, &said).into());
+    }
     let Some((base, from)) = known_here(&git) else {
-        return Err(Unfetched::NoAnswer(why));
+        return Err(Unfetched::NoAnswer(said));
     };
-    let remote = "origin".to_owned();
-    let unreached = Some(Unreached { remote, why, from });
+    let unreached = Some(Unreached {
+        remote: "origin".to_owned(),
+        why: said,
+        from,
+    });
     Ok(Start { base, unreached })
 }
 
 /// The newest default branch: the remote's, fetched now, or local `main` or `master` when the repository has no remote
 /// called `origin`. The remote is asked once.
 pub(super) fn start_point(ctx: &Context<'_>, repository: &Repository) -> Result<String, GitError> {
-    newest(ctx, repository).map_err(|error| error.into_error(repository))
+    with_fetch_lock(&repository.main, || newest(ctx, repository))
+        .map_err(|error| error.into_error(repository))
 }
 
+/// Only for whoever holds the fetch lock.
 fn newest(ctx: &Context<'_>, repository: &Repository) -> Result<String, Unfetched> {
-    with_fetch_lock(&repository.main, || {
-        let git = Git {
-            ctx,
-            dir: &repository.main,
-        };
-        match has_remote(ctx, repository)? {
-            true => fetched_default_branch(&git, repository),
-            false => Ok(local_default_branch(&git, repository)?),
-        }
-    })
+    let git = Git {
+        ctx,
+        dir: &repository.main,
+    };
+    match has_remote(ctx, repository)? {
+        true => fetched_default_branch(&git, repository),
+        false => Ok(local_default_branch(&git, repository)?),
+    }
 }
 
 /// The same, but from what was fetched last when the remote cannot be asked now.
@@ -139,7 +152,9 @@ pub(super) fn known_start_point(
             ctx,
             dir: &repository.main,
         };
-        known_default_branch(&git).ok_or(error)
+        // No guess here: whoever asks may delete a branch that is not the default one.
+        let known = recorded_default_branch(&git).map(|name| fetched(&name));
+        known.filter(|name| exists(&git, name)).ok_or(error)
     })
 }
 
@@ -157,10 +172,11 @@ fn known_here(git: &Git<'_>) -> Option<(String, Known)> {
 fn known_default_branch(git: &Git<'_>) -> Option<String> {
     let usual = ["main", "master"].map(str::to_owned);
     let mut names = recorded_default_branch(git).into_iter().chain(usual);
-    names.find_map(|name| {
-        let fetched = format!("refs/remotes/origin/{name}");
-        exists(git, &fetched).then_some(fetched)
-    })
+    names.find_map(|name| Some(fetched(&name)).filter(|name| exists(git, name)))
+}
+
+fn fetched(branch: &str) -> String {
+    format!("refs/remotes/origin/{branch}")
 }
 
 fn exists(git: &Git<'_>, name: &str) -> bool {
@@ -256,12 +272,7 @@ fn shown(repository: &Repository) -> String {
 }
 
 fn fetched_default_branch(git: &Git<'_>, repository: &Repository) -> Result<String, Unfetched> {
-    // Nobody is there to answer a prompt, so ssh must fail instead of asking.
-    let quiet = [(
-        "GIT_SSH_COMMAND",
-        format!("{} -o BatchMode=yes", ssh_command(git)),
-    )];
-
+    let quiet = quiet(git);
     let recorded = recorded_default_branch(git);
     let mut branch = match &recorded {
         Some(branch) => branch.clone(),
@@ -289,6 +300,18 @@ fn fetched_default_branch(git: &Git<'_>, repository: &Repository) -> Result<Stri
         return Err(no_answer(&fetched));
     }
     Ok(format!("refs/remotes/origin/{branch}"))
+}
+
+/// Nobody is there to answer a prompt, so ssh must fail instead of asking.
+fn quiet(git: &Git<'_>) -> [(&'static str, String); 1] {
+    let ssh = format!("{} -o BatchMode=yes", ssh_command(git));
+    [("GIT_SSH_COMMAND", ssh)]
+}
+
+/// Whether the remote is there, although it could not be fetched from.
+fn answers(git: &Git<'_>) -> bool {
+    let asked = ["ls-remote", "--symref", "origin", "HEAD"];
+    git.exec(&asked, Some(ANSWERS_WITHIN), &quiet(git)).code == 0
 }
 
 /// Whether the remote answered that it has no such branch.

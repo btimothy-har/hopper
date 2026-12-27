@@ -106,6 +106,22 @@ fn moving_an_old_commit_onto_a_branch_counts_as_using_it() {
 }
 
 #[test]
+fn while_the_remote_is_away_nobody_guesses_which_branch_is_the_default() {
+    let case = Case::new("left-guess");
+    run_git(&case.0.peer, &["push", "-q", "origin", "main:trunk"]);
+    run_git(
+        &case.0.origin,
+        &["symbolic-ref", "HEAD", "refs/heads/trunk"],
+    );
+    case.git(&["fetch", "-q"]);
+    case.git(&["remote", "set-head", "origin", "-d"]);
+    case.git(&["branch", "-q", "trunk", "origin/trunk"]);
+    fs::rename(&case.0.origin, case.0.root.join("away")).expect("moves");
+    assert!(case.branch("trunk", later()).is_err());
+    assert!(case.present().has_branch("trunk"));
+}
+
+#[test]
 fn the_default_branch_stays() {
     let case = Case::new("left-main");
     case.git(&["switch", "-qc", "one"]);

@@ -201,7 +201,12 @@ const PATIENCE: Duration = Duration::from_secs(15);
 /// one began. `None` when it goes on without the remote.
 pub fn ask_again_after(tries: usize, since_first: Duration) -> Option<Duration> {
     let pause = *PAUSES.get(tries.checked_sub(1)?)?;
-    (since_first + pause < PATIENCE).then_some(pause)
+    may_ask_again(since_first + pause).then_some(pause)
+}
+
+/// Whether another try may begin now. Asked right before it does, since other work in the repository may come between.
+pub fn may_ask_again(since_first: Duration) -> bool {
+    since_first < PATIENCE
 }
 
 /// Work that started without its remote, since that gave no answer.

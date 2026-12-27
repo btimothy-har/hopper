@@ -1,7 +1,7 @@
 use super::*;
 use crate::Random;
 use crate::git::NETWORK_TIMEOUT;
-use crate::git::locks::is_fetching;
+use crate::git::locks::{is_fetching, with_fetch_lock};
 use crate::git::test_support::{make_copy, *};
 use crate::git::{Checkout, floor_folder, has_remote, remove_copy};
 use crate::run::{CommandRunner, RunOptions};
@@ -10,8 +10,9 @@ use hopper_domain::fleet::Known;
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Barrier, Mutex};
+use std::sync::{Barrier, Mutex, mpsc};
 use std::thread;
+use std::time::Instant;
 
 #[test]
 fn copies_are_filed_by_label_inside_the_copies_folder() {
@@ -108,16 +109,14 @@ fn a_start_asks_the_remote_in_quiet_cleans_up_after_a_hook_and_falls_back_to_loc
                 .any(|(k, v)| k == "GIT_SSH_COMMAND" && v.contains("-o BatchMode=yes"))
     }));
 
-    for (asks, said) in [("ls-remote", "auth refused"), ("fetch", "remote down")] {
-        let fails = Intercept::new(|p, a, _| {
-            (p == "git" && a.contains(&asks))
-                .then(|| cmd_out(128, "", &format!("warning: noise\nfatal: {said}\n")))
-        });
-        let repository = s.repository("alpha");
-        let made = crate::git::make_copy(&s.ctx(&fails), &repository, &s.main_dir, None);
-        let unreached = made.unwrap().1.expect("it gave no answer");
-        assert_eq!(unreached.why, format!("fatal: {said}"));
-    }
+    let fails = Intercept::new(|p, a, _| {
+        (p == "git" && a.contains(&"ls-remote"))
+            .then(|| cmd_out(128, "", "warning: noise\nfatal: auth refused\n"))
+    });
+    let repository = s.repository("alpha");
+    let made = crate::git::make_copy(&s.ctx(&fails), &repository, &s.main_dir, None);
+    let unreached = made.unwrap().1.expect("it gave no answer");
+    assert_eq!(unreached.why, "fatal: auth refused");
 
     // Real failing post-checkout hook leaves no folder and no worktree registration.
     let hooks = s.root.join("fail-hooks");
@@ -275,6 +274,56 @@ fn others_reach_the_repository_while_a_start_waits_for_its_remote() {
     let look = |_| held.lock().unwrap().push(is_fetching(&s.main_dir));
     starts(&s, &look);
     assert_eq!(held.into_inner().unwrap(), [false; 4]);
+}
+
+#[test]
+fn a_start_that_waited_for_another_does_not_ask_again_when_its_time_is_over() {
+    let s = Scratch::new("waited");
+    fs::rename(&s.origin, s.root.join("away")).unwrap();
+    let (begun, late) = (Instant::now(), AtomicBool::new(false));
+    let clock = || begun + Duration::from_secs(if late.load(Ordering::SeqCst) { 15 } else { 0 });
+    let tries = Intercept::new(|_, _, _| None);
+    thread::scope(|scope| {
+        // Another start has the repository while this one pauses, and its remote hangs.
+        let pause = |_| {
+            let (has_it, waits) = mpsc::channel();
+            let (main, late) = (&s.main_dir, &late);
+            scope.spawn(move || {
+                with_fetch_lock(main, || {
+                    has_it.send(()).unwrap();
+                    thread::sleep(Duration::from_millis(100));
+                    late.store(true, Ordering::SeqCst);
+                });
+            });
+            waits.recv().unwrap();
+        };
+        let ctx = Context {
+            pause: &pause,
+            clock: &clock,
+            ..s.ctx(&tries)
+        };
+        let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
+        assert_eq!(made.unwrap().1, unreached(&s, Known::Fetched));
+    });
+    let calls = tries.git_calls();
+    let fetches = calls.iter().filter(|call| call.contains(&"fetch".into()));
+    assert_eq!(fetches.count(), 1);
+}
+
+#[test]
+fn a_fetch_that_fails_here_while_the_remote_answers_refuses_the_job() {
+    let s = Scratch::new("locked");
+    let known = run_git(&s.main_dir, &["rev-parse", "HEAD"]);
+    commit_file(&s.peer, "b.txt", "two");
+    run_git(&s.peer, &["push", "-q", "origin", "main"]);
+    // As a git that was killed leaves it.
+    let lock = s.main_dir.join(".git/refs/remotes/origin/main.lock");
+    fs::write(&lock, "").unwrap();
+    let why = refusal_of_job(&s, &known);
+    assert!(
+        why.starts_with("git could not fetch from origin: error: ") && why.contains("lock"),
+        "{why}"
+    );
 }
 
 /// Why neither a job nor a floor can start, with the repository's path as `REPO`.
