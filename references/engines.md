@@ -46,6 +46,9 @@ agent runs as the same user and could find it, so the server lets a key do only 
 An engine waits for its adapter's start for 30 to 40 seconds and then takes turns without the server's answer. With
 `HOPPER_GUARDED=1` the adapter refuses to write files until the answer is there (decision 122).
 
+An adapter holds a guard against the file that a call changes, and not against how the call names it. On omp only omp
+itself knows that file, so the adapter asks omp's own tools (decision 123).
+
 | Path under `/agent/v1/` | Takes | Answers with |
 | --- | --- | --- |
 | `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: what the server adds to the system prompt, if anything, its tools and guards, and where the agent stands if it goes on |

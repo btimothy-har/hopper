@@ -6,7 +6,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync, writeSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 // ---- What the server says and hears ----
@@ -54,7 +53,7 @@ interface Context {
   };
   isIdle(): boolean;
   /** What `/model` chose last. */
-  model: object | undefined;
+  model: { provider: string; id: string } | undefined;
   ui: {
     notify(message: string, kind: "error"): void;
     getEditorText(): string;
@@ -78,7 +77,19 @@ interface Events {
   tool_approval_requested: { approvalId: string; answerable: boolean };
 }
 
+/** omp's own tool for a call, as far as it is asked here. */
+interface FileTool {
+  /** The files that a call would change, or omp's own addresses. Nothing when omp cannot name them. */
+  touchedFiles(args: unknown): unknown;
+}
+
 interface Omp {
+  /** What omp exports. */
+  pi: {
+    settings: unknown;
+    WriteTool: new (session: object) => FileTool;
+    EditTool: new (session: object) => FileTool;
+  };
   on<E extends keyof Events>(event: E, run: (event: Events[E], ctx: Context) => unknown): void;
   registerTool(tool: {
     name: string;
@@ -279,23 +290,75 @@ const UNANSWERED =
   "answered yet. You can go on reading. Run `sleep 30` and then make this same call again, up to three times. Do not " +
   "write the file in another way. If it is still refused after that, end your turn and say that Hopper cannot be reached.";
 
+const UNASKED =
+  "Nothing was written. Hopper cannot check which files this version of omp changes, so it refuses every change to a " +
+  "file. Do not write the file in another way. End your turn and say that Hopper's guard does not work with this omp.";
+const UNNAMED =
+  "Nothing was written. Hopper cannot tell which file this call changes. Name the file by its path in your working copy, " +
+  "and make the call again.";
+const CONFLICT =
+  "Nothing was written. A `conflict://` address does not tell Hopper which file it changes. If the file is in your " +
+  "working copy, use `edit` on its path and replace the whole block, from `<<<<<<<` to `>>>>>>>`, with the text that " +
+  "should stay.";
+
+/**
+ * Which files a call would change, by omp's own reading of it, so that no rule of omp's about paths is repeated here. A
+ * tool made for the question has omp's settings and the session's model, which decide how an edit is written, and
+ * nothing of the session that it could change. Throws when omp cannot be asked.
+ */
+function changedBy(omp: Omp, tool: "write" | "edit", input: object, ctx: Context): string[] {
+  const { model } = ctx;
+  const session = {
+    cwd: ctx.cwd,
+    settings: omp.pi.settings,
+    getActiveModel: () => model,
+    getActiveModelString: () => model && `${model.provider}/${model.id}`,
+  };
+  const Tool = tool === "write" ? omp.pi.WriteTool : omp.pi.EditTool;
+  const files = new Tool(session).touchedFiles(input) ?? [];
+  if (!Array.isArray(files) || files.some((file) => typeof file !== "string")) {
+    throw new Error("omp names files in another way");
+  }
+  return files;
+}
+
+/** Notes, jobs and messages to agents: no files of anybody's. */
+const HARMLESS = ["local", "proc", "agent"];
+/** Another machine, omp's settings and the person's vault: outside every copy. */
+const OUTSIDE = ["ssh", "cfg", "vault"];
+
 /** Says why a call may not run, or nothing. */
-function refusal(tool: string, input: Record<string, unknown>, ctx: Context): string | undefined {
+function refusal(
+  omp: Omp,
+  tool: string,
+  input: Record<string, unknown>,
+  ctx: Context,
+): string | undefined {
   if (tool !== "write" && tool !== "edit") return undefined;
   // Whatever the address: omp's own can lead to files, and omp may read one otherwise than it is written here.
   if (IS_GUARDED && known.brief === undefined) return UNANSWERED;
-  const paths = [input.path, ...(Array.isArray(input.paths) ? input.paths : [])].filter(
-    (path): path is string => typeof path === "string",
-  );
+  const guards = known.brief?.guards ?? [];
+  if (guards.length === 0) return undefined;
+  let files: string[];
+  try {
+    files = changedBy(omp, tool, input, ctx);
+  } catch {
+    return UNASKED;
+  }
+  // omp finds the file of a conflict only in the session itself. It drops what stands before such an address.
+  if ([input.path, ...files].some((path) => /(^|:)conflict:\/\//i.test(String(path))))
+    return CONFLICT;
+  if (files.length === 0) return UNNAMED;
   // A subagent may write in a copy of its own. Without one it works in the main session's folder, by the same rules.
   const own = isIsolated(ctx) ? [ctx.cwd] : [];
-  for (const guard of known.brief?.guards ?? []) {
+  for (const guard of guards) {
     const folders = [...guard.folders, ...own].map((folder) => realPath(resolve(folder)));
-    for (const path of paths) {
-      // omp's own addresses, such as `local://notes.md`, are no files of anybody's.
-      if (/^[a-z][a-z0-9+.-]+:\/\//i.test(path)) continue;
-      const home = path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
-      const real = realPath(isAbsolute(home) ? resolve(home) : resolve(ctx.cwd, home));
+    for (const file of files) {
+      const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(file)?.[1]?.toLowerCase();
+      if (scheme !== undefined && HARMLESS.includes(scheme)) continue;
+      if (scheme !== undefined && OUTSIDE.includes(scheme)) return guard.reason;
+      if (!isAbsolute(file)) return UNNAMED;
+      const real = realPath(resolve(file));
       if (!folders.some((folder) => isInside(real, folder))) return guard.reason;
     }
   }
@@ -504,7 +567,7 @@ export default function hopper(omp: Omp): void {
       lent ??= lendSettings(ctx.cwd);
       await lent;
     }
-    const reason = refusal(event.toolName, event.input, ctx);
+    const reason = refusal(omp, event.toolName, event.input, ctx);
     return reason === undefined ? undefined : { block: true, reason };
   });
 
