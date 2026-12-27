@@ -15,6 +15,8 @@ mod keeper;
 mod killed;
 mod off_the_disk;
 mod own_folders;
+#[cfg(test)]
+mod passing_tests;
 mod phase_2;
 mod phase_3;
 mod search;
@@ -167,6 +169,8 @@ pub struct Rig {
     env: Apart,
     program: PathBuf,
     keeper: Keeper,
+    /// Programs that an engine starts and ends as it sees fit, by name.
+    passing: &'static [&'static str],
     /// Fields go after `drop`, and so after the core. In which order a test lets go of its own does not matter.
     _keep: Arc<dyn Any + Send + Sync>,
 }
@@ -233,6 +237,7 @@ impl Rig {
             env,
             program,
             keeper,
+            passing: &[],
             _keep: keep,
         };
         rig.git(&rig.repository, &["init", "-q", "-b", "main"]);
@@ -240,6 +245,23 @@ impl Rig {
         rig.git(&rig.repository, &["add", "-A"]);
         rig.git(&rig.repository, &["commit", "-q", "-m", "first"]);
         Some(rig)
+    }
+
+    /// For an engine that starts and ends programs of these names as it sees fit, whatever its agent does. No test
+    /// expects one of them to stay or to be gone while its agent runs. One that ends with its agent still has to.
+    pub fn comes_and_goes(mut self, names: &'static [&'static str]) -> Self {
+        self.passing = names;
+        self
+    }
+
+    /// What works in this folder, from one look.
+    fn programs(&self, folder: &Path) -> Programs {
+        Programs::of(folder, self.passing)
+    }
+
+    /// The same, once none that stays came or went for a moment. A git of the agent or of the server is soon gone.
+    fn lasting_programs(&self, folder: &Path) -> Programs {
+        lasting(folder, self.passing)
     }
 
     /// Changes what the person has set. The server reads that when it starts.
@@ -338,6 +360,38 @@ fn until_or<T>(what: &str, mut look: impl FnMut() -> Option<T>, explain: impl Fn
 
 /// The programs that work in this very folder, by process id.
 pub fn programs_in(folder: &Path) -> Vec<u32> {
+    Programs::of(folder, &[]).all
+}
+
+/// The programs in a folder, by process id and in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Programs {
+    /// Every one, which is what to end.
+    all: Vec<u32>,
+    /// Those that run until somebody ends them, which is what to expect to find again.
+    staying: Vec<u32>,
+}
+
+impl Programs {
+    /// Each name comes with the same look as its program, since one that has ended since could not be asked for it.
+    fn of(folder: &Path, passing: &[&str]) -> Self {
+        let mut found = named_programs_in(folder);
+        found.sort_unstable();
+        let stays =
+            |name: &Option<String>| name.as_deref().is_some_and(|name| !passing.contains(&name));
+        Self {
+            all: found.iter().map(|(pid, _)| *pid).collect(),
+            staying: found
+                .iter()
+                .filter(|(_, name)| stays(name))
+                .map(|(pid, _)| *pid)
+                .collect(),
+        }
+    }
+}
+
+/// Without a name where one ended while it was looked at.
+fn named_programs_in(folder: &Path) -> Vec<(u32, Option<String>)> {
     let mut found = Vec::new();
     if cfg!(target_os = "linux") {
         for entry in std::fs::read_dir("/proc").expect("/proc").flatten() {
@@ -346,45 +400,59 @@ pub fn programs_in(folder: &Path) -> Vec<u32> {
             if let (Ok(pid), Ok(cwd)) = (pid, cwd)
                 && cwd == folder
             {
-                found.push(pid);
+                let name = std::fs::read_to_string(entry.path().join("comm"));
+                found.push((pid, name.ok().map(|name| name.trim_end().to_owned())));
             }
         }
     } else {
-        // It exits with 1 whenever it could not look at something.
+        // It exits with 1 whenever it could not look at something. Without `+c 0` it cuts names short.
         let out = Command::new("lsof")
-            .args(["-w", "-d", "cwd", "-Fpn"])
+            .args(["-w", "+c", "0", "-d", "cwd", "-Fpcn"])
             .output();
         let out = out.expect("run lsof");
-        let mut pid = 0;
+        let (mut pid, mut name) = (0, None);
         for line in String::from_utf8_lossy(&out.stdout).lines() {
             if let Some(number) = line.strip_prefix('p') {
-                pid = number.parse().expect("a process id");
+                (pid, name) = (number.parse().expect("a process id"), None);
+            } else if let Some(command) = line.strip_prefix('c') {
+                name = Some(command.to_owned());
             } else if line
                 .strip_prefix('n')
                 .is_some_and(|cwd| Path::new(cwd) == folder)
             {
-                found.push(pid);
+                found.push((pid, name.clone()));
             }
         }
     }
-    found.sort_unstable();
     found
 }
 
-/// The same, once none came or went for a moment. A git of the agent or of the server is soon gone.
-pub fn lasting_programs_in(folder: &Path) -> Vec<u32> {
-    let mut before = programs_in(folder);
+/// Looks until what stays is the same twice in a row.
+fn lasting(folder: &Path, passing: &[&str]) -> Programs {
+    let mut before = Programs::of(folder, passing).staying;
     until("programs that stay", || {
         std::thread::sleep(Duration::from_millis(500));
-        let now = programs_in(folder);
-        let is_same = now == before;
-        before.clone_from(&now);
+        let now = Programs::of(folder, passing);
+        let is_same = now.staying == before;
+        before.clone_from(&now.staying);
         is_same.then_some(now)
     })
 }
 
-/// These processes and all that they started, with everything that those started.
+/// Panics unless each id can be of a process of the test's own. `kill` takes 0 for the group of the test itself, 1 is
+/// the machine's first process, and an id that is too large for the system reads as a negative one, such as -1 for all.
+fn refuse_others(pids: &[u32]) {
+    assert!(
+        pids.iter()
+            .all(|&pid| i32::try_from(pid).is_ok_and(|pid| pid > 1)),
+        "{pids:?} has an id that is not of a process of the test's own: give ones of programs the test started"
+    );
+}
+
+/// These processes and all that they started, with everything that those started. Refuses 0 and 1: from either, the walk
+/// goes over the whole machine, and what it lists gets killed.
 pub fn with_descendants(mut pids: Vec<u32>) -> Vec<u32> {
+    refuse_others(&pids);
     let out = Command::new("ps").args(["-axo", "pid=,ppid="]).output();
     let out = String::from_utf8(out.expect("run ps").stdout).expect("text");
     let all: Vec<(u32, u32)> = out
@@ -415,13 +483,19 @@ pub fn is_running(pid: u32) -> bool {
 /// As a crash would, or somebody else's `kill -9`. One that ended by itself meanwhile, such as a git of the server, is
 /// as gone as it should be.
 pub fn kill(pids: &[u32]) {
-    let signal = |name: &str, pid: &u32| {
+    kill_by(pids, |name, pid| {
         let mut kill = Command::new("kill");
         kill.args([name, &pid.to_string()]).stderr(Stdio::null());
         kill.status().expect("run kill").success()
-    };
+    });
+}
+
+/// [`kill`], with what sends a signal and says whether it could: a test of what is refused must send none.
+fn kill_by(pids: &[u32], mut signal: impl FnMut(&str, u32) -> bool) {
     assert!(!pids.is_empty(), "nothing to kill");
-    for pid in pids {
+    // All of them first, so that nothing is signalled when one is refused.
+    refuse_others(pids);
+    for &pid in pids {
         assert!(
             signal("-9", pid) || !signal("-0", pid),
             "{pid} was not killed"

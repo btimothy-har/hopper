@@ -24,8 +24,8 @@ A server can hold several engines, each under a name. `main.rs` lists them, and 
 ```
 
 What is left out of `worksite_engines` comes from `engines`, and what is left out there is the default. A model or an
-effort that is left out of `worksite_models` comes from `models`, and what is left out there the engine decides, but
-`summary` takes what `foreman` has. `job_high`, `job_default` and `job_low` take nothing from each other. An agent
+effort that is left out of `worksite_models` comes from `models`. What is left out of both, `job_high` and `job_low` take
+from `job_default`, and `summary` from `foreman`, and for the rest the engine decides. An agent
 whose conversation has begun stays with its engine, whatever is set later. An engine that is missing or that nobody
 knows stops only the agents and checks that need it, and each says why (decision 74).
 

@@ -141,8 +141,9 @@ there already are left alone, also on the machine that runs the Hopper you work 
 - **An omp installed with Nix can stand still at its start,** `omp --version` too. bun lists every folder above the
   program, and `/nix/store` may have more than 100,000 entries. Many omps at once then wait for minutes, and most of the
   tests fail with an empty terminal or `no terminal yet`. Put a copy of omp and bun outside `/nix` first on the `PATH`,
-  or clear the store.
-- **One host test skips part of itself as root,** because root ignores folder permissions. Run it as a normal user too.
+  and make the copy writable (`chmod -R u+w`), or clear the store.
+- **Some host tests skip all or part of themselves as root,** because root ignores folder permissions. Run them as a
+  normal user too.
 - **Don't run `make web` and `make test` at the same time.** Both build `target/debug/hopper`, and a test that starts
   it meanwhile finds no file.
 
@@ -181,6 +182,8 @@ of about 100 MB, is left, since others may use it.
 
 ## Traps
 
+- **Claude Code on a Mac starts `caffeinate` and ends it when it sees fit,** so it is no sign of whether an agent was
+  left alone. Its tests name it to the rig with `comes_and_goes`. Do that for any such helper of an engine.
 - **Notify after the commit, and read the feed from the table.** Events sent from memory could arrive the wrong
   way round.
 - **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into
