@@ -2,7 +2,7 @@
 // `node scripts/decisions.mjs check` says what is wrong with them and fails. A folder after either is the repository.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -121,7 +121,9 @@ function named(root, decisions) {
   });
   const faults = [];
   for (const file of listed.split("\0")) {
-    if (!file || NOT_READ.includes(file) || !existsSync(join(root, file))) continue;
+    if (!file || NOT_READ.includes(file)) continue;
+    // A repository inside this one is listed as a folder, a link may lead to one, and a deleted file is listed too.
+    if (!lstatSync(join(root, file), { throwIfNoEntry: false })?.isFile()) continue;
     const text = readFileSync(join(root, file), "utf8");
     if (text.includes("\0")) continue;
     for (const found of text.matchAll(NAMED)) {

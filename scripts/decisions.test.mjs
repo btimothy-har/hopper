@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -84,6 +84,15 @@ test("a file without front matter is named, and no index is written past it", (t
     /003-third\.md has no front matter/,
   );
   assert.equal(readFileSync(join(root, "references/decisions/README.md"), "utf8"), README);
+});
+
+test("a repository inside this one, and a link to a folder, are passed over", (t) => {
+  const { root } = repository(t, GOOD);
+  execFileSync(process.execPath, [script, root], { stdio: "pipe" });
+  execFileSync("git", ["init", "--quiet", join(root, "nested")]);
+  writeFileSync(join(root, "nested/notes.md"), "decision 7\n");
+  symlinkSync(join(root, "code"), join(root, "linked"));
+  assert.deepEqual(check(root), []);
 });
 
 for (const [what, path, text, words] of [
