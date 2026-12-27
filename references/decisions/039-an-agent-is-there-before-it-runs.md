@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server]
+---
+
 ## 39. An agent is there before it runs
 
 Opening a Job answers at once, and its agent is `starting`. A working copy can take ten minutes when a set-up command

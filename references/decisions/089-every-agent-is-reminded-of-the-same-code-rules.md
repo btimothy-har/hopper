@@ -1,9 +1,14 @@
+---
+status: active
+areas: [crates/engine/rules, agents]
+---
+
 ## 89. Every agent is reminded of the same code rules
 
 The owner wanted one set of rules for code, followed in every engine, with some for Rust.
 
 - **One set of files for every engine,** in `crates/engine/rules` and in omp's form, which omp reads by itself.
-  [engines.md](../../docs/engines.md#code-rules) says how the engines differ.
+  [engines.md](../engines.md#code-rules) says how the engines differ.
 - **A remark and never a refusal.** A rule can be wrong about the code at hand.
 - **Claude Code follows them through its own prompt hooks,** which the owner chose over a matcher and a judge of ours in
   the adapter. That leaves nothing of ours to maintain but the prompt. The price is that the agent waits for each

@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine, crates/server]
+---
+
 ## 63. What a rule can say where it is needed stays out of the prompts
 
 The Foreman's prompt is about 5 KB, and an Operator has none. Hopper says a rule at the moment it is for: with the

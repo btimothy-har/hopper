@@ -8,6 +8,7 @@ use hopper_domain::blueprints::{
     self, Check, Ended, Evidence, Held, Item, ItemId, ItemState, Judge, LastLook, NewStep, Reason,
     Seen, Stage, Step, StepKind, Unchecked, Used,
 };
+use hopper_domain::channel_summaries::{Parts, Point};
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::sign_in::SignInCode;
 use hopper_domain::tickets::{
@@ -253,7 +254,7 @@ fn conversations() -> Vec<Conversation> {
 fn agents() -> Vec<Agent> {
     let line = "Sign in again".to_owned();
     let states = [
-        AgentState::Starting,
+        AgentState::Starting { line: None },
         AgentState::Idle,
         AgentState::Working,
         AgentState::Done,
@@ -499,6 +500,7 @@ fn changes() -> Vec<Change> {
             agent_id: AgentId::mint(2),
         },
         ChangeBody::BlueprintChanged { blueprint_id: 6 },
+        ChangeBody::SummaryChanged { conversation_id: 1 },
     ]
     .into_iter()
     .zip(41..)
@@ -835,6 +837,35 @@ fn examples() -> String {
             conversations: conversations(),
         },
     );
+    let point = |text: &str, post| Point {
+        text: text.into(),
+        post,
+    };
+    let summary = out.one(
+        "channelSummary",
+        "ChannelSummary",
+        ChannelSummary {
+            says: Parts {
+                context: "The next release is being put together.".into(),
+                waiting: vec![point("Shall the release wait for the banner?", 12)],
+                recap: vec![point("The build is green on both systems.", 19)],
+                decided: vec![point("Releases are made on Mondays.", 7)],
+            },
+            through: 20,
+            as_of: 1_800_000_000_000,
+            posts_since: 2,
+        },
+    );
+    for (name, summary) in [
+        ("summaryOfAChannel", Some(summary)),
+        ("noSummaryOfAChannel", None),
+    ] {
+        out.one(
+            name,
+            "ChannelSummaryResponse",
+            ChannelSummaryResponse { summary },
+        );
+    }
     out.one(
         "posts",
         "PostsResponse",

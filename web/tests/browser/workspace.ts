@@ -9,6 +9,7 @@ import type {
   AttachmentId,
   Blueprint,
   ChangeBody,
+  ChannelSummary,
   Conversation,
   EditSettings,
   EditTicket,
@@ -96,6 +97,7 @@ export class Workspace {
   };
   /** What was written with a key, by that key. */
   private readonly keys = new Map<string, unknown>();
+  private readonly summaries = new Map<number, Omit<ChannelSummary, "posts_since">>();
   files = new Map<string, { about: Attachment; content: Buffer; used: boolean }>();
   private lastPost = 0;
   private lastConversation = 0;
@@ -114,6 +116,25 @@ export class Workspace {
 
   addChannel(worksite: string, name: string): number {
     return this.converse(worksite, { channel: name, archived_at: null }).id;
+  }
+
+  /** Writes a channel's summary anew, with all of its posts read. */
+  summarise(
+    channel: number,
+    parts: Pick<ChannelSummary, "context" | "waiting" | "recap" | "decided">,
+    as_of = Date.now(),
+  ): void {
+    const { posts, worksite } = this.conversation(channel);
+    this.summaries.set(channel, { ...parts, through: posts.at(-1)?.id ?? 0, as_of });
+    this.tell({ type: "summary_changed", conversation_id: channel, worksite });
+  }
+
+  private summaryOf(channel: number): ChannelSummary | null {
+    const { posts, about } = this.conversation(channel);
+    if (!("channel" in about)) throw new Refused("not_found", "there is no such channel");
+    const kept = this.summaries.get(channel);
+    if (!kept) return null;
+    return { ...kept, posts_since: posts.filter((post) => post.id > kept.through).length };
   }
 
   /** Opens the direct line that every agent has from its start. */
@@ -226,7 +247,7 @@ export class Workspace {
         const { worksite } = body as { worksite: string };
         const agent_id: AgentId = `ag_${this.agents.length + 1}`;
         this.addAgent(worksite, { kind: "foreman", agent_id, floor_id: "fl_1" });
-        this.setState(agent_id, { state: "starting" });
+        this.setState(agent_id, { state: "starting", line: null });
         return this.seen(this.agent(agent_id));
       }
       case "GET agents/id":
@@ -237,7 +258,7 @@ export class Workspace {
         return undefined;
       case "POST agents/id/restart":
         this.agent(id).asked.push("restart");
-        this.setState(id as AgentId, { state: "starting" });
+        this.setState(id as AgentId, { state: "starting", line: null });
         return this.seen(this.agent(id));
       case "POST agents/id/close":
         this.setState(id as AgentId, { state: "closed", note: "Everything was committed." });
@@ -515,6 +536,8 @@ export class Workspace {
         this.tell({ type: "channel_changed", conversation_id: made.id, worksite: where });
         return answer(this.about(made));
       }
+      case "GET channels/id/summary":
+        return answer({ summary: this.summaryOf(number) });
       case "PATCH channels/id": {
         const found = this.conversation(number);
         if ("channel" in found.about) {

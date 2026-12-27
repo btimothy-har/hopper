@@ -45,9 +45,15 @@ fn start_as(is_deaf: bool, run: &str, folder: &Path) -> Child {
     } else {
         Command::new(std::env::current_exe().expect("this test"))
     };
+    // It is not to build the program again: on macOS that takes the file away for a moment, also from a test here that
+    // is about to start it. So it gets the one that is built, and a cargo that only fails. It says why it fails on its
+    // errors, which are this test's, and not in its output.
+    let built = Binary::WithTheFake;
     command
-        .args(["--exact", run])
+        .args(["--exact", run, "--nocapture"])
         .env(FOLDER, folder)
+        .env(built.ready(), built.path())
+        .env("CARGO", "/usr/bin/false")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .process_group(0)

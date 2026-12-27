@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine, crates/server, crates/store]
+---
+
 ## 35. A tool call has the session and its own id as its key
 
 An engine sends a call again when the answer got lost, and the agent must not file two tickets by it. What a call writes

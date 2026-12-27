@@ -50,7 +50,9 @@ async function listen(port: number): Promise<Server | null> {
 }
 
 function bind(port: number): Promise<Server | null> {
-  const server = createServer();
+  // Hangs up on whoever calls: `close` waits for every call that was taken, and some programs connect to each port that
+  // opens and then wait for an answer.
+  const server = createServer((call) => call.destroy());
   // A test that fails before it releases its claim still ends.
   server.unref();
   return new Promise((done, fail) => {

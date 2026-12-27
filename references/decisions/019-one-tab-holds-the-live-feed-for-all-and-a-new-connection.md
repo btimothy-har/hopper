@@ -1,3 +1,8 @@
+---
+status: active
+areas: [web]
+---
+
 ## 19. One tab holds the live feed for all, and a new connection reads everything again
 
 A browser allows about six connections to one server, so the tabs share one feed. The leading tab numbers what it passes

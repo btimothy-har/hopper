@@ -1,8 +1,9 @@
 //! Every route, and the shape of its refusals. What the rules allow is tested in the domain and the store.
 
 use crate::machine::{Home, Server, empty_repository, in_address, send};
+use hopper_domain::channel_summaries::{Parts, Point, QUIET_MS};
 use hopper_domain::{AgentId, FloorId, JobId, WorksiteKey};
-use hopper_store::Store;
+use hopper_store::{Store, Summing};
 use serde_json::{Value, json};
 
 const TICKETS: &str = "/api/v1/tickets";
@@ -158,6 +159,55 @@ fn conversations_and_posts() {
     let path = format!("/api/v1/channels/{id}");
     server.good("PATCH", &path, Some(&json!({"archived": true})));
     assert_eq!((names(""), names("?archived=true")), (1, 2));
+}
+
+#[test]
+fn the_summary_of_a_channel() {
+    let home = Home::new();
+    let server = home.serve();
+    add_worksite(&server);
+    let id = server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
+    let path = format!("/api/v1/channels/{id}/summary");
+    assert_eq!(server.get(&path), json!({"summary": null}));
+
+    let posts = format!("/api/v1/conversations/{id}/posts");
+    let ids: Vec<Value> = (0..15)
+        .map(|n| server.post(&posts, &json!({"text": format!("post {n}")}))["id"].clone())
+        .collect();
+    let store = Store::open(&home.path("state/hopper.db")).expect("open");
+    // Long after the posts, so that nobody has to wait for them to be quiet.
+    let later = 100_000_000_000_000 + QUIET_MS;
+    let due = store.due_summary(&std::collections::HashMap::new(), later);
+    let Ok(Summing::Now(due)) = due else {
+        panic!("nothing is due: {due:?}");
+    };
+    let says = Parts {
+        context: "Tea.".into(),
+        waiting: vec![Point {
+            text: "Which tea?".into(),
+            post: ids[3].as_i64().expect("an id"),
+        }],
+        recap: vec![],
+        decided: vec![],
+    };
+    store.keep_summary(&due, says, later).expect("kept");
+    server.post(&posts, &json!({"text": "Green."}));
+    let summary = json!({"summary": {
+        "context": "Tea.",
+        "waiting": [{"text": "Which tea?", "post": ids[3]}],
+        "recap": [],
+        "decided": [],
+        "through": ids[14],
+        "as_of": later,
+        "posts_since": 1,
+    }});
+    assert_eq!(server.get(&path), summary);
+
+    let signed_out = send(&server.host, "GET", &path, &[], None).expect("an answer");
+    assert_eq!(signed_out.status, 401);
+    let ticket = file(&server, "a ticket")["conversation_id"].clone();
+    let ticket = format!("/api/v1/channels/{ticket}/summary");
+    assert_eq!(server.ask("GET", &ticket, None).status, 404);
 }
 
 #[test]

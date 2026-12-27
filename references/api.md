@@ -89,7 +89,7 @@ A worksite starts with one channel, `general`, which cannot be archived.
 - `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
   `job_default`, `job_low`, `checker`, `summary` and `subagents`. `worksite_models` has the same for a worksite, and
   what is `null` there comes from `models`. What is `null` in both of them `job_high` and `job_low` take from
-  `job_default`, and `summary` from `foreman`. Any other `null` leaves it to the engine (decisions 99 and 104).
+  `job_default`, and `summary` from `foreman`. Any other `null` leaves it to the engine (decisions 99 and 105).
 - `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
   when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an
   effort of their own.
@@ -145,6 +145,7 @@ conversation.
 | `GET /api/v1/conversations` | `worksite`, `archived` | `ConversationsResponse` |
 | `POST /api/v1/channels` | `OpenChannel` | `Conversation`. An open channel answers as it is. Only the person opens and archives them |
 | `PATCH /api/v1/channels/{id}` | `EditChannel` | `Conversation` |
+| `GET /api/v1/channels/{id}/summary` | | `ChannelSummaryResponse`. Its `summary` is `null` while the channel has none. `404` for a conversation that is no channel |
 | `GET /api/v1/conversations/{id}/posts` | `before`, `limit` | `PostsResponse` |
 | `POST /api/v1/conversations/{id}/posts` | `WritePost` | `Post` |
 | `POST /api/v1/conversations/{id}/read` | `MarkRead` | `204` |
@@ -157,6 +158,13 @@ conversation.
 - Reading a page marks nothing as read. The client says so with the newest id that was on the screen. Marking never
   goes backwards.
 - An archived channel can be read but takes no posts.
+- A channel's summary is for the person who comes back to it: one line of `context`, what is `waiting` on them, a `recap`
+  of the newest stretch, and what was `decided` and still holds. Show each list in the order it comes in. A point names
+  the `post` that it rests on, which can be older than the posts that were loaded.
+- Every post until `as_of` is in the summary, and `through` is the newest of them. `posts_since` counts those after it.
+  Read the route again when the feed says `summary_changed` or `posted` for the channel.
+- A summary is written once a channel has 15 posts, something is new and nobody has posted for three minutes. When that
+  fails, the last one stays. An archived channel keeps its last one.
 - A post is for the agent that holds the ticket or finished it, the agent whose direct line it is, every agent in
   `mentions`, and in a ticket the Foreman of its worksite. In a channel that Foreman gets every post of the person.
   What the person wrote in either while no Foreman was there has no receipt, and the next Foreman gets it, but not
@@ -226,7 +234,9 @@ them again until it does (decision 84). Read it again on every change that says 
 - `level` of a Job is `high`, `default` or `low`, and picks its model in the settings. It is given when the Job is
   opened, is `default` without one, and does not change. A Foreman has none.
 - Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes
-  wrong, the agent is `ended` and says why, and it can be restarted or closed.
+  wrong, the agent is `ended` and says why, and it can be restarted or closed. While the worksite's set-up command runs
+  for it, `starting` has a `line` that says so, and `null` otherwise. That is kept in memory only: after a server
+  restart in the middle of the command the agent is `ended`.
 - `stop` presses Escape. The state shows whether the turn ended.
 - Closing a Job ends the session, releases its tickets to the queue and removes the working copy. What was not
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its

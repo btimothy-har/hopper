@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/domain, crates/store]
+---
+
 ## 49. A Blueprint is one value, and every change makes a new one
 
 The rules take a whole blueprint and answer with the next one. The store keeps it as one JSON document beside the

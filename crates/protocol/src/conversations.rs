@@ -1,5 +1,6 @@
 use crate::Person;
 use hopper_domain::attachments::AttachmentType;
+use hopper_domain::channel_summaries::Parts;
 use hopper_domain::tickets::{TicketNumber, TicketState, UpdateKind};
 use hopper_domain::{AgentId, AttachmentId, WorksiteKey};
 use serde::{Deserialize, Serialize};
@@ -96,6 +97,26 @@ pub struct PostsResponse {
     pub posts: Vec<Post>,
     /// There are posts before the first one here. Ask again with `before` set to its id.
     pub older: bool,
+}
+
+/// What the person sees on top of a channel when they come back to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelSummary {
+    /// Its four parts, each in the order in which it is shown.
+    #[serde(flatten)]
+    pub says: Parts,
+    /// The newest post that is in it.
+    pub through: i64,
+    /// When the posts were read for it. Every post until then is in it.
+    pub as_of: i64,
+    /// How many posts there are after `through`, whoever wrote them.
+    pub posts_since: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelSummaryResponse {
+    /// Absent while the channel has none.
+    pub summary: Option<ChannelSummary>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

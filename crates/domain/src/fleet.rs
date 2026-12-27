@@ -210,6 +210,40 @@ pub fn may_ask_again(since_first: Duration) -> bool {
     since_first < PATIENCE
 }
 
+/// What a person reads of a starting agent while its set-up command runs. The limit in it is the host's.
+pub const SETTING_UP_LINE: &str = "Running the worksite's set-up command, for at most 10 minutes.";
+
+/// A set-up command that did not succeed in a foreman's new checkout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetupFailed {
+    /// One line that says how it ended.
+    pub why: String,
+    /// Hopper was being stopped while it ran, so the next start runs it again.
+    pub runs_again: bool,
+}
+
+impl SetupFailed {
+    pub fn told_foreman(&self) -> String {
+        let Self { why, runs_again } = self;
+        if *runs_again {
+            return format!(
+                "The worksite's set-up command was stopped before it ended: {why}. What it installs may be missing \
+                 here. It runs again when you next start. Go on without it."
+            );
+        }
+        format!(
+            "The worksite's set-up command failed in your folder: {why}. What it installs may be missing here, and it \
+             is not run again in this folder. Go on without it. If you need it, tell the person what failed: they find \
+             the command under Settings, Worksites."
+        )
+    }
+}
+
+/// What a foreman is told when the set-up command of its new checkout left files that git does not ignore.
+pub const SETUP_LEFT_FILES: &str = "The worksite's set-up command left files in your folder that git does not ignore. \
+    Your folder is not brought up to date while they are there. See `git status`, and drop them if you do not need \
+    them. Tell the person: the command should leave only files that git ignores.";
+
 /// What a start found out about its remote that somebody is to hear of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Finding {

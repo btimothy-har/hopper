@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine]
+---
+
 ## 107. What agents are told says where to put something, and explains no plumbing
 
 The owner read every text that an agent is given and answered point by point. The words were shown to them old beside

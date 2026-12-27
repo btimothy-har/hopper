@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/engine/prompts, agents]
+---
+
 ## 94. A Foreman has a prompt of its own, in the place of the engine's
 
 An engine's own prompt is for somebody who writes code, and a Foreman does not. By the owner's decision Hopper's text
