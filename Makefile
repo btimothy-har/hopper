@@ -19,8 +19,9 @@ fmt:
 lint:
 	cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
+# Cargo builds every program that a test starts before it runs the first test, so the tests build none.
 test:
-	cargo test --locked --workspace --all-features
+	HOPPER_TEST_ALL_BUILT=1 cargo test --locked --workspace --all-features
 
 # The same tests with the slow programs at once. CI runs it on macOS.
 test-side-by-side:
