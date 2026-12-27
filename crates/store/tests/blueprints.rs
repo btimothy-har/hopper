@@ -242,6 +242,35 @@ fn a_step_is_handed_in_by_its_number() {
 }
 
 #[test]
+fn a_step_answers_with_what_was_found_until_its_operator_answers_an_item() {
+    let folder = Folder::new();
+    let store = folder.open();
+    let ticket = start(&store);
+    file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
+    let hand_in = || store.end_blueprint_step(&operator(1), (1, "did it"), "t", 40);
+    let report = Report {
+        breaks: [found("this"), found("that")]
+            .map(|one| one.breaks[0].clone())
+            .into(),
+        ..all_holds()
+    };
+    let after = checked(&store, &end(&store, "t"), report, "t");
+    // The answer may have been lost, and then the same call comes again.
+    let again = hand_in().expect("an answer");
+    assert_eq!((&again.blueprint, again.is_new), (&after, false));
+    let words = came_of(&again.blueprint.blueprint, 1).expect("words");
+    assert!(words.starts_with("The check of step 1 found something. "));
+
+    let fix = [(ItemId::Blocking(1), ItemAnswer::Fixed, "done".to_owned())];
+    let answered = store.answer_blueprint_items(&operator(1), &fix, 45);
+    answered.expect("answers");
+    let Err(StoreError::Refused(refusal)) = hand_in() else {
+        panic!("handed in with an item that is open");
+    };
+    assert_eq!(refusal.message, "answer B2 first with answer_items");
+}
+
+#[test]
 fn a_step_is_not_handed_in_while_a_change_waits_and_answers_with_its_own_hold() {
     let folder = Folder::new();
     let store = folder.open();

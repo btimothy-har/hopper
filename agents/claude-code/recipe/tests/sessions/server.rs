@@ -258,5 +258,5 @@ fn a_step_does_not_end_while_something_still_runs() {
     job.tell(&Script::then_say([end()], "handed over"));
     until("a third try", || (step_ends(&job).len() == 3).then_some(()));
     let last = &step_ends(&job)[2];
-    assert!(!last.1 && last.0.contains("being checked"), "{last:?}");
+    assert!(!last.1 && last.0.contains("passed its check"), "{last:?}");
 }

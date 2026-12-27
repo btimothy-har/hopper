@@ -233,7 +233,7 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     let looks = r#""looks":[{"look":1,"step":1,"time":"took under a minute"}]"#;
     assert!(read.contains(looks), "{read}");
     let (failed, said) = job.call("operator", "end_step", json!({"step": 1, "result": "so?"}));
-    assert!(failed && said.contains("B1"), "{said}");
+    assert!(!failed && said.contains("found something"), "{said}");
     let finish = json!({"number": 1, "action": "finish", "text": "done"});
     let (failed, said) = job.call("operator", "act_on_ticket", finish.clone());
     assert!(failed && said.contains("your blueprint"), "{said}");

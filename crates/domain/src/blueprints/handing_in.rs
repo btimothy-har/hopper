@@ -1,7 +1,7 @@
 //! An operator hands in a step by its number, as often as it likes. A call may come again because its answer was lost,
 //! and then it must neither have the step checked twice nor hand in the next one.
 
-use super::{Blueprint, Ended, Files, Reason, Stage, end_step};
+use super::{Blueprint, Ended, Files, Item, ItemState, Reason, Stage, Step, end_step};
 use crate::Refusal;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,7 +41,22 @@ pub fn hand_in(
             ..
         } => end_step(blueprint, result, files).map(HandedIn::Now),
         Stage::Checking { .. } | Stage::Held { .. } => Ok(HandedIn::Before),
+        // Nothing was done about what the last check found, so there is nothing new to check.
+        Stage::Working if named.is_unanswered() => Ok(HandedIn::Before),
         _ => end_step(blueprint, result, files).map(HandedIn::Now),
+    }
+}
+
+impl Step {
+    /// The last check found something, and its operator has not said a word about it yet.
+    fn is_unanswered(&self) -> bool {
+        let is_answered = |item: &Item| {
+            matches!(
+                item.state,
+                ItemState::Fixed { .. } | ItemState::Declined { .. }
+            )
+        };
+        self.items.iter().any(Item::must_be_fixed) && !self.items.iter().any(is_answered)
     }
 }
 
