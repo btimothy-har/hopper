@@ -54,14 +54,16 @@ impl Drop for Server {
     }
 }
 
-/// Waits for the end of them all. What does not end by then is ended here, and the test fails.
+/// Waits for the end of them all, the first of which leads the group of the others. If one still runs by then, the
+/// whole group is ended here, with what they started, and the test fails.
 fn all_end(what: &str, pids: &[String]) {
     let end = Instant::now() + Duration::from_secs(20);
     while pids.iter().any(|pid| runs(pid)) {
         if Instant::now() > end {
-            for pid in pids.iter().filter(|pid| runs(pid)) {
-                let _ = Command::new("kill").args(["-KILL", pid]).status();
-            }
+            // One of them runs, so the number of their group is still theirs.
+            let group = format!("-{}", pids[0]);
+            let ended = Command::new("kill").args(["-KILL", "--", &group]).status();
+            assert!(ended.is_ok_and(|code| code.success()), "end the group");
             panic!("{what} never came");
         }
         std::thread::sleep(Duration::from_millis(20));
