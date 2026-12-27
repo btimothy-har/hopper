@@ -626,11 +626,25 @@ decision 82 says.
   branch that has only what the adapter saved stays until somebody deletes it.
 - **Its terminal title stays on.** Without it Claude Code does not tell Herdr either whether it works or waits.
 - **Nothing is put back by itself.** Claude Code tells the agent where the copy is and names its branch, and does not
-  say that somebody has to merge it. The adapter adds that line. It first commits what the subagent left, on that
-  branch, and takes the copy away: it lies inside the agent's folder, where it would pass for a change and keep a Job
-  from closing. It does the same when the turn was stopped. The branch goes like any other (decision 73).
-- **Background tasks are off,** for commands too. Otherwise Claude Code runs subagents beside the turn, which then ends
-  without their work.
+  say that somebody has to merge it. The adapter adds that line to the subagent's report. It first commits what the
+  subagent left, on that branch, and takes the copy away: it lies inside the agent's folder, where it would pass for a
+  change and keep a Job from closing. It does the same when the turn was stopped. The branch goes like any other
+  (decision 73).
+- **Subagents and commands may go on beside the turn.** They were off until 27 December 2026, since a turn would end
+  without a subagent's work. But a late result starts a turn by itself, and a Foreman could not watch a build without
+  staying in its turn. With them on, Claude Code runs every subagent that way. What holds for them:
+  - **The agent counts as working until the last one has ended.** Herdr's core says so by itself.
+  - **A subagent's copy stays until that subagent has reported,** and no longer goes with the agent's turn.
+  - **A turn that is stopped ends them all,** and so does the end of the session. A Stop between turns ends none: the
+    adapter does not hear of it. Until it does, a restart of the agent ends them.
+  - **`end_step` is refused while one runs.** The check would undo what it writes in the working copy, and nobody would
+    be told. The adapter refuses it, since the server does not know what an engine has running.
+  - **A command is ended after an hour,** and the agent is told. A reminder and the update of a Foreman's folder wait
+    until it is at rest, and so does the word that an Operator is idle. Behind a command that never ends they would
+    wait for good.
+  - **A check has none.** It answers once, so a late result would have nowhere to go.
+- **A Claude Code that is killed leaves its commands running,** also one that the turn waited for. Closing an agent or
+  starting it again leaves none.
 
 omp could work the same way. It would take `apply: false` for Operators too, a line of the adapter's after the `task`
 tool that names what to merge, and a branch in the agent's own repository, since omp's copies are repositories of their
@@ -693,9 +707,9 @@ effort, for each engine by itself, with an override per worksite. Hopper has no 
 
 - **`models` and `worksite_models` in the settings hold them,** by the name of the engine, since each has its own names
   for models and efforts. The server hands the words on and knows none of them.
-- **What is blank is looked up field by field:** the worksite, then what holds everywhere. If both are blank, the engine
-  gets no word about it and uses what the person has there. Until 0.1.0 a high or low Job took what Job default has
-  before that. Decision 99 says why it no longer does.
+- **What is blank is looked up field by field:** the worksite, then what holds everywhere, and for a high or low Job
+  then the same two for Job default. If all are blank, the engine gets no word about it and uses what the person has
+  there.
 - **The Foreman gives the level when it opens a Job,** and so can the person. It is written down once and stays. Without
   one it is `default`. It says how hard the work is, and the settings say which model that means.
 - **The settings are read each time a session starts.** So a restarted Job keeps its level and may get another model, if
@@ -1003,26 +1017,13 @@ choice.
 
 ## 99. Each level of a Job has a model of its own, and a summary has the Foreman's
 
-The owner wants high, default and low "set specifically". So a level that is not set uses what its engine is set to, and
-nothing from another level. This changes decisions 82 and 91.
+The owner wants high, default and low "set specifically". So the page has a row for each, and each takes a model and an
+effort of its own. This changes decisions 82 and 91.
 
+- **Taken back by decision 105:** that a level without a model or an effort uses what its engine is set to, and nothing
+  from another level.
 - **A summary without a model of its own takes the Foreman's,** field by field like the rest. The Foreman's engine
   writes it. The low Job's model, which it took before, may be one for an engine that no Job works on.
-- **Nobody's Job changes its model with the upgrade.** What is set for Job default is copied once into the levels that
-  took it, for each worksite and for all. A level of a worksite that is set for all stays empty there, since that
-  counted before the worksite's own default. Summaries do change, where no model is set for them.
-- **It happens when the server first starts on a store from before,** ahead of any agent, and only writes when a
-  level is missing something. A new store has nothing to copy. A level that somebody empties afterwards stays empty.
-- **The store remembers that it is due, and not the file.** 0.1.0 refuses a file with a field that it does not know, so
-  a mark in there would keep it from starting when a failed upgrade is taken back. The filled file means the same to it.
-- **An old backup does not bring it back.** That it was done is kept in a file beside the store, `job-levels-copied`,
-  so it still holds when the store is replaced, broken or gone. A machine whose store began new has no such file. An old
-  backup that is restored there has the copy ahead of it, since the old settings may have come with it.
-- **Going back to 0.1.0 takes that back.** An upgrade that fails puts back all that the new version wrote and an older one
-  reads: the store, the settings and that file, from one list. Whoever goes back by hand may leave the file there, so it
-  says when the copy was made. A store in which the older version wrote something after that is copied for again.
-- **When the file cannot be written, the server does not start** and says what to do. Agents would otherwise work with
-  another model than the person chose, without a word.
 
 ## 100. The settings page has four tabs, and what belongs to one kind of agent stands together
 
@@ -1162,6 +1163,19 @@ The owner chose that the launcher (decision 18) fetches the environment from the
   answer.
 - **A program of the same person could ask first.** The agent would then fail to start. Such a program can look into
   that person's processes anyway.
+
+## 105. A level of a Job without a model takes Default's
+
+The owner: "if a model is not set just defer to the default? isnt that the safe path?" So a high or low Job takes what
+Job default has, field by field, in the order of decision 82, as in 0.1.0. High and low may then run on the same model,
+and the owner accepts that.
+
+- **This takes back that part of decision 99.** An upgrade from 0.1.0 changes no Job's model by itself.
+- **So nothing is copied in the settings.** Under decision 99 Default was to be copied once into the empty levels, before
+  anything had shipped with it. That needed a note that it was done, which had to hold through a restored backup, a
+  failed upgrade and a way back to the older version, and a server that would not start when the file could not be
+  written. Cases stayed open. The one rule needs none of it.
+- **The page says it on the row.** A high or low level without a model names Default's.
 
 ## Open
 

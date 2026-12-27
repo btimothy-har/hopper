@@ -164,6 +164,29 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
     assert!(left.contains(&&last) && !left.contains(&&session) && !left.contains(&&next));
 }
 
+/// Whoever hears of a change is told before the write returns. A slow one leaves time to restart in between.
+#[test]
+fn an_agent_can_be_restarted_as_soon_as_its_end_is_seen() {
+    let world = World::new();
+    world.follow();
+    world.all();
+    world
+        .store
+        .on_change(|| std::thread::sleep(Duration::from_millis(200)));
+    world.memory().unusable = HashMap::from([("first".into(), "signed out".into())]);
+    let floor = world.floor();
+    assert_eq!(world.ended(&floor), "signed out");
+    world.memory().unusable.clear();
+    let restarted = world.crew.restart(&Caller::Human, &floor);
+    restarted.expect("restarts after a start that failed");
+
+    let session = world.session(&floor);
+    world.becomes(&session, State::Gone(End::Exited(3)));
+    world.ended(&floor);
+    let restarted = world.crew.restart(&Caller::Human, &floor);
+    restarted.expect("restarts after its program ended");
+}
+
 #[test]
 fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     let mut world = World::new();

@@ -340,6 +340,12 @@ fn a_core(folder: &Folder) -> (PathBuf, PathBuf) {
     (core, called)
 }
 
+/// What the stand-in writes down when the keeper finds out what runs on this socket, stops it and looks again.
+fn stopped_once(socket: &Path) -> String {
+    let socket = socket.display();
+    format!("start {socket}\nstop {socket}\nstop {socket}\n")
+}
+
 /// A core that runs in these variables, as far as the keeper can see: a holder, and its socket where the core has it.
 struct Untold {
     holder: Holder,
@@ -400,9 +406,38 @@ fn the_keeper_stops_a_core_that_it_was_not_told_of() {
     let folder = Folder::new();
     let mut untold = Untold::start(&folder, None);
     // Each time it is handed the socket, so that it cannot fall back to another one.
-    let stop = format!("stop {}\n", untold.socket.display());
-    assert_eq!(untold.kept(&folder), stop.repeat(2));
+    assert_eq!(untold.kept(&folder), stopped_once(&untold.socket));
     assert!(!untold.holder.runs() && !folder.0.join("own").exists());
+}
+
+/// It answers that it stopped, and lets go of its socket, before its process is over.
+#[test]
+fn the_keeper_removes_nothing_before_the_cores_process_has_ended() {
+    let folder = Folder::new();
+    let core = folder.0.join("core");
+    let mut process = Command::new("sleep").arg("60").spawn().expect("run");
+    // A second after its answer, the process looks whether the folder is there, and ends.
+    let script = format!(
+        "#!/bin/sh\ncd '{folder}'\ncase $2 in\n\
+         start) echo '{{\"pid\":{pid}}}' ;;\n\
+         stop) if [ -e answered ]; then echo '\"stopped\":false'; else\n\
+         : >answered; echo '\"stopped\":true'\n\
+         (sleep 1; [ ! -e own ] || : >was-there; kill {pid}) >/dev/null 2>&1 &\n\
+         fi ;;\nesac\n",
+        folder = folder.0.display(),
+        pid = process.id(),
+    );
+    std::fs::write(&core, script).expect("write");
+    std::fs::set_permissions(&core, PermissionsExt::from_mode(0o755)).expect("make it run");
+    let out = keep(&folder, folder.apart().vars(), &core);
+    let _ = process.kill();
+    let _ = process.wait();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
+    assert!(
+        folder.0.join("was-there").exists(),
+        "the folder went before the core"
+    );
+    assert!(!folder.0.join("own").exists());
 }
 
 /// Some tests have a second core beside the one that they tell of, by another name.
@@ -440,7 +475,7 @@ fn the_keeper_stops_a_core_by_any_name_and_spelling() {
         assert!(!holder.runs(), "{spelled}");
         let calls = std::fs::read_to_string(&called).unwrap_or_default();
         let asked = socket.with_file_name("u.sock");
-        assert_eq!(calls, format!("stop {}\n", asked.display()).repeat(2));
+        assert_eq!(calls, stopped_once(&asked));
     }
 }
 
@@ -583,6 +618,6 @@ fn the_keeper_refuses_what_leads_to_the_person() {
     let out = keep_folders(&vars, &core, &folders);
     assert_eq!(String::from_utf8_lossy(&out.stdout), "ready\nstopped\n");
     let calls = std::fs::read_to_string(&called).expect("calls");
-    assert_eq!(calls, "start\nstop\nstop\n");
+    assert_eq!(calls, "start\nstart\nstop\nstop\n");
     assert!(!folder.0.join("own").exists() && engine.join("home").exists());
 }

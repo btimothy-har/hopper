@@ -384,10 +384,10 @@ fn said_fixed(item: &Item) -> Option<&str> {
 
 const HOW_TO_CHECK: &str = "\
 For each criterion, say whether it holds, fails or could not be checked, and how you know. Run what it names and look \
-for yourself, since the Operator's words are only a claim. Then list anything else that the change breaks. That is the \
-whole job: no suggestions, and no view on how it was done.";
+for yourself, since the Operator's words are only a claim. Run the whole test suite only where a criterion names it. \
+Then list anything else that the change breaks. That is the whole job: no suggestions, and no view on how it was done.";
 
-const THE_WHOLE_CHANGE: &str = " Check the goals the same way, and run all the tests.";
+const THE_WHOLE_CHANGE: &str = " Check the goals the same way.";
 
 const LEAVE_ALONE: &str = "\
 You may edit files here to try something out. They are put back afterwards. Keep temporary files in a folder of your \

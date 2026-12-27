@@ -5,7 +5,6 @@
 //! so that a killed test leaves neither a service nor a server nor a folder.
 
 use crate::machine::{Answer, Home, example, send, until};
-use crate::older::{on_0_1_0, settings, write};
 use hopper_rig::{is_running, kill, with_descendants};
 use serde_json::json;
 use std::os::unix::process::CommandExt;
@@ -198,47 +197,6 @@ fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
         assert!(same(&home.program(), &old));
         assert_eq!(home.titles(), ["Before"]);
     }
-}
-
-/// The steps of a 0.1.0 whose first upgrade fails: what is set after that is for its rule, and the second one keeps it.
-#[test]
-fn an_upgrade_that_was_taken_back_does_not_keep_the_next_one_from_filling_the_levels() {
-    if !has_service() {
-        return;
-    }
-    // Another program has the port, so the server ends after it has upgraded everything.
-    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-    let port = taken.local_addr().expect("an address").port();
-    let before = json!({"port": port, "models": {"one": {"job_default": {"model": "old"}}}});
-    let home = Installed(on_0_1_0(Home::kept_with(&before.to_string())));
-    let store = std::fs::read(home.0.path("state/hopper.db")).expect("the store");
-    let mark = home.0.path("state/job-levels-copied");
-    let mut install = home.0.command(&["install"]);
-    let out = std::thread::scope(|scope| {
-        let first = scope.spawn(|| home.0.runs(&mut install));
-        until("the copy", || mark.exists().then_some(()));
-        first.join().expect("run hopper")
-    });
-    let said = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        !out.status.success() && said.contains("does not answer"),
-        "{said}"
-    );
-    assert_eq!(settings(&home.0), before);
-    assert_eq!(
-        std::fs::read(home.0.path("state/hopper.db")).expect("the store"),
-        store
-    );
-    assert!(!mark.exists());
-
-    drop(taken);
-    let mut set = json!({"port": 0, "models": {"one": {"job_default": {"model": "new"}}}});
-    write(&home.0, &set);
-    home.0.say(&["install"]);
-    let new = json!({"model": "new"});
-    set["models"]["one"] = json!({"job_high": new, "job_default": new, "job_low": new});
-    assert_eq!(settings(&home.0), set);
-    assert!(mark.exists());
 }
 
 /// A release whose program is a small script. It says which version it is, and notes down that it was installed.

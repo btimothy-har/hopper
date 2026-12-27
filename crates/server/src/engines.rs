@@ -5,7 +5,6 @@ use hopper_domain::fleet::JobLevel;
 use hopper_domain::{WorksiteKey, printable_line};
 use hopper_engine::Engine;
 use hopper_protocol::{EngineChoice, ModelChoice, ModelsChoice};
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Makes an engine, given the environment that the person's login shell sets up.
@@ -104,8 +103,8 @@ fn set_for(all: &ModelsChoice, runs: Runs) -> &ModelChoice {
 }
 
 impl Settings {
-    /// The model and the effort, each by itself: what is set for the worksite, then what is set for all, and for a
-    /// summary then the same for the foreman, whose engine writes it. A level of a job takes nothing from another one.
+    /// The model and the effort, each by itself: what is set for the worksite, then what is set for all, and for a job
+    /// of another level then the same for the default one, and for a summary for the foreman, whose engine writes it.
     pub fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice {
         let here = self
             .worksite_models
@@ -113,6 +112,7 @@ impl Settings {
             .and_then(|all| all.get(engine));
         let sets: Vec<&ModelsChoice> = here.into_iter().chain(self.models.get(engine)).collect();
         let order = match runs {
+            Runs::Job(JobLevel::High | JobLevel::Low) => vec![runs, Runs::Job(JobLevel::Default)],
             Runs::Summary => vec![runs, Runs::Foreman],
             _ => vec![runs],
         };
@@ -151,35 +151,6 @@ impl Settings {
         all.sort_unstable();
         all.dedup();
         all
-    }
-}
-
-/// In Hopper 0.1.0 a job of level high or low took what was set for the default one, where it had nothing of its own.
-/// This writes that down in the empty levels, so that every job keeps the model and the effort that it had.
-pub(crate) fn fill_job_levels(
-    models: &mut BTreeMap<String, ModelsChoice>,
-    worksite_models: &mut BTreeMap<WorksiteKey, BTreeMap<String, ModelsChoice>>,
-) {
-    let nothing = ModelsChoice::default();
-    for (engine, here) in worksite_models.values_mut().flatten() {
-        // What is set for a level everywhere counted before the worksite's default one, and still does.
-        let all = models.get(engine).unwrap_or(&nothing);
-        fill(&mut here.job_high, &here.job_default, &all.job_high);
-        fill(&mut here.job_low, &here.job_default, &all.job_low);
-    }
-    for all in models.values_mut() {
-        fill(&mut all.job_high, &all.job_default, &nothing.job_high);
-        fill(&mut all.job_low, &all.job_default, &nothing.job_low);
-    }
-}
-
-/// Gives `level` what `usual` has, but for what it has itself or gets from `elsewhere`.
-fn fill(level: &mut ModelChoice, usual: &ModelChoice, elsewhere: &ModelChoice) {
-    if level.model.is_none() && elsewhere.model.is_none() {
-        level.model.clone_from(&usual.model);
-    }
-    if level.effort.is_none() && elsewhere.effort.is_none() {
-        level.effort.clone_from(&usual.effort);
     }
 }
 
@@ -231,16 +202,17 @@ mod tests {
         };
         let job = Runs::Job;
         for (worksite, runs, expected) in [
-            ("/work/b", job(JobLevel::High), ["big", ""]),
+            ("/work/b", job(JobLevel::High), ["big", "much"]),
             ("/work/b", job(JobLevel::Default), ["m", "much"]),
-            ("/work/b", job(JobLevel::Low), ["", ""]),
+            ("/work/b", job(JobLevel::Low), ["m", "much"]),
             ("/work/b", Runs::Checker, ["", "little"]),
             ("/work/b", Runs::Summary, ["chief", "some"]),
             ("/work/b", Runs::Foreman, ["chief", "some"]),
             ("/work/b", Runs::Subagents, ["", ""]),
-            ("/work/a", job(JobLevel::High), ["big", ""]),
+            // What is set for a level counts before what a worksite says about the default one.
+            ("/work/a", job(JobLevel::High), ["big", "much"]),
             ("/work/a", job(JobLevel::Default), ["here", "much"]),
-            ("/work/a", job(JobLevel::Low), ["", "little"]),
+            ("/work/a", job(JobLevel::Low), ["here", "little"]),
             ("/work/a", Runs::Summary, ["boss", "some"]),
         ] {
             assert_eq!(of(worksite, "one", runs), expected, "{worksite} {runs:?}");
@@ -253,7 +225,7 @@ mod tests {
         let summary = own.model_for(&key("/work/a"), "one", Runs::Summary);
         assert_eq!(summary.model.as_deref(), Some("tiny"));
 
-        // With nothing for the foreman either, nothing of a job comes in.
+        // With nothing for the foreman, a summary takes nothing from a job.
         let jobs = r#"{"one": {"job_default": {"model": "m", "effort": "e"},
                                "job_low": {"model": "s", "effort": "l"}}}"#;
         let jobs = settings(&format!(
@@ -262,66 +234,6 @@ mod tests {
         for worksite in ["/work/a", "/work/b"] {
             let summary = jobs.model_for(&key(worksite), "one", Runs::Summary);
             assert_eq!(summary, ModelChoice::default());
-        }
-    }
-
-    /// What 0.1.0 gave a job.
-    fn before(set: &Settings, worksite: &WorksiteKey, level: JobLevel) -> ModelChoice {
-        let here = set
-            .worksite_models
-            .get(worksite)
-            .and_then(|all| all.get("one"));
-        let sets: Vec<&ModelsChoice> = here.into_iter().chain(set.models.get("one")).collect();
-        let order = [level, JobLevel::Default].map(Runs::Job);
-        let all = order
-            .iter()
-            .flat_map(|runs| sets.iter().map(|all| set_for(all, *runs)));
-        let all: Vec<&ModelChoice> = all.collect();
-        ModelChoice {
-            model: all.iter().find_map(|set| set.model.clone()),
-            effort: all.iter().find_map(|set| set.effort.clone()),
-        }
-    }
-
-    #[test]
-    fn filled_levels_give_every_job_what_it_had_in_0_1_0() {
-        let here = key("/work/a");
-        let levels = [JobLevel::High, JobLevel::Default, JobLevel::Low];
-        // One bit for each level of the worksite and then of all, first for the models and then for the efforts.
-        for mix in 0_u32..1 << 12 {
-            let word = |bit: u32, name: &str| (mix >> bit & 1 == 1).then(|| format!("{name}{bit}"));
-            let one = |bit| ModelChoice {
-                model: word(bit, "m"),
-                effort: word(bit + 6, "e"),
-            };
-            let set = |bit| {
-                let set = ModelsChoice {
-                    job_high: one(bit),
-                    job_default: one(bit + 1),
-                    job_low: one(bit + 2),
-                    ..ModelsChoice::default()
-                };
-                BTreeMap::from([("one".to_owned(), set)])
-            };
-            let old = Settings {
-                worksite_models: BTreeMap::from([(here.clone(), set(0))]),
-                models: set(3),
-                ..Settings::default()
-            };
-            let mut new = old.clone();
-            fill_job_levels(&mut new.models, &mut new.worksite_models);
-            for worksite in [&here, &key("/work/b")] {
-                for level in levels {
-                    assert_eq!(
-                        new.model_for(worksite, "one", Runs::Job(level)),
-                        before(&old, worksite, level),
-                        "{level:?} in {worksite:?} of {old:?}"
-                    );
-                }
-            }
-            let mut again = new.clone();
-            fill_job_levels(&mut again.models, &mut again.worksite_models);
-            assert_eq!(again, new);
         }
     }
 }

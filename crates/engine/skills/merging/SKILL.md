@@ -12,4 +12,4 @@ description: "Use before you merge anything, when a branch has to catch up, when
 - Where a merge needs the person's yes, it is for the commit you showed them. Write it down in the ticket.
 - Before you merge, look at what a push to the default branch sets off. Where it releases or deploys, every merge waits for their yes.
 - Never go around a protected branch or a review that the repository requires.
-- Only the end of a pull request's build tells you nothing. Before you end a turn that waits for one, set yourself a timer in the background. Where your shell runs nothing in the background, stay in the turn until the build is over, with `gh pr checks --watch`.
+- Only the end of a pull request's build tells you nothing. Leave `gh pr checks <number> --watch` running in the background and end your turn: its end starts the next one. Where your shell runs nothing in the background, stay in the turn until the build is over, with the same command.

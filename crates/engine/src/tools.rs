@@ -424,6 +424,20 @@ mod tests {
     }
 
     #[test]
+    fn a_blueprint_is_asked_for_narrow_tests_wherever_it_is_written() {
+        let tools = of(Role::Operator);
+        let find = |name| tools.iter().find(|tool| tool.name == name).expect(name);
+        let wanted = "How somebody else can tell that the step is done, in the ticket's own words where it has them. \
+                      Name the narrowest test that shows it, not the whole suite. The Checker sees your working copy \
+                      and nothing else, so never name a ticket, a post or a link. Only research may have none.";
+        for (tool, steps) in [(FILE_BLUEPRINT, "steps"), (CHANGE_BLUEPRINT, "later_steps")] {
+            let steps = &find(tool).parameters["properties"][steps];
+            let criteria = &steps["items"]["properties"]["criteria"];
+            assert_eq!(criteria["description"], wanted, "{tool}");
+        }
+    }
+
+    #[test]
     fn every_schema_describes_what_is_read() {
         for role in ROLES {
             for tool in of(role) {

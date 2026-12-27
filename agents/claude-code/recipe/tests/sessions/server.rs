@@ -1,13 +1,16 @@
 //! Real Claude Code in the built server, in real terminals that nobody is attached to.
 
 use crate::support;
+use crate::support::model::THE_LAST;
 use hopper_claude_code::Recipe;
 use hopper_fake_engine::contract;
 use hopper_fake_engine::{Script, Step};
-use hopper_rig::{AfterStop, Binary, Rig, server_tests};
+use hopper_rig::{AfterStop, Agent, Binary, Rig, Server, is_running, server_tests, until};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// With Claude Code's own folder.
 fn rig() -> Option<(Rig, Arc<contract::Rig>)> {
@@ -23,6 +26,8 @@ fn rig() -> Option<(Rig, Arc<contract::Rig>)> {
     std::fs::write(settings, json!({ "env": model }).to_string()).expect("settings");
     let own = Arc::new(own);
     let rig = Rig::new(Binary::AsItShips, Recipe::NAME, &env, own.clone())?;
+    // On a Mac it keeps the machine awake with a helper that it starts and ends by itself.
+    let rig = rig.comes_and_goes(&["caffeinate"]);
     // The person trusts their repository and the test's folder. Nothing says so for the copies of a repository.
     let file = own.folder.join("home/.claude.json");
     let known = std::fs::read_to_string(&file).expect("what it knows");
@@ -95,4 +100,163 @@ fn a_closed_job_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
     let branches = git(&["branch", "--format=%(refname:short)"]);
     let has_it = |branch: &&str| git(&["ls-tree", "--name-only", branch]).contains("new.txt");
     assert_eq!(branches.lines().filter(has_it).count(), 1, "{branches}");
+}
+
+/// A command that goes on for this long, and says in a file which process it is.
+fn lasting(seconds: u32, pid: &Path) -> String {
+    format!("echo $$ > '{}'; sleep {seconds}; true", pid.display())
+}
+
+fn beside(command: &str) -> Step {
+    let arguments = json!({"command": command, "description": "A test", "run_in_background": true});
+    Step::Call {
+        tool: "Bash".to_owned(),
+        arguments,
+    }
+}
+
+fn subagent(command: &str) -> Step {
+    let arguments = json!({
+        "description": "A test",
+        "prompt": Script::then_say([shell(command)], "Did it.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    Step::Call {
+        tool: "Agent".to_owned(),
+        arguments,
+    }
+}
+
+fn pid_in(file: &Path) -> u32 {
+    until("a process id", || {
+        std::fs::read_to_string(file).ok()?.trim().parse().ok()
+    })
+}
+
+#[test]
+fn an_agent_works_until_what_it_left_running_has_ended_and_a_closed_job_leaves_nothing() {
+    let Some((rig, _own)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    let file = |name: &str| rig.folder.join(name);
+    let says = |words: &str| {
+        let entries = job.transcript();
+        entries.iter().any(|entry| entry["text"] == words)
+    };
+
+    for (name, step) in [
+        ("command", beside(&lasting(4, &file("command")))),
+        ("subagent", subagent(&lasting(4, &file("subagent")))),
+    ] {
+        job.tell(&Script::then_say([step], name));
+        let pid = pid_in(&file(name));
+        until("the end of the turn", || says(name).then_some(()));
+        let since = Instant::now();
+        job.reaches(&["idle", "done"]);
+        assert!(!is_running(pid), "{name}: at rest while it ran");
+        assert!(since.elapsed() > Duration::from_secs(1), "{name}");
+    }
+
+    let both = [
+        beside(&lasting(300, &file("own"))),
+        subagent(&lasting(300, &file("its"))),
+    ];
+    job.tell(&Script::then_say(both, "left both"));
+    let pids = ["own", "its"].map(|name| pid_in(&file(name)));
+    until("the end of the turn", || says("left both").then_some(()));
+    assert!(pids.iter().all(|pid| is_running(*pid)));
+    let closed = job.act("/close");
+    assert_eq!(closed["state"], "closed", "{closed}");
+    assert!(!pids.iter().any(|pid| is_running(*pid)));
+}
+
+fn ours(tool: &str, arguments: Value) -> Step {
+    Step::Call {
+        tool: tool.to_owned(),
+        arguments,
+    }
+}
+
+/// Files a ticket and puts it into the queue.
+fn ticket(server: &Server, rig: &Rig) -> i64 {
+    let worksite = rig.repository.display().to_string();
+    let wanted = json!({"worksite": worksite, "title": "T", "body": "Do it.", "key": "1"});
+    let filed = server.post("/api/v1/tickets", &wanted);
+    let number = filed["number"].as_i64().expect("a number");
+    let site = worksite.replace('/', "%2F");
+    let act = format!("/api/v1/tickets/{number}/act?worksite={site}");
+    server.post(&act, &json!({"action": "promote"}));
+    number
+}
+
+/// What each call of `end_step` came to, and whether it was refused.
+fn step_ends(job: &Agent<'_>) -> Vec<(String, bool)> {
+    let entries = job.transcript();
+    let calls = entries
+        .iter()
+        .filter(|entry| entry["tool"] == "mcp__hopper__end_step");
+    let returned = calls.filter_map(|call| {
+        let mut all = entries.iter();
+        all.find(|entry| entry["kind"] == "returned" && entry["call"] == call["call"])
+    });
+    returned
+        .map(|entry| {
+            let text = entry["text"].as_str().unwrap_or_default().to_owned();
+            (text, entry["failed"] == true)
+        })
+        .collect()
+}
+
+#[test]
+fn a_step_does_not_end_while_something_still_runs() {
+    let Some((rig, _own)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    let number = ticket(&server, &rig);
+    let holds = json!([{"number": 1, "result": "holds", "how": "seen"}]);
+    let passes = json!({"criteria": holds, "goals": holds, "breaks": [], "fixes": []});
+    let criterion = Script::say(&passes.to_string()).words();
+    let step = json!({"kind": "build", "goal": "Build it", "criteria": [criterion]});
+    let blueprint = json!({"goals": ["It works"], "tickets": [number], "steps": [step]});
+    let end = || ours("end_step", json!({"result": "Built it"}));
+    let steps = [
+        ours(
+            "act_on_ticket",
+            json!({"number": number, "action": "claim"}),
+        ),
+        ours("file_blueprint", blueprint),
+        subagent(&lasting(6, &rig.folder.join("its"))),
+        beside(&lasting(300, &rig.folder.join("own"))),
+        end(),
+        ours("TaskStop", json!({"task_id": THE_LAST})),
+        end(),
+    ];
+    job.tell(&Script::then_say(steps, "waits"));
+    until("the end of the turn", || {
+        (step_ends(&job).len() == 2).then_some(())
+    });
+    job.reaches(&["idle", "done"]);
+    let ends = step_ends(&job);
+    let ids = |text: &str| {
+        let list = text.split_once("background: ").map(|(_, rest)| rest);
+        let list = list.and_then(|rest| rest.split_once(". ")).expect("a list");
+        list.0.split(", ").count()
+    };
+    assert!(ends[0].1 && ends[1].1, "{ends:?}");
+    assert_eq!((ids(&ends[0].0), ids(&ends[1].0)), (2, 1), "{ends:?}");
+    assert!(ends[1].0.contains("Then end the step again"), "{ends:?}");
+
+    job.tell(&Script::then_say([end()], "handed over"));
+    until("a third try", || (step_ends(&job).len() == 3).then_some(()));
+    let last = &step_ends(&job)[2];
+    assert!(!last.1 && last.0.contains("being checked"), "{last:?}");
 }

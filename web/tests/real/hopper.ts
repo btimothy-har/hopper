@@ -126,12 +126,23 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+/**
+ * The id, if it can be of a process of the test's own. A missing one must not become a number: from 0 or 1 a walk goes
+ * over the whole machine, and a signal to 0, -0 or -1 reaches what the test did not start.
+ */
+export function ownId(pid: number | undefined): number {
+  if (pid !== undefined && Number.isInteger(pid) && pid > 1) return pid;
+  throw new Error(
+    `${pid} is not the id of a process of the test's own: give one of a program the test started`,
+  );
+}
+
 /** These processes and all that they started, with everything that those started. */
 export async function withDescendants(pids: number[]): Promise<number[]> {
   const { stdout } = await promisify(execFile)("ps", ["-axo", "pid=,ppid="]);
   const lines = stdout.trim().split("\n");
   const parents = lines.map((line) => line.trim().split(/\s+/).map(Number));
-  const found = [...pids];
+  const found = pids.map(ownId);
   // It grows while it is walked, down to the last descendant.
   for (const parent of found) {
     for (const [pid, parentPid] of parents) if (pid && parentPid === parent) found.push(pid);
@@ -214,7 +225,7 @@ export class Hopper {
     if (!this.hasCore)
       throw new Error('this test has no core: give it one with `agents: "in a core"`');
     const status = await this.apart.run(CORE ?? "", ["server", "status", "--json"]);
-    const pids = await withDescendants([JSON.parse(status).pid, this.server?.pid ?? 0]);
+    const pids = await withDescendants([JSON.parse(status).pid, ownId(this.server?.pid)]);
     return { folders: [this.home, this.apart.folder], pids };
   }
 

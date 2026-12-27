@@ -275,7 +275,8 @@ impl Agent {
                 posts.push(post.mark.clone());
                 let next = self.take(post)?;
                 steps.extend(next.steps);
-                script.say = next.say;
+                // One that asks for no words, such as news, leaves those that it was asked for before.
+                script.say = next.say.or(script.say);
             }
             match steps.pop_front() {
                 None => break Ending::Finished,

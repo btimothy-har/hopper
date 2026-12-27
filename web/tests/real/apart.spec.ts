@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base, expect } from "@playwright/test";
 import { Apart, check, checkPort } from "./apart";
+import { withDescendants } from "./hopper";
 
 /** A folder with what is the test's in `own`, and what is the person's in `theirs`. */
 const test = base.extend<{ folder: string }>({
@@ -114,4 +115,14 @@ test("a server that would take the usual port is refused", async ({ folder }) =>
   } finally {
     await rm(apart.folder, { recursive: true, force: true });
   }
+});
+
+// What comes of it is killed by some. Nothing here is.
+test("only what is below a process of the test's own is listed", async () => {
+  // `launchd`, or `init`, is 1 and the parent of all, and 0 is its parent.
+  for (const id of [0, 1, -1, Number.NaN, 1.5]) {
+    const refused = withDescendants([process.pid, id]);
+    await expect(refused, `${id}`).rejects.toThrow("not the id of a process of the test's own");
+  }
+  expect(await withDescendants([process.pid])).toContain(process.pid);
 });

@@ -74,6 +74,7 @@ interface Events {
     ToolAnswer,
   ];
   "agent.spawn": [{ model?: string }, unknown];
+  "agent.report": [{ agentId: string }, { text?: string; consumed?: string }];
   "tool.offer": [Loop & { tool: string; provider: { plugin: string } }, { isOffered: boolean }];
   "tool.describe": [{ tool: string }, { description: string }];
   "vcs.isolate": [
@@ -129,8 +130,9 @@ interface Claude {
       inputSchema: Record<string, unknown>;
       isDeferred: false;
     }): Promise<unknown>;
+    call(call: { tool: "TaskStop"; task_id: string }): Promise<unknown>;
   };
-  agent: { list(): Promise<{ id: string; cwd: string }[]> };
+  agent: { list(): Promise<{ id: string; cwd: string; status: string; parentId?: string }[]> };
   fs: {
     read(path: string, range: { offset: number; length: number }): Promise<string>;
     stat(path: string, how?: { resolve: true }): Promise<{ size: number; realPath?: string }>;
@@ -446,16 +448,7 @@ async function isolate($: Claude, from: string, name: string): Promise<{ path: s
   return copy;
 }
 
-/** By copy, since its end is told in two worksites at once. */
-const keeping = new Map<string, Promise<void>>();
-
 /** Puts what a subagent did not commit on its branch, which outlives the copy. */
-function keep($: Claude, copy: string): Promise<void> {
-  const kept = keeping.get(copy) ?? commit($, copy).catch(() => {});
-  keeping.set(copy, kept);
-  return kept;
-}
-
 async function commit($: Claude, copy: string): Promise<void> {
   if ((await git($, copy, "status", "--porcelain")) === "") return;
   await git($, copy, "add", "-A");
@@ -464,10 +457,9 @@ async function commit($: Claude, copy: string): Promise<void> {
 
 /** Takes a copy away when a branch has all of it, and says where its work is. Without any work the branch goes too. */
 async function put($: Claude, copy: string): Promise<string | undefined> {
-  await keep($, copy);
   try {
+    await commit($, copy);
     const branch = await git($, copy, "symbolic-ref", "--short", "HEAD");
-    if ((await git($, copy, "status", "--porcelain")) !== "") throw new Error("not committed");
     // Twice, since Claude Code may not have unlocked it yet.
     const isUnchanged = (await git($, copy, "rev-parse", "HEAD")) === began.get(copy);
     await git($, folder, "worktree", "remove", "--force", "--force", copy);
@@ -485,25 +477,88 @@ async function put($: Claude, copy: string): Promise<string | undefined> {
   }
 }
 
-/** Puts away the copies of subagents that were stopped with their agent, which nobody hears of any more. */
-async function putAll($: Claude): Promise<void> {
-  const left = [...copies.values()];
-  copies.clear();
-  for (const copy of left) await put($, copy);
+/** Takes the copy of a subagent away once nothing works in it any more, and says where its work is. */
+async function putAwayOf($: Claude, agentId: string): Promise<string | undefined> {
+  const copy = copies.get(agentId);
+  if (copy === undefined) return undefined;
+  const { agents, commands } = await running($);
+  const isIts = agents.some((each) => each.parentId === agentId);
+  if (isIts || commands.some((id) => started.get(id) === agentId)) return undefined;
+  copies.delete(agentId);
+  return put($, copy);
 }
 
-/** Runs a subagent. Claude Code says where its copy is, and nothing of what to do with it. */
-async function delegate(
-  $: Claude,
-  event: Events["tool.call"][0],
-  next: (event: Events["tool.call"][0]) => Promise<ToolAnswer>,
-): Promise<ToolAnswer> {
-  const done = await next(event);
-  const { worktreePath: copy } = (done.result ?? {}) as { worktreePath?: string };
-  if (done.deny !== undefined || copy === undefined) return done;
-  for (const [agent, its] of copies) if (its === copy) copies.delete(agent);
-  const where = await put($, copy);
-  return where === undefined ? done : { ...done, context: [...(done.context ?? []), where] };
+// ---- What goes on beside the turn ----
+
+/** Commands in the background whose end nobody has read of, and the subagent that started each. */
+const started = new Map<string, string | undefined>();
+
+/**
+ * How long a command may go on. An agent counts as working until its last one has ended, and what waits for an agent at
+ * rest, such as a reminder, would wait for good behind one that never ends.
+ */
+const LONGEST = 3_600_000;
+
+const GOES_ON = ["pending", "running", "waiting"];
+
+async function running($: Claude) {
+  const agents = (await $.agent.list()).filter((each) => GOES_ON.includes(each.status));
+  // Those of a subagent end with it, and then nobody is told.
+  const isThere = (id: string | undefined) =>
+    id === undefined || agents.some((each) => each.id === id);
+  const commands = [...started].filter(([, by]) => isThere(by)).map(([id]) => id);
+  return { agents, commands };
+}
+
+const stop = ($: Claude, id: string) =>
+  $.tool.call({ tool: "TaskStop", task_id: id }).catch(() => {});
+
+/** Remembers a command that goes on in the background, and ends it when it has done so for too long. */
+function mind($: Claude, id: string, by: string | undefined): void {
+  started.set(id, by);
+  $.clock.after(LONGEST, () => endLate($, id, by).catch(() => {}));
+}
+
+/** Claude Code tells nobody of what the adapter ends. A subagent would wait for its command for good, so it ends too. */
+async function endLate($: Claude, id: string, by: string | undefined): Promise<void> {
+  if (!(await running($)).commands.includes(id)) return;
+  await stop($, id);
+  if (by !== undefined) await stop($, by);
+  started.delete(id);
+  const where = by === undefined ? undefined : await putAwayOf($, by);
+  const [what, were] =
+    by === undefined ? ["A command", "was"] : ["A subagent and its command", "were"];
+  const words =
+    `${what} that you left in the background ran for an hour and ${were} ended: ${by ?? id}. Start it again if you ` +
+    "still need it.";
+  await $.prompt.submit({ text: where ? `${words}\n\n${where}` : words, wait: false });
+}
+
+/** Claude Code tells of each end in the conversation of whoever started it. */
+function hearOfEnds(text: string): void {
+  if (!text.includes("<status>")) return;
+  for (const [, id] of text.matchAll(/<task-id>([^<]+)<\/task-id>/g)) started.delete(id ?? "");
+}
+
+/** Ends all that a stopped turn would leave running, and puts the copies away. */
+async function stopAll($: Claude): Promise<void> {
+  const { agents, commands } = await running($);
+  const ids = [...commands, ...agents.map((each) => each.id)];
+  // One that has just ended by itself cannot be stopped.
+  await Promise.all(ids.map((id) => stop($, id)));
+  for (const id of commands) started.delete(id);
+  for (const id of [...copies.keys()]) await putAwayOf($, id);
+}
+
+/** Says why a step cannot end yet, or nothing. A check puts the files back as they were when it began. */
+async function unended($: Claude): Promise<string | undefined> {
+  const { agents, commands } = await running($);
+  const ids = [...agents.map((each) => each.id), ...commands];
+  if (ids.length === 0) return undefined;
+  return (
+    `The step has not ended, since this still runs in the background: ${ids.join(", ")}. What it writes here during ` +
+    "the check would be undone. End your turn to wait for it, or end it with TaskStop. Then end the step again."
+  );
 }
 
 // ---- Tools ----
@@ -518,6 +573,8 @@ async function callTool(
   // The server learns first what the agent has read, so that what it writes now counts as an answer to that.
   await telling;
   const { tool, tool_use_id, agentId, requestMeta: _, ...input } = event;
+  const early = tool === `${PREFIX}end_step` ? await unended($) : undefined;
+  if (early !== undefined) return { deny: early };
   const call = {
     call: tool_use_id,
     name: tool.slice(PREFIX.length),
@@ -569,6 +626,7 @@ export function register(on: On): void {
   });
 
   on("session.append", ($, event, next) => {
+    if (event.origin.kind === "task-notification") hearOfEnds(textOf(event.message));
     if (event.agentId !== undefined || event.door === "queue") return next(event);
     if (event.message.type === "assistant") {
       turn?.posts.push(...unread.splice(0));
@@ -589,10 +647,7 @@ export function register(on: On): void {
     return next(event);
   });
 
-  on("turn.complete", async ($, event, next) => {
-    const copy = copies.get(event.agentId ?? "");
-    // Also when it was stopped, and nobody hears of its copy.
-    if (copy !== undefined) await keep($, copy);
+  on("turn.complete", ($, event, next) => {
     if (event.agentId !== undefined || !turn) return next(event);
     const how =
       event.reason === "aborted" ? "stopped" : event.reason === "answer" ? "finished" : "failed";
@@ -602,7 +657,7 @@ export function register(on: On): void {
     cutOff = how === "finished" ? [] : [...turn.posts];
     turn = undefined;
     if (how === "finished") handAgain($);
-    putAll($).catch(() => {});
+    if (how === "stopped") stopAll($).catch(() => {});
     return next(event);
   });
 
@@ -616,6 +671,14 @@ export function register(on: On): void {
   on("agent.spawn", (_, event, next) => {
     const { model } = subagents;
     return next(model === undefined ? event : { ...event, model });
+  });
+
+  // Claude Code names a subagent's copy and its branch, and nothing of what to do with them.
+  on("agent.report", async ($, event, next) => {
+    const report = await next(event);
+    const where = await putAwayOf($, event.agentId);
+    if (where === undefined || report.text === undefined) return report;
+    return { ...report, text: `${report.text}\n\n${where}` };
   });
 
   on("turn.step", async function* (_, event, next) {
@@ -634,9 +697,13 @@ export function register(on: On): void {
 
   on("tool.call", async ($, event, next) => {
     if (event.tool.startsWith(PREFIX)) return callTool($, event, next.signal);
-    if (event.tool === "Agent") return delegate($, event, next);
     const reason = await refusal($, event);
-    return reason === undefined ? next(event) : { deny: reason };
+    if (reason !== undefined) return { deny: reason };
+    const done = await next(event);
+    const { backgroundTaskId } = (done.result ?? {}) as { backgroundTaskId?: string };
+    if (backgroundTaskId !== undefined) mind($, backgroundTaskId, event.agentId);
+    if (event.tool === "TaskStop" && done.deny === undefined) started.delete(`${event.task_id}`);
+    return done;
   }).catch(() => ({ deny: "Hopper could not check this call. Try it again." }));
 
   on("tool.describe", async (_, event, next) => {

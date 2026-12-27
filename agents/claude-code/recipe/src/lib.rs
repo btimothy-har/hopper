@@ -31,16 +31,17 @@ const OLDEST: [u32; 3] = [2, 1, 355];
 
 /// Kept out of the way of anything that would ask a person, or change it while it runs. Its terminal title stays on:
 /// with `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` it does not tell the terminal either whether it works or waits.
-const QUIET: [(&str, &str); 6] = [
+const QUIET: [(&str, &str); 5] = [
     // An agent runs on the person's plan. With a key it would be billed for every request instead.
     ("ANTHROPIC_API_KEY", ""),
     ("DISABLE_AUTOUPDATER", "1"),
-    // A subagent in the background would let the turn end without its work.
-    ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
     ("GIT_TERMINAL_PROMPT", "0"),
     ("GIT_SSH_COMMAND", "ssh -oBatchMode=yes"),
     ("SSH_ASKPASS_REQUIRE", "never"),
 ];
+
+/// For a run that answers once: what comes after its answer has nowhere to go.
+const NOTHING_BESIDE: (&str, &str) = ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1");
 
 /// How the adapter learns what subagents work with. Claude Code has no setting that counts for all of them.
 const SUBAGENT_MODEL: &str = "HOPPER_SUBAGENT_MODEL";
@@ -60,7 +61,7 @@ fn flags(set: &ModelChoice) -> Vec<String> {
 
 /// Without the ones that ask a person, wander off, or reach the person's phone and their other sessions.
 const TOOLS: &str = "Agent,Bash,Edit,Glob,Grep,LSP,NotebookEdit,Read,Skill,TaskCreate,TaskGet,\
-                     TaskList,TaskUpdate,TodoWrite,WebFetch,WebSearch,Write";
+                     TaskList,TaskStop,TaskUpdate,TodoWrite,WebFetch,WebSearch,Write";
 const CHECKER_TOOLS: &str = "Bash,Read,Edit,Write";
 
 #[derive(Debug, Clone)]
@@ -93,7 +94,8 @@ impl Recipe {
             .iter()
             .map(|(name, value)| (name.as_str(), value.clone()))
             .collect();
-        env.extend(QUIET.map(|(name, value)| (name, value.to_owned())));
+        let set = QUIET.into_iter().chain([NOTHING_BESIDE]);
+        env.extend(set.map(|(name, value)| (name, value.to_owned())));
         SystemRunner.run(
             &self.program,
             args,
