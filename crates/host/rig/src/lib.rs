@@ -24,6 +24,7 @@ pub use apart::{Apart, Program};
 pub use by_hand::{by_hand, in_a_workspace};
 pub use comes_back::comes_back;
 pub use guards::guards;
+pub use keeper::Keeper;
 pub use own_folders::own_folders;
 pub use phase_2::phase_2;
 pub use phase_3::{AfterStop, phase_3};
@@ -32,7 +33,6 @@ pub use two_engines::two_engines;
 pub use upgrade::upgrade;
 
 use hopper_fake_engine::real::is_required;
-use keeper::Keeper;
 use serde_json::json;
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -378,6 +378,35 @@ pub fn lasting_programs_in(folder: &Path) -> Vec<u32> {
         before.clone_from(&now);
         is_same.then_some(now)
     })
+}
+
+/// These processes and all that they started, with everything that those started.
+pub fn with_descendants(mut pids: Vec<u32>) -> Vec<u32> {
+    let out = Command::new("ps").args(["-axo", "pid=,ppid="]).output();
+    let out = String::from_utf8(out.expect("run ps").stdout).expect("text");
+    let all: Vec<(u32, u32)> = out
+        .lines()
+        .map(|line| {
+            let mut ids = line.split_whitespace().map(|id| id.parse().expect("an id"));
+            (ids.next().expect("a pid"), ids.next().expect("a parent"))
+        })
+        .collect();
+    let mut next = 0;
+    while let Some(&parent) = pids.get(next) {
+        let children = all.iter().filter(|(_, its)| *its == parent);
+        pids.extend(children.map(|(pid, _)| pid));
+        next += 1;
+    }
+    pids
+}
+
+/// Whether it still runs. One that has ended and was not waited for does not.
+pub fn is_running(pid: u32) -> bool {
+    let out = Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("run ps");
+    out.status.success() && !out.stdout.starts_with(b"Z")
 }
 
 /// As a crash would, or somebody else's `kill -9`. One that ended by itself meanwhile, such as a git of the server, is
