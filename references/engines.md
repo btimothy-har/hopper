@@ -168,8 +168,8 @@ hopper_rig::server_tests!(rig, AfterStop::TakesPosts);
 own crate.
 
 `phase_2` starts five agents at once, kills one, then kills and restarts the server, and keeps unsaved work.
-`phase_3` posts to an idle, a busy and a restarted agent, stops a long turn, and reads an answer in a ticket. `upgrade` works on a ticket while its server is upgraded, `comes_back` starts a core
-again, `own_folders` has a worksite with its own `copies` setting, `guards` tries to write where an agent may not, and
+`phase_3` posts to an idle, a busy and a restarted agent, stops a long turn, and reads an answer in a ticket.
+`upgrade` works on a ticket while its server is upgraded, `comes_back` starts a core again, `own_folders` has a worksite with its own `copies` setting, `guards` tries to write where an agent may not, and
 `by_hand` and `in_a_workspace` are a person at a terminal. `two_engines` is not in the list. It has two of them in one
 server.
 
