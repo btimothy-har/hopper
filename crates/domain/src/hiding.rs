@@ -32,18 +32,45 @@ const BEGINNINGS: [&str; 22] = [
 /// As short as a key of a known form may be, its beginning included.
 const SHORTEST: usize = 16;
 
+/// What a word of a name ends with when the name's value is a key, such as `PGPASSWORD` and `authtoken`.
+const TELLING: [&str; 13] = [
+    "token",
+    "secret",
+    "secrets",
+    "password",
+    "passwords",
+    "passwd",
+    "passphrase",
+    "credential",
+    "credentials",
+    "authorization",
+    "apikey",
+    "apikeys",
+    "privatekey",
+];
+/// Words of a name that is about a key, and whose value is none: `TOKEN_COUNT` or `PASSWORD_FILE`.
+const ABOUT: [&str; 20] = [
+    "count", "limit", "length", "size", "max", "min", "total", "used", "usage", "file", "path",
+    "dir", "url", "type", "name", "ttl", "timeout", "expires", "expiry", "columns",
+];
+
 /// Whether the name of a variable, a field or an option says that its value is a key.
 pub fn names_a_key(name: &str) -> bool {
     let words = words(name);
-    let Some((last, before)) = words.split_last() else {
+    if words.iter().any(|word| ABOUT.contains(&word.as_str())) {
         return false;
-    };
-    match last.as_str() {
-        "token" | "secret" | "password" | "passwd" | "passphrase" | "credential"
-        | "credentials" | "authorization" | "apikey" | "pat" => true,
-        "key" => !before.is_empty(),
-        _ => false,
     }
+    let is_variable = !name.chars().any(|c| c.is_ascii_lowercase());
+    words.iter().enumerate().any(|(at, word)| {
+        // Alone, these are the folder a shell is in, a test that passed, or any key at all.
+        let is_last_of_more = at > 0 && at + 1 == words.len();
+        match word.as_str() {
+            "pwd" | "pass" | "pat" => is_last_of_more,
+            "key" | "keys" => is_last_of_more || at > 0 && is_variable,
+            "tokens" => is_variable,
+            word => TELLING.iter().any(|end| word.ends_with(end)),
+        }
+    })
 }
 
 /// `openaiApiKey`, `OPENAI_API_KEY` and `openai-api-key` have the same words.
@@ -161,6 +188,20 @@ fn is_digit(c: char) -> bool {
     c.is_ascii_digit()
 }
 
+/// How long a value is whose quote opened behind so many escapes. Behind more of them, a quote is part of the value.
+fn quoted(text: &str, mark: char, escapes: usize) -> usize {
+    let mut before = 0;
+    for (at, c) in text.char_indices() {
+        match c {
+            '\n' => return at,
+            '\\' => before += 1,
+            c if c == mark && before <= escapes => return at - before,
+            _ => before = 0,
+        }
+    }
+    text.len()
+}
+
 /// `NAME=value`, `name: value`, `"name": "value"` and `--name value`, where the name says that it is a key.
 fn named(text: &str) -> Found {
     // A long line of dashes is not looked through again from each of them.
@@ -200,23 +241,23 @@ fn named(text: &str) -> Found {
     let rest = &text[at..];
     if let Some(quote) = quotes(rest) {
         let inner = &rest[quote..];
-        let mark = rest[..quote].chars().last()?;
-        let end = length(inner, |c| c != mark && c != '\\' && c != '\n');
+        let end = quoted(inner, rest[..quote].chars().last()?, quote - 1);
         let is_variable = inner.starts_with(['$', '{']);
         return (end >= 4 && !is_variable).then_some((at + quote, end));
+    }
+    // A variable as a shell sets it, or as `env` prints it, where anything but a space may be in the value.
+    if is_shell && name.chars().all(|c| !c.is_ascii_lowercase()) {
+        let end = length(rest, |c| !c.is_whitespace() && !"\"'`\\".contains(c));
+        return (end > 0 && !rest.starts_with('$')).then_some((at, end));
     }
     let end = length(rest, |c| {
         !c.is_whitespace() && !"\"'`,;&|<>()[]{}\\$".contains(c)
     });
     let value = &rest[..end];
     // In code a name is followed by a type or another name as often as by a key.
-    let is_key = if is_shell && name.chars().all(|c| !c.is_ascii_lowercase()) {
-        end > 0
-    } else {
-        end >= 4 && value.contains(is_digit)
-            || is_option && end >= 4
-            || end >= 8 && !value.contains("::") && !rest[end..].starts_with(['(', '<'])
-    };
+    let is_key = end >= 4 && value.contains(is_digit)
+        || is_option && end >= 4
+        || end >= 8 && !value.contains("::") && !rest[end..].starts_with(['(', '<']);
     is_key.then_some((at, end))
 }
 
@@ -288,6 +329,70 @@ mod tests {
             (
                 "Authorization: Basic YWJjZA==",
                 "Authorization: Basic [hidden]",
+            ),
+        ] {
+            assert_eq!(hide(text, &[]), expected);
+        }
+    }
+
+    #[test]
+    fn names_say_it_in_many_ways() {
+        for name in [
+            "PGPASSWORD",
+            "DB_PASS",
+            "SECRET_KEY_BASE",
+            "MYSQL_PWD",
+            "API_KEYS",
+            "DB_PASSWORD",
+            "OPENAI_API_KEY",
+            "OPENAI_KEY_PROD",
+            "openaiApiKey",
+            "accessToken",
+            "authtoken",
+            "client-secret",
+            "API_TOKENS",
+            "Password",
+            "AWS_SECRET_ACCESS_KEY",
+            "PASSWORD_2",
+        ] {
+            assert!(names_a_key(name), "{name}");
+        }
+        for name in [
+            "PWD",
+            "OLDPWD",
+            "PASS",
+            "key",
+            "KEYS",
+            "max_tokens",
+            "MAX_TOKENS",
+            "TOKEN_COUNT",
+            "SSH_KEY_PATH",
+            "PASSWORD_FILE",
+            "primary_key_columns",
+            "KEYBOARD",
+            "monkey",
+            "compass",
+            "",
+        ] {
+            assert!(!names_a_key(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_value_is_hidden_up_to_its_end() {
+        for (text, expected) in [
+            (
+                r#"{"password": "first\"rest-99"} x"#,
+                r#"{"password": "[hidden]"} x"#,
+            ),
+            (
+                r#"{\"password\": \"first\\\"rest-99\"} x"#,
+                r#"{\"password\": \"[hidden]\"} x"#,
+            ),
+            ("API_KEYS=one-1,two;(3)$4 make", "API_KEYS=[hidden] make"),
+            (
+                "PGPASSWORD=correct-horse\nPWD=/work/repo",
+                "PGPASSWORD=[hidden]\nPWD=/work/repo",
             ),
         ] {
             assert_eq!(hide(text, &[]), expected);

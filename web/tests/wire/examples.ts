@@ -1485,6 +1485,17 @@ export const waiting = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
@@ -1659,6 +1670,17 @@ export const waiting = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
@@ -1833,6 +1855,17 @@ export const waiting = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
@@ -2008,6 +2041,17 @@ export const waiting = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
@@ -2188,6 +2232,17 @@ export const waiting = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
@@ -2412,6 +2467,17 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
@@ -2586,6 +2652,17 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
@@ -2756,6 +2833,17 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
@@ -2927,6 +3015,17 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
@@ -3097,6 +3196,17 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
@@ -3280,6 +3390,17 @@ export const heldBlueprints = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
@@ -3454,6 +3575,17 @@ export const heldBlueprints = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
@@ -3628,6 +3760,17 @@ export const heldBlueprints = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
@@ -3803,6 +3946,17 @@ export const heldBlueprints = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
@@ -3983,6 +4137,17 @@ export const heldBlueprints = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
