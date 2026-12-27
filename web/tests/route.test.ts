@@ -14,6 +14,7 @@ test.each<KnownRoute>([
     closed: true,
   },
   { view: "ticket", worksite: "/work/ré#po?", number: 4 },
+  { view: "ticket", worksite: "/work/a b&c", number: 4, alone: true },
   { view: "file", worksite: null },
   { view: "file", worksite: "/work/repo" },
   { view: "agents", agent: null },

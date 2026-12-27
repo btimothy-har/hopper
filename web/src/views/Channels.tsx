@@ -62,7 +62,8 @@ export function ChannelsView({
     const link = event.target instanceof Element && event.target.closest("a");
     if (!link) return;
     const route = parseRoute(link.hash);
-    if (route.view !== "ticket" || link.origin !== location.origin) return;
+    // The way to a ticket's page of its own leads where it says.
+    if (route.view !== "ticket" || route.alone || link.origin !== location.origin) return;
     event.preventDefault();
     const { worksite, number } = route;
     go({

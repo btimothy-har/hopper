@@ -1,7 +1,8 @@
+import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { api, queries, ticketsMoved, useQuery } from "../data";
 import { Markdown, safeHref } from "../markdown";
-import { BOARD, hrefTo, type OpenTicket } from "../route";
+import { BOARD, cameFrom, hrefTo, type OpenTicket } from "../route";
 import { Fact, Labels, Progress, StateBadge, TicketLink, Time } from "../ui/bits";
 import { ActionButton } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
@@ -12,35 +13,80 @@ import { Comment, Posts } from "./Conversation";
 import { ActionDialog, AssignDialog, EditDialog } from "./ticket-dialogs";
 
 /** A ticket beside the board or a channel. On a phone it takes the whole screen. */
-export const TicketBeside = ({ ticket, back }: { ticket: OpenTicket; back: string }) => (
-  <div class="beside">
-    <TicketPage key={`${ticket.number} ${ticket.worksite}`} {...ticket} back={back} />
-  </div>
-);
+export const TicketBeside = ({ ticket, back }: { ticket: OpenTicket; back: string }) => {
+  const alone = hrefTo({ view: "ticket", ...ticket, alone: true });
+  return (
+    <div class="beside">
+      <TicketPage
+        key={`${ticket.number} ${ticket.worksite}`}
+        {...ticket}
+        back={back}
+        tools={
+          <>
+            {/* A phone has neither: the ticket fills the screen already, and its way back is the arrow. */}
+            <a
+              class="page-close"
+              href={alone}
+              aria-label="Open on a page of its own"
+              title="Open on a page of its own"
+            >
+              ↗
+            </a>
+            <a class="page-close" href={back} aria-label="Close the ticket">
+              ×
+            </a>
+          </>
+        }
+      />
+    </div>
+  );
+};
+
+/**
+ * A ticket on a page of its own. The way back is to where this tab came from. A tab that opened here came from nowhere,
+ * and goes to the board with the ticket beside it.
+ */
+export function TicketAlone({ worksite, number }: OpenTicket) {
+  const came = cameFrom();
+  // The first address of a tab may be the bare one, which has no `#`.
+  const back = came === undefined ? hrefTo({ view: "ticket", worksite, number }) : came || "#/";
+
+  /** Goes back in the history, so that the browser's own back button does not return here. */
+  const backed = (event: MouseEvent) => {
+    if (came === undefined || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!(event.target instanceof Element && event.target.closest("a.page-back"))) return;
+    event.preventDefault();
+    history.back();
+  };
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only changes how the way back inside goes
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a key on a link is a click
+    <div class="ticket-alone" onClick={backed}>
+      <TicketPage key={`${number} ${worksite}`} worksite={worksite} number={number} back={back} />
+    </div>
+  );
+}
 
 function TicketPage({
   worksite,
   number,
   back,
+  tools,
 }: {
   worksite: WorksiteKey;
   number: TicketNumber;
-  /** The same page without it. */
+  /** Where the arrow leads. */
   back: string;
+  /** Buttons beside the title. */
+  tools?: ComponentChildren;
 }) {
   const answer = useQuery(queries.ticket(worksite, number));
   const title = answer.data?.title;
 
   return (
-    <Page
-      title={title ? `#${number} ${title}` : `#${number}`}
-      back={back}
-      tools={
-        <a class="page-close" href={back} aria-label="Close the ticket">
-          ×
-        </a>
-      }
-    >
+    <Page title={title ? `#${number} ${title}` : `#${number}`} back={back} tools={tools}>
       <Loaded answer={answer}>
         {(ticket) => (
           <>

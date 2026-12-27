@@ -47,6 +47,8 @@
   --beside-over: 26rem;
   /* The agents' panel where the list of channels gives way to it. */
   --beside-docked: minmax(20rem, 45%);
+  /* The column of a ticket on a page of its own: lines of about eighty letters. */
+  --reading-width: calc(46rem * var(--text-scale));
 }
 
 :root[data-text="small"] {
