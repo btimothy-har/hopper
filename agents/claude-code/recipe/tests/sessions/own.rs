@@ -718,6 +718,11 @@ fn only_the_branch_of_a_copy_without_work_goes() {
     const COMMIT: &str = "echo new > done.txt; git add -A; git commit -qm Done";
     let own = format!("git checkout -qb feature; {COMMIT}");
     let pushed = format!("{COMMIT}; git push -q origin HEAD");
+    let slow = format!("{COMMIT}; sleep 3");
+    // What the agent commits meanwhile the subagent fetches, and what the subagent commits its agent merges.
+    let fetch = "until git merge --ff-only main | grep Fast; do sleep 0.1; done";
+    let merge = "until git merge $(git branch --list --format='%(refname)' 'worktree-*') | \
+                 grep Fast; do sleep 0.1; done";
     for (does, meanwhile, stay, told) in [
         (
             own.as_str(),
@@ -744,6 +749,13 @@ fn only_the_branch_of_a_copy_without_work_goes() {
             &["main", "theirs"],
             None,
         ),
+        (
+            fetch,
+            "echo more > more.txt; git add -A; git commit -qm More",
+            &["main", "theirs"],
+            None,
+        ),
+        (&slow, merge, &["main", "theirs"], None),
     ] {
         let Some((rig, model)) = support::set_up(&json!({})) else {
             return;
@@ -882,6 +894,50 @@ fn a_stopped_turn_leaves_nothing_running_and_keeps_what_a_subagent_did() {
         "{left:?}"
     );
     assert_eq!(git(&work, &["status", "--porcelain"]), "");
+}
+
+/// The copy of a subagent's own subagent lies inside the other's. Git is made slow at saving the inner one, so that the
+/// outer one is always tried before that is done.
+#[test]
+fn a_stopped_turn_puts_a_copy_inside_another_away_first() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let hook = work.join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().expect("a folder")).expect("the hooks");
+    let slow = "#!/bin/sh\ncase \"$PWD\" in */worktrees/*/worktrees/*) sleep 2;; esac\n";
+    std::fs::write(&hook, slow).expect("a hook");
+    let all = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&hook, all).expect("one that runs");
+
+    let inner = rig.folder.join("tmp").join("inner");
+    let task = |steps: &[Step]| {
+        let task = json!({
+            "description": "A test",
+            "prompt": Script::then_say(steps, "Never said.").words(),
+            "subagent_type": "general-purpose",
+            "isolation": "worktree",
+        });
+        call("Agent", task)
+    };
+    let within = task(&[shell(&format!("echo in > in.txt; {}", endless(&inner)))]);
+    let outer = task(&[shell("echo out > out.txt"), within, Step::Wait(60_000)]);
+    let mut run = rig.start();
+    let steps = Script::then_say([outer, Step::Wait(60_000)], "Never said.");
+    let post = run.server.post(&steps.words());
+    pid_in(&run, &inner);
+    std::thread::sleep(Duration::from_millis(500));
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+
+    until(&run, "the end of both copies", || {
+        git(&work, &["worktree", "list"]).lines().count() == 1
+    });
+    let mut files: Vec<_> = left(&work).into_iter().map(|(_, files)| files).collect();
+    files.sort();
+    assert_eq!(files, ["A\tin.txt", "A\tout.txt"]);
 }
 
 #[test]

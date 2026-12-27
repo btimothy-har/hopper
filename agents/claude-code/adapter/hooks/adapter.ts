@@ -507,6 +507,13 @@ async function copiesBelow($: Claude, parent: string): Promise<string[]> {
 
 const nameOf = (copy: string): string => copy.slice(copy.lastIndexOf("/") + 1);
 
+/** Whether the folder that a copy was made in has a commit already, so that there is nothing to merge. */
+async function hasAlready($: Claude, copy: string, commit: string): Promise<boolean> {
+  const from = copy.slice(0, copy.lastIndexOf("/.claude/worktrees/"));
+  const argv = ["git", "merge-base", "--is-ancestor", commit, "HEAD"];
+  return (await $.process.run(argv, { cwd: from })).exitCode === 0;
+}
+
 /** Takes a copy away when a branch has all of it, and says where its work is. */
 async function put($: Claude, copy: string): Promise<string | undefined> {
   try {
@@ -514,15 +521,20 @@ async function put($: Claude, copy: string): Promise<string | undefined> {
     const branch = await git($, copy, "symbolic-ref", "--short", "HEAD");
     const end = await git($, copy, "rev-parse", "HEAD");
     const start = await startOf($, copy);
+    const isMerged = async (commit: string) =>
+      commit === start || (await hasAlready($, copy, commit));
+    const isDone = await isMerged(end);
+    // Only the branch that was made with the copy may go. The subagent may have gone to another, or deleted this one.
+    const own = `refs/heads/worktree-${nameOf(copy)}`;
+    const tip = await git($, copy, "rev-parse", "--verify", "-q", own).catch(() => "");
+    const isSpare = tip !== "" && (await isMerged(tip));
     // One that could not be put away would go with this one.
     if ((await copiesBelow($, copy)).length > 0) throw new Error("another copy is inside");
     // Twice, since Claude Code may not have unlocked it yet.
     await git($, folder, "worktree", "remove", "--force", "--force", copy);
     made.delete(copy);
-    // Only the branch that was made with the copy, and only without any work. The subagent may have gone to another.
-    const own = `refs/heads/worktree-${nameOf(copy)}`;
-    if (start !== undefined) await git($, folder, "update-ref", "-d", own, start).catch(() => {});
-    if (end === start) return undefined;
+    if (isSpare) await git($, folder, "update-ref", "-d", own, tip).catch(() => {});
+    if (isDone) return undefined;
     return (
       `What it changed is committed on the branch ${branch}, and is not in your folder. If it has not gone out in a ` +
       `pull request, look at it and merge what you want to keep: git merge --squash ${branch}`
@@ -532,15 +544,28 @@ async function put($: Claude, copy: string): Promise<string | undefined> {
   }
 }
 
+/** What came of each copy that is put away or about to be. The turn's end and the subagent's own can both ask. */
+const putAway = new Map<string, Promise<string | undefined>>();
+
 /** Takes the copy of a subagent away once nothing works in it any more, and says where its work is. */
 async function putAwayOf($: Claude, agentId: string): Promise<string | undefined> {
   const copy = copies.get(agentId);
-  if (copy === undefined) return undefined;
+  if (copy === undefined) return putAway.get(agentId);
   const { agents, commands } = await running($);
   const isIts = agents.some((each) => each.parentId === agentId);
   if (isIts || commands.some((id) => started.get(id) === agentId)) return undefined;
+  const where = putAway.get(agentId) ?? putWithInner($, agentId, copy);
+  putAway.set(agentId, where);
+  return where;
+}
+
+/** Its own subagents have their copies inside its copy, which cannot go before them. */
+async function putWithInner($: Claude, agentId: string, copy: string): Promise<string | undefined> {
+  const inner = [...copies].filter(([id, each]) => id !== agentId && isInside(each, copy));
+  for (const [id] of inner) await putAwayOf($, id);
+  const where = await put($, copy);
   copies.delete(agentId);
-  return put($, copy);
+  return where;
 }
 
 /**
@@ -621,8 +646,7 @@ async function stopAll($: Claude): Promise<void> {
   // One that has just ended by itself cannot be stopped.
   await Promise.all(ids.map((id) => stop($, id)));
   for (const id of commands) started.delete(id);
-  // The newest first, since its copy can be inside an older one.
-  for (const id of [...copies.keys()].reverse()) await putAwayOf($, id);
+  for (const id of [...copies.keys()]) await putAwayOf($, id);
 }
 
 /** Says why a step cannot end yet, or nothing. A check puts the files back as they were when it began. */
@@ -791,6 +815,7 @@ export function register(on: On): void {
     if (event.for !== "agent" || event.agentId === undefined) return next(event);
     const made = await isolate($, event.from, event.name);
     copies.set(event.agentId, made.path);
+    putAway.delete(event.agentId);
     return made;
   }).catch(() => ({ deny: "No copy could be made. That needs a git repository with a commit." }));
 }
