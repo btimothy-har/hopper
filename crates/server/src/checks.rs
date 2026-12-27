@@ -8,8 +8,8 @@ use crate::machine::Ready;
 use crate::now;
 use crate::waits::{Answer, Before};
 use hopper_domain::blueprints::{
-    Change, Evidence, Finding, Fix, Holding, Item, ItemAnswer, ItemId, ItemState, Judge, Judged,
-    Mover, NewStep, Outcome, Report, Seen, Stage, Used, notices, record_name, stop_notice,
+    Change, Evidence, Finding, Fix, Holding, Item, ItemAnswer, ItemId, ItemState, Judged, NewStep,
+    Outcome, Report, Seen, Stage, Used, record_name,
 };
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::{AgentId, Caller, Refusal};
@@ -104,26 +104,34 @@ impl Crew {
             }
             _ => (None, None),
         };
-        let after = self
-            .store
-            .act_on_blueprint(who, id, wanted, &files, told(waiting), now())?;
-        if let (Some(before), Some(operator), ActOnBlueprint::Stop { text }) =
-            (waiting, operator, wanted)
-        {
-            let judge = match who {
-                Caller::Human => Judge::Person,
-                Caller::Foreman { .. } | Caller::Operator { .. } => Judge::Foreman,
-            };
+        let after =
+            self.store
+                .act_on_blueprint(who, id, wanted, &files, told(waiting.as_ref()), now())?;
+        if let (Some(before), Some(operator)) = (waiting, operator) {
             let (crew, operator) = (Arc::clone(self), operator.clone());
-            let notice = stop_notice(judge, text.trim());
-            std::thread::spawn(move || crew.post_unless_read(&operator, before, &notice));
+            std::thread::spawn(move || crew.post_unless_read(&operator, &before));
         }
         Ok(self.checking(after))
     }
 
     /// For when a call was seen waiting: it may still be cut off before its agent has read the answer.
-    fn post_unless_read(&self, operator: &AgentId, before: Before, text: &str) {
+    fn post_unless_read(&self, operator: &AgentId, before: &Before) {
+        let answer = self.waits.answer(operator, before);
+        self.settle(operator, &before.call, self.is_read(operator, answer));
+    }
+
+    /// The last server may have answered this call and ended before it knew whether its agent has read that. The call
+    /// comes again if it was not answered.
+    fn post_unless_read_before(&self, operator: &AgentId, before: &Before) {
         let is_read = match self.waits.answer(operator, before) {
+            Answer::Never => self.has_answer(operator, &before.call),
+            answer => self.is_read(operator, answer),
+        };
+        self.settle(operator, &before.call, is_read);
+    }
+
+    fn is_read(&self, operator: &AgentId, answer: Answer) -> bool {
+        match answer {
             Answer::Read => true,
             Answer::Never => false,
             Answer::CutOff(given) => self.has_answer(operator, &given.call),
@@ -132,12 +140,12 @@ impl Crew {
                 let runs = self.store.still_valid(&given.session, now());
                 runs.unwrap_or(true) || self.has_answer(operator, &given.call)
             }
-        };
-        if is_read {
-            return;
         }
+    }
+
+    fn settle(&self, operator: &AgentId, call: &str, is_read: bool) {
         while matches!(
-            self.store.tell_after_all(operator, text, now()),
+            self.store.settle_answer(operator, call, is_read, now()),
             Err(StoreError::Broken(_))
         ) {
             std::thread::sleep(PAUSE);
@@ -152,8 +160,13 @@ impl Crew {
         blueprint
     }
 
-    /// Checks that the last server did not finish are run again from the start.
+    /// Checks that the last server did not finish are run again from the start, and what it still owed is told.
     pub(crate) fn resume_checks(self: &Arc<Self>) -> Result<(), StoreError> {
+        for (operator, call) in self.store.owed_answers()? {
+            self.waits.may_come_again(&operator);
+            let (crew, before) = (Arc::clone(self), Before::at_last_server(call));
+            std::thread::spawn(move || crew.post_unless_read_before(&operator, &before));
+        }
         for due in self.store.due_checks()? {
             if let Person::Operator { agent_id, .. } = &due.blueprint.operator {
                 self.waits.may_come_again(agent_id);
@@ -208,20 +221,19 @@ impl Crew {
                     due.check,
                     (&outcome, &used),
                     &due.end_tree,
-                    told(waiting),
+                    told(waiting.as_ref()),
                     at,
                 )
             };
-            let after = loop {
+            loop {
                 match take() {
-                    Ok(Some(after)) => break after.blueprint,
+                    Ok(Some(_)) => break,
                     Ok(None) | Err(StoreError::Refused(_)) => return,
                     Err(StoreError::Broken(_)) => std::thread::sleep(PAUSE),
                 }
-            };
-            let told = notices(&due.blueprint.blueprint, &after, Mover::Checker, "", "");
-            if let (Some(operator), Some(before), Some(text)) = (operator, waiting, told.operator) {
-                crew.post_unless_read(operator, before, &text);
+            }
+            if let (Some(operator), Some(before)) = (operator, waiting) {
+                crew.post_unless_read(operator, &before);
             }
         });
     }
@@ -289,9 +301,9 @@ impl Crew {
     }
 }
 
-fn told(waiting: Option<Before>) -> Told {
+fn told(waiting: Option<&Before>) -> Told {
     match waiting {
-        Some(_) => Told::ByCall,
+        Some(before) => Told::ByCall(before.call.clone()),
         None => Told::ByPost,
     }
 }

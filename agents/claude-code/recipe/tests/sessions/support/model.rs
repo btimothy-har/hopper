@@ -196,6 +196,7 @@ fn play(body: &Value) -> Play {
             "Write".to_owned(),
             json!({"file_path": path, "content": "written\n"}),
         ),
+        Some(Step::Leave) => panic!("only the scripted engine leaves a command by itself"),
         Some(Step::Delegate { tool, arguments }) => {
             let step = Step::Call {
                 tool: tool.clone(),

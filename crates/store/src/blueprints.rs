@@ -33,12 +33,12 @@ pub struct HandedIn {
 }
 
 /// How an operator hears of what became of its step.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Told {
     /// Here, by a post.
     ByPost,
-    /// By the server, which answers a call that waits for it.
-    ByCall,
+    /// By the server, which answers this call that waits for it. It is owed until `settle_answer`.
+    ByCall(String),
 }
 
 /// A check that the server has to run.
@@ -223,6 +223,18 @@ fn store(
     announce(tx, &row.blueprint.worksite, row.blueprint.id, now)
 }
 
+fn tell(tx: &Transaction<'_>, operator: &AgentId, text: &str, how: Told, now: i64) -> Result<()> {
+    match how {
+        Told::ByPost => news::tell(tx, operator, News::Blueprint, text, now),
+        Told::ByCall(call) => {
+            let owe =
+                "INSERT OR REPLACE INTO owed_answers (agent_id, call, text) VALUES (?1, ?2, ?3)";
+            tx.execute(owe, params![operator.as_str(), call, text])?;
+            Ok(())
+        }
+    }
+}
+
 fn go_on(
     tx: &Transaction<'_>,
     row: &Row,
@@ -235,8 +247,8 @@ fn go_on(
     store(tx, row, next, tree, now)?;
     let (job, ..) = person(&row.blueprint)?;
     let told = rules::notices(&row.blueprint.blueprint, next, by, job, text);
-    if let (Some(text), Told::ByPost) = (told.operator, how) {
-        news::tell(tx, &row.operator, News::Blueprint, &text, now)?;
+    if let Some(text) = told.operator {
+        tell(tx, &row.operator, &text, how, now)?;
     }
     if let Some(text) = told.foreman
         && let Some(over) = fleet::foreman_over(tx, &row.operator)?
@@ -402,9 +414,7 @@ impl Store {
                     let next = rules::stop(before, text, now)?;
                     store(tx, &row, &next, tree, now)?;
                     let notice = rules::stop_notice(judge, text.trim());
-                    if how == Told::ByPost {
-                        news::tell(tx, &row.operator, News::Blueprint, &notice, now)?;
-                    }
+                    tell(tx, &row.operator, &notice, how, now)?;
                     return Ok(load(tx, id)?.blueprint);
                 }
             };
@@ -460,14 +470,44 @@ impl Store {
         })
     }
 
-    /// Posts to an operator what a call should have told it that went away without the answer. Nobody reads what a
+    /// The answer to a call is owed no more. One that its operator has not read is posted, once. Nobody reads what a
     /// closed one is told.
-    pub fn tell_after_all(&self, operator: &AgentId, text: &str, now: i64) -> Result<()> {
-        self.write(|tx| match agents::one(tx, operator)?.run {
-            Run::Closed { .. } => Ok(()),
-            Run::Preparing | Run::Running { .. } | Run::Ended { .. } | Run::Stopped { .. } => {
-                news::tell(tx, operator, News::Blueprint, text, now)
+    pub fn settle_answer(
+        &self,
+        operator: &AgentId,
+        call: &str,
+        is_read: bool,
+        now: i64,
+    ) -> Result<()> {
+        self.write(|tx| {
+            let settle =
+                "DELETE FROM owed_answers WHERE agent_id = ?1 AND call = ?2 RETURNING text";
+            let owed = tx
+                .query_row(settle, params![operator.as_str(), call], |r| r.get(0))
+                .optional()?;
+            let owed: Option<String> = owed;
+            let Some(text) = owed.filter(|_| !is_read) else {
+                return Ok(());
+            };
+            match agents::one(tx, operator)?.run {
+                Run::Closed { .. } => Ok(()),
+                Run::Preparing | Run::Running { .. } | Run::Ended { .. } | Run::Stopped { .. } => {
+                    news::tell(tx, operator, News::Blueprint, &text, now)
+                }
             }
+        })
+    }
+
+    /// The calls whose answers the last server did not settle, with the operators that made them.
+    pub fn owed_answers(&self) -> Result<Vec<(AgentId, String)>> {
+        self.read(|db| {
+            let mut owed = db.prepare("SELECT agent_id, call FROM owed_answers ORDER BY rowid")?;
+            let rows = owed.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))?;
+            rows.map(|row| {
+                let (agent, call) = row?;
+                Ok((stored::agent_id(&agent)?, call))
+            })
+            .collect()
         })
     }
 

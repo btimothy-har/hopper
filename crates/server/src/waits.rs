@@ -44,7 +44,8 @@ enum Last {
 
 #[derive(Default)]
 struct Calls {
-    waiting: Vec<u64>,
+    /// By their numbers, each with the call.
+    waiting: Vec<(u64, String)>,
     /// How many there were, which numbers the next one.
     begun: u64,
     /// How many were answered with a result.
@@ -87,9 +88,20 @@ pub(crate) enum Answer {
     Never,
 }
 
-/// How many answers there had been when somebody was seen waiting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Before(u64);
+/// A call that was seen waiting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Before {
+    /// How many answers there had been by then.
+    answered: u64,
+    pub call: String,
+}
+
+impl Before {
+    /// One that waited at the last server. This one has answered nothing yet.
+    pub fn at_last_server(call: String) -> Self {
+        Self { answered: 0, call }
+    }
+}
 
 impl Waits {
     pub fn new(times: Times) -> Self {
@@ -113,7 +125,7 @@ impl Waits {
     pub fn begin(self: &Arc<Self>, agent: &AgentId, given: Given) -> Wait {
         let number = self.change(agent, |calls| {
             calls.begun += 1;
-            calls.waiting.push(calls.begun);
+            calls.waiting.push((calls.begun, given.call.clone()));
             calls.begun
         });
         Wait {
@@ -156,9 +168,11 @@ impl Waits {
     /// Whether a call of the agent waits. Takes a moment when one was cut off just now.
     pub fn waiting(&self, agent: &AgentId) -> Option<Before> {
         self.look(agent, |calls| {
-            let waits = !calls.waiting.is_empty();
-            if waits {
-                Look::Found(Before(calls.answered))
+            if let Some((_, call)) = calls.waiting.last() {
+                Look::Found(Before {
+                    answered: calls.answered,
+                    call: call.clone(),
+                })
             } else {
                 calls
                     .grace(self.times.grace)
@@ -168,9 +182,9 @@ impl Waits {
     }
 
     /// What a call that was seen waiting came to. Waits until that is known.
-    pub fn answer(&self, agent: &AgentId, before: Before) -> Answer {
+    pub fn answer(&self, agent: &AgentId, before: &Before) -> Answer {
         let found = self.look(agent, |calls| {
-            if calls.answered == before.0 {
+            if calls.answered == before.answered {
                 return if calls.waiting.is_empty() {
                     calls
                         .grace(self.times.grace)
@@ -229,7 +243,7 @@ impl Wait {
 impl Calls {
     fn leaves(&mut self, number: u64) -> bool {
         let before = self.waiting.len();
-        self.waiting.retain(|one| *one != number);
+        self.waiting.retain(|(one, _)| *one != number);
         self.waiting.len() < before
     }
 }
@@ -271,36 +285,36 @@ mod tests {
         assert_eq!(waits.waiting(&agent), None);
         waits.goes_on(&agent);
         waits.turn_ended(&agent, true);
-        assert_eq!(waits.answer(&agent, before), Answer::Read);
+        assert_eq!(waits.answer(&agent, &before), Answer::Read);
 
         let (wait, before) = seen();
         wait.answered();
         waits.turn_ended(&agent, false);
-        assert_eq!(waits.answer(&agent, before), Answer::Read);
+        assert_eq!(waits.answer(&agent, &before), Answer::Read);
 
         // The turn is stopped at the moment of the answer.
         let (wait, before) = seen();
         wait.answered();
         waits.turn_ended(&agent, true);
         let cut_off = Answer::CutOff(given.clone());
-        assert_eq!(waits.answer(&agent, before), cut_off);
+        assert_eq!(waits.answer(&agent, &before), cut_off);
 
         // It was over before. What the open connection is answered then, nobody reads.
         let (wait, before) = seen();
         waits.turn_ended(&agent, true);
         wait.answered();
-        assert_eq!(waits.answer(&agent, before), Answer::Never);
+        assert_eq!(waits.answer(&agent, &before), Answer::Never);
 
         // One is cut off after it was seen, and comes again in time.
         let (wait, before) = seen();
         drop(wait);
         waits.begin(&agent, given.clone()).answered();
         waits.goes_on(&agent);
-        assert_eq!(waits.answer(&agent, before), Answer::Read);
+        assert_eq!(waits.answer(&agent, &before), Answer::Read);
 
         // Nothing is heard of the agent afterwards.
         let (wait, before) = seen();
         wait.answered();
-        assert_eq!(waits.answer(&agent, before), Answer::Sent(given));
+        assert_eq!(waits.answer(&agent, &before), Answer::Sent(given));
     }
 }

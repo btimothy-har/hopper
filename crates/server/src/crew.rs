@@ -18,7 +18,9 @@ use crate::{now, random};
 use hopper_domain::fleet::{JobLevel, Looked};
 use hopper_domain::reminders::Reminders;
 use hopper_domain::tickets::HandIn;
-use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
+use hopper_domain::{
+    AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey, printable_line,
+};
 use hopper_engine::{Engine, Models};
 use hopper_host::terminals::{End, Key, Session, State, TerminalError};
 use hopper_protocol::{Agent, AgentTerminal, EngineState, ModelsOffered, OpenJob, Person};
@@ -129,6 +131,8 @@ pub(crate) struct Crew {
     /// What waits for each foreman. A server that starts again counts from its start.
     reminders: Mutex<HashMap<AgentId, Reminders>>,
     pub waits: Arc<Waits>,
+    /// The agents whose Stop the last server did not finish, with why the last try to do so failed.
+    unfinished: Mutex<HashMap<AgentId, Option<String>>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -139,6 +143,18 @@ fn session_of(record: &AgentRecord) -> Option<&SessionId> {
     match &record.run {
         Run::Running { session, .. } => Some(session),
         Run::Preparing | Run::Ended { .. } | Run::Stopped { .. } | Run::Closed { .. } => None,
+    }
+}
+
+/// The session that the person asked to stop, with what was noted of it, when that is not finished.
+fn stopping(record: &AgentRecord) -> Option<(&SessionId, &str)> {
+    match &record.run {
+        Run::Running {
+            session,
+            stopping: Some(noted),
+            ..
+        } => Some((session, noted)),
+        _ => None,
     }
 }
 
@@ -205,10 +221,14 @@ impl Crew {
             looked: Mutex::new(HashMap::new()),
             reminders: Mutex::new(HashMap::new()),
             waits,
+            unfinished: Mutex::new(HashMap::new()),
         };
         // The first engine is the one there was before a session had a name for it.
         crew.store.name_engine(&crew.machine.first_engine())?;
         crew.settle_starts()?;
+        let mut left = crew.store.agents(None, false)?;
+        left.retain(|record| stopping(record).is_some());
+        *lock(&crew.unfinished) = left.into_iter().map(|record| (record.id, None)).collect();
         let crew = Arc::new(crew);
         crew.resume_checks()?;
         Ok(crew)
@@ -396,21 +416,73 @@ impl Crew {
 
     /// Ends an agent's program with all that it started, and leaves it so until somebody starts it again. It keeps its
     /// conversation, its tickets and its working copy.
+    ///
+    /// The store hears of it before anything is ended. A server that dies in between leaves the rest to the next one,
+    /// in [`Self::finish_stops`].
     pub fn stop(&self, who: &Caller, agent: &AgentId) -> Result<Agent, ApiError> {
         let record = self.alone(agent, || {
             let record = self.store.agent(agent)?;
             let Some(session) = session_of(&record) else {
                 return Err(Refusal::conflict("that agent does not run").into());
             };
-            let ended = self.end_last(agent);
+            self.machine.wake().map_err(ApiError::unavailable)?;
+            let left_over = stopping(&record).map(|(_, noted)| noted.to_owned());
+            let is_new = left_over.is_none();
+            let noted = match left_over {
+                Some(noted) => noted,
+                None => self.machine.note(session)?,
+            };
+            if is_new {
+                self.store.stop_asked(who, agent, &noted)?;
+            }
+            let ended = self.machine.end_noted(session, &noted);
             // The program can be gone although not all went well. It is stopped then, and never one that ended by itself.
-            if ended.is_ok() || !self.may_run(session) {
+            // What another server left stays with its note until all of it is gone, since that is tried again.
+            if ended.is_ok() || (is_new && !self.may_run(session)) {
                 self.store.stop_agent(who, agent, now())?;
+            } else if is_new {
+                self.store.stop_failed(agent)?;
             }
             ended?;
             Ok(self.store.agent(agent)?)
         })?;
         Ok(self.view(record))
+    }
+
+    /// Goes on with each Stop that the last server did not finish, until all of it is done.
+    fn finish_stops(self: &Arc<Self>) {
+        let left: Vec<_> = lock(&self.unfinished).keys().cloned().collect();
+        for agent in left {
+            let crew = Arc::clone(self);
+            // On a thread of its own, since it can take seconds.
+            thread::spawn(move || {
+                // Refused while something else happens to the agent. Then the next look sees what came of that.
+                let _ = crew.alone(&agent, || crew.finish_stop(&agent));
+            });
+        }
+    }
+
+    fn finish_stop(&self, agent: &AgentId) -> Result<(), ApiError> {
+        let record = self.store.agent(agent)?;
+        // Without one, the person did something else with the agent since.
+        if let Some((session, noted)) = stopping(&record) {
+            let woken = self.machine.wake();
+            let ended = woken.and_then(|()| {
+                let ended = self.machine.end_noted(session, noted);
+                ended.map_err(|error| error.to_string())
+            });
+            if let Err(why) = ended {
+                let why = Some(printable_line(&why));
+                let before = lock(&self.unfinished).insert(agent.clone(), why.clone());
+                if before != Some(why) {
+                    self.store.agent_changed(agent, now())?;
+                }
+                return Ok(());
+            }
+            self.store.stop_agent(&Caller::Human, agent, now())?;
+        }
+        lock(&self.unfinished).remove(agent);
+        Ok(())
     }
 
     /// Whether a session's program runs, or nobody can tell.

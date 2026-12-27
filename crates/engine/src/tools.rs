@@ -187,6 +187,11 @@ pub struct Post {
     pub mentions: Vec<String>,
 }
 
+/// For an operator that cannot repair it by itself: its engine may leave out a field that its session does not know.
+const FROM_BEFORE_STEPS: &str = "This session began before Hopper's last upgrade and cannot name the step, so nothing \
+                                 was handed in. Calling end_step again will not help. Post in your ticket that the \
+                                 person has to press Restart on this Job, then end your turn.";
+
 /// Reads a call as this role may make it. The error is for the agent that made the call.
 pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
     let known = of(role).into_iter().find(|tool| tool.name == call.name);
@@ -200,6 +205,11 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         ));
     }
     let arguments = without_blanks(&tool, call.arguments.clone());
+    // A session keeps the tools that it began with, and up to 0.2 this one had no step.
+    let is_old = arguments.get("result").is_some() && arguments.get("step").is_none();
+    if tool.name == END_STEP && is_old {
+        return Err(FROM_BEFORE_STEPS.to_owned());
+    }
     match tool.name.as_str() {
         LIST_TICKETS => fits(arguments).map(Call::ListTickets),
         READ_TICKET => numbered::<Nothing>(arguments).map(|(number, _)| Call::ReadTicket(number)),
@@ -437,6 +447,20 @@ mod tests {
             let criteria = &steps["items"]["properties"]["criteria"];
             assert_eq!(criteria["description"], wanted, "{tool}");
         }
+    }
+
+    #[test]
+    fn a_session_that_cannot_name_its_step_reads_what_to_do() {
+        let ends = |arguments| read(Role::Operator, &call(END_STEP, arguments));
+        let old = ends(json!({"result": "I added"})).expect_err("no step");
+        assert_eq!(
+            old,
+            "This session began before Hopper's last upgrade and cannot name the step, so nothing was handed in. \
+             Calling end_step again will not help. Post in your ticket that the person has to press Restart on this \
+             Job, then end your turn."
+        );
+        let empty = ends(json!({})).expect_err("nothing");
+        assert!(empty.starts_with("end_step was not called:"), "{empty}");
     }
 
     #[test]

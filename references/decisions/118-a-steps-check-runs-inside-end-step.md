@@ -20,8 +20,15 @@ When the turn ends, its call waits no more. The check goes on whatever becomes o
 come again. A call that was answered does not show that the agent has the answer: when the turn was cut off right after
 it, or the session is gone five seconds later, the server looks for the answer at the end of the agent's conversation,
 and posts it if it is not there. After the person's Stop that post starts nothing: it waits for Restart (decision 117).
+What a call is to be answered is kept in the store from the moment of the result until the server knows that the agent
+has read it. So a server that ends in between leaves the look, and the post, to the next one.
 
 **A blueprint that is held answers at once,** since a Foreman may take long. The Job is at rest then.
+
+**A session from before the upgrade cannot name its step,** since it keeps the tools it began with. Nothing is handed in
+for it: it is told that the person has to press Restart on the Job. So each Job at work during that upgrade needs one
+Restart. Taking such a call for the open step would be the shim that we do not want, and would bring back a step handed
+in without being named. What a real model does with these words was not tried.
 
 **Known limits**
 

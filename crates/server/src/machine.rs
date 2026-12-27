@@ -141,6 +141,10 @@ pub(crate) trait Machine: Send + Sync {
     fn socket(&self) -> &Path;
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError>;
     fn end(&self, session: &SessionId) -> Result<(), TerminalError>;
+    /// What runs of a session now, for whoever has to end it when this server cannot any more.
+    fn note(&self, session: &SessionId) -> Result<String, TerminalError>;
+    /// Ends a session with what was noted of it.
+    fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError>;
     fn list(&self) -> Result<Vec<Session>, TerminalError>;
     fn press(&self, session: &SessionId, key: Key) -> Result<(), TerminalError>;
     fn screen(&self, session: &SessionId) -> Result<String, TerminalError>;
@@ -546,6 +550,14 @@ impl Machine for RealMachine {
 
     fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
         self.terminals.end(session)
+    }
+
+    fn note(&self, session: &SessionId) -> Result<String, TerminalError> {
+        self.terminals.note(session)
+    }
+
+    fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError> {
+        self.terminals.end_noted(session, noted)
     }
 
     fn list(&self) -> Result<Vec<Session>, TerminalError> {

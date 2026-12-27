@@ -11,6 +11,7 @@ mod built;
 mod by_hand;
 mod checked;
 mod comes_back;
+mod dies_in_a_stop;
 mod guards;
 mod keeper;
 #[cfg(test)]
@@ -34,6 +35,7 @@ pub use built::example;
 pub use by_hand::{by_hand, in_a_workspace, leaves_the_mode};
 pub use checked::a_step_is_checked;
 pub use comes_back::comes_back;
+pub use dies_in_a_stop::dies_in_a_stop;
 pub use guards::guards;
 pub use keeper::Keeper;
 pub use off_the_disk::off_the_disk;

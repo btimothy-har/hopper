@@ -15,8 +15,9 @@ use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
+use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -298,6 +299,25 @@ fn without_dots(path: &Path) -> PathBuf {
     plain
 }
 
+#[allow(unsafe_code)]
+fn leave() {
+    let mut command = Command::new("sleep");
+    command.arg("120").stdin(Stdio::null());
+    command.stdout(Stdio::null()).stderr(Stdio::null());
+    // SAFETY: both may be called between fork and exec, and touch no memory. What is ignored stays so in the program.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            for signal in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
+                libc::signal(signal, libc::SIG_IGN);
+            }
+            Ok(())
+        });
+    }
+    let mut child = command.spawn().expect("run sleep");
+    thread::spawn(move || child.wait());
+}
+
 impl Agent {
     fn turn(&mut self, post: Option<Delivery>, typed: &str) -> Result<(), Ended> {
         report("state=working");
@@ -357,6 +377,7 @@ impl Agent {
                     }
                 }
                 Some(Step::Write(path)) => self.write(&path),
+                Some(Step::Leave) => leave(),
             }
         };
         if how == Ending::Stopped {

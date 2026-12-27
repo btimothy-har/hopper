@@ -101,7 +101,7 @@ fn listed(floor: &Agent<'_>, words: &str) -> Value {
     job[0].clone()
 }
 
-const LAST: usize = 9;
+const LAST: usize = 10;
 
 const BY_CALL: (usize, usize) = (1, 0);
 const BY_POST: (usize, usize) = (0, 1);
@@ -243,7 +243,7 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     }
 
     // It has read the answer and is at work with the engine's own tools when its turn is cut off.
-    for (step, act) in [(6, "escape"), (7, "/restart"), (8, "/stop")] {
+    for (step, act) in [(6, "escape"), (7, "/restart"), (8, "/stop"), (9, "kill")] {
         let job = server.agent(&work.job);
         let file = job.folder().join(format!("own-{step}.txt"));
         let at_work = [hand_in(step), Step::Write(file.clone()), Step::Wait(60_000)];
@@ -256,6 +256,17 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
                 escapes(&server, &job);
                 job.reaches(READY);
                 takes_posts_again(&job, "typed after another Escape");
+            }
+            // The server dies before it knows that the answer was read, and the next one looks.
+            "kill" => {
+                server.kill();
+                server = rig.serve();
+                // Longer than that takes.
+                std::thread::sleep(Duration::from_secs(9));
+                let job = server.agent(&work.job);
+                assert_eq!(work.told(&job, step), BY_CALL);
+                job.act("/restart");
+                job.reaches(READY);
             }
             "/stop" => {
                 assert_eq!(job.act(act)["state"], "stopped");
@@ -303,7 +314,7 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     // The stand-in may hand the last one in again after the restart, as after the one before, and is told how it ended.
     assert_eq!(work.told(&job, LAST).1, 1);
     for (step, wanted) in (1..LAST).zip([
-        BY_CALL, BY_POST, BY_POST, BY_CALL, BY_CALL, BY_CALL, BY_CALL, BY_CALL,
+        BY_CALL, BY_POST, BY_POST, BY_CALL, BY_CALL, BY_CALL, BY_CALL, BY_CALL, BY_CALL,
     ]) {
         assert_eq!(work.told(&job, step), wanted, "step {step}");
     }

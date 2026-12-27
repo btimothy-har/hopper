@@ -150,6 +150,11 @@ pub(super) struct Memory {
     pub(super) pressed: Vec<Key>,
     /// What still ran of a session after its end.
     pub(super) not_ended: Option<String>,
+    /// Why the next end of a session is refused, with its program still there.
+    pub(super) will_not_end: Option<String>,
+    /// How often somebody looked at what runs of a session, and what each end was told of such a look.
+    pub(super) looks: usize,
+    pub(super) recalled: Vec<String>,
     /// What each session was told about recording.
     pub(super) recording: Vec<String>,
     pub(super) copies: Vec<String>,
@@ -188,6 +193,8 @@ pub(super) struct Memory {
     /// Keeps the next look at what runs, or the next start, waiting until the other end is dropped.
     pub(super) hold_list: Option<Receiver<()>>,
     pub(super) hold_start: Option<Receiver<()>>,
+    /// Keeps the next end of a session from answering, once its terminal is gone.
+    pub(super) hold_end: Option<Receiver<()>>,
     /// Has the next checkout that is made run a set-up command, which goes on until the other end is dropped.
     pub(super) hold_setup: Option<Receiver<()>>,
     /// How long a look is waited for, where a test wants less than what `until` waits.
@@ -508,11 +515,28 @@ impl Machine for Shared {
 
     fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
         let mut memory = self.0.reach()?;
+        if let Some(why) = memory.will_not_end.take() {
+            return Err(TerminalError::Refused(why));
+        }
         memory.sessions.remove(session);
+        drop(memory);
+        self.0.wait_at(|memory| &mut memory.hold_end);
+        let mut memory = self.0.reach()?;
         match memory.not_ended.take() {
             Some(why) => Err(TerminalError::NotSeenToTheEnd(why)),
             None => Ok(()),
         }
+    }
+
+    fn note(&self, session: &SessionId) -> Result<String, TerminalError> {
+        let mut memory = self.0.reach()?;
+        memory.looks += 1;
+        Ok(format!("look {} at {session}", memory.looks))
+    }
+
+    fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError> {
+        self.0.reach()?.recalled.push(noted.to_owned());
+        self.end(session)
     }
 
     fn list(&self) -> Result<Vec<Session>, TerminalError> {
@@ -631,6 +655,13 @@ impl World {
     pub(super) fn hold_start(&self) -> Sender<()> {
         let (go_on, hold) = channel();
         self.memory().hold_start = Some(hold);
+        go_on
+    }
+
+    /// Holds the next end in the same way, once the terminal is gone.
+    pub(super) fn hold_end(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_end = Some(hold);
         go_on
     }
 

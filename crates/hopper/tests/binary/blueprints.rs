@@ -615,6 +615,35 @@ fn a_result_is_posted_after_all_when_the_turn_was_stopped_as_it_was_answered() {
 }
 
 #[test]
+fn a_result_is_posted_after_all_by_the_next_server() {
+    let mut job = Job::new();
+    let go = |job: &Job, step: usize| job.home.path(&format!("go-{step}"));
+    let steps = [1, 2, 3].map(|step| waits(&go(&job, step), &[]));
+    job.file_steps(&steps.each_ref().map(String::as_str));
+    let ends: [fn(Server); 2] = [|server| assert!(server.stop()), Server::kill];
+    let mut posts = 0;
+    for (step, end) in (1..).zip(ends) {
+        let call = job.ends(&format!("end-{step}"), step);
+        job.is_checked(&call);
+        std::fs::write(go(&job, step), "").expect("a file");
+        call.join().expect("joins").json();
+        // The agent may not have it, and the server ends before it could look.
+        job.turn_ends("stopped");
+        job = job.restarted(end);
+        posts += 1;
+        let told = until("a post", || {
+            Some(job.told()).filter(|told| told.len() >= posts)
+        });
+        let words = format!("Step {step} passed its check.");
+        assert!(told[posts - 1].starts_with(&words), "{told:?}");
+        // And only once, whichever server looks.
+        job = job.restarted(end);
+        std::thread::sleep(Duration::from_secs(8));
+        assert_eq!(job.told().len(), posts);
+    }
+}
+
+#[test]
 fn a_server_stops_at_once_while_a_step_is_checked() {
     let mut job = Job::new();
     let go = job.home.path("go");
