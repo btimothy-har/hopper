@@ -128,6 +128,20 @@ fn newest_in(text: &str) -> Option<Script> {
     text.lines().rev().find_map(Script::find)
 }
 
+/// In a script, the id of what was last started in the background. Nobody knows it when the script is written.
+pub const THE_LAST: &str = "THE LAST";
+
+fn with_ids(arguments: &Value, messages: &[Value]) -> Value {
+    if arguments["task_id"] != THE_LAST {
+        return arguments.clone();
+    }
+    let said: Vec<String> = messages.iter().map(words).collect();
+    let said = said.join("\n");
+    let last = said.rsplit_once("running in background with ID: ");
+    let id = last.and_then(|(_, rest)| rest.split('.').next());
+    json!({"task_id": id})
+}
+
 /// What the stand-in says of a broken code rule.
 pub const BROKEN: &str = "rs-discarded-error: the error of save is lost";
 
@@ -173,7 +187,7 @@ fn play(body: &Value) -> Play {
         Some(Step::Call { tool, arguments }) => {
             let ours = format!("mcp__hopper__{tool}");
             let name = if offered(&ours) { ours } else { tool.clone() };
-            Play::Call(name, arguments.clone())
+            Play::Call(name, with_ids(arguments, &messages))
         }
         Some(Step::Write(path)) => Play::Call(
             "Write".to_owned(),

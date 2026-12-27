@@ -43,17 +43,36 @@ held() {
   return 1
 }
 
+# Whether these processes end. A core lets go of its socket before its own process is over.
+ended() {
+  for pid; do
+    for _ in $(seq 600); do
+      case $(ps -o stat= -p "$pid") in '' | Z*) continue 2 ;; esac
+      sleep 0.1
+    done
+    return 1
+  done
+}
+
 # Has nothing left that serves the terminals, or that could: while a core restarts there is none to stop, and what holds
 # its terminals starts one a few seconds later. So a core has to be found and stopped, and then neither may be there.
 stop() {
   found=
+  ran=
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    # Says the process ids of the one that runs. Where there is none it starts one, which takes over the terminals that
+    # are held, and ends them when it is stopped.
+    [ -n "$found" ] ||
+      ran="$ran $("$core" server start --json </dev/null 2>/dev/null | grep -o '"pid":[0-9]*' | cut -d: -f2)"
     case $("$core" server stop --json 2>/dev/null) in
       *'"stopped":true'*) found=yes ;;
       *'"stopped":false'*)
-        [ -z "$found" ] || held || return 0
-        # It takes over the terminals that are held, and ends them when it is stopped.
-        "$core" server start </dev/null >/dev/null 2>&1
+        if [ -n "$found" ] && ! held; then
+          # shellcheck disable=SC2086 # One word for each.
+          ended $ran
+          return
+        fi
+        found=
         ;;
       # It is restarting.
       *) sleep 0.2 ;;
