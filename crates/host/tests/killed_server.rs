@@ -5,15 +5,17 @@
 
 use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
+use std::ffi::CString;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 const FOLDER: &str = "HOPPER_TEST_FOLDER";
-const FOLDER_OF_MANY: &str = "HOPPER_TEST_FOLDER_OF_MANY";
-/// Enough that the server is still starting some when the first one runs.
-const MANY: usize = 40;
+const RUNS: &str = "HOPPER_TEST_FILE_OF_A_PROGRAM_THAT_RUNS";
 
 fn until(what: &str, mut look: impl FnMut() -> bool) {
     let end = Instant::now() + Duration::from_secs(20);
@@ -31,6 +33,39 @@ fn runs(pid: &str) -> bool {
     let line = String::from_utf8(out.expect("run ps").stdout).expect("text");
     let mut words = line.split_whitespace();
     words.next().is_some() && !words.next().is_some_and(|stat| stat.starts_with('Z'))
+}
+
+/// Ends with the test, also when that fails, and its leashes then end what it started.
+struct Server(Child);
+
+impl Server {
+    /// Runs one test of this file as a program of its own.
+    fn start(test: &str, name: &str, value: &Path) -> Self {
+        let mut cmd = Command::new(std::env::current_exe().expect("this test"));
+        cmd.args(["--exact", test]).env(name, value);
+        Self(cmd.stdout(Stdio::null()).spawn().expect("start it"))
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Waits for the end of them all. What does not end by then is ended here, and the test fails.
+fn all_end(what: &str, pids: &[String]) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while pids.iter().any(|pid| runs(pid)) {
+        if Instant::now() > end {
+            for pid in pids.iter().filter(|pid| runs(pid)) {
+                let _ = Command::new("kill").args(["-KILL", pid]).status();
+            }
+            panic!("{what} never came");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Only does something when the test below starts it, as the server that will be killed.
@@ -56,76 +91,70 @@ fn the_one_that_is_killed() {
 fn a_killed_server_takes_its_programs_along() {
     let temporary = PrivateFolder::new().expect("a folder");
     let folder = temporary.path().to_owned();
-    let mut server = Command::new(std::env::current_exe().expect("this test"))
-        .args(["--exact", "the_one_that_is_killed"])
-        .env(FOLDER, &folder)
-        .stdout(Stdio::null())
-        .spawn()
-        .expect("start it");
+    let mut server = Server::start("the_one_that_is_killed", FOLDER, &folder);
     let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap_or_default();
     until("both", || {
         read("leader").ends_with('\n') && read("child").ends_with('\n')
     });
     let pids = [read("leader"), read("child")].map(|pid| pid.trim().to_owned());
     assert!(pids.iter().all(|pid| runs(pid)));
-    server.kill().expect("kill");
-    server.wait().expect("wait");
-    until("the end of both", || !pids.iter().any(|pid| runs(pid)));
+    server.0.kill().expect("kill");
+    server.0.wait().expect("wait");
+    all_end("the end of both", &pids);
 }
 
-/// Only does something when the test below starts it, as the server that will be killed.
-#[test]
-fn the_one_that_is_killed_while_it_starts_programs() {
-    let Some(folder) = std::env::var_os(FOLDER_OF_MANY) else {
+static RUNS_BY_NOW: OnceLock<CString> = OnceLock::new();
+
+/// The system calls this in the server after each fork, before the server goes on. A fork that is not the program's
+/// is let through after a while.
+#[allow(unsafe_code)]
+extern "C" fn die_once_the_program_runs() {
+    let Some(file) = RUNS_BY_NOW.get() else {
         return;
     };
-    let folder = Path::new(&folder);
-    std::thread::scope(|scope| {
-        for n in 0..MANY {
-            scope.spawn(move || {
-                let options = RunOptions {
-                    cwd: Some(folder),
-                    timeout: Some(Duration::from_secs(60)),
-                    ends_with_us: true,
-                    ..Default::default()
-                };
-                // Longer than the test waits, and no longer than a failure may leave it.
-                let script = format!("echo $$ > {n}; exec sleep 40");
-                SystemRunner.run("/bin/sh", &["-c", &script], options);
-            });
+    for _ in 0..500 {
+        // SAFETY: the path lives as long as this process, and `kill` takes two integers.
+        unsafe {
+            if libc::access(file.as_ptr(), libc::F_OK) == 0 {
+                libc::kill(libc::getpid(), libc::SIGKILL);
+            }
         }
-    });
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
+/// Only does something when the test below starts it, as the server that is killed.
 #[test]
-fn a_server_killed_while_it_starts_programs_takes_them_along() {
+#[allow(unsafe_code)]
+fn the_one_that_is_killed_in_a_start() {
+    let Some(file) = std::env::var_os(RUNS) else {
+        return;
+    };
+    let path = CString::new(file.as_bytes()).expect("a path");
+    RUNS_BY_NOW.set(path).expect("only once");
+    // SAFETY: the function is there for as long as this process, and allocates nothing.
+    let set = unsafe { libc::pthread_atfork(None, Some(die_once_the_program_runs), None) };
+    assert_eq!(set, 0);
+    let options = RunOptions {
+        cwd: Path::new(&file).parent(),
+        timeout: Some(Duration::from_secs(60)),
+        ends_with_us: true,
+        ..Default::default()
+    };
+    // Longer than the test waits for its end.
+    let script = "echo $$ > new; mv new \"$1\"; exec sleep 40";
+    let file = file.to_str().expect("text");
+    SystemRunner.run("/bin/sh", &["-c", script, "sh", file], options);
+}
+
+/// The program runs, and the server has not even heard yet that it started.
+#[test]
+fn a_server_killed_in_the_middle_of_a_start_takes_the_program_along() {
     let temporary = PrivateFolder::new().expect("a folder");
-    let folder = temporary.path().to_owned();
-    let mut server = Command::new(std::env::current_exe().expect("this test"))
-        .args(["--exact", "the_one_that_is_killed_while_it_starts_programs"])
-        .env(FOLDER_OF_MANY, &folder)
-        .stdout(Stdio::null())
-        .spawn()
-        .expect("start it");
-    let started = || -> Vec<String> {
-        let read = |n: usize| fs::read_to_string(folder.join(n.to_string())).unwrap_or_default();
-        let pids = (0..MANY).map(read).filter(|pid| pid.ends_with('\n'));
-        pids.map(|pid| pid.trim().to_owned()).collect()
-    };
-    until("the first", || !started().is_empty());
-    server.kill().expect("kill");
-    server.wait().expect("wait");
-    let end = Instant::now() + Duration::from_secs(20);
-    let left = loop {
-        let left: Vec<_> = started().into_iter().filter(|pid| runs(pid)).collect();
-        if left.is_empty() || Instant::now() > end {
-            break left;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    for pid in &left {
-        let _ = Command::new("kill").args(["-KILL", pid]).status();
-    }
-    let all = started().len();
-    assert!(left.is_empty(), "{} of {all} still ran", left.len());
+    let file = temporary.path().join("runs");
+    let mut server = Server::start("the_one_that_is_killed_in_a_start", RUNS, &file);
+    let ended = server.0.wait().expect("wait");
+    assert_eq!(ended.signal(), Some(libc::SIGKILL), "killed in the start");
+    let pid = fs::read_to_string(&file).expect("its id");
+    all_end("the end of the program", &[pid.trim().to_owned()]);
 }

@@ -16,9 +16,10 @@ found a killed server's programs still there after 20 seconds, which this explai
 - **Little is allowed between fork and exec,** which is why decision 109 did not close pipes there. This asks for an id
   and writes a few bytes from the stack: no memory is allocated and no lock is taken.
 - **Why not have the server tell the id:** it can be killed between the start and the telling, which is the same gap.
-- **Measured on 28 December 2026,** on a Mac with 18 processors. A server killed while it started 40 programs left 5 to
-  11 of them running in 3 of 3 tries, and none in 10 of 10 with the new order. Time without a leash, and time until the
-  program runs, over 5 single starts and 5 rounds of 40 at once:
+- **Measured on 28 December 2026,** on a Mac with 18 processors. In the old order, a server killed while it started
+  40 programs left some of them running in 15 of 37 tries, up to 11 at a time. The test makes the moment instead of
+  hoping for it: the server dies inside the start, when the program already runs. Time without a leash, and time until
+  the program runs, over 5 single starts and 5 rounds of 40 at once:
 
 | | Without a leash, median | At most | Until it runs, median | At most |
 | --- | --- | --- | --- | --- |
