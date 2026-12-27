@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server]
+---
+
 ## 46. Tool calls that start or end programs wait for each other
 
 A session sends a call again when the answer got lost, also while the first one is still at work. Writes to the store

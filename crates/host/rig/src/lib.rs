@@ -115,10 +115,17 @@ impl Binary {
         built.entry(self).or_insert_with(|| self.build()).clone()
     }
 
+    /// Names one that is there already, so that it is not built. For the program as it ships that may be a release.
+    fn ready(self) -> &'static str {
+        match self {
+            Self::AsItShips => "HOPPER_TEST_BINARY",
+            Self::WithTheFake => "HOPPER_TEST_WITH_FAKE",
+        }
+    }
+
     /// Builds it, since cargo builds no binary of another crate for a test, and answers with its path.
-    /// `HOPPER_TEST_BINARY` is one that is there already, such as a release.
     fn build(self) -> PathBuf {
-        if let (Self::AsItShips, Some(ready)) = (self, std::env::var_os("HOPPER_TEST_BINARY")) {
+        if let Some(ready) = std::env::var_os(self.ready()) {
             return ready.into();
         }
         let profile = profile_folder();

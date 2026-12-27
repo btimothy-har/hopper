@@ -1,5 +1,6 @@
 import type { AgentId, JobLevel, LabelColour, ModelsOffered, Person } from "../../src/wire";
 import type { Workspace } from "../browser/workspace";
+import { CHECKOUT_TICKETS, tellOfCheckout } from "./checkout";
 
 const MINUTE = 60_000;
 const COLOURS: Record<string, LabelColour> = {
@@ -87,6 +88,7 @@ export function fill(workspace: Workspace): void {
   const slow = file("The checkout is slow on Fridays", "It takes nine seconds.", ["bug", "basket"]);
   const sizes = file("Sell tea in larger packets", "250 g and 500 g.", ["product"]);
   const terms = file("Send news once a month", "Only to people who said yes.", ["mail"]);
+  for (const title of CHECKOUT_TICKETS) file(title, "It comes from #checkout.");
 
   for (const { labels } of workspace.tickets) {
     for (const label of labels) label.colour = COLOURS[label.name] ?? "cyan";
@@ -222,6 +224,7 @@ export function fill(workspace: Workspace): void {
 
   sessions(workspace);
   spread(workspace);
+  tellOfCheckout(workspace, SHOP, FOREMAN);
 }
 
 function sessions(workspace: Workspace): void {

@@ -14,6 +14,8 @@ import type {
   Blueprint,
   BlueprintsResponse,
   Change,
+  ChannelSummary,
+  ChannelSummaryResponse,
   CloseReason,
   CodeResponse,
   Conversation,
@@ -968,6 +970,62 @@ export const conversationList = {
   ]
 } satisfies ConversationsResponse;
 
+export const channelSummary = {
+  "context": "The next release is being put together.",
+  "waiting": [
+    {
+      "text": "Shall the release wait for the banner?",
+      "post": 12
+    }
+  ],
+  "recap": [
+    {
+      "text": "The build is green on both systems.",
+      "post": 19
+    }
+  ],
+  "decided": [
+    {
+      "text": "Releases are made on Mondays.",
+      "post": 7
+    }
+  ],
+  "through": 20,
+  "as_of": 1800000000000,
+  "posts_since": 2
+} satisfies ChannelSummary;
+
+export const summaryOfAChannel = {
+  "summary": {
+    "context": "The next release is being put together.",
+    "waiting": [
+      {
+        "text": "Shall the release wait for the banner?",
+        "post": 12
+      }
+    ],
+    "recap": [
+      {
+        "text": "The build is green on both systems.",
+        "post": 19
+      }
+    ],
+    "decided": [
+      {
+        "text": "Releases are made on Mondays.",
+        "post": 7
+      }
+    ],
+    "through": 20,
+    "as_of": 1800000000000,
+    "posts_since": 2
+  }
+} satisfies ChannelSummaryResponse;
+
+export const noSummaryOfAChannel = {
+  "summary": null
+} satisfies ChannelSummaryResponse;
+
 export const posts = {
   "conversation": {
     "id": 9,
@@ -1113,6 +1171,7 @@ export const agents = [
     "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "starting",
+    "line": null,
     "since": 1800000000000,
     "holds": [
       {
@@ -4333,6 +4392,7 @@ export const agentList = {
       "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "starting",
+      "line": null,
       "since": 1800000000000,
       "holds": [
         {
@@ -4647,6 +4707,7 @@ export const agentTerminal = {
     "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "starting",
+    "line": null,
     "since": 1800000000000,
     "holds": [
       {
@@ -4889,6 +4950,13 @@ export const changes = [
     "worksite": "/work/repo",
     "type": "blueprint_changed",
     "blueprint_id": 6
+  },
+  {
+    "id": 55,
+    "at": 1800000000000,
+    "worksite": "/work/repo",
+    "type": "summary_changed",
+    "conversation_id": 1
   }
 ] satisfies Change[];
 
@@ -4900,6 +4968,7 @@ export const changesForms = {
   read: true,
   receipt: true,
   scratchpad_changed: true,
+  summary_changed: true,
   ticket_assigned: true,
   ticket_edited: true,
   ticket_filed: true,

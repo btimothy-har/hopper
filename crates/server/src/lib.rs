@@ -7,6 +7,7 @@ mod agents;
 mod answer;
 mod attachments;
 mod backups;
+mod channel_summaries;
 mod checks;
 mod clock;
 mod crew;
@@ -162,7 +163,10 @@ pub async fn serve(
         let changed = changed.clone();
         move || changed.send_modify(|n| *n += 1)
     });
-    let machine = machine::RealMachine::new(folders, Arc::clone(&file), engines)?;
+    let machine = {
+        let stopped = stopped.clone();
+        machine::RealMachine::new(folders, Arc::clone(&file), engines, stopped)?
+    };
     let crew = crew::Crew::new(
         Arc::clone(&store),
         Arc::new(machine),
@@ -174,8 +178,8 @@ pub async fn serve(
         let (crew, stopped) = (Arc::clone(&crew), stopped.clone());
         move || crew.follow(&stopped)
     });
-    let (clearing, folding) = (Arc::downgrade(&crew), Arc::downgrade(&crew));
-    let changes = changed.subscribe();
+    let [clearing, folding, summing] = std::array::from_fn(|_| Arc::downgrade(&crew));
+    let (to_fold, to_sum) = (changed.subscribe(), changed.subscribe());
     let attachments = Arc::new(attachments::Attachments::new(folders.attachments()));
     let records = Arc::clone(&crew.records);
     let app = App {
@@ -200,7 +204,8 @@ pub async fn serve(
     ));
 
     leftovers::keep_clearing(clearing, file, Arc::clone(&log), stopped.clone());
-    summaries::keep_folding(folding, Arc::clone(&log), changes, stopped.clone());
+    summaries::keep_folding(folding, Arc::clone(&log), to_fold, stopped.clone());
+    channel_summaries::keep_summing(summing, Arc::clone(&log), to_sum, stopped.clone());
 
     let mut told = stopped;
     let serving = axum::serve(listener, routes::router(app)).with_graceful_shutdown(async move {

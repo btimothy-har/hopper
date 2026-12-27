@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, crates/host/src/git]
+---
+
 ## 53. A checker gets no credential
 
 A check is one question to the engine whose answer comes back to the server, so it needs none, and there is nothing that

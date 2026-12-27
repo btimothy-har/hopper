@@ -1,8 +1,10 @@
 //! The summaries of channels on the built server, which writes them by itself.
 
 use crate::machine::{Home, Server, send, until};
-use hopper_domain::{AgentId, FloorId, SessionId, TokenId, WorksiteKey};
+use hopper_domain::channel_summaries::QUIET_MS;
+use hopper_domain::{AgentId, Caller, FloorId, SessionId, TokenId, WorksiteKey};
 use hopper_fake_engine::Script;
+use hopper_protocol::{ChangeBody, WritePost};
 use hopper_store::{NewToken, Store};
 use serde_json::{Value, json};
 
@@ -70,6 +72,59 @@ fn the_server_folds_a_long_channel_by_itself_and_catches_up_when_it_starts() {
         summary().filter(|(_, summary)| summary.text == "Second.")
     });
     assert_eq!(second.1.through, through);
+}
+
+#[test]
+fn the_server_writes_the_summary_for_the_person_once_a_channel_is_quiet() {
+    let home = Home::with_agents();
+    let server = home.serve();
+    server.post("/api/v1/worksites", &json!({"key": WORKSITE}));
+    let general = server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
+    let general = general.as_i64().expect("an id");
+    let path = format!("/api/v1/channels/{general}/summary");
+    let store = Store::open(&home.path("state/hopper.db")).expect("open");
+    let write = |text: &str, at| {
+        let post = WritePost {
+            text: text.to_owned(),
+            key: None,
+            mentions: vec![],
+            attachments: vec![],
+        };
+        let post = store.write_post(&Caller::Human, general, &post, at);
+        post.expect("a post").id
+    };
+    // It becomes due by the time alone, two seconds from now, and nothing changes then.
+    let at = hopper_server::now() - QUIET_MS + 2000;
+    let first = write("Which tea?", at);
+    let answer = json!({
+        "context": "Tea.",
+        "waiting": [{"text": "Which tea?", "post": first}],
+        "recap": [],
+        "decided": [],
+    });
+    let script = Script::say(&answer.to_string());
+    for _ in 0..13 {
+        write("more", at);
+    }
+    let before = store.changes_after(None).expect("reads").cursor;
+    write(&script.words(), at);
+    // The posts went in behind the server's back. This change makes it look, and then it waits for the time.
+    server.post(
+        "/api/v1/channels",
+        &json!({"worksite": WORKSITE, "name": "wake"}),
+    );
+    let summary = until("a summary", || {
+        let summary = server.get(&path)["summary"].clone();
+        (!summary.is_null()).then_some(summary)
+    });
+    assert_eq!(summary["waiting"], answer["waiting"]);
+    assert_eq!(summary["posts_since"], 0);
+    assert!(summary["as_of"].as_i64() >= Some(at + QUIET_MS));
+    let changes = store.changes_after(Some(before)).expect("reads").changes;
+    let told = ChangeBody::SummaryChanged {
+        conversation_id: general,
+    };
+    assert_eq!(changes.iter().filter(|c| c.body == told).count(), 1);
 }
 
 /// A server with a worksite, and its Foreman's calls.

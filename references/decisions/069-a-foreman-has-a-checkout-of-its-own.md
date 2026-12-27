@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/host/src/git, crates/server]
+---
+
 ## 69. A Foreman has a checkout of its own
 
 The person's folder has whatever branch and unfinished work they left there, and nobody may change it. So a Foreman
@@ -50,7 +55,19 @@ works in a worktree of the default branch, or in the folder in it that matches i
 - In a clone that holds one branch, as `--single-branch` and `--depth 1` make it, the command that the Foreman passes on
   fails, since the fetch does not bring the new branch, and the record stays. There `git remote set-branches origin '*'`
   comes first. From then on such a clone fetches every branch, so the message does not advise it.
-- The repository's set-up command does not run in it. A Foreman reads, and does not build.
+- The worksite's set-up command runs in it when it is made, with the same limit as in a Job's copy. Without what it
+  installs, a Foreman of a worksite that needs packages could run nothing there. It is not run again when the checkout
+  is brought up to date.
+- The command is told whom it runs for: `HOPPER_FOREMAN` is `1` for a Foreman, and `HOPPER_JOB` is the Job's name for
+  a Job. Both are always set, and empty where they do not apply, as `HOPPER_BRANCH` is for a Foreman, so that a script
+  under `set -u` does not break.
+- The Foreman's start waits for it, since a folder that is half installed is worse than a start that takes longer. One
+  that fails or runs past its limit does not keep the Foreman from starting: it is told, and the command is not run
+  again there. One that ends badly while Hopper is being stopped, however it ends, runs again at the next start: a
+  service's stop reaches the command too, and a program that is told to stop may end as if it had failed.
+- Files that the command leaves and git does not ignore keep the checkout from being brought up to date (decision 70).
+  The Foreman is told so once, when the command has ended. Hopper does not remove them: what a person's own command made
+  is not thrown away without their asking.
 - Outside git it works in the worksite itself. So it does before the first commit, when there is nothing to check out,
   where there is no remote, or the remote is empty or gives no answer. A Foreman has a checkout from its next start
   after that commit. A Job is refused, and told which command makes a commit, or git's reason where the remote gives no

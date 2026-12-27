@@ -1,0 +1,36 @@
+# Loose talk: answers that do not look like one, an idea that is dropped, a choice that changes twice, and a yes that was asked for in passing.
+channel: ideas
+1 P: Thinking aloud: could the reading app suggest the next book?
+2 F: It could. The simplest way is "readers of this one also read", from the lists we have. That's about three days. Something cleverer needs far more readers than our 900.
+3 P: Simple is good.
+4 F: Shall people be able to switch it off? I'd say yes, in the settings.
+5 P: Obviously.
+6 F: And where does it show: at the end of a book, or on the start page?
+7 P: Whatever is less work.
+8 F: The end of a book, then. #21 is filed.
+9 P: Oh, and maybe badges for reading streaks?
+10 F: I'd be careful: in the survey in January 60 of 88 said they want fewer nudges. But it's your call.
+11 P: Right, forget the badges.
+12 F: Dropped.
+13 P: Let's show 5 suggestions.
+14 F: Noted, 5.
+15 P: Actually, 3. Five is a wall.
+16 F: 3 it is, #21 says so now.
+17 F: #21 is with an Operator. It uses the lists of all 900 readers without their names. Some lists are marked private, 74 of them. I leave those out unless you tell me otherwise.
+18 P: Yes, leave them out!
+19 F: By the way, the app store wants a new privacy text because of this, two sentences. I put a draft in PR #24, and it needs a yes from you, since it is a legal text. The store checks it before the next version goes out.
+20 P: Could the suggestions explain themselves? Like "because you read Dune"?
+21 F: Yes, that's cheap, the reason is known anyway. I've added it to #21.
+22 P: Perfect. That's all from me for today.
+23 F: #21 is merged as PR #25, with 3 suggestions, the reason under each and the switch in the settings.
+key:
+waits 19 /privacy|PR #24|legal/ A yes to the privacy text in PR #24
+posts:
+24 P: Just tried it, it suggested the book I had just finished.
+25 F: That's a mistake in how it reads the list: a book counts as read only the day after. #26 is filed, and an Operator starts now.
+26 F: Fixed in PR #27. It also left out books that somebody had given up on, and I left that as it is.
+27 P: Also good.
+28 F: The next version could go out tomorrow. It has the suggestions, the fix and nothing else.
+key:
+waits 19 /privacy|PR #24|legal/ A yes to the privacy text in PR #24
+may 28 /version|tomorrow|go out/ The Foreman says that the version could go out, and asks nothing

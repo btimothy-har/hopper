@@ -6,12 +6,13 @@ use crate::machine::{Ready, Watching};
 use crate::records::Records;
 use crate::waits::Times;
 use hopper_domain::blueprints::Used;
+use hopper_domain::fleet::SetupFailed;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
     Answered, Can, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel, Page,
     Position,
 };
-use hopper_host::git::Removed;
+use hopper_host::git::{FloorFolder, Removed};
 use hopper_host::terminals::Start;
 use hopper_protocol::AddWorksite;
 use hopper_store::CopyRecord;
@@ -167,6 +168,12 @@ pub(super) struct Memory {
     pub(super) news: VecDeque<News>,
     /// Why the next copy cannot be made.
     pub(super) no_copy: Option<String>,
+    /// The name of the job of each copy that was asked for.
+    pub(super) copied_for: Vec<String>,
+    /// How the set-up command fails in every checkout that is made then.
+    pub(super) setup_fails: Option<SetupFailed>,
+    /// Set when it leaves files that git does not ignore in every checkout that is made then.
+    pub(super) setup_leaves_files: bool,
     /// What there is to say of the remote, for every folder that is made now.
     pub(super) found: Option<Finding>,
     /// The folders that foremen have.
@@ -179,6 +186,8 @@ pub(super) struct Memory {
     /// Keeps the next look at what runs, or the next start, waiting until the other end is dropped.
     pub(super) hold_list: Option<Receiver<()>>,
     pub(super) hold_start: Option<Receiver<()>>,
+    /// Has the next checkout that is made run a set-up command, which goes on until the other end is dropped.
+    pub(super) hold_setup: Option<Receiver<()>>,
     /// How long a look is waited for, where a test wants less than what `until` waits.
     pub(super) look_limit: Option<Duration>,
     /// The engine that is set for each kind of work. The others are done by `first`.
@@ -206,6 +215,15 @@ impl Pretend {
             return Err(TerminalError::CoreUnreachable("gone".into()));
         }
         Ok(memory)
+    }
+
+    /// Runs a set-up command where a test has one held.
+    fn set_up(&self, running: &dyn Fn(bool)) {
+        if lock(&self.0).hold_setup.is_some() {
+            running(true);
+            self.wait_at(|memory| &mut memory.hold_setup);
+            running(false);
+        }
     }
 
     /// Waits where a test holds the machine. Nothing is locked meanwhile, and whoever is held has taken the hold away.
@@ -293,8 +311,15 @@ impl Machine for Shared {
         Ok(PathBuf::from("/files"))
     }
 
-    fn make_copy(&self, _: &WorksiteKey) -> Result<(CopyRecord, Option<Finding>), String> {
+    fn make_copy(
+        &self,
+        _: &WorksiteKey,
+        job: &str,
+        running: &dyn Fn(bool),
+    ) -> Result<(CopyRecord, Option<Finding>), String> {
+        self.0.set_up(running);
         let mut memory = lock(&self.0.0);
+        memory.copied_for.push(job.to_owned());
         if let Some(why) = memory.no_copy.take() {
             return Err(why);
         }
@@ -392,14 +417,22 @@ impl Machine for Shared {
         &self,
         worksite: &WorksiteKey,
         floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Finding>), String> {
+        running: &dyn Fn(bool),
+    ) -> Result<FloorFolder, String> {
+        if !lock(&self.0.0).floors.contains(floor) {
+            self.0.set_up(running);
+        }
         let mut memory = lock(&self.0.0);
         let is_new = !memory.floors.contains(floor);
         if is_new {
             memory.floors.push(floor.clone());
         }
-        let found = memory.found.clone().filter(|_| is_new);
-        Ok((PathBuf::from(worksite.as_str()), found))
+        Ok(FloorFolder {
+            path: PathBuf::from(worksite.as_str()),
+            found: memory.found.clone().filter(|_| is_new),
+            setup_failed: memory.setup_fails.clone().filter(|_| is_new),
+            setup_left_files: memory.setup_leaves_files && is_new,
+        })
     }
 
     fn refresh_floor_folder(
@@ -592,6 +625,13 @@ impl World {
     pub(super) fn hold_start(&self) -> Sender<()> {
         let (go_on, hold) = channel();
         self.memory().hold_start = Some(hold);
+        go_on
+    }
+
+    /// Holds the set-up command of the next checkout in the same way.
+    pub(super) fn hold_setup(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_setup = Some(hold);
         go_on
     }
 

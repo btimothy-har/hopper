@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, web]
+---
+
 ## 66. The terminal is the direct line to an agent
 
 The owner said so. With `general` as the catch-all, a second place to talk to the Foreman would do the same job twice,

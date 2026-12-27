@@ -11,8 +11,8 @@ use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
 use hopper_engine::tools::{self as offered, Call, HoldReply, Reply, Where};
 use hopper_engine::wire::ToolResult;
 use hopper_protocol::{
-    ActOnBlueprint, Agent, AssignTicket, Blueprint, FileTicket, OpenJob, Person, TicketAction,
-    WritePost,
+    ActOnBlueprint, Agent, AgentState, AssignTicket, Blueprint, FileTicket, OpenJob, Person,
+    TicketAction, WritePost,
 };
 use hopper_store::{AgentRecord, EntrySearch, Store, TicketFilter, WriteEntry, call_key};
 use serde::Serialize;
@@ -404,8 +404,11 @@ fn job(agent: &Agent, status: Status, blueprints: &[Blueprint]) -> Option<serde_
     let Person::Operator { job, .. } = &agent.person else {
         return None;
     };
-    // With what goes with the state, such as the line that a dialog shows.
-    let mut operator = json!(agent.state);
+    // With what goes with the state, such as the line that a dialog shows. What a start waits for is for the person.
+    let mut operator = match &agent.state {
+        AgentState::Starting { .. } => json!({}),
+        state => json!(state),
+    };
     operator["state"] = json!(status.as_str());
     if let Some(since) = agent.since {
         operator["for_minutes"] = json!((now() - since).max(0) / 60_000);
@@ -464,8 +467,46 @@ pub(super) fn text(value: &impl Serialize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hopper_domain::{AgentId, JobId};
+    use hopper_protocol::JobRef;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;
+
+    #[test]
+    fn what_a_start_waits_for_is_not_told_to_a_foreman() {
+        let agent = |state| Agent {
+            person: Person::Operator {
+                agent_id: AgentId::mint(2),
+                floor_id: FloorId::mint(1),
+                job: JobRef {
+                    id: JobId::mint(1),
+                    name: "kestrel".into(),
+                },
+            },
+            worksite: WorksiteKey::parse("/work/repo").expect("a worksite"),
+            conversation_id: 1,
+            state,
+            since: None,
+            holds: Vec::new(),
+            copy: None,
+            level: None,
+        };
+        let told = |state, status| {
+            let line = job(&agent(state), status, &[]).expect("a job");
+            line["operator"].clone()
+        };
+        for line in [Some("Running a command.".to_owned()), None] {
+            let state = AgentState::Starting { line };
+            let said = told(state, Status::Starting);
+            assert_eq!(said, json!({ "state": "starting" }));
+        }
+        // What an engine says at its terminal still goes with its state.
+        let state = AgentState::Failed {
+            line: "No sign-in".into(),
+        };
+        let said = told(state, Status::Error);
+        assert_eq!(said, json!({ "state": "error", "line": "No sign-in" }));
+    }
 
     #[test]
     fn a_call_that_comes_again_waits_for_the_first_and_gets_its_answer() {

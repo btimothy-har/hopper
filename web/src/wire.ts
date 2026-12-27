@@ -1,4 +1,4 @@
-// The shapes that cross the wire, as `crates/protocol` defines them. `docs/api.md` says which route takes and answers
+// The shapes that cross the wire, as `crates/protocol` defines them. `references/api.md` says which route takes and answers
 // with which. Written by hand: `tests/wire/examples.ts` holds what the Rust side really sends, and the type check
 // compares the two.
 
@@ -435,6 +435,36 @@ export interface PostsResponse {
   older: boolean;
 }
 
+/** One line of a summary, of at most 120 characters. */
+export interface SummaryPoint {
+  text: string;
+  /** The one post in the same channel that it rests on. In `waiting` that is the post that asked. */
+  post: number;
+}
+
+/** What the person sees on top of a channel when they come back to it. Each part is in the order to show it in. */
+export interface ChannelSummary {
+  /** One line on what the channel is about now, of at most 120 characters. */
+  context: string;
+  /** What waits on the person, oldest first. It has no limit. */
+  waiting: SummaryPoint[];
+  /** What happened in the newest stretch, oldest first. At most 6. */
+  recap: SummaryPoint[];
+  /** What was decided and still holds, newest first. At most 12. */
+  decided: SummaryPoint[];
+  /** The newest post that is in it. */
+  through: number;
+  /** When the posts were read for it. Every post until then is in it. */
+  as_of: Millis;
+  /** How many posts there are after `through`, whoever wrote them. */
+  posts_since: number;
+}
+
+export interface ChannelSummaryResponse {
+  /** `null` while the channel has none. */
+  summary: ChannelSummary | null;
+}
+
 export interface OpenChannel {
   worksite: WorksiteKey;
   name: string;
@@ -465,8 +495,9 @@ export type WaitsFor = "permission" | "question" | "sign_in" | "unsaid";
 
 /** `done` is the end of a turn and not of the work, and no state says that a post was read. */
 export type AgentState =
-  /** Its working copy is being made, or its engine has not called yet. */
-  | { state: "starting" }
+  /** Its working copy is being made, or its engine has not called yet. `line` says what the start waits for, when
+   * that is something that may take long. */
+  | { state: "starting"; line: string | null }
   | { state: "idle" }
   | { state: "working" }
   | { state: "done" }
@@ -590,7 +621,7 @@ export type BlueprintStage =
   | { stage: "finished" }
   | { stage: "stopped"; why: string };
 
-/** What each can be answered with is in `docs/api.md`. */
+/** What each can be answered with is in `references/api.md`. */
 export type HoldReason =
   /** The Operator declined something that the Checker says must be fixed. */
   | { kind: "declined" }
@@ -738,6 +769,8 @@ export type ChangeBody =
   /** `ticket` is there in a ticket's conversation only. */
   | { type: "posted"; conversation_id: number; post_id: number; ticket?: TicketNumber }
   | { type: "channel_changed"; conversation_id: number }
+  /** A new summary for the person took the place of the last one of a channel. */
+  | { type: "summary_changed"; conversation_id: number }
   /** The person read a conversation, perhaps on another screen. */
   | { type: "read"; conversation_id: number }
   /** An agent took a post or answered it, or a file of it was cleared away. */

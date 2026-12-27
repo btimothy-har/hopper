@@ -2,8 +2,8 @@
 
 For people and agents alike. `make check` must pass before you push.
 
-Start with [docs/handover.md](docs/handover.md): where the work stands, what is next, and which folders your lane owns.
-[docs/plan.md](docs/plan.md) has the phases, the tests that end them, and the design to build towards.
+Start with [references/architecture.md](references/architecture.md): how the parts fit, and what Hopper never guesses.
+[references/testing.md](references/testing.md) has what the tests need, and their traps.
 
 ## Where things go
 
@@ -25,8 +25,8 @@ Start with [docs/handover.md](docs/handover.md): where the work stands, what is 
 ## Checking and trying it
 
 The tests need Chrome or another browser of its family. CI runs what `make check` does on Linux, in two jobs, and
-Rust's tests and the browser's on macOS too: [the handover](docs/handover.md#what-ci-runs) says what runs where. Parts
-of it, and more:
+Rust's tests and the browser's on macOS too: [references/testing.md](references/testing.md#what-ci-runs)
+says what runs where. Parts of it, and more:
 
 ```sh
 make layout  # only the boundaries between the folders
@@ -42,7 +42,8 @@ make linux-clean # removes what `make linux` keeps
 
 - **What fails on Linux only, from a Mac:** `make linux` shows it here, without a pull request and its wait, such as a
   red Linux job, or work on the login service under systemd, which a Mac cannot run. It needs podman:
-  [the handover](docs/handover.md#linux-from-a-mac) says what it covers and what it leaves on the disk.
+  [references/testing.md](references/testing.md#linux-from-a-mac)
+  says what it covers and what it leaves on the disk.
 - **Without touching a real store:** `export HOPPER_HOME=$(mktemp -d)`, and the same folder in every terminal that runs
   `hopper`.
 - **The web app while you change it:** `pnpm dev` in `web` uses the server at port 7430. Sign in with the link from

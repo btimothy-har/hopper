@@ -43,6 +43,12 @@ pub fn folder(prefix: &str) -> PathBuf {
     for part in ["work", "files", "home", "tmp"] {
         fs::create_dir_all(folder.join(part)).expect("a folder");
     }
+    // git on a Mac makes up who commits, and on many Linux machines it refuses to. So it refuses here on both.
+    fs::write(
+        folder.join("home/.gitconfig"),
+        "[user]\n\tuseConfigOnly = true\n",
+    )
+    .expect("a file");
     git(&folder.join("work"), &["init", "-q", "-b", "main"]);
     folder.canonicalize().expect("a real path")
 }

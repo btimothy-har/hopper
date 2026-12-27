@@ -1,3 +1,8 @@
+---
+status: active
+areas: [crates/server, crates/engine]
+---
+
 ## 74. A server can hold several engines, and an agent stays with the one it began on
 
 The owner chose a setting per role with an override per worksite. The Checker is set the same way as the other two.
