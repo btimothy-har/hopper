@@ -121,14 +121,15 @@ and a person who is signed out.
 | Consent to report a tool problem | `dev.autoqa` is off | |
 | Sign-in expired, or a usage limit | The turn ends as `error`, with the reason, and its agent counts under Agents. Signing in again happens on the machine | Also asked before each session, so somebody who is signed out is told that |
 | No model chosen, or no sign-in for it | omp would sit at `idle` with the post unsent. The adapter reports an error with the reason, and the post goes in once turns work | |
-| First start | The setup wizard and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it | |
+| First start | The setup wizard and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it | Claude Code asks once whether you trust a repository, and its agents wait at their terminals until the person answers |
+| After a turn was stopped | | Takes no post until somebody has typed at its terminal (decision 77) |
 | Resuming when the folder is gone | By the session file's path, never by its id | By the file's path |
 | Updates | The check at start and updates are off | `DISABLE_AUTOUPDATER=1` |
 | Login shell start-up | The server reads the shell's environment before a start, then starts the agent with no shell (`crates/host/src/shell.rs`) | The same |
 | macOS pop-ups for folder or keychain access | Only the Mac's screen can answer. Clear them once at set-up | The same |
 
-An empty cell means that no such stop is known for that engine. In omp's column, every stop but those of the last three
-rows was caused on purpose with omp 19.8.11 on macOS, and [the headless proof](../docs/headless-proof.md) has what
+An empty cell means that nothing is written here about that stop for that engine, and not that there is none. In omp's
+column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS, and [the headless proof](../docs/headless-proof.md) has what
 happened.
 
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow

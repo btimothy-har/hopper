@@ -115,8 +115,8 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **Cargo takes a built program away for a moment** when it puts it there anew, also when there is nothing to build. Do
   not run `make web` and `make test` at the same time: both build `target/debug/hopper`, and a test that starts it
   meanwhile finds no file.
-  A run that a test starts to kill it is given the built program, in `HOPPER_TEST_BINARY` or `HOPPER_TEST_WITH_FAKE`,
-  so that it does not build it again under the tests beside it (`crates/host/rig/src/killed.rs`).
+  A run that a test starts to kill it is given the built program with the fake engine, in `HOPPER_TEST_WITH_FAKE`, so
+  that it does not build it again under the tests beside it (`crates/host/rig/src/killed.rs`).
 - **Cargo builds examples only when all of a crate's tests are asked for,** so the binary's tests build the fake engine
   themselves.
 

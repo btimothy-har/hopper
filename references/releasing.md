@@ -6,9 +6,10 @@ What the tag starts, and how to build the same files without publishing, is unde
 
 ## The notes
 
-Each release has its notes in `docs/releases/<version>.md`. The ones there open with what the release does and whether
-anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
-`[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check it.
+The notes of a release are in `docs/releases/<version>.md`, from 0.2.0 on. They open with what the release does and
+whether anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`,
+`[changed]`, `[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check
+it.
 
 `.github/workflows/release.yml` does not read that file: the notes of its draft say only how to install and check the
 release. Replace them by hand with the file's text before the draft is published.
