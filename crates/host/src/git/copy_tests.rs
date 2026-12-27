@@ -288,6 +288,45 @@ fn an_origin_without_a_default_branch_has_to_be_told_which_one_it_is() {
     assert_eq!(helped(&s, &commands), "refs/remotes/origin/trunk");
 }
 
+/// The clone knows origin's default branch from before, so a floor still starts from what was fetched last.
+#[test]
+fn an_origin_that_lost_its_default_branch_is_not_taken_for_one_that_cannot_be_reached() {
+    let s = Scratch::new("lost-default");
+    run_git(&s.peer, &["push", "-q", "origin", "main:trunk"]);
+    run_git(&s.origin, &["branch", "-D", "main"]);
+    let why = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
+    assert!(why.contains(" does not say which is its default."), "{why}");
+    let commands: [&[&str]; 2] = [
+        &["fetch", "-q", "origin"],
+        &["remote", "set-head", "origin", "trunk"],
+    ];
+    assert_eq!(helped(&s, &commands), "refs/remotes/origin/trunk");
+}
+
+#[test]
+fn an_origin_that_was_made_anew_needs_a_push() {
+    let s = Scratch::new("anew");
+    run_git(&s.origin, &["branch", "-D", "main"]);
+    let why = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
+    assert!(why.starts_with("nothing was pushed to the origin"), "{why}");
+    let push: &[&str] = &["push", "-q", "origin", "main"];
+    assert_eq!(helped(&s, &[push]), "refs/remotes/origin/main");
+}
+
+#[test]
+fn commits_on_no_branch_need_one() {
+    let s = Scratch::new("no-branch");
+    run_git(&s.main_dir, &["remote", "remove", "origin"]);
+    run_git(&s.main_dir, &["switch", "-q", "--detach"]);
+    run_git(&s.main_dir, &["branch", "-D", "main"]);
+    assert_eq!(
+        refusal(&s),
+        "REPO has commits but no branch, and without a remote work starts from main or master. Make one from the \
+         commit that is checked out with `git branch main`, then try again"
+    );
+    assert_eq!(helped(&s, &[&["branch", "main"]]), "refs/heads/main");
+}
+
 #[test]
 fn an_origin_that_cannot_be_reached_is_named_with_what_git_said() {
     let s = fresh("away");

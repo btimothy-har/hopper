@@ -69,15 +69,20 @@ fn nothing_local(git: &Git<'_>, repository: &Repository) -> Result<GitError, Git
             "{shown} has no commit yet, and work starts from one. Commit the files that are there, or make an empty \
              commit with `git commit --allow-empty -m \"First commit\"`, then try again"
         )
-    } else if ask(git, &["remote"])?.is_empty() {
-        format!(
-            "{shown} has no main or master branch, and without a remote work starts from one of these. Rename the \
-             branch that it is to start from with `git branch -m BRANCH main`, then try again"
-        )
-    } else {
+    } else if !ask(git, &["remote"])?.is_empty() {
         format!(
             "{shown} has a remote, but none called origin, and no main or master branch of its own. Rename the \
              remote that work is pushed to with `git remote rename REMOTE origin`, then try again"
+        )
+    } else if ask(git, &["for-each-ref", "--count=1", "refs/heads"])?.is_empty() {
+        format!(
+            "{shown} has commits but no branch, and without a remote work starts from main or master. Make one from \
+             the commit that is checked out with `git branch main`, then try again"
+        )
+    } else {
+        format!(
+            "{shown} has no main or master branch, and without a remote work starts from one of these. Rename the \
+             branch that it is to start from with `git branch -m BRANCH main`, then try again"
         )
     }))
 }
@@ -140,15 +145,19 @@ fn fetched_default_branch(git: &Git<'_>, repository: &Repository) -> Result<Stri
         },
     };
     let mut fetched = fetch(git, &branch, &quiet);
-    // The remote may have renamed its default branch since this clone recorded it.
+    // The remote may have renamed or lost its default branch since this clone recorded it.
     if fetched.code != 0
         && recorded.is_some()
         && fetched.stderr.contains("couldn't find remote ref")
-        && let Ok(Some(current)) = ask_default_branch(git, &quiet)
-        && current != branch
     {
-        branch = current;
-        fetched = fetch(git, &branch, &quiet);
+        match ask_default_branch(git, &quiet)? {
+            Some(current) if current != branch => {
+                branch = current;
+                fetched = fetch(git, &branch, &quiet);
+            }
+            Some(_) => {}
+            None => return Err(nothing_at_origin(git, repository, &quiet)?),
+        }
     }
     if fetched.code != 0 {
         return Err(unreachable(&fetched));
