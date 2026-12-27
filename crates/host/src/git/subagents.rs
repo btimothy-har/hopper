@@ -24,6 +24,19 @@ pub(super) struct PutAway {
     pub made: Vec<String>,
     /// The first copy that has to stay, and so the folder around it, with the reason.
     pub stays: Option<(PathBuf, String)>,
+    /// How many files and folders that git ignores went with the copies.
+    ignored: usize,
+}
+
+impl PutAway {
+    pub fn ignored_words(&self) -> String {
+        match self.ignored {
+            0 => String::new(),
+            n => format!(
+                "; {n} ignored file(s) or folder(s) went with the working copies of its subagents"
+            ),
+        }
+    }
 }
 
 /// Commits what is left in each subagent's copy on the branch that it is on, and removes the copy. Nothing may run in
@@ -78,6 +91,7 @@ pub(super) fn put_away(
                     }
                 }
                 done.made.push(own);
+                done.ignored += removed.ignored;
             }
             Err(why) => {
                 done.stays.get_or_insert((copy.path, why));

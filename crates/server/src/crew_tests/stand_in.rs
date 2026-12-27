@@ -270,6 +270,7 @@ pub(super) fn removed(line: String) -> Removed {
         branch: None,
         new_branch: None,
         subagents: Vec::new(),
+        ignored: 0,
     }
 }
 

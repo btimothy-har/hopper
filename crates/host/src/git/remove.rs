@@ -43,6 +43,8 @@ pub struct Removed {
     pub new_branch: Option<String>,
     /// The branches that hold what subagents had not finished.
     pub subagents: Vec<String>,
+    /// How many files and folders that git ignores went with it.
+    pub ignored: usize,
 }
 
 fn unix_ms(now: SystemTime) -> u128 {
@@ -220,8 +222,11 @@ pub fn close_copy(
             });
         }
         done.line.push_str(&text);
+        // What the job's own history does not have can have landed all the same.
+        done.subagents.retain(|name| !gone(name));
     }
-    done.line.push_str(&said(&inside.unfinished));
+    let unfinished = said(&done.subagents);
+    done.line.push_str(&unfinished);
     (expire(ctx, &patch_dir, done), deleted)
 }
 
@@ -275,15 +280,14 @@ fn save_and_remove(
         branch: None,
         new_branch: None,
         subagents: Vec::new(),
+        ignored: 0,
     });
-    let subagents = inside.unfinished.clone();
-    (
-        Removed {
-            subagents,
-            ..removed
-        },
-        inside,
-    )
+    let removed = Removed {
+        line: format!("{}{}", removed.line, inside.ignored_words()),
+        subagents: inside.unfinished.clone(),
+        ..removed
+    };
+    (removed, inside)
 }
 
 pub(super) fn try_remove(
@@ -301,6 +305,7 @@ pub(super) fn try_remove(
             branch: None,
             new_branch: None,
             subagents: Vec::new(),
+            ignored: 0,
         });
     }
     let stays = |why: String| {
@@ -489,6 +494,7 @@ pub(super) fn try_remove(
         branch: (!branch.is_empty()).then_some(branch),
         new_branch,
         subagents: Vec::new(),
+        ignored,
     })
 }
 

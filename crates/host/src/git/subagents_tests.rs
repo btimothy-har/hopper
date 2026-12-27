@@ -121,6 +121,52 @@ fn a_subagents_copy_that_cannot_be_saved_stays_with_the_one_around_it() {
     assert!(!fine.exists());
 }
 
+/// The job's own history does not have it, and the default branch does.
+#[test]
+fn a_branch_that_goes_since_its_work_has_landed_is_not_named() {
+    let s = Scratch::new("subs-landed");
+    let ctx = s.ctx(&SandboxRunner);
+    let repository = s.repository("alpha");
+    let (copy, _) = make_copy(&ctx, &repository, &s.main_dir, None).unwrap();
+    let [landed, open] = ["landed", "open"].map(|name| sub(&copy.path, name));
+    commit_file(&landed, "landed.txt", "landed");
+    run_git(&landed, &["push", "-q", "origin", "HEAD:main"]);
+    fs::write(open.join("half.txt"), "half").unwrap();
+
+    let (done, deleted) = close_copy(&ctx, &repository, &copy, &|_| true, &of_subs);
+
+    assert!(
+        deleted.iter().any(|(name, _)| name == "sub-landed"),
+        "{deleted:?}"
+    );
+    assert!(!done.line.contains("sub-landed"), "{}", done.line);
+    assert!(
+        done.line.ends_with("is on the branch sub-open"),
+        "{}",
+        done.line
+    );
+    assert_eq!(done.subagents, ["sub-open"]);
+}
+
+#[test]
+fn ignored_files_that_go_with_a_subagents_copy_are_told_of() {
+    let s = Scratch::new("subs-ignored");
+    let ctx = s.ctx(&SandboxRunner);
+    let repository = s.repository("alpha");
+    let (copy, _) = make_copy(&ctx, &repository, &s.main_dir, None).unwrap();
+    let exclude = s.main_dir.join(".git/info/exclude");
+    fs::create_dir_all(exclude.parent().unwrap()).unwrap();
+    fs::write(exclude, "*.log\n").unwrap();
+    for name in ["one", "two"] {
+        fs::write(sub(&copy.path, name).join("result.log"), "42").unwrap();
+    }
+
+    let (done, _) = close_copy(&ctx, &repository, &copy, &|_| true, &of_subs);
+
+    let words = "; 2 ignored file(s) or folder(s) went with the working copies of its subagents";
+    assert!(!done.kept && done.line.contains(words), "{}", done.line);
+}
+
 /// Whatever the engine does not call its own is somebody's.
 #[test]
 fn another_worktree_inside_is_left_alone() {
