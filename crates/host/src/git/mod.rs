@@ -33,10 +33,12 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// For a git command that talks to the remote.
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
+/// For the question whether the remote is there at all, after it could not be fetched from.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
 /// For a git command that reads or writes a whole working tree.
 const TREE_TIMEOUT: Duration = Duration::from_secs(600);
 
@@ -83,6 +85,10 @@ pub struct Checkout {
 pub struct Context<'a> {
     pub runner: &'a dyn CommandRunner,
     pub random: &'a dyn Random,
+    /// Waits before a remote that gave no answer is asked again.
+    pub pause: &'a (dyn Fn(Duration) + Sync),
+    /// Measures how long that has gone on.
+    pub clock: &'a (dyn Fn() -> Instant + Sync),
     pub now: SystemTime,
     /// The folder that holds every working copy and saved patch, one folder per repository label.
     pub copies: PathBuf,

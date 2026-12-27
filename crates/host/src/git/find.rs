@@ -86,7 +86,6 @@ fn named(main: PathBuf) -> Repository {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::make_copy;
     use crate::git::test_support::*;
     use std::fs;
 

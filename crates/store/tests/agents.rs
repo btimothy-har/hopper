@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
-use hopper_domain::fleet::JobLevel;
+use hopper_domain::fleet::{JobLevel, Known, Unreached};
 use hopper_domain::tickets::{HandIn, TicketState};
 use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, SessionId, TokenId};
 use hopper_protocol::*;
@@ -115,6 +115,42 @@ fn a_worksite_has_one_open_floor_and_its_jobs_have_names_of_their_own() {
 }
 
 #[test]
+fn a_copy_that_is_not_kept_leaves_no_word_about_its_remote() {
+    let folder = Folder::new();
+    let store = worksite(&folder);
+    floor(&store, 1).expect("floor");
+    job(&store, 1, "kestrel").expect("job");
+    let line = agent(&store, 1).conversation_id;
+    let told = || store.posts(&Human, line, None, None).expect("posts").posts;
+    let copy = CopyRecord {
+        path: "/copies/kestrel".into(),
+        branch: "job/kestrel".into(),
+        base: "refs/remotes/origin/main".into(),
+        subfolder: None,
+    };
+    let unreached = Unreached {
+        remote: "origin".into(),
+        why: "fatal: no route".into(),
+        from: Known::Fetched,
+    };
+    let keep = || store.keep_copy(&JobId::mint(1), &copy, Some(&unreached), 25);
+    let raw = rusqlite::Connection::open(folder.db()).expect("open");
+    // It comes after everything else that is written for a copy.
+    let full =
+        "CREATE TRIGGER full BEFORE INSERT ON changes BEGIN SELECT RAISE(ABORT, 'full'); END";
+    raw.execute_batch(full).expect("a trigger");
+    assert!(keep().is_err());
+    assert_eq!((agent(&store, 1).copy, told().len()), (None, 0));
+
+    raw.execute_batch("DROP TRIGGER full").expect("dropped");
+    keep().expect("keep");
+    assert_eq!(agent(&store, 1).copy, Some(copy.clone()));
+    let told = told();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].text, unreached.told_operator());
+}
+
+#[test]
 fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
     let folder = Folder::new();
     let store = worksite(&folder);
@@ -128,7 +164,8 @@ fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
         subfolder: Some("web".into()),
     };
     let times = announced(&store, &id, || {
-        store.keep_copy(&JobId::mint(1), &copy, 25).expect("keep");
+        let kept = store.keep_copy(&JobId::mint(1), &copy, None, 25);
+        kept.expect("keep");
     });
     assert_eq!(times, 1);
 

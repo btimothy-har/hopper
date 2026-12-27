@@ -96,6 +96,79 @@ fn an_agent_that_cannot_start_says_why_and_can_be_tried_again() {
 }
 
 #[test]
+fn agents_start_while_the_remote_is_away_and_are_told_so_once() {
+    let home = Home::with_agents();
+    let (origin, repository) = (home.path("origin.git"), home.path("repo"));
+    let text = |path: &Path| path.display().to_string();
+    git(
+        home.folder(),
+        &["init", "-q", "--bare", "-b", "main", "origin.git"],
+    );
+    git(home.folder(), &["clone", "-q", &text(&origin), "repo"]);
+    git(&repository, &["switch", "-qC", "main"]);
+    git(
+        &repository,
+        &["commit", "-q", "--allow-empty", "-m", "first"],
+    );
+    git(&repository, &["push", "-q", "origin", "main"]);
+    git(&repository, &["remote", "set-head", "origin", "main"]);
+    let known = git(&repository, &["rev-parse", "HEAD"]);
+    git(
+        &repository,
+        &["commit", "-q", "--allow-empty", "-m", "not pushed"],
+    );
+    let away = home.path("away.git");
+    std::fs::rename(&origin, &away).expect("moves");
+
+    let server = home.serve();
+    server.post("/api/v1/worksites", &json!({"key": repository}));
+    let floor = server.post("/api/v1/foremen", &json!({"worksite": repository}));
+    let open = |server: &Server, name: &str| {
+        let job = json!({"worksite": repository, "name": name});
+        server.post("/api/v1/jobs", &job)
+    };
+    let job = open(&server, "kestrel");
+    // As far as an agent gets here: nothing answers for the terminals.
+    let starts = |server: &Server, agent: &Value| {
+        assert!(ended(server, agent).ends_with("not in a test"));
+    };
+    let told = |server: &Server, agent: &Value| -> Vec<String> {
+        let line = &agent["conversation_id"];
+        let posts = server.get(&format!("/api/v1/conversations/{line}/posts"));
+        let posts = posts["posts"].as_array().expect("a list").iter();
+        let texts = posts.map(|post| post["text"].as_str().expect("text").to_owned());
+        texts
+            .filter(|text| text.contains("may be behind"))
+            .collect()
+    };
+    starts(&server, &floor);
+    starts(&server, &job);
+    let copy = server.get(&path(&job, ""))["copy"]["path"].clone();
+    let copy = Path::new(copy.as_str().expect("a path"));
+    assert_eq!(git(copy, &["rev-parse", "HEAD"]), known);
+    let words = told(&server, &job);
+    assert_eq!(words.len(), 1, "{words:?}");
+    assert!(words[0].starts_with("Your working copy may be behind: the remote `origin`"));
+    assert!(words[0].contains("run `git fetch origin` and merge"));
+    let of_floor = told(&server, &floor);
+    assert_eq!(of_floor.len(), 1, "{of_floor:?}");
+    assert!(of_floor[0].starts_with("Your folder may be behind: the remote `origin`"));
+
+    // Each start takes seconds, so they go side by side.
+    std::fs::rename(&away, &origin).expect("moves");
+    assert!(server.stop());
+    let server = home.serve();
+    for agent in [&job, &floor] {
+        server.post(&path(agent, "/restart"), &json!({}));
+    }
+    let later = open(&server, "swift");
+    for (agent, words) in [(&job, words), (&floor, of_floor), (&later, vec![])] {
+        starts(&server, agent);
+        assert_eq!(told(&server, agent), words);
+    }
+}
+
+#[test]
 fn a_folder_outside_git_has_a_foreman_and_refuses_jobs_in_words() {
     let home = Home::with_agents();
     let folder = home.path("notes");
@@ -118,4 +191,25 @@ fn a_folder_outside_git_has_a_foreman_and_refuses_jobs_in_words() {
     let line = &job["conversation_id"];
     let posts = server.get(&format!("/api/v1/conversations/{line}/posts"));
     assert_eq!(posts["posts"], json!([]));
+}
+
+#[test]
+fn before_the_first_commit_a_foreman_starts_and_a_job_is_told_what_is_missing() {
+    let home = Home::with_agents();
+    let folder = home.path("fresh");
+    std::fs::create_dir(&folder).expect("a folder");
+    git(&folder, &["init", "-q", "-b", "main"]);
+    let server = home.serve();
+    server.post("/api/v1/worksites", &json!({"key": folder}));
+    let floor = server.post("/api/v1/foremen", &json!({"worksite": folder}));
+    let job = json!({"worksite": folder, "name": "kestrel"});
+    let job = server.post("/api/v1/jobs", &job);
+    // As far as an agent gets here: nothing answers for the terminals.
+    assert!(ended(&server, &floor).ends_with("not in a test"));
+    let why = ended(&server, &job);
+    assert!(why.contains("has no commit yet"), "{why}");
+
+    git(&folder, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    server.post(&path(&job, "/restart"), &json!({}));
+    assert!(ended(&server, &job).ends_with("not in a test"));
 }

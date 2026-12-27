@@ -2,7 +2,7 @@
 //! floor finds it again.
 
 use super::copy::{add_worktree, give_up, worksite_inside};
-use super::fetch::{known_start_point, start_point};
+use super::fetch::{start_of_floor, start_point};
 use super::find::is_in_repository;
 use super::leftovers::present;
 use super::remove::is_linked_worktree;
@@ -11,7 +11,7 @@ use super::{
     first_line, private_dir, remove_copy,
 };
 use hopper_domain::FloorId;
-use hopper_domain::fleet::{LeftBehind, Unsaved};
+use hopper_domain::fleet::{LeftBehind, Unreached, Unsaved};
 use std::path::{Path, PathBuf};
 
 fn name(floor: &FloorId) -> String {
@@ -19,25 +19,30 @@ fn name(floor: &FloorId) -> String {
 }
 
 /// The folder a floor over `worksite` works in: its own checkout, or the folder in it that matches the worksite. It is
-/// made when it is not there. Outside git it is the worksite itself.
+/// made when it is not there, and when the remote gave no answer then, that is said beside it. Outside git it is the
+/// worksite itself, and so it is before the first commit.
 pub fn floor_folder(
     ctx: &Context<'_>,
     worksite: &Path,
     floor: &FloorId,
-) -> Result<PathBuf, GitError> {
+) -> Result<(PathBuf, Option<Unreached>), GitError> {
     if !is_in_repository(ctx, worksite)? {
-        return Ok(worksite.to_owned());
+        return Ok((worksite.to_owned(), None));
     }
     let repository = find_repository(ctx, worksite)?;
     let path = path_of(ctx, &repository, floor)?;
     let inside = worksite_inside(ctx, worksite);
+    let mut unreached = None;
     if !path.exists() {
+        let Some(start) = start_of_floor(ctx, &repository)? else {
+            return Ok((worksite.to_owned(), None));
+        };
         let root = ctx.checkouts_for(&repository);
         private_dir(&root)
             .map_err(|e| GitError::new(format!("cannot create {}: {e}", root.display())))?;
-        let base = known_start_point(ctx, &repository)?;
-        add_worktree(ctx, &repository, &path, &base, inside.as_deref())
+        add_worktree(ctx, &repository, &path, &start.base, inside.as_deref())
             .map_err(|error| give_up(ctx, &repository, &path, error))?;
+        unreached = start.unreached;
     } else if !is_linked_worktree(ctx, &repository, &path).map_err(GitError::new)? {
         return Err(GitError::new(format!(
             "{} is in the way: it is no checkout of this repository. Move it somewhere else",
@@ -46,7 +51,8 @@ pub fn floor_folder(
     }
     // A folder that exists only in the person's checkout is not in this one.
     let inside = inside.map(|folder| path.join(folder));
-    Ok(inside.filter(|folder| folder.is_dir()).unwrap_or(path))
+    let folder = inside.filter(|folder| folder.is_dir()).unwrap_or(path);
+    Ok((folder, unreached))
 }
 
 /// Where a floor's checkout is, or is to be. One that was made before another folder was set stays where it is.
@@ -144,6 +150,15 @@ mod tests {
     use crate::git::Checkout;
     use crate::git::test_support::*;
     use std::fs;
+    use std::sync::Mutex;
+
+    fn floor_folder(
+        ctx: &Context<'_>,
+        worksite: &Path,
+        floor: &FloorId,
+    ) -> Result<PathBuf, GitError> {
+        super::floor_folder(ctx, worksite, floor).map(|(folder, _)| folder)
+    }
 
     fn floor() -> FloorId {
         FloorId::mint(7)
@@ -214,6 +229,20 @@ mod tests {
         assert_eq!(refresh(true), Ok(None));
         assert_eq!(head(), second);
 
+        // Nobody waits for this one, so a remote that is away is asked once. The next look comes by itself.
+        push("three.txt");
+        let away = s.root.join("away");
+        fs::rename(&s.origin, &away).unwrap();
+        let paused = Mutex::new(0);
+        let pause = |_| *paused.lock().unwrap() += 1;
+        let patient = Context {
+            pause: &pause,
+            ..s.ctx(&SandboxRunner)
+        };
+        assert!(refresh_floor_folder(&patient, &s.main_dir, &floor(), &|| true).is_err());
+        assert_eq!((head(), *paused.lock().unwrap()), (second, 0));
+        fs::rename(&away, &s.origin).unwrap();
+
         // A file that git was told to ignore, and that somebody else committed.
         let exclude = run_git(&folder, &["rev-parse", "--git-path", "info/exclude"]);
         let exclude = folder.join(exclude.trim());
@@ -246,13 +275,16 @@ mod tests {
     }
 
     #[test]
-    fn without_its_remote_a_floor_starts_from_what_was_fetched_last() {
-        let s = Scratch::new("floor-away");
+    fn before_the_first_commit_a_floor_has_no_checkout_to_refresh_or_remove() {
+        let s = Scratch::new("floor-unborn");
         let ctx = s.ctx(&SandboxRunner);
-        let known = run_git(&s.main_dir, &["rev-parse", "refs/remotes/origin/main"]);
-        fs::rename(&s.origin, s.root.join("away")).unwrap();
-        let folder = floor_folder(&ctx, &s.main_dir, &floor()).unwrap();
-        assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), known);
+        let fresh = s.root.join("fresh");
+        run_git(&s.root, &["init", "-q", "-b", "main", "fresh"]);
+        assert_eq!(floor_folder(&ctx, &fresh, &floor()).unwrap(), fresh);
+        let refreshed = refresh_floor_folder(&ctx, &fresh, &floor(), &|| true);
+        assert_eq!(refreshed, Ok(None));
+        assert_eq!(remove_floor_folder(&ctx, &fresh, &floor()), None);
+        assert!(fresh.join(".git").is_dir());
     }
 
     #[test]

@@ -22,7 +22,9 @@ fn start(store: &Store) -> TicketNumber {
         base: "refs/heads/main".into(),
         subfolder: None,
     };
-    store.keep_copy(&JobId::mint(1), &copy, 5).expect("a copy");
+    store
+        .keep_copy(&JobId::mint(1), &copy, None, 5)
+        .expect("a copy");
     let number = ready(store, "work");
     moved(store, &operator(1), number, TicketAction::Claim);
     number

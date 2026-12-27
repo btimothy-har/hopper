@@ -60,7 +60,7 @@ impl Job {
             base: "refs/heads/main".into(),
             subfolder: None,
         };
-        store.keep_copy(&job, &copy, 1).expect("a copy");
+        store.keep_copy(&job, &copy, None, 1).expect("a copy");
         for (n, agent) in (1..).zip(&agents) {
             let token = NewToken {
                 id: TokenId::mint(n),

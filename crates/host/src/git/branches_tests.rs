@@ -208,3 +208,20 @@ fn only_a_branch_that_did_not_move_and_is_checked_out_nowhere_is_deleted() {
     let remote = case.git(&["ls-remote", "--heads", "origin", BRANCH]);
     assert!(remote.starts_with(&tip), "{remote}");
 }
+
+#[test]
+fn nobody_can_say_how_a_branch_stands_while_the_remote_is_away() {
+    let case = Case::new("away");
+    case.squash();
+    assert!(case.landed());
+    std::fs::rename(&case.0.origin, case.0.root.join("away")).expect("moves");
+    let paused = std::sync::Mutex::new(0);
+    let pause = |_| *paused.lock().expect("a count") += 1;
+    let ctx = Context {
+        pause: &pause,
+        ..case.0.ctx(&SandboxRunner)
+    };
+    assert!(standing(&ctx, &case.0.repository("alpha"), BRANCH).is_err());
+    // It is looked at again when the next job closes or its days are over, so nothing waits for the remote now.
+    assert_eq!(*paused.lock().expect("a count"), 0);
+}

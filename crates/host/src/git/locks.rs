@@ -10,17 +10,26 @@ use super::real;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Instant;
 
-type RepoLockMap = Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>;
+type RepoLockMap<T> = Mutex<HashMap<PathBuf, Arc<Mutex<T>>>>;
 
-static WORKTREE_LOCKS: LazyLock<RepoLockMap> = LazyLock::new(|| Mutex::new(HashMap::new()));
+/// The last fetch of a repository's default branch that worked.
+pub(super) struct LastFetch {
+    pub at: Instant,
+    /// The full ref that it wrote.
+    pub branch: String,
+}
 
-static FETCH_LOCKS: LazyLock<RepoLockMap> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static WORKTREE_LOCKS: LazyLock<RepoLockMap<()>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn lock_for(table: &LazyLock<RepoLockMap>, repo_main: &Path) -> Arc<Mutex<()>> {
+static FETCH_LOCKS: LazyLock<RepoLockMap<Option<LastFetch>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn lock_for<T: Default>(table: &LazyLock<RepoLockMap<T>>, repo_main: &Path) -> Arc<Mutex<T>> {
     let key = real(repo_main);
     let mut guard = table.lock().unwrap_or_else(|e| e.into_inner());
-    Arc::clone(guard.entry(key).or_insert_with(|| Arc::new(Mutex::new(()))))
+    Arc::clone(guard.entry(key).or_default())
 }
 
 /// Adds or removes a worktree. Hold it for that git command and its undoing, and nothing longer.
@@ -30,11 +39,20 @@ pub(super) fn with_worktree_lock<T>(repo_main: &Path, f: impl FnOnce() -> T) -> 
     f()
 }
 
-/// Finds and fetches the default branch.
-pub(super) fn with_fetch_lock<T>(repo_main: &Path, f: impl FnOnce() -> T) -> T {
+/// Finds and fetches the default branch, and knows what the last one who did so has.
+pub(super) fn with_fetch_lock<T>(
+    repo_main: &Path,
+    f: impl FnOnce(&mut Option<LastFetch>) -> T,
+) -> T {
     let lock = lock_for(&FETCH_LOCKS, repo_main);
-    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-    f()
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    f(&mut guard)
+}
+
+/// Whether somebody holds the fetch lock of a repository.
+#[cfg(test)]
+pub(super) fn is_fetching(repo_main: &Path) -> bool {
+    lock_for(&FETCH_LOCKS, repo_main).try_lock().is_err()
 }
 
 #[cfg(test)]

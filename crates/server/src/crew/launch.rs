@@ -65,8 +65,11 @@ impl Crew {
                 let copy = match record.copy {
                     Some(copy) => copy,
                     None => {
-                        let copy = self.machine.make_copy(&record.worksite)?;
-                        self.store.keep_copy(&job.id, &copy, now()).map_err(|e| {
+                        let (copy, unreached) = self.machine.make_copy(&record.worksite)?;
+                        let kept = self
+                            .store
+                            .keep_copy(&job.id, &copy, unreached.as_ref(), now());
+                        kept.map_err(|e| {
                             let gone = self.machine.remove_copy(&record.worksite, &copy);
                             format!("{}. {gone}", words(&e))
                         })?;
@@ -80,10 +83,14 @@ impl Crew {
                     copy.subfolder.map_or(path.clone(), |sub| path.join(sub)),
                 )
             }
-            Person::Foreman { floor_id, .. } => (
-                Role::Foreman,
-                self.machine.floor_folder(&record.worksite, floor_id)?,
-            ),
+            Person::Foreman { floor_id, .. } => {
+                let (folder, unreached) = self.machine.floor_folder(&record.worksite, floor_id)?;
+                if let Some(unreached) = unreached {
+                    let told = self.store.folder_unreached(agent, &unreached, now());
+                    told.map_err(store)?;
+                }
+                (Role::Foreman, folder)
+            }
             Person::Human | Person::Program => return Err("Only an agent can be started".into()),
         };
         if !cwd.is_dir() {

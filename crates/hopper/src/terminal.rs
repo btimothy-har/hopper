@@ -365,6 +365,8 @@ impl Hopper {
         let context = Context {
             runner: &SystemRunner,
             random: &SystemRandom,
+            pause: &std::thread::sleep,
+            clock: &std::time::Instant::now,
             now: SystemTime::now(),
             copies: PathBuf::new(),
             checkout: Checkout::default(),

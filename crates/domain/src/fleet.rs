@@ -3,6 +3,8 @@
 use crate::text::one_line;
 use crate::tickets::words;
 use crate::{Caller, FloorId, Refusal, WorksiteKey};
+use std::fmt;
+use std::time::Duration;
 
 const MAX_NAME: usize = 40;
 /// What agents call the foreman where they name a job otherwise.
@@ -191,6 +193,75 @@ pub fn look_due(last: Option<Looked>, rests_since: Option<i64>, now: i64) -> boo
     last.is_none_or(|last| last.rests_since != rests_since || now - last.at >= LOOK_EVERY_MS)
 }
 
+/// The pauses between the tries of a start to reach the remote. A drop mostly lasts seconds.
+const PAUSES: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(5)];
+/// When no new try begins any more. A remote that hangs has used this up with its first one.
+const PATIENCE: Duration = Duration::from_secs(15);
+
+/// How long a start pauses before it asks a remote again that gave no answer, after so many tries and since the first
+/// one began. `None` when it goes on without the remote.
+pub fn ask_again_after(tries: usize, since_first: Duration) -> Option<Duration> {
+    let pause = *PAUSES.get(tries.checked_sub(1)?)?;
+    may_ask_again(since_first + pause).then_some(pause)
+}
+
+/// Whether another try may begin now. Asked right before it does, since other work in the repository may come between.
+pub fn may_ask_again(since_first: Duration) -> bool {
+    since_first < PATIENCE
+}
+
+/// Work that started without its remote, since that gave no answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreached {
+    pub remote: String,
+    /// What git said, in one line.
+    pub why: String,
+    pub from: Known,
+}
+
+impl Unreached {
+    /// What an operator is told of its new working copy.
+    pub fn told_operator(&self) -> String {
+        let Self { remote, why, from } = self;
+        format!(
+            "Your working copy may be behind: the remote `{remote}` could not be reached when it was made ({why}). It \
+             starts from {from}. Go on with your work. Before you hand it in, run `git fetch {remote}` and merge the \
+             remote's default branch into yours. If the remote is still away then, say so in your ticket."
+        )
+    }
+
+    /// What a foreman is told of its new checkout.
+    pub fn told_foreman(&self) -> String {
+        let Self { remote, why, from } = self;
+        format!(
+            "Your folder may be behind: the remote `{remote}` could not be reached when it was made ({why}). It starts \
+             from {from}, and is brought up to date between your turns once the remote answers. A Job that starts \
+             meanwhile may be behind too, and its Operator is told."
+        )
+    }
+}
+
+/// What such work starts from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Known {
+    /// What was fetched last of the remote's default branch.
+    Fetched,
+    /// This local branch, since nothing was ever fetched.
+    Local(String),
+}
+
+impl fmt::Display for Known {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fetched => f.write_str("what was fetched last"),
+            Self::Local(name) => write!(
+                f,
+                "the local branch `{name}`, since nothing was ever fetched"
+            ),
+        }
+    }
+}
+
 /// What a checkout would lose if it followed the default branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unsaved {
@@ -287,6 +358,45 @@ fn short(name: &str) -> String {
 mod tests {
     use super::*;
     use crate::{AgentId, JobId, RefusalKind};
+
+    #[test]
+    fn a_remote_without_an_answer_is_asked_three_times_and_never_after_fifteen_seconds() {
+        let after = |tries, ms| ask_again_after(tries, Duration::from_millis(ms));
+        let seconds = |n| Some(Duration::from_secs(n));
+        for (what, pause, expected) in [
+            ("one that fails at once", after(1, 0), seconds(2)),
+            ("and again", after(2, 2_100), seconds(5)),
+            ("after the third try", after(3, 7_200), None),
+            ("the last moment", after(2, 9_999), seconds(5)),
+            ("a try that would begin too late", after(2, 10_000), None),
+            ("one that hangs", after(1, 120_000), None),
+        ] {
+            assert_eq!(pause, expected, "{what}");
+        }
+    }
+
+    #[test]
+    fn whoever_starts_without_the_remote_is_told_why_and_how_to_catch_up() {
+        let unreached = |from| Unreached {
+            remote: "origin".into(),
+            why: "fatal: no route".into(),
+            from,
+        };
+        assert_eq!(
+            unreached(Known::Fetched).told_operator(),
+            "Your working copy may be behind: the remote `origin` could not be reached when it was made (fatal: no \
+             route). It starts from what was fetched last. Go on with your work. Before you hand it in, run `git fetch \
+             origin` and merge the remote's default branch into yours. If the remote is still away then, say so in \
+             your ticket."
+        );
+        assert_eq!(
+            unreached(Known::Local("main".into())).told_foreman(),
+            "Your folder may be behind: the remote `origin` could not be reached when it was made (fatal: no route). \
+             It starts from the local branch `main`, since nothing was ever fetched, and is brought up to date between \
+             your turns once the remote answers. A Job that starts meanwhile may be behind too, and its Operator is \
+             told."
+        );
+    }
 
     #[test]
     fn jobs_are_counted_by_how_they_are() {

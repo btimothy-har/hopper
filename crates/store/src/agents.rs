@@ -6,7 +6,7 @@ use crate::{Result, Store, changes, fleet, news, sessions, stored, unreadable, w
 use crate::{blueprints, people};
 use hopper_domain::deliveries::News;
 use hopper_domain::fleet::{
-    FOREMAN, JobLevel, Post, Trouble, check_floor_may_close, check_runs, job_name,
+    FOREMAN, JobLevel, Post, Trouble, Unreached, check_floor_may_close, check_runs, job_name,
 };
 use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
 use hopper_protocol::{ChangeBody, Person, TicketRef};
@@ -249,14 +249,24 @@ impl Store {
         self.read(|db| one(db, agent))
     }
 
-    /// Keeps where an operator's working copy is.
-    pub fn keep_copy(&self, job: &JobId, copy: &CopyRecord, now: i64) -> Result<()> {
+    /// Keeps where an operator's working copy is, and tells the operator when it was made without the remote.
+    pub fn keep_copy(
+        &self,
+        job: &JobId,
+        copy: &CopyRecord,
+        unreached: Option<&Unreached>,
+        now: i64,
+    ) -> Result<()> {
         self.write(|tx| {
             tx.execute(
                 "UPDATE jobs SET copy_path = ?2, copy_branch = ?3, copy_base = ?4, copy_subfolder = ?5 WHERE id = ?1",
                 params![job.as_str(), copy.path, copy.branch, copy.base, copy.subfolder],
             )?;
-            changed(tx, &fleet::operator_of(tx, job)?, now)
+            let operator = fleet::operator_of(tx, job)?;
+            if let Some(unreached) = unreached {
+                news::tell(tx, &operator, News::Folder, &unreached.told_operator(), now)?;
+            }
+            changed(tx, &operator, now)
         })
     }
 

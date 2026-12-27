@@ -760,7 +760,7 @@ fn only_an_operator_is_kept_from_writing_outside_its_copy() {
         base: "refs/heads/main".into(),
         subfolder: None,
     };
-    let kept = crew.store().keep_copy(&JobId::mint(3), &copy, 1);
+    let kept = crew.store().keep_copy(&JobId::mint(3), &copy, None, 1);
     kept.expect("a copy");
     let mut guards = |agent: &AgentId| {
         // Before the server starts, which ends what it finds without a run.
