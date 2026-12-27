@@ -206,6 +206,10 @@ function tell<T>($: Claude, path: string, body: object, row?: string): Promise<T
 let brief: Brief | undefined;
 /** In the place of Claude Code's own prompt, for a role that has one. */
 let prompt: string | undefined;
+/** Whether the server will give this agent a guard. */
+let isGuarded = false;
+/** A turn began before the server had answered, so this conversation's system prompt lacks the rules for good. */
+let lacksRules = false;
 /** Where the main session works. */
 let folder = "";
 let conversation = "";
@@ -302,6 +306,9 @@ function handAgain($: Claude): void {
   for (const mark of marks) hand($, mark, holding.get(mark) ?? "").catch(() => {});
 }
 
+const LATE_RULES =
+  "Hopper could not be reached when you started. These are its rules, and they hold from now on:";
+
 /** Says which conversation this is, and takes on what the server answers. */
 async function open($: Claude): Promise<void> {
   conversation = (await $.session.info()).transcriptPath;
@@ -315,6 +322,8 @@ async function open($: Claude): Promise<void> {
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
   await Promise.all(brief.tools.map(offer));
   // Before a post can start a turn that would miss it.
+  if (lacksRules && brief.rules) await write($, `${LATE_RULES}\n\n${brief.rules}`);
+  lacksRules = false;
   if (brief.state) await write($, brief.state);
   if (fetching) return;
   fetching = true;
@@ -337,6 +346,7 @@ async function start($: Claude): Promise<void> {
   await $.env.set("HOPPER_KEY", undefined);
   subagents.model = (await $.env.get("HOPPER_SUBAGENT_MODEL")) || undefined;
   subagents.effort = (await $.env.get("HOPPER_SUBAGENT_EFFORT")) || undefined;
+  isGuarded = (await $.env.get("HOPPER_GUARDED")) === "1";
   const path = await $.env.get("HOPPER_PROMPT");
   if (path) prompt = await $.fs.read(path, { offset: 0, length: (await $.fs.stat(path)).size });
   await open($);
@@ -404,6 +414,8 @@ async function refusal($: Claude, event: Events["tool.call"][0]): Promise<string
   if (!WRITES.includes(event.tool)) return undefined;
   const path = event.file_path ?? event.notebook_path;
   if (typeof path !== "string") return undefined;
+  // Claude Code stops waiting for the server's answer after a while and goes on.
+  if (isGuarded && brief === undefined) return UNANSWERED;
   const at = await standsIn($, event.agentId);
   const real = await realPath($, resolve(at, path));
   const copy = event.agentId && [...copies.values()].find((each) => isInside(at, each));
@@ -415,6 +427,11 @@ async function refusal($: Claude, event: Events["tool.call"][0]): Promise<string
   // Two that change the same files at once would undo each other's work.
   return event.agentId !== undefined && !copy ? ONLY_IN_A_COPY : undefined;
 }
+
+const UNANSWERED =
+  "This file was not written. Hopper, the program that started you, says where you may change files, and it has not " +
+  "answered yet. You can go on reading. Run `sleep 30` and then make this same call again, up to three times. Do not " +
+  "write the file in another way. If it is still refused after that, end your turn and say that Hopper cannot be reached.";
 
 const ONLY_IN_A_COPY =
   "A subagent changes files only in a copy of its own. Answer that you need one: whoever started you has to do it " +
@@ -644,7 +661,10 @@ export function register(on: On): void {
   });
 
   on("turn.start", (_, event, next) => {
-    if (event.agentId === undefined) turn = { id: event.turnId, posts: [] };
+    if (event.agentId === undefined) {
+      turn = { id: event.turnId, posts: [] };
+      lacksRules ||= brief === undefined;
+    }
     return next(event);
   });
 

@@ -162,6 +162,10 @@ that are there already are left alone, also on the machine that runs the Hopper 
 
 - **Claude Code on a Mac starts `caffeinate` and ends it when it sees fit,** so it is no sign of whether an agent was
   left alone. Its tests name it to the rig with `comes_and_goes`. Do that for any such helper of an engine.
+- **omp loses an Enter that comes right after it says it is idle.** The text stays in its input, and nothing says so. A
+  test that types presses Enter again until the turn begins. A post is not typed and does not get lost.
+- **omp gives an extension 30 seconds for each event, and then goes on without it.** Only a `tool_call` that takes longer
+  is blocked. So an adapter that waits for the server at the start holds nothing back after that (decision 122).
 - **Notify after the commit, and read the feed from the table.** Events sent from memory could arrive the wrong way
   round.
 - **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into a

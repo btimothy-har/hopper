@@ -272,9 +272,18 @@ async function lendSettings(copy: string): Promise<void> {
   }
 }
 
+/** Whether the server will give this agent a guard. omp stops waiting for its answer after a while and goes on. */
+const IS_GUARDED = process.env.HOPPER_GUARDED === "1";
+const UNANSWERED =
+  "This file was not written. Hopper, the program that started you, says where you may change files, and it has not " +
+  "answered yet. You can go on reading. Run `sleep 30` and then make this same call again, up to three times. Do not " +
+  "write the file in another way. If it is still refused after that, end your turn and say that Hopper cannot be reached.";
+
 /** Says why a call may not run, or nothing. */
 function refusal(tool: string, input: Record<string, unknown>, ctx: Context): string | undefined {
   if (tool !== "write" && tool !== "edit") return undefined;
+  // Whatever the address: omp's own can lead to files, and omp may read one otherwise than it is written here.
+  if (IS_GUARDED && known.brief === undefined) return UNANSWERED;
   const paths = [input.path, ...(Array.isArray(input.paths) ? input.paths : [])].filter(
     (path): path is string => typeof path === "string",
   );

@@ -5,7 +5,7 @@ use crate::support::model::{BROKEN, Model, THE_LAST, is_judge, words};
 use hopper_claude_code::Recipe;
 use hopper_engine::wire::{Ending, Guard, Mark, Reference};
 use hopper_engine::{Engine, EntryKind, ModelChoice, Models, Once, Position, Role};
-use hopper_fake_engine::contract::{Rig, Run};
+use hopper_fake_engine::contract::{self, Rig, Run};
 use hopper_fake_engine::real::{git, play, returned};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
@@ -1046,4 +1046,49 @@ fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
         kept, 0,
         "nothing of it stays with the person's own conversations"
     );
+}
+
+/// Of an agent that starts while the server is away: what it wrote meanwhile, how often it was refused, and how often
+/// the last request has the server's rules in the conversation.
+fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize, usize)> {
+    let (mut rig, model) = support::set_up(&json!({}))?;
+    rig.role = role;
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([Step::Write(rig.folder.join("sub.txt"))], "Tried.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let has_asked = || !model.requests().is_empty();
+    let subagent = call("Agent", task);
+    let (_run, wrote) =
+        contract::writes_while_the_server_is_away(rig, has_asked, vec![subagent], "sub.txt");
+    let requests = model.requests();
+    let count = |words: &str| {
+        let each = requests.iter().filter(|request| !is_judge(request));
+        let each = each.map(|request| request["messages"].to_string().matches(words).count());
+        each.max().unwrap_or(0)
+    };
+    Some((wrote, count("This file was not written."), count(RULES)))
+}
+
+#[test]
+fn an_operator_writes_nothing_before_the_server_has_answered() {
+    let Some((wrote, refused, rules)) = writes_while_the_server_is_away(Role::Operator) else {
+        return;
+    };
+    assert_eq!(wrote, [false; 3], "inside, outside, by a subagent");
+    assert_eq!(refused, 2, "the subagent's is in its own conversation");
+    assert_eq!(rules, 1);
+}
+
+/// Claude Code keeps the system prompt that a conversation began with, so late rules have to come another way.
+#[test]
+fn a_foreman_is_refused_nothing_before_the_server_has_answered_and_gets_its_rules_late() {
+    let Some((wrote, refused, rules)) = writes_while_the_server_is_away(Role::Foreman) else {
+        return;
+    };
+    assert_eq!((wrote[0], wrote[1], refused, rules), (true, true, 0, 1));
 }

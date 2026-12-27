@@ -63,6 +63,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 115. [Hopper's agents load no MCP servers and no omp extensions](115-hoppers-agents-load-no-mcp-servers-and-no-omp-extensions.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
+- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
 
 ### agents/claude-code
 
@@ -127,6 +128,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 107. [What agents are told says where to put something, and explains no plumbing](107-what-agents-are-told-says-where-to-put-something.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
+- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
 
 ### crates/engine/prompts
 
@@ -255,6 +257,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
+- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
 
 ### crates/store
 

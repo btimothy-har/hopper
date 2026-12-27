@@ -762,7 +762,7 @@ fn only_an_operator_is_kept_from_writing_outside_its_copy() {
     };
     let kept = crew.store().keep_copy(&JobId::mint(3), &copy, None, 1);
     kept.expect("a copy");
-    let mut guards = |agent: &AgentId| {
+    let mut guards = |agent: &AgentId, role: Role| {
         // Before the server starts, which ends what it finds without a run.
         crew.enlist(agent);
         let server = crew.home.serve();
@@ -770,10 +770,14 @@ fn only_an_operator_is_kept_from_writing_outside_its_copy() {
         let brief = crew.ask(&server, "/agent/v1/session", &opened);
         assert_eq!(brief.status, 200, "{}", brief.body);
         assert!(server.stop());
-        brief.json()["guards"].clone()
+        let guards = brief.json()["guards"].clone();
+        // Each engine's recipe has a test that it tells its adapter the same, for the time before this answer.
+        let is_guarded = guards.as_array().is_some_and(|guards| !guards.is_empty());
+        assert_eq!(is_guarded, role.is_guarded(), "{role:?}");
+        guards
     };
-    assert_eq!(guards(&foreman()), json!([]));
-    let guards = guards(&operator());
+    assert_eq!(guards(&foreman(), Role::Foreman), json!([]));
+    let guards = guards(&operator(), Role::Operator);
     assert_eq!(guards.as_array().expect("guards").len(), 1);
     assert_eq!(guards[0]["kind"], "writes_only_in");
     let folders = guards[0]["folders"].as_array().expect("folders");

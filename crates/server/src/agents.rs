@@ -147,10 +147,10 @@ async fn session(
     Ok(Json(Brief {
         rules,
         tools: offered::of(role),
-        guards: match role {
-            Role::Operator => vec![only_its_own(copy.map(|copy| copy.path.into()))],
-            // Its prompt says that it changes no files, and nothing refuses it.
-            Role::Foreman => vec![],
+        guards: if role.is_guarded() {
+            vec![only_its_own(copy.map(|copy| copy.path.into()))]
+        } else {
+            vec![]
         },
         state,
     }))
