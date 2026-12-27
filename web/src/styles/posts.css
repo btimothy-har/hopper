@@ -36,7 +36,7 @@
 .post.joins .post-side time {
   margin: 0;
   padding-top: calc(0.1875rem * var(--text-scale));
-  font-size: calc(0.6875rem * var(--text-scale));
+  font-size: var(--text-small);
   opacity: 0;
 }
 
@@ -52,13 +52,13 @@
 .post time {
   margin-left: calc(0.25rem * var(--room));
   color: var(--muted);
-  font-size: calc(0.75rem * var(--text-scale));
+  font-size: var(--text-small);
 }
 
 .change {
   margin: 0;
   color: var(--muted);
-  font-size: calc(0.875rem * var(--text-scale));
+  font-size: var(--text-detail);
 }
 
 .change strong {
@@ -80,7 +80,7 @@
 .avatar.small {
   width: calc(1.25rem * var(--text-scale));
   height: calc(1.25rem * var(--text-scale));
-  font-size: calc(0.6875rem * var(--text-scale));
+  font-size: var(--text-small);
 }
 
 .avatar-human {
@@ -112,7 +112,7 @@
   gap: calc(0.75rem * var(--room));
   margin: calc(0.5rem * var(--room)) calc(1.25rem * var(--room));
   color: var(--muted);
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-detail);
   font-weight: 600;
 }
 

@@ -1,6 +1,8 @@
 //! The launcher as a real program.
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 fn hold(script: &str) -> Command {
@@ -22,8 +24,83 @@ fn the_exit_code_comes_through() {
     assert_eq!(missing.status.code(), Some(127));
 }
 
+/// A socket's place, in a folder that goes with this.
+struct Place(PathBuf);
+
+impl Place {
+    fn new(name: &str) -> Self {
+        let folder = std::env::temp_dir().join(format!("hh{name}{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        Self(folder)
+    }
+
+    fn socket(&self) -> PathBuf {
+        self.0.join("s")
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 #[test]
-fn the_engine_gets_hoppers_environment_and_no_other() {
+fn the_engine_gets_the_environment_that_is_handed_over_and_no_other() {
+    let place = Place::new("a");
+    let server = UnixListener::bind(place.socket()).unwrap();
+    let answers = std::thread::spawn(move || {
+        let (mut asks, _) = server.accept().unwrap();
+        let env = r#"{"PATH":"/usr/bin:/bin","MINE":"one\ntwo"}"#;
+        asks.write_all(env.as_bytes()).unwrap();
+    });
+    let out = hold("env")
+        .env_clear()
+        .env("HOPPER_ENV_FROM", place.socket())
+        // What names variables to keep is for a server of 0.1.0 alone.
+        .envs([("HOPPER_ENV", "THEIRS"), ("THEIRS", "2"), ("TERM", "xterm")])
+        .output()
+        .unwrap();
+    answers.join().unwrap();
+    let out = String::from_utf8(out.stdout).unwrap();
+    for wanted in ["PATH=/usr/bin:/bin\n", "MINE=one\ntwo\n", "TERM=xterm\n"] {
+        assert!(out.contains(wanted), "{wanted} is missing:\n{out}");
+    }
+    for name in ["THEIRS=", "HOPPER_ENV"] {
+        assert!(!out.contains(name), "{name} came through:\n{out}");
+    }
+}
+
+#[test]
+fn without_its_environment_no_engine_starts_and_the_terminal_says_what_to_do() {
+    let place = Place::new("b");
+    let refused = |what: &str| {
+        let out = hold("echo it started")
+            .env("HOPPER_ENV_FROM", place.socket())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{what}");
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), "", "{what}");
+        let said = String::from_utf8(out.stderr).unwrap();
+        assert!(
+            said.contains("the engine was not started"),
+            "{what}: {said}"
+        );
+        assert!(said.contains("Restart this agent"), "{what}: {said}");
+    };
+    refused("there is no socket, as after it was used");
+    let server = UnixListener::bind(place.socket()).unwrap();
+    let answers = std::thread::spawn(move || {
+        let (mut asks, _) = server.accept().unwrap();
+        asks.write_all(br#"{"PATH":"/usr/b"#).unwrap();
+    });
+    refused("the server was killed while it answered");
+    answers.join().unwrap();
+    refused("nobody listens, as after a server was killed");
+}
+
+#[test]
+fn what_0_1_0_gives_to_the_core_still_reaches_the_engine_and_nothing_else_does() {
     let out = hold("env")
         .env_clear()
         .envs([

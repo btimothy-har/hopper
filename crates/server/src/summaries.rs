@@ -101,7 +101,7 @@ impl Crew {
     ) -> Result<impl FnOnce() -> Result<String, String> + use<>, String> {
         // It is for the foreman, so whoever does the foreman's work writes it.
         let name = self.machine.engine_for(&due.worksite, Work::Foreman);
-        let engine = self.machine.engine(&name)?.check()?.engine;
+        let engine = self.machine.engine_afresh(&name)?.check()?.engine;
         let models = self.models(&due.worksite, (&name, engine.as_ref()), Runs::Summary)?;
         let once = Once {
             prompt: prompt(due),

@@ -49,11 +49,27 @@ fn a_start_goes_through_the_launcher_and_carries_the_session() {
         (&json!("/work"), &json!("job-swift"))
     );
     assert_eq!(asked["labels"], json!({ OWNER: "me", SESSION: A }));
-    assert_eq!(
-        asked["env"],
-        json!({ "PATH": "/bin", "X": "1", KEEP: "PATH,X" })
-    );
     assert_eq!(asked["no_parent"], json!(true));
+}
+
+#[test]
+fn the_core_gets_no_environment_but_where_it_is_fetched() {
+    let core = Standin::start();
+    start(&core.terminals(), A).unwrap();
+    let asked = &core.asked("terminal.run")[0];
+    let names: Vec<&String> = asked["env"].as_object().unwrap().keys().collect();
+    assert_eq!(names, [FROM]);
+    let fetched = core.core.lock().unwrap().fetching.remove(0);
+    let env = [("PATH", "/bin"), ("X", "1")].map(|(k, v)| (k.to_owned(), v.to_owned()));
+    assert_eq!(fetched.join().unwrap().unwrap(), BTreeMap::from(env));
+}
+
+#[test]
+fn a_terminal_that_does_not_fetch_its_environment_has_not_started() {
+    let core = Standin::start();
+    core.core.lock().unwrap().asks_nothing = true;
+    let why = start(&core.terminals(), A).unwrap_err();
+    assert!(matches!(why, TerminalError::CannotStart(_)), "{why}");
 }
 
 #[test]

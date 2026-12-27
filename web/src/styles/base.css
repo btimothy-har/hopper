@@ -37,7 +37,7 @@ body {
   background: var(--surface);
   color: var(--text);
   font:
-    calc(0.9375rem * var(--text-scale)) / var(--line) system-ui,
+    var(--text-body) / var(--line) system-ui,
     sans-serif;
   -webkit-text-size-adjust: 100%;
 }
@@ -143,7 +143,7 @@ a.button {
 .button.small {
   min-height: calc(1.75rem * var(--control-room));
   padding: 0 calc(0.625rem * var(--room));
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-detail);
 }
 
 .link {
@@ -165,7 +165,7 @@ a.button {
   border-radius: 1rem;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: calc(0.75rem * var(--text-scale));
+  font-size: var(--text-small);
   font-weight: 700;
   line-height: calc(1.25rem * var(--text-scale));
   text-align: center;
@@ -176,7 +176,7 @@ a.button {
   input,
   select,
   textarea {
-    font-size: calc(1rem * var(--text-scale));
+    font-size: var(--text-heading);
   }
 
   .button.small {

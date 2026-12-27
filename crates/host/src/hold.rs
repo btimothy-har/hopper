@@ -4,15 +4,18 @@
 //! terminal. Nothing below it can then ask a person for a password or a yes: opening `/dev/tty` fails at once. Without
 //! this, `ssh` or `sudo` waits at a terminal nobody looks at while the engine reports that it is working.
 //!
-//! It also leaves the engine only the environment that Hopper gave it, and passes signals and the exit code on.
+//! It also fetches the environment that Hopper has for the engine, which gets no other, and passes signals and the exit
+//! code on. Without that environment it starts no engine.
 
+use crate::handover::{self, FROM};
 use std::ffi::{OsStr, OsString};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicI32, Ordering};
 
-/// Names the variables that Hopper set, separated by commas. The rest came from whatever started the core.
-pub(crate) const KEEP: &str = "HOPPER_ENV";
+/// How 0.1.0 names the variables that it set, separated by commas: it gives them to the core. Such a server may still run
+/// when the program it calls is a newer one already. This can go once nobody upgrades from 0.1.0 any more.
+const KEEP: &str = "HOPPER_ENV";
 
 const SIGNALS: [libc::c_int; 5] = [
     libc::SIGHUP,
@@ -52,6 +55,23 @@ fn kept(name: &OsStr, keep: &str) -> bool {
         .is_some_and(|name| from_the_terminal(name) || keep.split(',').any(|k| k == name))
 }
 
+/// Gives the engine its own environment, and takes away what came from whatever started the core.
+fn dress(command: &mut Command) -> std::io::Result<()> {
+    let (given, keep) = match std::env::var_os(FROM) {
+        Some(socket) => (handover::fetch(&socket)?, Some(String::new())),
+        None => (Default::default(), std::env::var(KEEP).ok()),
+    };
+    if let Some(keep) = keep {
+        for (name, _) in std::env::vars_os() {
+            if !kept(&name, &keep) {
+                command.env_remove(name);
+            }
+        }
+    }
+    command.envs(given);
+    Ok(())
+}
+
 /// Runs `args` as described above and answers with its exit code, or 128 and the signal that ended it.
 #[allow(unsafe_code)]
 pub fn hold(args: &[OsString]) -> ExitCode {
@@ -60,13 +80,13 @@ pub fn hold(args: &[OsString]) -> ExitCode {
         return ExitCode::from(2);
     };
     let mut command = Command::new(program);
-    command.args(rest).env_remove(KEEP);
-    if let Ok(keep) = std::env::var(KEEP) {
-        for (name, _) in std::env::vars_os() {
-            if !kept(&name, &keep) {
-                command.env_remove(name);
-            }
-        }
+    command.args(rest);
+    if let Err(why) = dress(&mut command) {
+        eprintln!(
+            "hopper: the engine was not started, because its environment could not be fetched: {why}\n\
+             Hopper hands it over once, when it starts an agent. Restart this agent in the web app."
+        );
+        return ExitCode::from(1);
     }
     // SAFETY: `setsid` may be called between fork and exec, and touches no memory.
     unsafe {
