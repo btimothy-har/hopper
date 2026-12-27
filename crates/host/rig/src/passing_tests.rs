@@ -73,7 +73,8 @@ fn a_program_that_passes_through_is_not_expected_to_run_still_and_one_that_was_e
     let mut running = Running {
         folder: folder.clone(),
         own: sleep("60"),
-        helper: sleep("0.6"),
+        // Well within the half second between two looks.
+        helper: sleep("0.2"),
     };
     let own = running.own.id();
     assert!(
