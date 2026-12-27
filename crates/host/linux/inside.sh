@@ -27,4 +27,4 @@ export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 git init -q
 git add -A
 
-make check
+make check-rust check-web

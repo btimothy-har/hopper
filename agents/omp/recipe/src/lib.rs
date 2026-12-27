@@ -46,6 +46,9 @@ const EFFORTS: &[&str] = &[
 const SESSION_SETTINGS: &str = include_str!("../session.yml");
 const FOREMAN_SETTINGS: &str = include_str!("../foreman.yml");
 const ONCE_SETTINGS: &str = include_str!("../once.yml");
+/// A rule that omp puts into the system prompt of every agent that reads it, its subagents too.
+const TEMPORARY_FILES: &str = "code/rules/hopper-temporary-files.md";
+const TEMPORARY_FILES_RULE: &str = include_str!("../temporary-files.md");
 
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
 const OLDEST: [u32; 3] = [19, 8, 11];
@@ -262,6 +265,10 @@ impl Engine for Recipe {
                 contents: SUBAGENT_EFFORT_SETTINGS.as_bytes(),
             },
             File {
+                path: TEMPORARY_FILES,
+                contents: TEMPORARY_FILES_RULE.as_bytes(),
+            },
+            File {
                 path: "code/agents/devils-advocate.md",
                 contents: DEVILS_ADVOCATE.as_bytes(),
             },
@@ -342,7 +349,17 @@ impl Engine for Recipe {
             let settings = folder.write("once.yml", ONCE_SETTINGS)?;
             let code = folder.write("subagents.ts", SUBAGENTS_CODE)?;
             let effort = folder.write("subagent-effort.yml", SUBAGENT_EFFORT_SETTINGS)?;
-            let chosen = flags(&once.models, &code, &effort);
+            let mut chosen = flags(&once.models, &code, &effort);
+            // One that can work in files is told what a session is told about its temporary ones.
+            if once.cwd.is_some() {
+                let rule = folder.path().join(TEMPORARY_FILES);
+                if let Some(rules) = rule.parent() {
+                    std::fs::create_dir_all(rules)?;
+                }
+                std::fs::write(rule, TEMPORARY_FILES_RULE)?;
+                let plugin = folder.path().join(rules::PARENT).display().to_string();
+                chosen.extend(["--plugin-dir".to_owned(), plugin]);
+            }
             Ok((folder, prompt, [schema, session, settings], chosen))
         };
         let (folder, prompt, [schema, session, settings], chosen) = match write() {

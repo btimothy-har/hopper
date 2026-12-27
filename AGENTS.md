@@ -24,7 +24,9 @@ Start with [docs/handover.md](docs/handover.md): where the work stands, what is 
 
 ## Checking and trying it
 
-The tests need Chrome or another browser of its family. `make check` is what CI runs. Parts of it, and more:
+The tests need Chrome or another browser of its family. CI runs what `make check` does on Linux, in two jobs, and
+Rust's tests and the browser's on macOS too: [the handover](docs/handover.md#what-ci-runs) says what runs where. Parts
+of it, and more:
 
 ```sh
 make layout  # only the boundaries between the folders
@@ -34,7 +36,7 @@ make engines # the engines' tests with the real programs. CI runs it when a pin 
 make build   # the binary with the web app inside, in target/release/hopper
 make release # the release file for this machine, in target/release-files. Uploads nothing
 make wire    # after changing crates/protocol: the examples the web app's types are checked against
-make linux   # from a Mac: `make check` for Linux, in a container, with the core and the service required
+make linux   # from a Mac: what CI's Linux jobs run, in a container, with the core and the service required
 make linux-clean # removes what `make linux` keeps
 ```
 
