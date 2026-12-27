@@ -198,7 +198,7 @@ pub(super) fn check_same_floor(ticket: &Ticket, caller: &Caller) -> Result<(), R
     let held_from = ticket.standing.hold().and_then(|hold| hold.holder.floor());
     match (caller.floor(), held_from) {
         (Some(own), Some(other)) if own != other => Err(Refusal::forbidden(format!(
-            "ticket {} is held on another floor",
+            "ticket {} is held by another Foreman or one of its Jobs",
             ticket.number
         ))),
         _ => Ok(()),

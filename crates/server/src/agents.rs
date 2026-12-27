@@ -159,8 +159,8 @@ fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
         reason: match role {
             Role::Operator => "You change files only in your own working copy, or in the temporary folder.",
             Role::Foreman => {
-                "A Foreman changes no files. File a ticket and assign it to a Job, or give small work to a \
-                 subagent in an isolated copy."
+                "A Foreman changes no files. File a ticket and assign it to a Job, or, where there is a remote, \
+                 give small work to a subagent in a copy of its own."
             }
         }
         .to_owned(),
@@ -365,4 +365,19 @@ async fn tool(
         }
     };
     Ok(Json(result))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_foreman_that_writes_a_file_is_told_when_a_subagent_may() {
+        let Guard::WritesOnlyIn { reason, .. } = guard(Role::Foreman, None);
+        assert_eq!(
+            reason,
+            "A Foreman changes no files. File a ticket and assign it to a Job, or, where there is a remote, give small \
+             work to a subagent in a copy of its own."
+        );
+    }
 }
