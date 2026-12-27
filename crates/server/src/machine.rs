@@ -4,7 +4,7 @@
 use crate::Folders;
 use crate::engines::{Engines, Runs, Work};
 use crate::settings::SettingsFile;
-use hopper_domain::fleet::{LeftBehind, Unreached};
+use hopper_domain::fleet::{FloorUnreached, LeftBehind, Unreached};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
@@ -97,12 +97,12 @@ pub(crate) trait Machine: Send + Sync {
     fn forget_kept(&self, repository: &str, kept: &str) -> Result<(), String>;
     /// The folder a foreman works in, made when it is not there: a checkout of its own, or the worksite outside git
     /// and before the first commit.
-    /// Says beside it when it was made now and the remote gave no answer.
+    /// Says beside it when the remote was asked now and gave no answer.
     fn floor_folder(
         &self,
         worksite: &WorksiteKey,
         floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Unreached>), String>;
+    ) -> Result<(PathBuf, Option<FloorUnreached>), String>;
     /// Brings that checkout up to date, unless it would lose something. `may_move` is asked right before.
     fn refresh_floor_folder(
         &self,
@@ -418,7 +418,7 @@ impl Machine for RealMachine {
         &self,
         worksite: &WorksiteKey,
         floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Unreached>), String> {
+    ) -> Result<(PathBuf, Option<FloorUnreached>), String> {
         self.at_worksite(worksite, |ctx, folder| {
             git::floor_folder(ctx, folder, floor)
         })

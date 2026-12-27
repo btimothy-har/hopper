@@ -164,6 +164,8 @@ pub(super) struct Memory {
     pub(super) no_copy: Option<String>,
     /// Set while the remote is away, for every folder that is made then.
     pub(super) unreached: Option<Unreached>,
+    /// Set while there is no commit to check out and the remote is away.
+    pub(super) no_checkout: Option<FloorUnreached>,
     /// The folders that foremen have.
     pub(super) floors: Vec<FloorId>,
     pub(super) unreachable: bool,
@@ -380,13 +382,17 @@ impl Machine for Shared {
         &self,
         worksite: &WorksiteKey,
         floor: &FloorId,
-    ) -> Result<(PathBuf, Option<Unreached>), String> {
+    ) -> Result<(PathBuf, Option<FloorUnreached>), String> {
         let mut memory = lock(&self.0.0);
+        if let Some(unreached) = memory.no_checkout.clone() {
+            return Ok((PathBuf::from(worksite.as_str()), Some(unreached)));
+        }
         let is_new = !memory.floors.contains(floor);
         if is_new {
             memory.floors.push(floor.clone());
         }
         let unreached = memory.unreached.clone().filter(|_| is_new);
+        let unreached = unreached.map(FloorUnreached::Checkout);
         Ok((PathBuf::from(worksite.as_str()), unreached))
     }
 

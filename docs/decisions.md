@@ -519,10 +519,15 @@ works in a worktree of the default branch, or in the folder in it that matches i
   all go by the old one, until somebody runs `git remote set-head origin -a`.
 - The repository's set-up command does not run in it. A Foreman reads, and does not build.
 - Outside git it works in the worksite itself. So it does before the first commit, when there is nothing to check out,
-  where there is no remote or the remote is empty. A Foreman has a checkout from its next start after that commit. Where
-  a remote is set and cannot be asked, it is refused with git's reason. A Job is refused, and told which command makes a
-  commit. Giving each Job a branch without a commit would not do: git refuses to merge the second one, whose history has
-  nothing in common with the first.
+  where there is no remote or the remote is empty. A Foreman has a checkout from its next start after that commit. A Job
+  is refused, and told which command makes a commit. Giving each Job a branch without a commit would not do: git refuses to merge
+  the second one, whose history has nothing in common with the first.
+- Before the first commit, a remote that gives no answer leaves a Foreman in the worksite too. A repository often has
+  its remote set before that exists at the host, and a Foreman can help to put it right. At each such start it is told
+  git's reason, and to make no first commit until the remote answers or the person says that it is empty: the remote
+  may have commits, and the two histories would have nothing in common. A Job is refused with git's reason. The next
+  start goes by what is there then: a checkout of the remote's default branch, the worksite where the remote is empty,
+  or, after a commit on `main` or `master` with the remote still away, a checkout of that branch.
 - omp goes back to the folder that a conversation began in, whatever folder it is started in. A conversation from
   another folder is therefore forked into the agent's own.
 

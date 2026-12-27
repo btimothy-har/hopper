@@ -7,7 +7,7 @@ use crate::git::test_support::{make_copy, *};
 use crate::git::{Checkout, floor_folder, has_remote, remove_copy};
 use crate::run::{CommandRunner, RunOptions};
 use hopper_domain::FloorId;
-use hopper_domain::fleet::Known;
+use hopper_domain::fleet::{FloorUnreached, Known};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -202,6 +202,10 @@ fn starts(s: &Scratch, pause: &(dyn Fn(Duration) + Sync)) -> [(String, Option<Un
     let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
     let (copy, of_job) = made.unwrap();
     let head = |folder: &Path| run_git(folder, &["rev-parse", "HEAD"]);
+    let of_floor = of_floor.map(|told| match told {
+        FloorUnreached::Checkout(unreached) => unreached,
+        FloorUnreached::Worksite { .. } => panic!("it has a checkout: {told:?}"),
+    });
     [(head(&floor), of_floor), (head(&copy.path), of_job)]
 }
 
@@ -344,9 +348,9 @@ fn a_remote_that_comes_back_after_the_last_pause_is_not_missed() {
     fs::rename(&s.origin, &away).unwrap();
     let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
     let (copy, of_job) = made.unwrap();
-    for (folder, unreached) in [(floor, of_floor), (copy.path, of_job)] {
+    assert_eq!((of_floor, of_job), (None, None));
+    for folder in [floor, copy.path] {
         assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), newest);
-        assert_eq!(unreached, None);
     }
 }
 
@@ -485,7 +489,7 @@ fn a_fault_here_with_a_slow_remote_is_in_what_whoever_starts_is_told() {
     let made = crate::git::make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None);
     let of_job = made.unwrap().1;
     for told in [
-        of_floor.expect("it is told").told_foreman(),
+        of_floor.expect("it is told").told(),
         of_job.expect("it is told").told_operator(),
     ] {
         let why = "(error: cannot lock ref 'refs/remotes/origin/main'";
@@ -766,17 +770,71 @@ fn commits_on_no_branch_need_one() {
     assert_eq!(helped(&s, &[&["branch", "main"]]), "refs/heads/main");
 }
 
+/// An origin whose repository was not made yet.
+fn with_origin_to_come(s: &Scratch) -> PathBuf {
+    let origin = s.root.join("to-come.git");
+    let add = ["remote", "add", "origin", origin.to_str().unwrap()];
+    run_git(&s.main_dir, &add);
+    origin
+}
+
 #[test]
-fn an_origin_that_cannot_be_reached_is_named_when_there_is_nothing_here_either() {
-    let s = fresh("away");
+fn before_the_first_commit_an_origin_that_cannot_be_reached_refuses_a_job() {
+    let s = fresh("away-job");
     let away = ["remote", "add", "origin", "/nowhere/x.git"];
     run_git(&s.main_dir, &away);
+    let why = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
     assert_eq!(
-        refusal(&s),
+        in_words(&s, &why),
         "git could not fetch from origin: fatal: '/nowhere/x.git' does not appear to be a git repository. Run \
          `git fetch origin` in REPO to see all that git says. If origin cannot be reached, look at its address, your \
          connection and your sign-in there. Then try again"
     );
+}
+
+#[test]
+fn before_the_first_commit_a_floor_works_in_the_worksite_until_its_origin_answers() {
+    let s = fresh("away-floor");
+    let origin = with_origin_to_come(&s);
+    let floor = || floor_folder(&s.ctx(&SandboxRunner), &s.main_dir, &FloorId::mint(7)).unwrap();
+    let unreached = FloorUnreached::Worksite {
+        remote: "origin".into(),
+        why: format!(
+            "fatal: '{}' does not appear to be a git repository",
+            origin.display()
+        ),
+    };
+    assert_eq!(floor(), (s.main_dir.clone(), Some(unreached)));
+
+    let init = ["init", "-q", "--bare", "-b", "main", "to-come.git"];
+    run_git(&s.root, &init);
+    assert_eq!(floor(), (s.main_dir.clone(), None), "it is empty");
+
+    run_git(&s.peer, &["push", "-q", origin.to_str().unwrap(), "main"]);
+    let pushed = run_git(&s.peer, &["rev-parse", "HEAD"]);
+    let (folder, unreached) = floor();
+    assert!(folder.starts_with(&s.copies), "{}", folder.display());
+    assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), pushed);
+    assert_eq!(unreached, None, "it has a branch");
+}
+
+#[test]
+fn after_the_first_commit_work_starts_from_it_while_the_origin_is_still_away() {
+    let s = fresh("away-first");
+    let origin = with_origin_to_come(&s);
+    let floor = floor_folder(&s.ctx(&SandboxRunner), &s.main_dir, &FloorId::mint(7));
+    assert_eq!(floor.unwrap().0, s.main_dir);
+    let first = commit_file(&s.main_dir, "a.txt", "one");
+    let unreached = Unreached {
+        remote: "origin".into(),
+        why: format!(
+            "fatal: '{}' does not appear to be a git repository",
+            origin.display()
+        ),
+        from: Known::Local("main".into()),
+    };
+    let expected = (first, Some(unreached));
+    assert_eq!(starts(&s, &|_| {}), [expected.clone(), expected]);
 }
 
 #[test]
