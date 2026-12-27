@@ -25,7 +25,7 @@ mod two_engines;
 mod upgrade;
 
 pub use apart::{Apart, Program};
-pub use by_hand::{by_hand, in_a_workspace};
+pub use by_hand::{by_hand, in_a_workspace, leaves_the_mode};
 pub use comes_back::comes_back;
 pub use guards::guards;
 pub use keeper::Keeper;

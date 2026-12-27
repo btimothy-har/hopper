@@ -97,8 +97,8 @@ rust=('crates/*.rs' 'agents/*.rs' ':!crates/host/rig/src/apart.rs' ':!crates/eng
 harmless='"(git|ps|lsof|id|kill|sleep|sh|/bin/sh)"'
 # This test's own program, and the engine that a test of an engine looked up.
 harmless+='|std::env::current_exe\(\)|program\(\)\.expect'
-# Cargo, to build Hopper, and the program that only holds an engine.
-harmless+='|env!\("CARGO(_BIN_EXE_hopper-hold)?"\)|std::env::var_os\("CARGO"\)'
+# Cargo, to build Hopper, and the two programs that only hold an engine or a terminal's mode.
+harmless+='|env!\("CARGO(_BIN_EXE_hopper-(hold|keys))?"\)|std::env::var_os\("CARGO"\)'
 # The engines' own `Command` only says what would be started. The two calls are of a test's stand-in with this name.
 says='\s*\{|, EngineError>|::new\((0, ""|code, stderr)\)'
 refuse_in_tests "$how, and nothing else with Command:" \
@@ -121,8 +121,8 @@ shells=(
 refuse_in_tests "Tests take a shell from Apart, as apart.command(\"/bin/sh\"), so that it has the test's environment:" \
   '\b(Command\s*::\s*new|SystemRunner\s*\.\s*run)\(\s*"(/bin/)?sh"' "${rust[@]}" "${shells[@]}"
 
-# The binary's path is for `Home` alone. The other three programs are no server.
-refuse_in_tests "$how, which know where the program is:" 'CARGO_BIN(?!_EXE_hopper-(hold|record|fake-engine)")' \
+# The binary's path is for `Home` alone. The other four programs are no server.
+refuse_in_tests "$how, which know where the program is:" 'CARGO_BIN(?!_EXE_hopper-(hold|record|keys|fake-engine)")' \
   "${rust[@]}" ':!crates/hopper/tests/binary/machine.rs'
 
 # Words about the core, and paths below a folder of its name.
