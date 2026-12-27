@@ -1,13 +1,14 @@
 # Testing
 
-How Hopper's tests run, what they need and what goes wrong. `AGENTS.md` lists the `make` targets.
+How Hopper's tests run, what they need and what goes wrong. `AGENTS.md` and the `Makefile` say what the `make` targets
+do. What is marked "seen once" was observed and has no line of code that makes it true: check it before you lean on it.
 
 ## Tests that skip themselves
 
-The check on a pull request and on main has Herdr's core on Linux and on macOS, and a login service in the jobs that run
-Rust's tests, and requires both there. It has no omp and no Claude Code, so the tests that need one skip themselves,
-unless a pin moved. Run those by hand. So do the tests on your own machine that need something it lacks. These settings
-turn a skip into a failure:
+The check on a pull request and on main has Herdr's core on Linux and on macOS. The jobs that run Rust's tests require
+it, and a login service. There is no omp and no Claude Code, so the tests that need one skip themselves, unless a pull
+request moved a pin. Run those by hand. So do the tests on your own machine that need something it lacks. These settings
+turn a skip into a failure, or run what is skipped without them:
 
 | Needs | Run |
 | --- | --- |
@@ -16,7 +17,7 @@ turn a skip into a failure:
 | omp | `HOPPER_REQUIRE_OMP=1 make test`, with the first one for the built server |
 | launchd, or systemd that runs for the user | `HOPPER_REQUIRE_SERVICE=1 make test`. On Linux it needs `XDG_RUNTIME_DIR` |
 | Herdr's core, in a browser | `HOPPER_TEST_CORE=$(which herdr-core) pnpm check:real` in `web` |
-| A machine that nobody sits at: the tests of a rig's port that listen on all addresses | Only CI, by its `CI`. Do not set it on your own machine, where the firewall would ask the person |
+| A machine that nobody sits at: the tests of a rig's port that listen on all addresses | CI and `make linux`, which set `CI`. Do not set it on your own machine, where the firewall would ask the person |
 
 ## What CI runs
 
@@ -24,7 +25,7 @@ turn a skip into a failure:
 
 | Job | On | Runs |
 | --- | --- | --- |
-| `linux-rust` | Linux | `make check-rust`: layout, the decisions, format, lint and all of Rust's tests. Then `make engines` when a pin moved, or when the workflow was started by hand |
+| `linux-rust` | Linux | `make check-rust`: layout, the decisions, format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
 | `linux-web` | Linux | `make check-web`: the web app, with its browser tests also against the built server, and the adapters |
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
 | `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
@@ -50,18 +51,16 @@ required, and the browser tests run with the core. It works from any working cop
 is copied in, with what is not committed yet. No folder of the Mac is shared into the container, so nothing in it
 reaches the real store, core or login service.
 
-It needs podman, with its machine running on a Mac (`podman machine init`, then `podman machine start`). It was not
-tried with Docker.
+It needs podman, with its machine running on a Mac (`podman machine init`, then `podman machine start`).
 
-- **Memory:** a run takes up to about 4 GB, and two side by side nearly all of a machine with 8 GB. On one with less,
-  or for more at once, give it more: `podman machine set --memory`, while it is stopped.
-- **Time:** on the Mac it was tried on, about two minutes, and two side by side two and a half each. The first run takes
-  about three, since it builds the image.
+- **Memory, seen once:** a run takes up to about 4 GB, and two side by side nearly all of a machine with 8 GB. On one
+  with less, or for more at once, give it more: `podman machine set --memory`, while it is stopped.
+- **Time, seen once:** on the Mac it was tried on, about two minutes, and two side by side two and a half each. The
+  first run takes about three, since it builds the image.
 - **Not covered:** x86-64, unless the machine is one, and macOS. The engines' tests with the real programs skip: the
   container has no omp and no Claude Code. Those are `make engines`.
 
-What stays on the disk is the same for every working copy, and `make linux-clean` removes it. The sizes are what was
-measured once:
+What stays on the disk is the same for every working copy, and `make linux-clean` removes it. The sizes were seen once:
 
 | Kept | Size | What it is |
 | --- | --- | --- |
@@ -125,12 +124,12 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **Another binary:** `HOPPER_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` in `web`.
 - **An upgrade between two releases on a clean machine:** put the test program of `hopper-omp` there, and set
   `HOPPER_TEST_BINARY` and `HOPPER_TEST_UPGRADE` to the two programs.
-- **An omp session takes about 0.7 GB.** On a machine that runs out, omp stands still and looks like a deadlock. With
-  8 GB, run the tests of `hopper-omp` with `-- --test-threads=2`.
-- **An omp installed with Nix can stand still at its start,** `omp --version` too. bun lists every folder above the
-  program, and `/nix/store` may have more than 100,000 entries. Many omps at once then wait for minutes, and most of the
-  tests fail with an empty terminal or `no terminal yet`. Put a copy of omp and bun outside `/nix` first on the `PATH`,
-  and make the copy writable (`chmod -R u+w`), or clear the store.
+- **An omp session takes about 0.7 GB,** seen once. On a machine that runs out, omp stands still and looks like a
+  deadlock. With 8 GB, run the tests of `hopper-omp` with `-- --test-threads=2`.
+- **Seen once: an omp installed with Nix can stand still at its start,** `omp --version` too. bun lists every folder
+  above the program, and `/nix/store` may have more than 100,000 entries. Many omps at once then wait for minutes, and
+  most of the tests fail with an empty terminal or `no terminal yet`. Put a copy of omp and bun outside `/nix` first on
+  the `PATH`, and make the copy writable (`chmod -R u+w`), or clear the store.
 - **Some host tests skip all or part of themselves as root,** because root ignores folder permissions. Run them as a
   normal user too.
 
@@ -148,8 +147,8 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **Notify after the commit, and read the feed from the table.** Events sent from memory could arrive the wrong way
   round.
 - **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into a
-  folder being removed. In a container without an init process, dead children linger and the stop takes its full grace
-  period. That is why that test sets a short one.
+  folder being removed. Seen once: in a container without an init process, dead children linger and the stop takes its
+  full grace period. The tests in `crates/host/src/run.rs` give a grace of their own.
 - **macOS's temporary folder is behind a link,** so paths that git reports can differ from the ones a test made. It is
   also long, and a socket's path may have 103 bytes.
 - **A plain `cargo update` moves every version.** Update one package at a time.
@@ -163,6 +162,7 @@ that are there already are left alone, also on the machine that runs the Hopper 
   turn, whoever starts it.
 - **Deleting a variable inside omp does not hide it from omp's shell,** which starts from the environment omp was given.
   Setting it to nothing does.
-- **Claude Code puts a post that joins a turn in a message of the role `system`,** with a frame around it, and keeps it
-  as an `attachment` in its file. A `queue-operation` there has the post too, before any agent read it.
-- **The text in a program's state report is base64.** Herdr's core drops the whole report when it is anything else.
+- **Claude Code writes the posts that wait into its conversation's file too,** before any agent read them. Only a `user`
+  or an `attachment` line says that a post is in the conversation (`agents/claude-code/adapter/hooks/adapter.ts`).
+- **The text in a program's state report is base64** (`agents/omp/adapter/adapter.ts`). Seen once: Herdr's core drops
+  the whole report when it is anything else.

@@ -16,8 +16,8 @@ release. Replace them by hand with the file's text before the draft is published
 
 ## What the installer does
 
-`scripts/install.sh` checks what it downloaded against `SHA256SUMS`, refuses a Mac with an Intel processor, and hands
-the rest to `hopper install` of the downloaded program.
+`scripts/install.sh` checks what it downloaded against `SHA256SUMS` and refuses a Mac with an Intel processor. Then the
+downloaded program installs itself, unless `hopper upgrade` ran the script and it is the version that is there already.
 
 ## Trying a release on clean machines
 
@@ -28,5 +28,5 @@ On a clean Mac and a clean x86-64 Linux machine, with only the binary, Herdr's c
 3. Upgrade to a test version while an agent works, and lose nothing.
 4. Uninstall, and leave only the data.
 
-This has not been done on such machines. 0.1.0 was installed in a clean Linux container on arm64, and an upgrade from
-release files while a ticket was worked on was tried there and on a Mac that was not clean.
+No record in the repository says that this was done on such machines. 0.1.0 was installed in a clean Linux container on
+arm64, and an upgrade from release files while a ticket was worked on was tried there and on a Mac that was not clean.
