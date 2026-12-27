@@ -67,10 +67,12 @@ test("a failure names its group, and the other tests still run", (t) => {
   const { status, stdout, stderr } = run(
     t,
     [["test", "a", "exit 1"], ["test", "b", "echo b ran"], ["lib", "c", "echo c ran"]],
-    { documentation: "exit 1" },
+    { documentation: 'echo "documentation: $*"; exit 1' },
   );
   assert.equal(status, 1);
   assert.match(stderr, /Tests failed in: documentation, rest\./);
+  // Without this, cargo leaves out the crates after the first that fails.
+  assert.match(stdout, /documentation: .*--no-fail-fast/);
   assert.match(stdout, /rest\| b ran/);
   assert.match(stdout, /units\| c ran/);
 });

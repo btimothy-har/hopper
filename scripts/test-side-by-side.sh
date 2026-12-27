@@ -14,7 +14,7 @@ failed=()
 all=(cargo test --locked --workspace --all-features)
 "${all[@]}" --no-run --message-format=json-render-diagnostics > "$notes/built.json"
 # Only cargo runs these, so they come first.
-"${all[@]}" --doc || failed+=(documentation)
+"${all[@]}" --no-fail-fast --doc || failed+=(documentation)
 
 jq -r 'select(.reason == "compiler-artifact" and .executable != null)
   | [.profile.test, .target.kind[0], .target.name, .manifest_path, .executable] | @tsv' \
