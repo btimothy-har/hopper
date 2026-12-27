@@ -26,5 +26,5 @@ mod worksite;
 pub use id::{AgentId, AttachmentId, FloorId, JobId, SessionId, TokenId};
 pub use people::{Actor, Caller, Holder};
 pub use refusal::{Refusal, RefusalKind};
-pub use text::printable_line;
+pub use text::{last_words, printable_line};
 pub use worksite::WorksiteKey;

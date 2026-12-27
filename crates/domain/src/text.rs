@@ -1,6 +1,9 @@
 //! Lengths are counted in code points after trimming, as the web app and the agents' tools count them.
 
-use crate::Refusal;
+use crate::{Refusal, hiding};
+
+/// The most of a server's line that a person is shown.
+const LAST_WORDS: usize = 500;
 
 /// One line of text from outside as a terminal or a message may show it. A tab becomes a space. Every other control
 /// character, and each mark that reorders text, becomes U+FFFD, so the line can neither break nor lie about itself.
@@ -17,6 +20,21 @@ pub fn printable_line(line: &str) -> String {
             c => c,
         })
         .collect()
+}
+
+/// Of what a server printed, the last thing that it said itself, as a person may read it: one printable line, its keys
+/// hidden, and cut where it is long. What it says itself begins with `hopper: `. Anything else may be anybody's words.
+pub fn last_words(printed: &str) -> Option<String> {
+    let said = |line: &str| {
+        let words = line.strip_prefix("hopper: ")?.trim();
+        (!words.is_empty()).then(|| words.to_owned())
+    };
+    // Hidden before it is cut, so that no half of a key is left.
+    let line = printable_line(&hiding::hide(&printed.lines().rev().find_map(said)?, &[]));
+    Some(match line.char_indices().nth(LAST_WORDS) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line,
+    })
 }
 
 /// Whether a character would break one line of text into two, or steer the terminal that prints it.
@@ -66,6 +84,38 @@ pub(crate) fn one_line(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn last_words_are_the_last_line_that_the_server_said_itself() {
+        let printed = "hopper: first\nhopper: the last one\nthread 'main' panicked\n  hopper: quoted\nhopper: \n";
+        assert_eq!(last_words(printed).as_deref(), Some("the last one"));
+        for nothing in [
+            "",
+            "this is no word of its own\n",
+            "hopper.service: Failed\n",
+        ] {
+            assert_eq!(last_words(nothing), None, "{nothing:?}");
+        }
+    }
+
+    #[test]
+    fn last_words_hide_keys_and_are_one_printable_line() {
+        // No real key. It is put together here, so that no scanner takes this file for a leak.
+        let key = format!("sk-{}", "Zq7".repeat(8));
+        let said = last_words(&format!("hopper: {key} is \u{1b}[31mrefused\r\u{202e}"));
+        assert_eq!(
+            said.as_deref(),
+            Some("[hidden] is \u{fffd}[31mrefused\u{fffd}\u{fffd}")
+        );
+    }
+
+    #[test]
+    fn last_words_are_cut_where_they_are_long() {
+        let whole = "é".repeat(LAST_WORDS);
+        assert_eq!(last_words(&format!("hopper: {whole}")), Some(whole.clone()));
+        let cut = last_words(&format!("hopper: {whole}more"));
+        assert_eq!(cut, Some(format!("{whole}…")));
+    }
 
     #[test]
     fn printable_lines_hold_no_control_or_reordering_characters() {
