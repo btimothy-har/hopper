@@ -10,3 +10,8 @@ mod support;
 mod contract {
     hopper_fake_engine::contract_tests!(crate::support::omp);
 }
+
+#[test]
+fn a_trial_that_fails_only_with_the_real_programs() {
+    assert!(std::env::var_os("HOPPER_REQUIRE_ALL").is_none());
+}

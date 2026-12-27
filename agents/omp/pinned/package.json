@@ -1,6 +1,6 @@
 {
   "name": "hopper-omp-pinned",
-  "description": "The omp that the tests use, and the bun that it runs on.",
+  "description": "The omp that the tests use and the bun that it runs on.",
   "private": true,
   "dependencies": {
     "@oh-my-pi/pi-coding-agent": "19.8.14",
