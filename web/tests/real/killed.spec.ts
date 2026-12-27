@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { CORE, withDescendants } from "./hopper";
+import { CORE, ownId, withDescendants } from "./hopper";
 
 function runs(pid: number): boolean {
   try {
@@ -19,6 +19,7 @@ function runs(pid: number): boolean {
  * and the signal. Of a group whose members have all ended but are not collected yet, macOS says `EPERM`.
  */
 function end(pid: number): void {
+  ownId(Math.abs(pid));
   try {
     process.kill(pid, "SIGKILL");
   } catch (why) {
@@ -67,8 +68,8 @@ test("a run that is killed leaves no process and no folder", async () => {
     expect(pids.filter(runs).length).toBeGreaterThanOrEqual(5);
 
     // Some end the process group, and others every descendant.
-    const descendants = await withDescendants([run.pid ?? 0]);
-    process.kill(-(run.pid ?? 0), "SIGKILL");
+    const descendants = await withDescendants([ownId(run.pid)]);
+    process.kill(-ownId(run.pid), "SIGKILL");
     kill(descendants);
     await ended;
     const left = () => ({ pids: pids.filter(runs), folders: own.folders.filter(existsSync) });
@@ -93,10 +94,10 @@ test("a run that is killed leaves no browser, not even one that would go on", as
   let pids: number[] = [];
   try {
     await expect.poll(() => existsSync(started), { timeout: 40_000 }).toBe(true);
-    pids = [Number(await readFile(started, "utf8"))];
+    pids = [ownId(Number(await readFile(started, "utf8")))];
     expect(pids.filter(runs)).toEqual(pids);
 
-    process.kill(-(run.pid ?? 0), "SIGKILL");
+    process.kill(-ownId(run.pid), "SIGKILL");
     await expect.poll(() => pids.filter(runs), { timeout: 15_000 }).toEqual([]);
   } finally {
     endRun(run);
