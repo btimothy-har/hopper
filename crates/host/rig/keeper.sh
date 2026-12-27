@@ -7,6 +7,9 @@
 # CORE is the program that keeps terminals, or empty for a test without one. It is started and stopped in this
 # script's environment. All the FOLDERs are the test's. Those before `--` are removed at the end.
 #
+# A test without a CORE may start one all the same. It is stopped too, when what holds its terminals has its socket in
+# the folders that are removed. Its program is the one that holds them, and it is handed the path of its socket there.
+#
 # It says `ready`, and then reads what the test says, a line each:
 #
 #   server PID   this server of the test runs now
@@ -58,6 +61,24 @@ stop() {
   return 1
 }
 
+# Looks for a core in the FOLDERs that this script was not told of, and sets `found` to its program and `socket` to the
+# path of its socket. Both folder and sockets are where they seem to be, not led elsewhere by a link, and somebody holds
+# its terminals. Without all that, `found` is empty.
+untold() {
+  found=
+  folder=$XDG_RUNTIME_DIR/herdr-core
+  socket=$folder/$HC_SESSION.sock
+  inside "$folder" "$@" && [ ! -L "$socket" ] || return
+  for held_on in "$folder/$HC_SESSION".holder.*.sock; do
+    [ -e "$held_on" ] && [ ! -L "$held_on" ] || continue
+    found=$(ps -axww -o command= | while IFS= read -r line; do
+      case $line in (*" hold --socket $held_on") printf '%s\n' "${line%" hold --socket $held_on"}" ;; esac
+    done | head -n 1)
+    [ ! -x "$found" ] || return 0
+    found=
+  done
+}
+
 finish() {
   # First the server, which would start a core that is gone. Its number may be another program's by now.
   if [ -n "$server" ]; then
@@ -78,6 +99,14 @@ finish() {
     "$HOPPER_HOME/bin/hopper" uninstall --stop-agents >/dev/null
   fi
   stopped=stopped
+  if [ -z "$core" ]; then
+    untold "$@"
+    if [ -n "$found" ]; then
+      core=$found
+      # This is the socket that it speaks to, whatever a config or a default would say.
+      export HC_SOCKET="$socket"
+    fi
+  fi
   if [ -n "$core" ]; then
     stop || stopped=
   fi

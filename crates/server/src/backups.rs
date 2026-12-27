@@ -119,11 +119,12 @@ pub(crate) async fn keep_up(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hopper_host::PrivateFolder;
 
     #[test]
     fn there_is_one_backup_a_day_and_the_oldest_go() {
-        let folder = std::env::temp_dir().join(format!("hopper-daily-{}", std::process::id()));
-        std::fs::create_dir(&folder).expect("make a folder");
+        let temporary = PrivateFolder::new().expect("make a folder");
+        let folder = temporary.path().to_owned();
         let store = Store::open(&folder.join("hopper.db")).expect("open");
         let backups = folder.join("backups");
         let days = || -> Vec<String> { kept(&backups).into_iter().map(|k| k.day).collect() };
@@ -145,6 +146,5 @@ mod tests {
         std::fs::create_dir(backups.join("1970-01-05.db.part")).expect("block");
         assert!(back_up(&store, &backups, 1, 4 * DAY).is_err());
         assert_eq!(days().len(), 3);
-        std::fs::remove_dir_all(&folder).expect("clean up");
     }
 }
