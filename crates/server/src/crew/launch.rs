@@ -49,7 +49,7 @@ impl Crew {
             Some(last) => last.engine.clone(),
             None => self.machine.engine_for(&record.worksite, work),
         };
-        let ready = self.machine.engine(&engine)?.check()?;
+        let ready = self.machine.engine_afresh(&engine)?.check()?;
         let runs = match record.level {
             Some(level) => Runs::Job(level),
             None => Runs::Foreman,

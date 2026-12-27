@@ -49,8 +49,11 @@ pub(crate) trait Machine: Send + Sync {
     fn engine_for(&self, worksite: &WorksiteKey, work: Work) -> String;
     /// What is set about a model on an engine, for work in a worksite.
     fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice;
-    /// An engine by its name. Whether it is installed is another question, and reading a transcript does not need it.
+    /// An engine by its name, to ask about it or to read a transcript. Whether it is installed is another question.
     fn engine(&self, name: &str) -> Result<Ready, String>;
+    /// The same in the environment that the person's shell sets up now. Whatever runs the engine asks
+    /// for it: the start of an agent, a check and a summary.
+    fn engine_afresh(&self, name: &str) -> Result<Ready, String>;
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
     fn make_copy(&self, worksite: &WorksiteKey) -> Result<CopyRecord, String>;
@@ -123,7 +126,7 @@ pub(crate) trait Machine: Send + Sync {
 pub(crate) struct RealMachine {
     terminals: Terminals,
     engines: Engines,
-    /// What the person's login shell sets, once it has said so.
+    /// What the person's login shell said last, for whatever runs no engine. A shell takes seconds to ask.
     env: Mutex<Option<Vec<(String, String)>>>,
     unpacked: PathBuf,
     copies: PathBuf,
@@ -203,15 +206,23 @@ fn time(ms: i64) -> SystemTime {
 }
 
 impl RealMachine {
-    /// Asks the shell once. An answer that did not come is asked for again the next time.
+    fn ask_shell() -> Result<Vec<(String, String)>, String> {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
+        shell::environment(&SystemRunner, &shell)
+    }
+
+    fn make(&self, name: &str, env: Vec<(String, String)>) -> Result<Ready, String> {
+        let engine = self.engines.make(name, &env)?;
+        Ok(Ready { engine, env })
+    }
+
+    /// What the shell said last. An answer that did not come is asked for again the next time.
     fn env(&self) -> Result<Vec<(String, String)>, String> {
         let mut known = self.env.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(env) = known.as_ref() {
             return Ok(env.clone());
         }
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
-        let env = shell::environment(&SystemRunner, &shell)?;
-        Ok(known.insert(env).clone())
+        Ok(known.insert(Self::ask_shell()?).clone())
     }
 
     /// By the name that [`Machine::repository`] gave it. A folder that is not there now may be on a disk that is not
@@ -253,9 +264,14 @@ impl Machine for RealMachine {
     }
 
     fn engine(&self, name: &str) -> Result<Ready, String> {
-        let env = self.env()?;
-        let engine = self.engines.make(name, &env)?;
-        Ok(Ready { engine, env })
+        self.make(name, self.env()?)
+    }
+
+    fn engine_afresh(&self, name: &str) -> Result<Ready, String> {
+        // Not under the lock, so that agents that start together do not wait for each other's shells.
+        let env = Self::ask_shell()?;
+        *self.env.lock().unwrap_or_else(PoisonError::into_inner) = Some(env.clone());
+        self.make(name, env)
     }
 
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String> {

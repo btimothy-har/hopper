@@ -149,7 +149,7 @@ impl Crew {
         let path = Path::new(&due.copy.path);
         let worksite = &due.blueprint.worksite;
         let name = self.machine.engine_for(worksite, Work::Checker);
-        let engine = self.machine.engine(&name)?.check()?.engine;
+        let engine = self.machine.engine_afresh(&name)?.check()?.engine;
         let models = self.models(worksite, (&name, engine.as_ref()), Runs::Checker)?;
         let once = Once {
             prompt: message(&due.blueprint, (from, files)),

@@ -6,6 +6,12 @@ export { expect, type Page } from "@playwright/test";
 const signIn = (context: BrowserContext, server: StandIn) =>
   context.addCookies([{ name: "hopper_session", value: server.newSession(), url: server.url }]);
 
+/**
+ * The app takes the machine's own font, and Linux's is wider than a Mac's. What is about room is tried with
+ * a wide one, so that it holds on both: Verdana and DejaVu Sans are about as wide as each other.
+ */
+export const WIDE_FONT = 'body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }';
+
 /** What keeps to the width it is given. Longer things in it wrap, or scroll by themselves. */
 const FRAMES = [
   ".view",

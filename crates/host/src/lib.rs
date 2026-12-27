@@ -4,6 +4,7 @@
 //! touches the machine stays behind one small boundary.
 
 pub mod git;
+mod handover;
 pub mod hold;
 mod private;
 mod random;
