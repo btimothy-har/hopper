@@ -12,6 +12,7 @@ import {
   type Area,
   type Chosen,
   engineOf,
+  fallbackOf,
   inWords,
   isSet,
   lookUp,
@@ -67,11 +68,19 @@ export function AreaFields({
 
   /** What holds once a picker is empty, and where that comes from. */
   const inherited = (role: Role, field: keyof ModelChoice, part: Part | undefined) => {
-    const next = role === "summary" ? lookUp(set, worksite, name, "foreman") : UNSET;
+    const other = fallbackOf(role);
+    const next = other ? lookUp(set, worksite, name, other) : UNSET;
     const value = (worksite ? all[role][field] : null) ?? next[field];
     const word = field === "model" ? inWords(engine, { ...UNSET, model: value }) : (value ?? "");
     if (worksite && all[role][field] !== null) {
       return { word, from: name === everywhere ? "As everywhere" : `As set for ${name}` };
+    }
+    // A level says whose it takes also when that is nothing but what the engine is set to. A picker may cut its words,
+    // so the line under it names what that is.
+    if (other === "job_default") {
+      const from = "Same as Default";
+      const under = `${from}: ${word || `as set in ${name}`}`;
+      return { word: word || `As set in ${name}`, from, under };
     }
     return { word, from: part?.same ?? `As set in ${name}` };
   };
@@ -82,7 +91,7 @@ export function AreaFields({
     { part, label }: { part?: Part | undefined; label?: string },
   ) => {
     const value = mine[role][field];
-    const { word, from } = inherited(role, field, part);
+    const { word, from, under } = inherited(role, field, part);
     const works = lookUp(set, worksite, name, role).model;
     const known = offers?.models ?? [];
     const efforts = known.find((one) => one.name === works)?.efforts ?? offers?.efforts ?? [];
@@ -115,10 +124,11 @@ export function AreaFields({
             ))
           )}
         </select>
-        {/* A phone cuts the words in the picker. A screen reader has them from there. */}
+        {/* In sight on a phone, which cuts the words in the picker, and on every screen for a level that takes Default's.
+            A screen reader has them from the picker. */}
         {!value && (worksite || word) && (
-          <span class="field-hint area-from" aria-hidden="true">
-            {from}
+          <span class={`field-hint area-from${under ? " area-usual" : ""}`} aria-hidden="true">
+            {under ?? from}
           </span>
         )}
       </>
@@ -143,7 +153,6 @@ export function AreaFields({
   const isNamed = set.engines[area.name] !== null;
   const noEngine = worksite ? `As everywhere: ${everywhere}` : isNamed ? `Not set: ${first}` : null;
   const hasLevels = area.rows.length > 1;
-  const isBare = area.rows.some(({ role }) => !lookUp(set, worksite, name, role).model);
   const parts = partsOf(set, worksite, area, first);
   const isOpen = ({ role }: Part) => isSet(mine[role]) || opened.includes(role);
   const closed = parts.filter((part) => !isOpen(part));
@@ -176,9 +185,6 @@ export function AreaFields({
             </Fragment>
           ))}
         </div>
-      )}
-      {hasLevels && isBare && (
-        <p class="quiet">A level without a model uses the one that {name} is set to.</p>
       )}
       {engine?.problem && <p class="failure">Not ready: {engine.problem}</p>}
       {offers?.models_problem && <p class="failure">{offers.models_problem}</p>}

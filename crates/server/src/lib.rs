@@ -106,25 +106,6 @@ fn random() -> u64 {
     u64::from_ne_bytes(bytes)
 }
 
-/// Until 0.1.0 a job of level high or low took what was set for the default one. Settings from then get that copied once,
-/// so that no job changes its model. The file comes first: a crash in between only looks at filled levels again.
-fn keep_job_levels(store: &Store, file: &settings::SettingsFile) -> Result<(), String> {
-    if !store.job_levels_due().map_err(|e| e.to_string())? {
-        return Ok(());
-    }
-    let copied = file.fill_job_levels().map_err(|why| {
-        format!(
-            "{why}. Each level of a Job now has a model of its own, so what is set for job_default has to be copied to \
-             job_high and job_low once. Let Hopper write that file, or set them there yourself, and start it again"
-        )
-    })?;
-    store.job_levels_done(now()).map_err(|e| e.to_string())?;
-    if copied {
-        println!("hopper: copied the model of job_default to the levels of a Job that had none");
-    }
-    Ok(())
-}
-
 /// Serves until `stop` is done. Says on standard output where it can be reached.
 pub async fn serve(
     folders: &Folders,
@@ -149,7 +130,6 @@ pub async fn serve(
     store
         .set_key(&token, now())
         .map_err(|e| format!("keep the key: {e}"))?;
-    keep_job_levels(&store, &file)?;
 
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, settings.port));
     let listener = TcpListener::bind(address).await.map_err(|e| {
