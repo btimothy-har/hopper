@@ -52,7 +52,7 @@ hopper open    # or work with it in the terminal
 
 - [Architecture](references/architecture.md): the design
 - [Decisions](references/decisions/README.md): why it works the way it does
-- [Working on Hopper](AGENTS.md): layout, checks and glossary
+- [Working on Hopper](AGENTS.md): layout, boundaries and how the code is written
 
 ## Licence
 
