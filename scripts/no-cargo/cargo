@@ -1,0 +1,5 @@
+#!/bin/sh
+# The only cargo there is while scripts/test-side-by-side.sh runs the tests.
+echo "cargo does not run beside tests: it takes built programs away from them for a moment. All is built already, and" \
+  "crates/host/rig/src/built.rs knows where (cargo $*)" >&2
+exit 1
