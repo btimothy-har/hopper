@@ -122,10 +122,11 @@ there already are left alone, also on the machine that runs the Hopper you work 
   that is put together from parts, or in a function of the product.
 - **What leads out is refused.** A home, a folder for state or a socket outside of the test's folders stops the test
   before a program starts, and so do settings that name no port, since a server would then take 7430.
-- **The end of a test.** `crates/host/rig/keeper.sh` stops the core when a test ends, also when it is killed. It refuses
-  an environment that is not the test's own as well. A core that the test did not tell of is stopped too, if its
-  socket is in the test's folders. On Linux a test with the login service shares the person's
-  folder for sockets, and there the keeper leaves such a core.
+- **The end of a test.** `crates/host/rig/keeper.sh` stops the core when a test ends, also when it is killed, and waits
+  until its process is over: a core answers that it stopped a moment before that. It refuses an environment that is not
+  the test's own as well. A core that the test did not tell of is stopped too, if its socket is in the test's folders.
+  On Linux a test with the login service shares the person's folder for sockets, and there the keeper leaves such a
+  core.
 - **No core at all.** The binary's tests, and the web app's without a core, have only git and `/usr/bin:/bin` on the
   `PATH`. In the web app's, that holds for a login shell too. The binary's install tests have the keeper with no core:
   also when such a test is killed, it uninstalls what was installed and removes the folder.
