@@ -86,6 +86,7 @@ the engine's own folder, and outside that folder only the crate's name says whic
 | `models` | The models the person can use, for the settings page |
 | `files` | The files its sessions read |
 | `command` | The program, settings and files that start or resume a session. Herdr runs it |
+| `subagents_branch` | Which worktrees in an agent's folder are its subagents', and the branch made for each. The server saves what is in them when the agent closes |
 | `transcript` | Entries in Hopper's own format, for the session view |
 | `run_once` | A prompt and a JSON schema, for a check or either summary of a channel. Answers with a result that fits, or an error |
 

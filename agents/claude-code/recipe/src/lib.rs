@@ -354,6 +354,13 @@ impl Engine for Recipe {
         })
     }
 
+    /// The adapter makes them there. A subagent's own subagent has its copy inside the other's.
+    fn subagents_branch(&self, inside: &Path) -> Option<String> {
+        let name = inside.file_name()?.to_str()?;
+        let is_its = name.starts_with("agent-") && inside.parent()?.ends_with(".claude/worktrees");
+        is_its.then(|| format!("worktree-{name}"))
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         transcript::read(Path::new(&conversation.0), from)
     }

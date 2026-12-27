@@ -373,6 +373,75 @@ fn only_a_copy_whose_work_cannot_be_committed_stays_and_the_agent_is_told_where(
     assert!(!branches.contains(&branch_of(unchanged)), "{branches}");
 }
 
+/// No start follows a Close, so the server saves it.
+#[test]
+fn what_a_subagent_had_not_committed_when_its_job_was_closed_waits_on_a_branch() {
+    let Some((rig, _model)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    for (name, stops_first) in [("avocet", false), ("bittern", true)] {
+        let job = server.open_job(&rig.repository, name);
+        job.reaches(&["idle", "done"]);
+        let folder = job.folder();
+        let file = rig.folder.join(name);
+        let half = format!("echo half > {name}.txt; {}", lasting(300, &file));
+        let steps = [subagent(&half), Step::Wait(300_000)];
+        job.tell(&Script::then_say(steps, "Never said."));
+        pid_in(&file);
+        let branch = branch_of(&copies(&job)[0]);
+        if stops_first {
+            job.act("/stop");
+        }
+        let closed = job.act("/close");
+        assert_eq!(closed["state"], "closed", "{closed}");
+        assert!(!folder.exists(), "{closed}");
+        let saved = rig.git(&rig.repository, &["show", &format!("{branch}:{name}.txt")]);
+        assert_eq!(saved.trim(), "half");
+        let words = format!("; what a subagent had not finished is on the branch {branch}");
+        assert!(closed.to_string().contains(&words), "{closed}");
+    }
+}
+
+#[test]
+fn a_closed_job_keeps_only_the_copy_that_cannot_be_saved() {
+    let Some((rig, _model)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    let [half, idle] = ["half", "idle"].map(|name| rig.folder.join(name));
+    let steps = [
+        subagent(&format!("echo half > half.txt; {}", lasting(300, &half))),
+        subagent(&lasting(300, &idle)),
+        Step::Wait(300_000),
+    ];
+    job.tell(&Script::then_say(steps, "Never said."));
+    pid_in(&half);
+    pid_in(&idle);
+    job.act("/stop");
+    let there = copies(&job);
+    let (with_work, idle): (Vec<_>, Vec<_>) = there
+        .iter()
+        .partition(|copy| copy.join("half.txt").exists());
+    let ([with_work], [idle]) = (&with_work[..], &idle[..]) else {
+        panic!("{there:?}");
+    };
+    std::fs::write(lock_of(&rig, with_work), "").expect("a lock");
+
+    let closed = job.act("/close");
+
+    assert_eq!(closed["state"], "closed", "{closed}");
+    let at = format!("at {}, and could not be saved", with_work.display());
+    assert!(closed.to_string().contains(&at), "{closed}");
+    assert!(!closed.to_string().contains("not finished"), "{closed}");
+    assert!(with_work.join("half.txt").exists());
+    assert!(!idle.exists());
+}
+
 /// Its copy lies inside the copy of the one that started it. The agent has rewritten the commit that both began at.
 #[test]
 fn what_a_subagent_of_a_subagent_had_not_committed_is_kept_too() {

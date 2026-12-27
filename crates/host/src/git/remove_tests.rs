@@ -540,7 +540,7 @@ fn a_copy_with_a_read_only_folder_is_removed_and_no_link_is_followed() {
     symlink(&outside, folders[1].join("out.link")).unwrap();
     folders.iter().for_each(|folder| set_mode(folder, 0o500));
 
-    let (done, _) = close_copy(&ctx, &repository, &copy, &|_| true);
+    let (done, _) = close_copy(&ctx, &repository, &copy, &|_| true, &|_| None);
 
     let seen = (mode_of(&outside), fs::read(outside.join("kept.txt")).ok());
     set_mode(&outside, 0o700);
