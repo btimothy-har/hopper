@@ -8,11 +8,9 @@ import { Empty, Page } from "../ui/Shell";
 import type { Ticket, TicketLabel, TicketNumber, Worksite, WorksiteKey } from "../wire";
 import { STATES } from "../words";
 import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
-import { Columns } from "./Columns";
+import { Columns, ticketKey } from "./Columns";
 import { TicketBeside } from "./Ticket";
 import { AddWorksite } from "./worksites";
-
-const ticketKey = (worksite: WorksiteKey, number: TicketNumber) => `${number} ${worksite}`;
 
 /** The board, with the open ticket beside it. A phone shows one of the two. */
 export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket | null }) {
@@ -77,11 +75,20 @@ function Tickets({
   const { worksite, labels, under, closed } = board;
   // Named in full only when closed ones are wanted: the server leaves them out by itself.
   const answer = useQuery(queries.tickets({ worksite, ...(closed && { states: STATES }) }));
+  const talk = useQuery(queries.conversations()).data?.conversations ?? [];
 
   const held = answer.data?.tickets ?? [];
   const byKey = new Map(held.map((one) => [ticketKey(one.worksite, one.number), one]));
   const parentOf = ({ worksite, parent }: Ticket) =>
     parent === null ? undefined : byKey.get(ticketKey(worksite, parent));
+  // A dot, with no number, for a ticket that has something unread from agents, and for the parent of one that has. The
+  // conversations hold every such ticket, closed ones too, and each says its parent: no other ticket is asked for.
+  const dots = new Set<string>();
+  for (const line of talk) {
+    if (line.kind !== "ticket" || line.unread === 0) continue;
+    dots.add(ticketKey(line.worksite, line.number));
+    if (line.parent !== null) dots.add(ticketKey(line.worksite, line.parent));
+  }
   // A ticket under another is on that one's own board. A filter looks for it wherever it is, and one whose parent is
   // not here has no other place to be.
   const searches = labels.length > 0;
@@ -104,7 +111,12 @@ function Tickets({
             <Columns
               states={STATES.filter((state) => closed || state !== "closed")}
               tickets={tickets.filter(fits)}
-              facts={{ board, open, inEvery: worksite === null && worksites.length > 1 }}
+              facts={{
+                board,
+                open,
+                inEvery: worksite === null && worksites.length > 1,
+                dots,
+              }}
             />
           </>
         )}

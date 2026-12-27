@@ -1,7 +1,10 @@
 use crate::port::Port;
 use crate::{Binary, Rig, until};
 use std::net::{Ipv4Addr, TcpListener};
+use std::os::fd::OwnedFd;
+use std::process::Command;
 use std::sync::{Arc, Barrier};
+use std::time::Duration;
 
 /// Below this are all the ports of the rigs, and their claims.
 const END: u16 = 30_000;
@@ -77,6 +80,42 @@ fn a_number_that_a_program_holds_on_all_addresses_is_passed_over() {
         let first = Port::claim().number();
         let _other = take(Ipv4Addr::UNSPECIFIED, first + held);
         assert_ne!(Port::claim_from(first).number(), first);
+    }
+}
+
+/// As when another thread starts a program at the very moment a claim listens, which macOS then hands a copy. Here the
+/// program is given one, at each of the times that the claim listens on the port for the server.
+#[test]
+fn a_port_that_a_program_got_a_copy_of_is_not_handed_out() {
+    for nth in 1..=2 {
+        let start = Port::claim().number();
+        let mut listened = 0;
+        let mut program = None;
+        let claim = Port::claim_seen(start, &mut |listener| {
+            if listener.local_addr().expect("its address").port() != start {
+                return;
+            }
+            listened += 1;
+            if listened == nth {
+                let copy = OwnedFd::from(listener.try_clone().expect("a copy"));
+                let mut holds = Command::new("sleep");
+                program = Some(holds.arg("60").stdin(copy).spawn().expect("start sleep"));
+            }
+        });
+        // Looked at before the program is ended, which lets the copy go.
+        let is_free = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            listen(claim.number()).is_ok()
+        });
+        if let Some(mut program) = program {
+            program.kill().expect("kill");
+            program.wait().expect("wait");
+        }
+        assert!(
+            is_free,
+            "a program that got a copy the {nth}. time holds {}",
+            claim.number()
+        );
     }
 }
 
