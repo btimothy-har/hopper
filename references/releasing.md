@@ -6,13 +6,33 @@ What the tag starts, and how to build the same files without publishing, is unde
 
 ## The notes
 
-The notes of a release are in `docs/releases/<version>.md`, from 0.2.0 on. They open with what the release does and
-whether anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`,
-`[changed]`, `[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check
-it.
+The notes of a release are in `docs/releases/<version>.md`, from 0.2.0 on. Write them in the pull request that the
+owner says yes to: the file, as it is, is the notes of the draft. They open with what the release does and whether
+anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
+`[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check it.
 
-`.github/workflows/release.yml` does not read that file: the notes of its draft say only how to install and check the
-release. Replace them by hand with the file's text before the draft is published.
+Copy that last section from here. Nothing in it changes with the version.
+
+````markdown
+## Install or upgrade
+
+Install it, or bring yours up to date with `hopper upgrade`. Both check the download first:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/btimothy-har/hopper/main/scripts/install.sh | sh
+```
+
+To check a file that you downloaded yourself:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing
+gh attestation verify hopper-macos-aarch64.tar.gz --repo btimothy-har/hopper
+```
+````
+
+`node scripts/release-notes.mjs <version>` prints the notes that a draft would get, and fails when the file is missing
+or has no heading "## Install or upgrade". The workflow runs it before it builds anything, on a tag and when started by
+hand, for the version in `Cargo.toml`. So a new version there needs its notes before either.
 
 ## What the installer does
 
