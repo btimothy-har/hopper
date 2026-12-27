@@ -1,6 +1,6 @@
 # Testing
 
-How Hopper's tests run, what they need and what goes wrong. `AGENTS.md` and the `Makefile` say what the `make` targets
+How Hopper's tests run, what they need and what goes wrong. The comments in the `Makefile` say what the `make` targets
 do. What is marked "seen once" was observed and has no line of code that makes it true: check it before you lean on it.
 
 ## Tests that skip themselves
