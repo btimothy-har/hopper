@@ -242,6 +242,42 @@ fn a_step_is_handed_in_by_its_number() {
 }
 
 #[test]
+fn a_step_is_not_handed_in_while_a_change_waits_and_answers_with_its_own_hold() {
+    let folder = Folder::new();
+    let store = folder.open();
+    let ticket = start(&store);
+    let filed = file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
+    let hand_in = || store.end_blueprint_step(&operator(1), (1, "did it"), "t", 40);
+    let change = Change {
+        reason: "other".into(),
+        criteria: Some(vec!["else".into()]),
+        ..Change::default()
+    };
+    let asked = store.change_blueprint(&operator(1), &change, 35);
+    let asked = asked.expect("held for the change");
+    let Err(StoreError::Refused(refusal)) = hand_in() else {
+        panic!("handed in while a change waits");
+    };
+    assert!(refusal.message.contains("held"), "{}", refusal.message);
+    assert_eq!(store.blueprint(&Human, filed.id), Ok(asked.clone()));
+
+    let refuse = ActOnBlueprint::Refuse {
+        hold: hold(&asked),
+        text: "no".into(),
+    };
+    let refused = store.act_on_blueprint(&Human, filed.id, &refuse, "t", 36);
+    refused.expect("goes on");
+    let checking = hand_in().expect("handed in").blueprint;
+    let failed = Outcome::Failed("it took too long".into());
+    let held = store.blueprint_checked(checking.id, 2, (&failed, &[]), "t", 50);
+    let held = held.expect("takes it").expect("due");
+    let again = hand_in().expect("an answer");
+    assert_eq!((&again.blueprint, again.is_new), (&held, false));
+    let words = came_of(&again.blueprint.blueprint, 1).expect("words");
+    assert!(words.starts_with("Step 1 did not pass: "), "{words}");
+}
+
+#[test]
 fn a_job_has_one_open_blueprint_and_its_tickets_wait_for_it() {
     let folder = Folder::new();
     let store = folder.open();

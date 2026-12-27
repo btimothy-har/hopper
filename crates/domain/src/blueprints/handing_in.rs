@@ -1,7 +1,7 @@
 //! An operator hands in a step by its number, as often as it likes. A call may come again because its answer was lost,
 //! and then it must neither have the step checked twice nor hand in the next one.
 
-use super::{Blueprint, Ended, Files, Stage, end_step};
+use super::{Blueprint, Ended, Files, Reason, Stage, end_step};
 use crate::Refusal;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +35,11 @@ pub fn hand_in(
         _ if step != open => Err(Refusal::conflict(format!(
             "Step {open} is open, not step {step}."
         ))),
+        // Asked for while the step was worked on, so nothing was handed in that an answer could be about.
+        Stage::Held {
+            because: Reason::ChangeAsked { .. },
+            ..
+        } => end_step(blueprint, result, files).map(HandedIn::Now),
         Stage::Checking { .. } | Stage::Held { .. } => Ok(HandedIn::Before),
         _ => end_step(blueprint, result, files).map(HandedIn::Now),
     }
@@ -58,11 +63,13 @@ pub fn came_of(blueprint: &Blueprint, step: usize) -> Option<String> {
             String::new()
         }
         (None, Stage::Checking { .. }) => return None,
-        (None, Stage::Held { .. }) => {
-            return Some(format!(
-                "Step {step} did not pass: the blueprint is held until your Foreman answers. It was told, so do not \
-                 ask it as well. End your turn: the answer starts the next one."
-            ));
+        (None, Stage::Held { because, .. }) => {
+            let held = "blueprint is held until your Foreman answers. It was told, so do not ask it as well. End \
+                        your turn: the answer starts the next one.";
+            return Some(match because {
+                Reason::ChangeAsked { .. } => format!("The {held}"),
+                _ => format!("Step {step} did not pass: the {held}"),
+            });
         }
         (None, Stage::Working) => {
             return Some(format!(
