@@ -1,5 +1,7 @@
+import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { createServer, type Server } from "node:net";
+import { connect, createServer, type Server } from "node:net";
+import { setTimeout } from "node:timers/promises";
 import { expect, test } from "@playwright/test";
 import { Hopper } from "./hopper";
 import { claimPort } from "./port";
@@ -9,7 +11,8 @@ const END = 30_000;
 
 /** Fails where somebody else listens. */
 async function listen(port: number, address = "127.0.0.1"): Promise<Server> {
-  const server = createServer();
+  // It hangs up on whoever calls, so that `close` does not wait for a program that looks at every port.
+  const server = createServer((call) => call.destroy());
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
     server.listen(port, address, done);
@@ -71,6 +74,18 @@ test("a number that a program holds on all addresses is passed over", async () =
       await close(other);
     }
   }
+});
+
+test("a claim is released also while somebody is connected to it", async () => {
+  // As a program that looks at every port which opens: it connects, and waits for an answer that never comes.
+  const claim = await claimPort();
+  const caller = connect(claim.number + 1, "127.0.0.1");
+  caller.on("error", () => {});
+  await once(caller, "connect");
+  // The listener takes the call a moment after the caller is through.
+  await setTimeout(100);
+  await claim.release();
+  caller.destroy();
 });
 
 test("a Hopper's port is its own while no server listens on it", async () => {
