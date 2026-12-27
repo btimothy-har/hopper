@@ -242,6 +242,27 @@ fn without_a_remote_a_branch_of_another_name_has_to_be_renamed() {
     assert_eq!(helped(&s, &[rename]), "refs/heads/main");
 }
 
+/// git lists an origin that a person has settings for in every repository, also where there is none.
+#[test]
+fn settings_for_an_origin_that_is_not_there_make_no_remote() {
+    let s = Scratch::new("settings");
+    run_git(&s.main_dir, &["remote", "remove", "origin"]);
+    run_git(&s.main_dir, &["branch", "-m", "main", "trunk"]);
+    let with_settings = Intercept::new(|program, args, options| {
+        let mut env = options.env.to_vec();
+        env.push(("GIT_CONFIG_COUNT", "1".into()));
+        env.push(("GIT_CONFIG_KEY_0", "remote.origin.prune".into()));
+        env.push(("GIT_CONFIG_VALUE_0", "true".into()));
+        let options = RunOptions {
+            env: &env,
+            ..*options
+        };
+        Some(SandboxRunner.run(program, args, options))
+    });
+    let why = s.make(&with_settings, &s.main_dir).unwrap_err().message;
+    assert!(why.contains("without a remote"), "{why}");
+}
+
 #[test]
 fn a_remote_that_is_not_called_origin_has_to_be_renamed() {
     let s = Scratch::new("upstream");
@@ -279,10 +300,10 @@ fn an_origin_without_a_default_branch_has_to_be_told_which_one_it_is() {
     assert_eq!(
         refusal(&s),
         "the origin of REPO has branches but does not say which is its default. Choose the one that work starts from \
-         with `git fetch origin && git remote set-head origin BRANCH`, then try again"
+         with `git fetch origin BRANCH:refs/remotes/origin/BRANCH && git remote set-head origin BRANCH`, then try again"
     );
     let commands: [&[&str]; 2] = [
-        &["fetch", "-q", "origin"],
+        &["fetch", "-q", "origin", "trunk:refs/remotes/origin/trunk"],
         &["remote", "set-head", "origin", "trunk"],
     ];
     assert_eq!(helped(&s, &commands), "refs/remotes/origin/trunk");
@@ -294,10 +315,13 @@ fn an_origin_that_lost_its_default_branch_is_not_taken_for_one_that_cannot_be_re
     let s = Scratch::new("lost-default");
     run_git(&s.peer, &["push", "-q", "origin", "main:trunk"]);
     run_git(&s.origin, &["branch", "-D", "main"]);
+    // As in a clone of a single branch, where a plain fetch asks for the one that is gone.
+    let only = "+refs/heads/main:refs/remotes/origin/main";
+    run_git(&s.main_dir, &["config", "remote.origin.fetch", only]);
     let why = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
     assert!(why.contains(" does not say which is its default."), "{why}");
     let commands: [&[&str]; 2] = [
-        &["fetch", "-q", "origin"],
+        &["fetch", "-q", "origin", "trunk:refs/remotes/origin/trunk"],
         &["remote", "set-head", "origin", "trunk"],
     ];
     assert_eq!(helped(&s, &commands), "refs/remotes/origin/trunk");
@@ -310,6 +334,22 @@ fn an_origin_that_was_made_anew_needs_a_push() {
     let why = s.make(&SandboxRunner, &s.main_dir).unwrap_err().message;
     assert!(why.starts_with("nothing was pushed to the origin"), "{why}");
     let push: &[&str] = &["push", "-q", "origin", "main"];
+    assert_eq!(helped(&s, &[push]), "refs/remotes/origin/main");
+}
+
+#[test]
+fn commits_on_no_branch_can_be_pushed_to_an_empty_origin() {
+    let s = fresh("unpushed-no-branch");
+    with_empty_origin(&s);
+    commit_file(&s.main_dir, "a.txt", "one");
+    run_git(&s.main_dir, &["switch", "-q", "--detach"]);
+    run_git(&s.main_dir, &["branch", "-D", "main"]);
+    assert_eq!(
+        refusal(&s),
+        "nothing was pushed to the origin of REPO yet, and work starts from its default branch. Push the commit that \
+         is checked out with `git push origin HEAD:refs/heads/main`, then try again"
+    );
+    let push: &[&str] = &["push", "-q", "origin", "HEAD:refs/heads/main"];
     assert_eq!(helped(&s, &[push]), "refs/remotes/origin/main");
 }
 
@@ -335,8 +375,9 @@ fn an_origin_that_cannot_be_reached_is_named_with_what_git_said() {
     run_git(&s.main_dir, &away);
     assert_eq!(
         refusal(&s),
-        "git could not fetch from origin: fatal: '/nowhere/x.git' does not appear to be a git repository. Look at its \
-         address with `git remote get-url origin`, at your connection and at your sign-in there, then try again"
+        "git could not fetch from origin: fatal: '/nowhere/x.git' does not appear to be a git repository. Run \
+         `git fetch origin` in REPO to see all that git says. If origin cannot be reached, look at its address, your \
+         connection and your sign-in there. Then try again"
     );
 }
 
