@@ -20,7 +20,7 @@ function run(t, text, version = "1.2.3") {
 }
 
 test("the notes are the file as it is, to its last byte", (t) => {
-  const text = "What it does.\r\n\n## Install or upgrade\n\n`$REPO` \\` é\n\n[posted by somebody]";
+  const text = "What it does.\r\n\n## Install or upgrade\n\n`$REPO` \\` é\n\nno newline at the end";
   const ran = run(t, text);
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(ran.stdout, text);

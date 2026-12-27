@@ -11,6 +11,10 @@ owner says yes to: the file, as it is, is the notes of the draft. They open with
 anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
 `[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check it.
 
+A release that is published under a person's name ends with a line that says who has seen its notes, and that line is
+not in the file. After the workflow has made the draft and before the owner publishes it, the Foreman adds the line to
+the draft's notes and changes nothing else.
+
 Copy that last section from here. Nothing in it changes with the version.
 
 ````markdown
