@@ -235,20 +235,8 @@ impl CommandRunner for SystemRunner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_folder::Folder;
     use std::fs;
-    use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn temp_dir(tag: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir =
-            std::env::temp_dir().join(format!("hopper-run-{tag}-{}-{nanos}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        fs::canonicalize(&dir).unwrap()
-    }
 
     #[test]
     fn sets_null_stdin_overrides_git_prompt_and_reports_signal_exit() {
@@ -272,7 +260,8 @@ mod tests {
 
     #[test]
     fn timeout_sends_sigterm_before_sigkill_and_does_not_hang_on_grandchild_pipes() {
-        let dir = temp_dir("term");
+        let folder = Folder::new("run-term");
+        let dir = &folder.0;
         let marker = dir.join("saw-term");
         let script = format!(
             "trap 'echo term > \"{}\"; exit 0' TERM; sleep 5 & wait $!",
@@ -307,12 +296,12 @@ mod tests {
         assert_eq!(hung.code, 124);
         assert_eq!(hung.stderr, "timed out after 150 ms");
         assert!(start2.elapsed() < Duration::from_secs(2));
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn timeout_escalates_to_sigkill_and_terminates_process_ignoring_sigterm() {
-        let dir = temp_dir("kill");
+        let folder = Folder::new("run-kill");
+        let dir = &folder.0;
         let pid_file = dir.join("pid");
         let script = format!(
             "trap '' TERM; echo $$ > \"{}\"; while :; do sleep 0.05; done",
@@ -337,7 +326,6 @@ mod tests {
             .parse()
             .unwrap();
         assert!(!is_alive(pid), "process {pid} should be dead after SIGKILL");
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// Whether the process still runs. One that ended and waits to be collected does not.
@@ -354,7 +342,8 @@ mod tests {
     #[test]
     fn a_timeout_stops_what_the_program_started() {
         // The shell ends at SIGTERM. Its child ignores SIGTERM and would go on writing.
-        let dir = temp_dir("group");
+        let folder = Folder::new("run-group");
+        let dir = &folder.0;
         let pid_file = dir.join("pid");
         let script = format!(
             "sh -c 'trap \"\" TERM; echo $$ > {}; while :; do sleep 0.05; done' & wait",
@@ -381,14 +370,14 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert!(!is_alive(pid), "the child outlived the timeout");
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_failure_stops_what_the_program_started() {
         // One child holds the output open, which must not hold up the answer. The other has let go of it.
         for output in ["", ">/dev/null 2>&1"] {
-            let dir = temp_dir("failure");
+            let folder = Folder::new("run-failure");
+            let dir = &folder.0;
             let pid_file = dir.join("pid");
             let script = format!(
                 "sleep 30 {output} & echo $! > {}; echo no such package >&2; exit 3",
@@ -412,7 +401,6 @@ mod tests {
                 .unwrap();
             let outlived = is_alive(pid);
             let _ = SystemRunner.run("kill", &[&pid.to_string()], RunOptions::default());
-            let _ = fs::remove_dir_all(&dir);
             assert_eq!((out.code, out.stderr.as_str()), (3, "no such package\n"));
             assert!(!outlived, "the child outlived the failure");
             assert!(start.elapsed() < Duration::from_secs(5));
@@ -422,7 +410,8 @@ mod tests {
     #[test]
     #[allow(unsafe_code)]
     fn a_program_leads_a_session_without_a_terminal() {
-        let dir = temp_dir("session");
+        let folder = Folder::new("run-session");
+        let dir = &folder.0;
         let pid_file = dir.join("pid");
         let script = format!(
             "echo $$ > {0}.new; mv {0}.new {0}; sleep 1",
@@ -444,7 +433,6 @@ mod tests {
         assert_eq!(run.join().unwrap().code, 0);
         let out = SystemRunner.run("/bin/sh", &["-c", ": </dev/tty"], RunOptions::default());
         assert_ne!(out.code, 0);
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -456,7 +444,8 @@ mod tests {
 
     #[test]
     fn stdin_file_feeds_child_process() {
-        let dir = temp_dir("stdin");
+        let folder = Folder::new("run-stdin");
+        let dir = &folder.0;
         let file = dir.join("in.txt");
         fs::write(&file, "from-file\n").unwrap();
         let out = SystemRunner.run(
@@ -469,6 +458,5 @@ mod tests {
         );
         assert_eq!(out.code, 0);
         assert_eq!(out.stdout, "from-file\n");
-        let _ = fs::remove_dir_all(&dir);
     }
 }

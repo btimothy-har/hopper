@@ -305,8 +305,8 @@ fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
 /// terminal and the app are stand-ins.
 #[test]
 fn a_test_opens_nothing_in_the_app_of_the_person_who_runs_it() {
-    let folder = std::env::temp_dir().join(format!("hopper-app-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).expect("a folder");
+    let temporary = hopper_host::PrivateFolder::new().expect("a folder");
+    let folder = temporary.path().to_owned();
     let called = folder.join("called");
     let app = folder.join(APP_PROGRAM);
     let shown =
@@ -335,7 +335,6 @@ fn a_test_opens_nothing_in_the_app_of_the_person_who_runs_it() {
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     let calls = std::fs::read_to_string(&called).unwrap_or_default();
     let is_contacted = listener.accept().is_ok();
-    std::fs::remove_dir_all(&folder).expect("clean up");
     assert_eq!((calls.as_str(), is_contacted), ("", false), "{said}");
     assert!(out.status.success() && said.contains("1 passed"), "{said}");
 }
