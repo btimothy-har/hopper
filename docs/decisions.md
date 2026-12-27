@@ -1134,6 +1134,39 @@ and named no channel. The last column is ten more runs, on the program with all 
 The seven in `general` had seen the list. The prompt and the `post` tool name `general` first, and some Foremen gave
 that as their reason. One of the two that posted in no channel posted in a ticket.
 
+## 104. Hopper adds nothing to what the person wrote for a Foreman
+
+The owner's decision. Two lines were added to a post of the person that a Foreman got: that the person reads the answer
+there and not in its chat, and in a held ticket also that the Operator answers it. Both are gone, with nothing in their
+place. The Foreman's prompt says where to answer: the person follows the channels, and not tickets or its chat. And a
+ticket is self-contained: what is said in it is dealt with in it. This takes back that part of decisions 67 and 102. The
+line for a finished ticket stays.
+
+The owner chose this before the tries, over keeping the second sentence. The numbers, main beside the change:
+
+| The person asks, and the Foreman or Operator does this | With the lines | Without |
+| --- | --- | --- |
+| In `general`: answered there, once | 10 of 10 | 10 of 10 |
+| In another channel: answered there, once | 10 of 10 | 10 of 10 |
+| In `general` after a long talk, the chat shortened: answered there, once | 10 of 10 | 7 of 10 |
+| In a ticket that nobody holds: the Foreman answers there | 10 of 10 | 7 of 10 |
+| In a ticket that a running Operator holds: the Operator answers there | 10 of 10 | 10 of 10 |
+| The same runs: the Foreman answers the person there as well | 0 of 10 | 2 of 10 |
+| The same runs: the Foreman writes there to the Operator only | 2 of 10 | 1 of 10 |
+| The same runs: the Operator is told that it left a post without a word | 1 of 10 | 4 of 10 |
+
+- **The six that were not answered where the person asked:** five were answered in the Foreman's own chat only, where the
+  person does not look, and one in `general` instead of the ticket.
+- **Nothing told the Foreman of that.** The message of decision 102 about a silence covers a post that was handed to an
+  agent whole. A Foreman reads a post of the person that does not name it with `read_posts`, and no message follows.
+  The web app names nobody, so this holds for every post that is written there.
+- **The Operator is told more often** mostly because the Foreman writes in the ticket too: the Operator gets that post
+  and has nothing to say to it.
+
+Tried on 27 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11, and with no other model. Each run
+had a store, a Herdr core and a repository of its own. A ticket post named nobody. One run with the lines, whose chat was
+not shortened, was answered there too and is not counted; another was run in its place.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed: an assignment is guidance, not a lock. A test named
