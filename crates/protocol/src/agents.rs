@@ -48,6 +48,8 @@ pub enum AgentState {
     Ended {
         why: String,
     },
+    /// The person stopped it. Restarting it goes on with the same conversation, and nothing else starts it.
+    Stopped,
     /// Its work was closed, and it cannot be restarted. `note` says what became of its working copy.
     Closed {
         note: Option<String>,

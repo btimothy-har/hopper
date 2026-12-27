@@ -213,7 +213,7 @@ impl fmt::Display for TerminalError {
             Self::CannotStart(why) => write!(f, "the program could not be started: {why}"),
             Self::Refused(why) => write!(f, "Herdr's core refused: {why}"),
             Self::NotSeenToTheEnd(why) => {
-                write!(f, "it is not sure that all of it has ended: {why}. Try again")
+                write!(f, "it is not sure that all of it has ended: {why}. Restarting or closing it looks again")
             }
             Self::Unintelligible(what) => write!(
                 f,

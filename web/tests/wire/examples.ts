@@ -1340,6 +1340,34 @@ export const agents = [
     },
     "worksite": "/work/repo",
     "conversation_id": 12,
+    "state": "stopped",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "job/kestrel"
+    },
+    "level": "high"
+  },
+  {
+    "person": {
+      "kind": "operator",
+      "agent_id": "ag_0000000000000002",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "worksite": "/work/repo",
+    "conversation_id": 12,
     "state": "closed",
     "note": "Its working copy was removed",
     "since": 1800000000000,
@@ -1410,6 +1438,7 @@ export const agentsForms = {
   failed: true,
   idle: true,
   starting: true,
+  stopped: true,
   unknown: true,
   working: true,
 } satisfies Record<Agent["state"], true>;
@@ -4533,6 +4562,34 @@ export const agentList = {
       "conversation_id": 12,
       "state": "ended",
       "why": "The program ended by itself",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "job/kestrel"
+      },
+      "level": "high"
+    },
+    {
+      "person": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "worksite": "/work/repo",
+      "conversation_id": 12,
+      "state": "stopped",
       "since": 1800000000000,
       "holds": [
         {

@@ -19,7 +19,7 @@ use hopper_domain::reminders::Reminders;
 use hopper_domain::tickets::HandIn;
 use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
 use hopper_engine::{Engine, Models};
-use hopper_host::terminals::{End, Key, Session, TerminalError};
+use hopper_host::terminals::{End, Key, Session, State, TerminalError};
 use hopper_protocol::{Agent, AgentTerminal, EngineState, ModelsOffered, OpenJob, Person};
 use hopper_store::{AgentRecord, Run, Store, StoreError};
 use std::collections::HashMap;
@@ -134,7 +134,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 fn session_of(record: &AgentRecord) -> Option<&SessionId> {
     match &record.run {
         Run::Running { session, .. } => Some(session),
-        Run::Preparing | Run::Ended { .. } | Run::Closed { .. } => None,
+        Run::Preparing | Run::Ended { .. } | Run::Stopped { .. } | Run::Closed { .. } => None,
     }
 }
 
@@ -273,7 +273,7 @@ impl Crew {
         Arc::clone(lock(&self.busy).entry(agent.clone()).or_default())
     }
 
-    /// Runs `work` alone on an agent. Refuses when it is being started or closed, or looked at for too long.
+    /// Runs `work` alone on an agent. Refuses when it is being started, stopped or closed, or looked at for too long.
     fn alone<T>(
         &self,
         agent: &AgentId,
@@ -284,7 +284,8 @@ impl Crew {
             Ok(held) => held,
             Err(TryLockError::Poisoned(held)) => held.into_inner(),
             Err(TryLockError::WouldBlock) => {
-                let message = "that agent is just being started or closed: try again shortly";
+                let message =
+                    "that agent is just being started, stopped or closed: try again shortly";
                 return Err(Refusal::conflict(message).into());
             }
         };
@@ -325,7 +326,7 @@ impl Crew {
         Ok(self.view(record))
     }
 
-    /// Presses a key in an agent's terminal. Escape stops its turn.
+    /// Presses a key in an agent's terminal.
     pub fn press(&self, agent: &AgentId, key: Key) -> Result<(), ApiError> {
         let record = self.store.agent(agent)?;
         let Some(session) = session_of(&record) else {
@@ -384,6 +385,34 @@ impl Crew {
         let record = self.alone(agent, || self.run_again(who, agent))?;
         self.launch_soon(agent);
         Ok(self.view(record))
+    }
+
+    /// Ends an agent's program with all that it started, and leaves it so until somebody starts it again. It keeps its
+    /// conversation, its tickets and its working copy.
+    pub fn stop(&self, who: &Caller, agent: &AgentId) -> Result<Agent, ApiError> {
+        let record = self.alone(agent, || {
+            let record = self.store.agent(agent)?;
+            let Some(session) = session_of(&record) else {
+                return Err(Refusal::conflict("that agent does not run").into());
+            };
+            let ended = self.end_last(agent);
+            // The program can be gone although not all went well. It is stopped then, and never one that ended by itself.
+            if ended.is_ok() || !self.may_run(session) {
+                self.store.stop_agent(who, agent, now())?;
+            }
+            ended?;
+            Ok(self.store.agent(agent)?)
+        })?;
+        Ok(self.view(record))
+    }
+
+    /// Whether a session's program runs, or nobody can tell.
+    fn may_run(&self, session: &SessionId) -> bool {
+        let Ok(all) = self.machine.list() else {
+            return true;
+        };
+        let its = all.iter().find(|one| one.id == *session);
+        its.is_some_and(|one| !matches!(one.state, State::Gone(_)))
     }
 
     /// Starts an agent again whose program ended. One that still runs is reached with a post, and keeps its turn.

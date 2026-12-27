@@ -150,6 +150,7 @@ export const agentStates: Record<Agent["state"], string> = {
   failed: "Failed",
   unknown: "Unknown",
   ended: "Not running",
+  stopped: "Stopped",
   closed: "Closed",
 };
 
@@ -171,6 +172,8 @@ export function agentLine(agent: Agent): string | null {
       return "Nobody can tell what it is doing right now.";
     case "ended":
       return agent.why;
+    case "stopped":
+      return "You stopped it. Restart goes on in the same conversation.";
     case "closed":
       return agent.note;
     default:

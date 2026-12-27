@@ -116,11 +116,20 @@ pub fn view(id: &str) -> Result<(), String> {
     }
 }
 
+/// Why an agent's program does not run, while it can be started again.
+fn why_ended(state: &AgentState) -> Option<String> {
+    match state {
+        AgentState::Ended { why } => Some(why.clone()),
+        AgentState::Stopped => Some("You stopped it".to_owned()),
+        _ => None,
+    }
+}
+
 /// Whether an agent that had ended was started or closed by somebody else.
 fn has_started(id: &AgentId) -> bool {
     let now = Hopper::find()
         .and_then(|hopper| hopper.get::<AgentTerminal>(&format!("/api/v1/agents/{id}/terminal")));
-    now.is_ok_and(|now| !matches!(now.agent.state, AgentState::Ended { .. }))
+    now.is_ok_and(|now| why_ended(&now.agent.state).is_none())
 }
 
 /// Lists every open Job of a Floor below this terminal, for as long as this program runs. The view of a Job that is
@@ -217,6 +226,7 @@ fn row(job: &Agent) -> [String; 5] {
         AgentState::Failed { line } => format!("failed: {line}"),
         AgentState::Unknown => "unknown".to_owned(),
         AgentState::Ended { why } => format!("ended: {why}"),
+        AgentState::Stopped => "stopped by you".to_owned(),
         AgentState::Closed { .. } => "closed".to_owned(),
     };
     [
@@ -452,20 +462,20 @@ impl Hopper {
                 }
                 Err(why) => return Err(why),
             };
-            match (now.agent.state, now.session) {
-                (AgentState::Closed { .. }, _) => return Ok(Parted::Closed),
-                (AgentState::Ended { why }, _) if has_restarted && left_behind.is_none() => {
+            if let Some(why) = why_ended(&now.agent.state) {
+                if has_restarted && left_behind.is_none() {
                     return Err(format!("{who} does not start. {why}"));
                 }
-                (AgentState::Ended { why }, _) if left_behind.is_some() || !may_start => {
+                if left_behind.is_some() || !may_start {
                     return Ok(Parted::Ended { why });
                 }
-                (AgentState::Ended { .. }, _) => {
-                    self.ask::<Agent>("POST", &path("restart"), "")?;
-                    has_restarted = true;
-                    since = Instant::now();
-                    continue;
-                }
+                self.ask::<Agent>("POST", &path("restart"), "")?;
+                has_restarted = true;
+                since = Instant::now();
+                continue;
+            }
+            match (now.agent.state, now.session) {
+                (AgentState::Closed { .. }, _) => return Ok(Parted::Closed),
                 (state, Some(session)) if left_behind.as_ref() != Some(&session) => {
                     let terminals = self.installed.terminals_at(now.socket.into());
                     match terminals.attach(&session) {

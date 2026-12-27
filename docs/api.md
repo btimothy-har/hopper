@@ -198,11 +198,11 @@ conversation.
 ## Waiting on you
 
 `GET /api/v1/waiting` answers with `WaitingResponse`: the Blueprints that are held, and the agents that do not go on
-without the person, in every worksite. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle`
-or `done` while they hold tickets. One whose blueprint is held shows only as that blueprint, and one whose blueprint is
-being checked waits for nobody. Held Blueprints and stopped Operators are the Foreman's to deal with, and it is told of
-them again until it does (decision 84). Read it again on every change that says `posted`, `agent_changed` or
-`blueprint_changed`, or that a ticket moved.
+without the person, in every worksite. Those are the agents that are `blocked`, `failed` or `ended`, and those that are
+`idle` or `done` while they hold tickets. One that is `stopped` is not among them. One whose blueprint is held shows
+only as that blueprint, and one whose blueprint is being checked waits for nobody. Held Blueprints and stopped Operators
+are the Foreman's to deal with, and it is told of them again until it does (decision 84). Read it again on every change
+that says `posted`, `agent_changed` or `blueprint_changed`, or that a ticket moved.
 
 ## Agents
 
@@ -212,7 +212,7 @@ them again until it does (decision 84). Read it again on every change that says 
 | `GET /api/v1/agents/{id}` | | `Agent` |
 | `POST /api/v1/foremen` | `StartForeman` | `Agent`, the Foreman. One that is there already answers as it is |
 | `POST /api/v1/jobs` | `OpenJob` | `Agent`, the Operator |
-| `POST /api/v1/agents/{id}/stop` | Nothing | `204`. Stops the turn that runs |
+| `POST /api/v1/agents/{id}/stop` | Nothing | `Agent`, stopped. Ends its program |
 | `POST /api/v1/agents/{id}/restart` | Nothing | `Agent`. Ends its session if it has one, and goes on with the same conversation in a new one |
 | `POST /api/v1/agents/{id}/close` | Nothing | `Agent`, closed |
 | `GET /api/v1/agents/{id}/terminal` | | `AgentTerminal`: what `hopper open` needs to attach on the same machine |
@@ -227,12 +227,16 @@ them again until it does (decision 84). Read it again on every change that says 
   opened, is `default` without one, and does not change. A Foreman has none.
 - Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes
   wrong, the agent is `ended` and says why, and it can be restarted or closed.
-- `stop` presses Escape. The state shows whether the turn ended.
+- `stop` ends the agent's program, and with it the turn and what it left running. The agent is `stopped` then and keeps
+  its conversation, its tickets and its working copy. Neither a post nor a start of the server starts it: `restart`
+  does. One that does not run is refused with `409`. A program that the agent set loose from itself, such as with
+  `nohup`, can go on. A `503` that says what may still run comes after the agent was stopped.
 - Closing a Job ends the session, releases its tickets to the queue and removes the working copy. What was not
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its
   branch goes too when its work has landed on the default branch, and stays otherwise. This can take a while.
 - Without an answer from the terminals, `stop`, `keys`, `screen`, `restart` and `close` are refused with `503` and
-  change nothing. While an agent is just being started or closed, the last two are refused with `409`. While Hopper
+  change nothing. While an agent is just being started, stopped or closed, `stop`, `restart` and `close` are refused
+  with `409`. While Hopper
   looks whether the agent's session is gone, they wait for that for up to 10 seconds. After that they are refused with
   `503` and change nothing.
 - An agent whose terminal was lost, for example with a restart of the machine, starts again by itself. One whose program

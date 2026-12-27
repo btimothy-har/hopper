@@ -72,7 +72,7 @@ pub(crate) fn router(app: App) -> Router {
         ),
         ("/foremen", post(start_foreman)),
         ("/jobs", post(open_job)),
-        ("/agents/{id}/stop", post(stop_turn)),
+        ("/agents/{id}/stop", post(stop_agent)),
         ("/agents/{id}/restart", post(restart_agent)),
         ("/agents/{id}/terminal", get(terminal)),
         ("/agents/{id}/close", post(close_agent)),
@@ -521,13 +521,10 @@ async fn open_job(
         .map(Json)
 }
 
-async fn stop_turn(
-    State(app): State<App>,
-    Human(_): Human,
-    Which(id): Which,
-) -> Result<StatusCode, ApiError> {
-    crew(app, move |crew| crew.press(&id, Key::Escape)).await?;
-    Ok(StatusCode::NO_CONTENT)
+async fn stop_agent(State(app): State<App>, Human(who): Human, Which(id): Which) -> Answer<Agent> {
+    crew(app, move |crew| crew.stop(&who.caller, &id))
+        .await
+        .map(Json)
 }
 
 async fn restart_agent(

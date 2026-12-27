@@ -33,6 +33,8 @@ impl Waiting {
                     "The Operator of {job} does not run, and it has work: use reopen_job, or close the Job and \
                      assign its ticket to another one."
                 ),
+                // Nothing to do, so nobody is reminded of it.
+                Trouble::Stopped => trouble.told(job, ""),
                 Trouble::Failed => format!(
                     "The last turn of the Operator of {job} failed: write to it in its ticket."
                 ),
