@@ -16,8 +16,8 @@ release. Replace them by hand with the file's text before the draft is published
 
 ## What the installer does
 
-`scripts/install.sh` checks what it downloaded against `SHA256SUMS`, refuses a Mac with an Intel processor, and hands the
-rest to `hopper install` of the downloaded program.
+`scripts/install.sh` checks what it downloaded against `SHA256SUMS`, refuses a Mac with an Intel processor, and hands
+the rest to `hopper install` of the downloaded program.
 
 ## Trying a release on clean machines
 
