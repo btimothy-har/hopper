@@ -202,7 +202,7 @@ fn a_ticket_is_handed_to_a_job_and_taken_back() {
         .expect("a post");
     let told = told["text"].as_str().expect("words");
     assert!(
-        told.contains("finish the ticket with the commit. Your foreman will look"),
+        told.contains("finish the ticket with the commit. Your Foreman will look"),
         "{told}"
     );
     assert!(

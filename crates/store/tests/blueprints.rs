@@ -288,7 +288,7 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
     assert_eq!(refused(answer(&Human, &go_on)), Conflict);
     let words = told(&store, &AgentId::mint(1));
     assert!(
-        words[0].starts_with("The foreman had the blueprint go on"),
+        words[0].starts_with("The Foreman had the blueprint go on"),
         "{words:?}"
     );
 

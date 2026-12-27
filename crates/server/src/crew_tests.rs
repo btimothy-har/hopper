@@ -872,7 +872,7 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     world.ended(&job);
     assert_eq!((look(200), look(209), look(210)), (2, 2, 3));
     let said = reminders().remove(2);
-    assert!(said.contains("operator of kestrel does not run"), "{said}");
+    assert!(said.contains("Operator of kestrel does not run"), "{said}");
     world.crew.reopen(&over, &job).expect("reopen");
     assert_eq!((look(211), look(400)), (3, 3), "it runs again");
 }

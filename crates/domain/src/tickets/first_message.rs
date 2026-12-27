@@ -61,7 +61,7 @@ impl FirstMessage<'_> {
         let rules: Vec<String> = (self.rules.iter().chain(self.limits))
             .map(|rule| format!("- {}", rule.replace('\n', "\n  ")))
             .collect();
-        section("Rules for this job", &rules.join("\n"));
+        section("Rules for this Job", &rules.join("\n"));
         let blueprint = match self.blueprint {
             Some(BlueprintChoice::Needed) => {
                 "File a blueprint before you change any code. Start its criteria from what the ticket says has to be \
@@ -80,7 +80,7 @@ impl FirstMessage<'_> {
         };
         let then = match self.from {
             Caller::Human => {
-                "Your foreman will look at it and merge. If you need a decision, ask your foreman in the ticket."
+                "Your Foreman will look at it and merge. If you need a decision, ask your Foreman in the ticket."
             }
             Caller::Foreman { .. } | Caller::Operator { .. } => {
                 "I'll look at it and merge. If you need a decision, ask me in the ticket."
@@ -89,7 +89,7 @@ impl FirstMessage<'_> {
         section("When it's ready", &format!("{hand_in} {then}"));
         if said.chars().count() > MAX_POST {
             return Err(Refusal::invalid(format!(
-                "the first message to the job would have more than {MAX_POST} characters: pick fewer rules, or say less"
+                "the first message to the Job would have more than {MAX_POST} characters: pick fewer rules, or say less"
             )));
         }
         Ok(said)
@@ -135,7 +135,7 @@ mod tests {
             "Please take ticket #7, \"Sort the list\". Read it with read_ticket and claim it before you start. You're \
              working in your own copy of shop, on branch job/heron.\n\n\
              ## Where to start\nLook at list.rs.\n\n\
-             ## Rules for this job\n- Tests first.\n  Always.\n- Leave the API alone.\n\n\
+             ## Rules for this Job\n- Tests first.\n  Always.\n- Leave the API alone.\n\n\
              ## Blueprint\nFile a blueprint before you change any code. Start its criteria from what the ticket says \
              has to be shown to work.\n\n\
              ## When it's ready\nRead the pull-request and publishing skills, push your branch, open a pull request \
@@ -161,8 +161,8 @@ mod tests {
             bare.text().expect("a message"),
             "Please take ticket #7, \"Sort the list\". Read it with read_ticket and claim it before you start. You're \
              working in your own copy of shop, on the branch that is checked out there.\n\n\
-             ## When it's ready\nCommit your work and finish the ticket with the commit. Your foreman will look at it \
-             and merge. If you need a decision, ask your foreman in the ticket."
+             ## When it's ready\nCommit your work and finish the ticket with the commit. Your Foreman will look at it \
+             and merge. If you need a decision, ask your Foreman in the ticket."
         );
         let small = FirstMessage {
             blueprint: Some(BlueprintChoice::NotNeeded),

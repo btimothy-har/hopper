@@ -82,7 +82,7 @@ fn one(db: &Connection, worksite: &WorksiteKey, id: i64) -> Result<Entry> {
         params![worksite.as_str(), id],
     )?
     .pop()
-    .ok_or_else(|| Refusal::not_found(format!("there is no entry S{id} in this worksite")).into())
+    .ok_or_else(|| Refusal::not_found(format!("there is no note S{id} in this worksite")).into())
 }
 
 /// The words of standing rules, by number and in that order.

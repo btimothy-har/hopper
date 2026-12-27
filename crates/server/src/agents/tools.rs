@@ -237,7 +237,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             let done =
                 store.assign_ticket(caller, &worksite, wanted.number, &to, hand_in, now())?;
             Ok(if done.sent_back {
-                "Assigned. The job had this ticket before, so its operator gets your note alone, without rules and \
+                "Assigned. The Job had this ticket before, so its Operator gets your note alone, without rules and \
                  limits. Post in the ticket what else it has to know."
             } else if done.response.assigned {
                 "Assigned. You hear of what happens to it."
@@ -334,7 +334,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 HoldReply::Refuse => ActOnBlueprint::Refuse { hold, text: words },
             };
             crew.act_on_blueprint(caller, blueprint.id, &act)?;
-            Ok("Answered. The operator hears of it.".to_owned())
+            Ok("Answered. The Operator hears of it.".to_owned())
         }
         Call::StopBlueprint(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
@@ -343,7 +343,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 text: wanted.reason,
             };
             crew.act_on_blueprint(caller, blueprint.id, &stop)?;
-            Ok("Stopped. The operator hears of it.".to_owned())
+            Ok("Stopped. The Operator hears of it.".to_owned())
         }
     }
 }
@@ -377,7 +377,7 @@ fn goes_on(blueprint: &Blueprint) -> String {
             "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
         }
         Stage::Held { .. } => {
-            "The blueprint is held until your foreman answers. It was told, so do not ask it as well. End your turn: \
+            "The blueprint is held until your Foreman answers. It was told, so do not ask it as well. End your turn: \
              the answer starts the next one."
                 .to_owned()
         }
@@ -418,7 +418,7 @@ fn operator(store: &Store, worksite: &WorksiteKey, name: &str) -> Result<AgentRe
     match found.person {
         Person::Operator { .. } => Ok(found),
         _ => Err(ApiError::invalid(
-            "that names the foreman: name one of its jobs",
+            "that names the Foreman: name one of its Jobs",
         )),
     }
 }

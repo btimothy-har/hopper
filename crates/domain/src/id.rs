@@ -72,7 +72,7 @@ id!(
     /// A job: one scope of work with its own working copy.
     JobId,
     "jb_",
-    "a job"
+    "a Job"
 );
 id!(
     /// An agent keeps this id across restarts. A job's operator is the same agent in every session.
@@ -127,7 +127,7 @@ mod tests {
             let refusal = JobId::parse(raw).expect_err(raw);
             assert_eq!(
                 refusal,
-                Refusal::invalid("that is not a job id (jb_ and 16 hex digits)"),
+                Refusal::invalid("that is not a Job id (jb_ and 16 hex digits)"),
                 "raw={raw:?}"
             );
         }
