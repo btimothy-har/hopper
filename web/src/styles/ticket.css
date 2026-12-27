@@ -129,6 +129,47 @@
   margin: 0;
 }
 
+/* On a page of its own: a column in the middle, under its title. */
+.ticket-alone {
+  height: 100%;
+}
+
+.ticket-alone .page-head {
+  padding-inline: max(
+    calc(1.25rem * var(--room)),
+    calc((100% - var(--reading-width)) / 2 + 1.25rem * var(--room))
+  );
+}
+
+/* All of a long title is there to read. */
+.ticket-alone .page-head h1 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ticket-alone .page-body > * {
+  max-width: var(--reading-width);
+  margin-inline: auto;
+}
+
+/* A phone's arrow, which this page has on a wide screen too: nothing else on it leads back. */
+@media (min-width: 48rem) {
+  .ticket-alone .page-back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: calc(2rem * var(--text-scale));
+    height: calc(2rem * var(--text-scale));
+    margin-left: calc(-0.5rem * var(--room));
+    border-radius: 0.375rem;
+    color: var(--text);
+  }
+
+  .ticket-alone .page-back:hover {
+    background: var(--hover);
+  }
+}
+
 @media (max-width: 47.99rem) {
   .ticket-more summary {
     min-height: calc(2.75rem * var(--control-room));
