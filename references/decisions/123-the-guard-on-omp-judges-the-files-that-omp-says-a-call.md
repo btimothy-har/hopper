@@ -65,6 +65,8 @@ Known limits:
 - A second name of a file outside (a hard link) looks like a file of the copy.
 - With a model of Cursor's, omp deletes files by a way of its own, which tells no adapter. That is only read from the
   code, as is its bridge for edits. No such model was tried, and the test holds omp's `edit` to `replace` instead.
+- Looking code up with `lsp` was seen to get past the guard, without a language server: omp answered that there is none.
+  No real answer of one was seen.
 - In the edit mode `magic`, omp names the files as in the others. What another model then makes of the words was not
   tried, since the tests have none.
 - Writes to `ssh://` and `vault://` were not tried without the guard. By omp's code both can write.
