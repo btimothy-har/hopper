@@ -255,8 +255,8 @@ fn save_and_remove(
     }
     if hides_work(&copy.path, false) {
         return stays(
-            "a folder in it cannot be read, so no patch can save what is in it: make it readable with `chmod -R u+rwX` \
-             on the copy, save what you want to keep, and remove it by hand"
+            "a folder in it cannot be read, so no patch can save what is in it: make it readable (`chmod -R u+rwX`, or \
+             undo what else closes it, such as an access list), save what you want to keep, and remove it by hand"
                 .into(),
         );
     }

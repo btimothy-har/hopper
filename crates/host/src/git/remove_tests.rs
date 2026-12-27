@@ -675,11 +675,9 @@ fn a_folder_closed_to_its_owner_keeps_the_copy_only_when_it_hides_a_file() {
 
         if stays {
             let done = stays_as_it_was(&copy.path, &[(&closed, mode)], remove);
-            assert!(
-                done.line.contains("cannot be read"),
-                "{case}: {}",
-                done.line
-            );
+            for part in ["cannot be read", "chmod -R u+rwX", "access list"] {
+                assert!(done.line.contains(part), "{case}: {}", done.line);
+            }
         } else {
             set_mode(&closed, mode);
             let done = remove();
