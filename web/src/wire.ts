@@ -80,7 +80,7 @@ export interface ModelChoice {
 }
 
 /** What one engine works with in each role. What is null the engine decides, but the summary of a channel takes what
- * `foreman` says. A level of a job takes nothing from another level. */
+ * `foreman` says, and a high or low job what `job_default` says. */
 export interface ModelsChoice {
   foreman: ModelChoice;
   job_high: ModelChoice;

@@ -1121,15 +1121,6 @@ and named no channel. The last column is ten more runs, on the program with all 
 The seven in `general` had seen the list. The prompt and the `post` tool name `general` first, and some Foremen gave
 that as their reason. One of the two that posted in no channel posted in a ticket.
 
-## Open
-
-- **Claiming a ticket that is assigned to another Job.** Allowed: an assignment is guidance, not a lock. A test named
-  `any_job_in_the_worksite_may_claim_a_ticket_assigned_to_another` pins it.
-- **A person releasing what an agent holds.** Refused for a single ticket. Closing the agent releases everything it
-  holds (decision 40).
-- **Which machine a worksite is on.** A worksite is named by its path alone, so two machines with the same path would
-  look like one worksite. That is fine while everything runs on one machine.
-
 ## 104. A level of a Job without a model takes Default's
 
 The owner: "if a model is not set just defer to the default? isnt that the safe path?" So a high or low Job takes what
@@ -1142,3 +1133,12 @@ and the owner accepts that.
   failed upgrade and a way back to the older version, and a server that would not start when the file could not be
   written. Cases stayed open. The one rule needs none of it.
 - **The page says it on the row.** A high or low level without a model names Default's.
+
+## Open
+
+- **Claiming a ticket that is assigned to another Job.** Allowed: an assignment is guidance, not a lock. A test named
+  `any_job_in_the_worksite_may_claim_a_ticket_assigned_to_another` pins it.
+- **A person releasing what an agent holds.** Refused for a single ticket. Closing the agent releases everything it
+  holds (decision 40).
+- **Which machine a worksite is on.** A worksite is named by its path alone, so two machines with the same path would
+  look like one worksite. That is fine while everything runs on one machine.

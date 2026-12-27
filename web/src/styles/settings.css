@@ -187,6 +187,11 @@
   display: none;
 }
 
+/* A model's name can be longer than any picker here, so whose it is stays in sight. */
+.area-usual {
+  display: block;
+}
+
 .area-part {
   min-width: 0;
   margin: 0 0 calc(0.75rem * var(--room));

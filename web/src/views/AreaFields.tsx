@@ -75,8 +75,8 @@ export function AreaFields({
     if (worksite && all[role][field] !== null) {
       return { word, from: name === everywhere ? "As everywhere" : `As set for ${name}` };
     }
-    // A level says whose it takes also when that is nothing but what the engine is set to. Under a picker that cuts its
-    // words, it names what that is.
+    // A level says whose it takes also when that is nothing but what the engine is set to. A picker may cut its words,
+    // so the line under it names what that is.
     if (other === "job_default") {
       const from = "Same as Default";
       const under = `${from}: ${word || `as set in ${name}`}`;
@@ -124,9 +124,10 @@ export function AreaFields({
             ))
           )}
         </select>
-        {/* A phone cuts the words in the picker. A screen reader has them from there. */}
+        {/* In sight on a phone, which cuts the words in the picker, and on every screen for a level that takes Default's.
+            A screen reader has them from the picker. */}
         {!value && (worksite || word) && (
-          <span class="field-hint area-from" aria-hidden="true">
+          <span class={`field-hint area-from${under ? " area-usual" : ""}`} aria-hidden="true">
             {under ?? from}
           </span>
         )}
