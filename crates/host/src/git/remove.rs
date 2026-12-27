@@ -422,17 +422,21 @@ fn save_and_remove(
     }
 }
 
-/// Whether the owner cannot list and enter some folder at or under `path`. git passes over what is in one without
-/// failing, so no patch has it. A link is not followed.
+/// Whether some folder at or under `path` holds what cannot be read. git passes over it without failing, so no patch has
+/// it. An empty folder that cannot be listed holds nothing, and is removed here. A link is not followed.
 fn hides_work(path: &Path) -> bool {
-    let Ok(meta) = fs::symlink_metadata(path) else {
-        return false;
-    };
-    meta.is_dir()
-        && (meta.permissions().mode() & 0o500 != 0o500
-            || fs::read_dir(path).map_or(true, |inside| {
-                inside.flatten().any(|entry| hides_work(&entry.path()))
-            }))
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => match fs::read_dir(path) {
+            Ok(mut inside) => {
+                inside.any(|entry| entry.map_or(true, |entry| hides_work(&entry.path())))
+            }
+            // Only an empty folder can be removed like this.
+            Err(_) => fs::remove_dir(path).is_err(),
+        },
+        Ok(_) => false,
+        // Its folder can be listed and not searched.
+        Err(_) => true,
+    }
 }
 
 /// Removes what git left of a copy, after making the folders in it writable.

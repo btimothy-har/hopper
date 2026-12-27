@@ -605,3 +605,22 @@ fn a_copy_with_a_folder_that_cannot_be_read_stays_whole() {
         assert!(hidden.join("work.txt").exists() && copy.path.join("u.txt").exists());
     }
 }
+
+#[test]
+fn a_copy_with_an_empty_folder_that_cannot_be_read_is_removed() {
+    let s = Scratch::new("rm-empty");
+    let ctx = s.ctx(&SandboxRunner);
+    let repository = s.repository("alpha");
+    for mode in [0o000, 0o100, 0o200, 0o300, 0o400, 0o600] {
+        let copy = make_copy(&ctx, &repository, &s.main_dir, None).unwrap();
+        fs::write(copy.path.join("u.txt"), "not committed").unwrap();
+        let empty = copy.path.join("empty");
+        fs::create_dir(&empty).unwrap();
+        set_mode(&empty, mode);
+
+        let done = remove_copy(&ctx, &repository, &copy);
+
+        assert!(!done.kept && !copy.path.exists(), "{mode:o}: {}", done.line);
+        assert!(done.patch_path.is_some_and(|patch| patch.exists()));
+    }
+}
