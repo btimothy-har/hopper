@@ -7,7 +7,7 @@ mod apart;
 
 use apart::Apart;
 use hopper_engine::wire::{self, KEY_VARIABLE, SERVER_VARIABLE};
-use hopper_fake_engine::stand_in::{Heard, StandIn};
+use hopper_fake_engine::stand_in::StandIn;
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
@@ -75,13 +75,8 @@ fn it_ends_with_its_input_while_its_session_is_not_answered() {
 fn it_ends_with_its_input_while_it_waits_for_a_server_that_went_down() {
     let server = StandIn::start();
     let mut engine = Engine::start("waiting", &server);
-    let opened = |heard: &[Heard]| {
-        heard
-            .iter()
-            .any(|one| matches!(one, Heard::Opened(_)))
-            .then_some(())
-    };
-    server.until(PATIENCE, opened).expect("a session");
+    // Not once the session is heard of: its answer may still be on the way, and the engine would ask for it again.
+    assert!(server.until_asked(wire::NEXT, PATIENCE));
     server.set_down(true);
     assert!(server.until_missed(wire::NEXT, PATIENCE));
     assert!(engine.ends_without_input());
