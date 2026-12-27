@@ -18,8 +18,7 @@ its notes are in [releases/0.2.1.md](releases/0.2.1.md). [AGENTS.md](../AGENTS.m
 | Tickets from filed to merged on a real model, the last one typed in a terminal | macOS, on DeepSeek V4.1 Flash and Sonnet 5.6, in repositories without GitHub |
 
 Claude Code and omp are both supported, and the settings say which one does what. Each passes its tests on a stand-in
-model, also in the built server. Left for Claude Code: a word that tells an adapter to stop a turn, since its Stop holds
-back posts until a person types.
+model, also in the built server.
 
 Nobody has seen an agent merge a real pull request yet, with a build and a protected branch.
 

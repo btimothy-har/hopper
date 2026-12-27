@@ -16,7 +16,7 @@ import { agentId, channelsIn } from "../words";
 import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
 import { ChannelMore } from "./ChannelMore";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
-import { bringOnline, isOffline, Presence, useForeman } from "./Foreman";
+import { bringOnline, isOffline, Presence, StoppedForeman, useForeman } from "./Foreman";
 import { SessionPage } from "./Session";
 import { TicketBeside } from "./Ticket";
 import { AddWorksite, ByWorksite, WorksiteMark } from "./worksites";
@@ -353,6 +353,7 @@ function Channel({
             <p class="archived">This channel is archived and takes no posts. {reopen}</p>
           ) : (
             <>
+              {foreman?.state === "stopped" && <StoppedForeman foreman={foreman} />}
               <PostComposer
                 id={id}
                 label={`Write in #${name}`}

@@ -65,7 +65,7 @@ way, so `hopper open` attaches to it, in a tab of the app when it runs in one (d
 | --- | --- |
 | Start a session and keep it alive | Say which conversation this is |
 | Report state: working, blocked, done, idle, error, gone | Confirm that a post was picked up |
-| Stop a turn, by pressing Escape | Hand over the final answer |
+| End a session with all that can be traced to it (decision 117) | Hand over the final answer |
 | Show the terminal's screen, and press keys | Offer the tools and enforce the guards |
 | | Put the rules back after compaction |
 
@@ -168,7 +168,8 @@ keys.
 - **Receipts:** each post shows posted, taken by the session, then answered.
 - **Answers are posted by the agent:** what it says in its own chat goes nowhere. One that was written to in a ticket and
   ends its turn without a word there is told so (decision 102).
-- **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
+- **Stop is a button, not a message.** It ends the agent's program, which stays so until the person restarts it. A post
+  to it waits (decision 117).
 - **A question is a post:** a Foreman asks the person in a channel, and an Operator asks its Foreman in the ticket
   (decision 86). Held blueprints and stopped Operators are the Foreman's too (decision 84).
 

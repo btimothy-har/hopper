@@ -51,7 +51,8 @@ export class ApiError extends Error {
 }
 
 /** Whether the answer got lost, so that nobody knows if the request was carried out. */
-const isUnreachable = (error: unknown) => error instanceof ApiError && error.kind === "unreachable";
+export const isUnreachable = (error: unknown) =>
+  error instanceof ApiError && error.kind === "unreachable";
 
 /** Waits for something that is not safe to do twice. When its answer got lost, it says to `look` before a next try. */
 export async function mayBeLost(answer: Promise<unknown>, look: string): Promise<void> {
@@ -234,7 +235,7 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     assign: (worksite: WorksiteKey, number: TicketNumber, body: AssignTicket) =>
       request<AssignResponse>("POST", ticketPath(worksite, number, "/assign"), body),
     startForeman: (body: StartForeman) => request<Agent>("POST", "/api/v1/foremen", body),
-    stopAgent: (id: AgentId) => request<void>("POST", `/api/v1/agents/${id}/stop`),
+    stopAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/stop`),
     restartAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/restart`),
     closeAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/close`),
     screen: (id: AgentId) => request<Screen>("GET", `/api/v1/agents/${id}/screen`),

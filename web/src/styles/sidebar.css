@@ -171,6 +171,19 @@
   color: var(--muted);
 }
 
+.foreman-stopped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
+  margin-bottom: calc(0.5rem * var(--room));
+  color: var(--muted);
+}
+
+.foreman-stopped p {
+  margin: 0;
+}
+
 @media (max-width: 47.99rem) {
   .icon-button {
     width: calc(2.75rem * var(--text-scale));

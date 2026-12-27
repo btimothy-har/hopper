@@ -209,14 +209,11 @@ export function agentOffers({ state }: Pick<Agent, "state">): AgentOffer[] {
   switch (state) {
     case "closed":
       return [];
-    case "starting":
-      return ["close"];
-    case "working":
-    case "blocked":
-    case "unknown":
-      return ["stop", "restart", "close"];
-    default:
+    case "ended":
+    case "stopped":
       return ["restart", "close"];
+    default:
+      return ["stop", "restart", "close"];
   }
 }
 

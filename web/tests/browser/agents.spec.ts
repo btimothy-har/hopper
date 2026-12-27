@@ -77,11 +77,26 @@ test("a message brings a Foreman online, and wakes nobody who is there", async (
   expect(foremen()).toHaveLength(1);
   expect(workspace.agent("ag_1").asked).toEqual([]);
 
+  // The person stopped this one, so only they start it again. What they write waits for it.
+  workspace.setState("ag_1", { state: "stopped" });
+  await expect(page.getByRole("link", { name: "Foreman · Stopped" }).last()).toBeVisible();
+  const stopped = page.getByText(
+    "You stopped the Foreman. It reads your messages once you restart it.",
+  );
+  await expect(stopped).toBeVisible();
+  await write("For later.");
+  await page.waitForTimeout(300);
+  expect(workspace.agent("ag_1").asked).toEqual([]);
+  await expectToFit(page, "a channel of a stopped Foreman");
+  await page.getByRole("button", { name: "Restart" }).click();
+  await expect(stopped).toHaveCount(0);
+  expect(workspace.agent("ag_1").asked).toEqual(["restart"]);
+
   // One that ended goes on where it was.
   workspace.setState("ag_1", { state: "ended", why: "It was closed." });
   await expect(page.getByText("Offline").first()).toBeAttached();
   await write("And now?");
-  await expect.poll(() => workspace.agent("ag_1").asked).toEqual(["restart"]);
+  await expect.poll(() => workspace.agent("ag_1").asked).toEqual(["restart", "restart"]);
   expect(foremen()).toHaveLength(1);
 });
 
@@ -89,13 +104,18 @@ test("an agent is stopped, restarted and closed", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addWorksite(REPO);
   workspace.addAgent(REPO, OPERATOR);
-  workspace.setState("ag_1", { state: "working" });
+  // At rest too, since something that it left in the background may still run.
+  workspace.setState("ag_1", { state: "idle" });
   await page.goto("/#/agents/ag_1");
-  await expect(about(page)).toContainText("Working");
+  await expect(about(page)).toContainText("Idle");
   await expect(about(page).getByText("hopper open kestrel", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(about(page)).toContainText("Done");
+  await expect(about(page).getByText("Stopped", { exact: true })).toBeVisible();
+  await expect(about(page)).toContainText(
+    "You stopped it. Restart goes on in the same conversation.",
+  );
+  await expect(about(page)).toContainText("such as with nohup, can still run");
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Restart" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Restart" }).click();
@@ -113,7 +133,7 @@ test("an agent is stopped, restarted and closed", async ({ page, server }) => {
   await expect(page.getByRole("link", { name: /kestrel/ })).toContainText("Closed");
 });
 
-test("a stop whose answer got lost is no trouble once the turn has ended", async ({
+test("a stop whose answer got lost is no trouble once the agent has stopped", async ({
   page,
   server,
 }) => {
@@ -127,7 +147,25 @@ test("a stop whose answer got lost is no trouble once the turn has ended", async
   const lost = page.waitForEvent("requestfailed");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await lost;
-  await expect(about(page)).toContainText("Done");
+  await expect(about(page)).toContainText("You stopped it.");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a stop says what may still run, for as long as the agent is stopped", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.addAgent(REPO, OPERATOR);
+  workspace.agent("ag_1").left = "7 still runs";
+  await page.goto("/#/agents/ag_1");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(about(page)).toContainText("You stopped it.");
+  await expect(page.getByRole("alert")).toHaveText("7 still runs");
+  await page.getByRole("button", { name: "Restart" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Restart" }).click();
+  await expect(about(page)).toContainText("Starting");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 

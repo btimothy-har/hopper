@@ -49,6 +49,8 @@ interface StoredAgent {
   screen: string;
   /** What was asked of it, such as `stop` or the name of a key. */
   asked: string[];
+  /** What may still run once it was stopped. */
+  left?: string;
 }
 
 const idOf = (person: Person | null) =>
@@ -233,8 +235,9 @@ export class Workspace {
         return this.seen(this.agent(id));
       case "POST agents/id/stop":
         this.agent(id).asked.push("stop");
-        this.setState(id as AgentId, { state: "done" });
-        return undefined;
+        this.setState(id as AgentId, { state: "stopped" });
+        if (this.agent(id).left) throw new Refused("unavailable", this.agent(id).left as string);
+        return this.seen(this.agent(id));
       case "POST agents/id/restart":
         this.agent(id).asked.push("restart");
         this.setState(id as AgentId, { state: "starting" });
