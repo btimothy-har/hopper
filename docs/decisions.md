@@ -1355,7 +1355,19 @@ only, so this one is a run of its own, with its own instruction and its own tabl
   then not until somebody posts. A restart of the server allows it again.
 - **An archived channel keeps its last one** and gets no other until it is back.
 
-RESULTS
+Tried on 28 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11, and with no other model: eight
+made-up channels with a key by hand, 53 runs with the first words of the instruction and 53 with the present ones.
+
+| Over 53 runs, in which 137 things waited | First words | Present words |
+| --- | --- | --- |
+| Missing from `waiting` | 13, in 12 runs | 0 |
+| Listed there and does not wait | 0 | 1 |
+| Points there with the wrong post | 12 | 3 |
+| Answers thrown away | 0 | 0 |
+
+The first words lost a question once a part of it was answered. The present ones say that the rest goes on waiting. A run
+read about 6,400 tokens and wrote about 9,700, mostly thinking, in 35 seconds. The channels, each run and what was not
+tried are in [the tries' README](../crates/hopper/examples/summary-tries/README.md).
 
 ## Open
 
