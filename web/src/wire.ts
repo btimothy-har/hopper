@@ -618,10 +618,27 @@ export interface Step extends NewStep {
   looks: number;
   /** Something was done that no Checker has seen. */
   look_due: boolean;
+  /** What the last look that was taken found out. Absent before the first one. */
+  seen?: LastLook;
   items: BlueprintItem[];
   /** Every run of a check of it, the oldest first. One that failed is among them, and one that was cut off. */
   checks: Check[];
   ended: StepEnded | null;
+}
+
+export interface LastLook {
+  /** The files it was about, as a git tree. */
+  tree: string;
+  /** It covered the whole change, and so the goals. */
+  whole: boolean;
+  criteria: Held[];
+  goals: Held[];
+}
+
+/** A criterion or goal that a look found to hold, in its own words, and which look that was. */
+export interface Held {
+  words: string;
+  look: number;
 }
 
 /** One run of a check. A check that a restarted server runs again has a run for each time, with the same number. */

@@ -1163,6 +1163,16 @@ The owner chose that the launcher (decision 18) fetches the environment from the
 - **A program of the same person could ask first.** The agent would then fail to start. Such a program can look into
   that person's processes anyway.
 
+## 105. A later look checks only what did not hold
+
+A step keeps what its last taken look found to hold, each criterion and goal by its words, and the files that look was
+about. The next look is asked for what was said to be fixed, what failed or could not be checked, and what the changes
+since break. What held is listed as not to be checked again, so that a break of it can be recognised: tried on a model,
+a fix that broke a held criterion which no run shows was never noticed without that list. A criterion that changes is
+asked again, by itself. A look without a result leaves what was kept, and a step that has become the last build step
+since its look is looked at in full. By the owner's decision, what a first look misses may stay missed: the build on the
+pull request and the Foreman's reading remain.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed: an assignment is guidance, not a lock. A test named
