@@ -1,7 +1,5 @@
 import { type ChildProcess, execFile } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
-import type { AddressInfo } from "node:net";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -10,6 +8,7 @@ import { promisify } from "node:util";
 import { test as base, type Page } from "@playwright/test";
 import type { AgentsResponse, Blueprint, BlueprintsResponse } from "../../src/wire";
 import { Apart, CORE } from "./apart";
+import { claimPort, type Port } from "./port";
 
 export { expect, type Page } from "@playwright/test";
 export { CORE } from "./apart";
@@ -118,14 +117,6 @@ class Keeper {
   }
 }
 
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((done) => server.close(done));
-  return port;
-}
-
 /**
  * The id, if it can be of a process of the test's own. A missing one must not become a number: from 0 or 1 a walk goes
  * over the whole machine, and a signal to 0, -0 or -1 reaches what the test did not start.
@@ -161,6 +152,7 @@ export class Hopper {
     private readonly apart: Apart,
     private readonly hasCore: boolean,
     private readonly keeper: Keeper,
+    private readonly port: Port,
   ) {}
 
   /** With agents, they run on the fake engine, in the terminals of a core of the test's own if it is to have one. */
@@ -170,13 +162,14 @@ export class Hopper {
     const apart = await Apart.make(home, hasCore);
     const keeper = await Keeper.start(apart, hasCore, [home, apart.folder]);
     // The page has to find the server again at the same address after a restart.
-    const port = await freePort();
+    const port = await claimPort();
     await mkdir(join(home, "config"));
     // The fake engine keeps its conversations here.
     if (agents !== "none") await mkdir(join(home, "talks"));
-    await writeFile(join(home, "config/settings.json"), JSON.stringify({ port }));
+    await writeFile(join(home, "config/settings.json"), JSON.stringify({ port: port.number }));
     const program = agents === "none" ? BINARY : WITH_FAKE_ENGINE;
-    return new Hopper(home, `http://127.0.0.1:${port}`, program, apart, hasCore, keeper);
+    const url = `http://127.0.0.1:${port.number}`;
+    return new Hopper(home, url, program, apart, hasCore, keeper, port);
   }
 
   /** A repository with one commit. */
@@ -252,6 +245,7 @@ export class Hopper {
   async remove(): Promise<void> {
     await this.stop("SIGKILL");
     await this.keeper.finish();
+    await this.port.release();
   }
 }
 
