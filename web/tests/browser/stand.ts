@@ -28,6 +28,15 @@ const FRAMES = [
 
 /** Checks that nothing on the page is wider than there is room for. */
 export async function expectToFit(page: Page, what: string): Promise<void> {
+  // Without its styles, every long line runs off the screen, and that is not the page that a person sees. `--room`
+  // is a named value of the app's stylesheet.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--room")),
+      `${what}: the page has no styles`,
+    )
+    .not.toBe("");
   // A class that is renamed must not turn this into a check of nothing.
   await expect.poll(() => page.locator(FRAMES).count()).toBeGreaterThan(1);
   const wide = await page.evaluate(
@@ -53,6 +62,15 @@ export const test = base.extend<{ server: StandIn; signedIn: boolean }>({
   baseURL: ({ server }, use) => use(server.url),
   context: async ({ context, server, signedIn }, use) => {
     if (signedIn) await signIn(context, server);
+    // A page goes on without a stylesheet that did not load, and what fails then says nothing of why.
+    context.on("requestfailed", (request) => {
+      if (request.resourceType() !== "stylesheet") return;
+      console.log(`${request.url()} did not load: ${request.failure()?.errorText}`);
+    });
+    context.on("response", (response) => {
+      if (response.request().resourceType() !== "stylesheet" || response.ok()) return;
+      console.log(`${response.url()} did not load: ${response.status()}`);
+    });
     await use(context);
   },
 });
