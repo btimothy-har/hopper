@@ -383,8 +383,8 @@ pub fn lasting_programs_in(folder: &Path) -> Vec<u32> {
     })
 }
 
-/// Panics unless each id can be of a process of the test's own. `kill` takes 0 for the group of the test itself, 1 is the
-/// machine's first process, and an id that is too large for the system reads as a negative one, such as -1 for all.
+/// Panics unless each id can be of a process of the test's own. `kill` takes 0 for the group of the test itself, 1 is
+/// the machine's first process, and an id that is too large for the system reads as a negative one, such as -1 for all.
 fn refuse_others(pids: &[u32]) {
     assert!(
         pids.iter()
