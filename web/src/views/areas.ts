@@ -88,7 +88,13 @@ export const engineOf = (
   first: string,
 ): string => (worksite && set.worksite_engines[worksite]?.[area]) || set.engines[area] || first;
 
-/** What a role gets on an engine: what the worksite has, then what is set for all. A summary goes on to the Foreman. */
+/** Whose choice a role takes where it has none of its own. */
+export const fallbackOf = (role: Role): Role | null => {
+  if (role === "job_high" || role === "job_low") return "job_default";
+  return role === "summary" ? "foreman" : null;
+};
+
+/** What a role gets on an engine: what the worksite has, then what is set for all, then the same for its fallback. */
 export function lookUp(
   set: Chosen,
   worksite: WorksiteKey | null,
@@ -97,7 +103,8 @@ export function lookUp(
 ): ModelChoice {
   const here = (worksite && set.worksite_models[worksite]?.[engine]) || NOTHING;
   const all = set.models[engine] ?? NOTHING;
-  const rest = role === "summary" ? lookUp(set, worksite, engine, "foreman") : UNSET;
+  const next = fallbackOf(role);
+  const rest = next ? lookUp(set, worksite, engine, next) : UNSET;
   return {
     model: here[role].model ?? all[role].model ?? rest.model,
     effort: here[role].effort ?? all[role].effort ?? rest.effort,

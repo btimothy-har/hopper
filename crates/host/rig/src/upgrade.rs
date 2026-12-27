@@ -1,4 +1,4 @@
-use crate::{Rig, Server, lasting_programs_in, programs_in, until, until_or};
+use crate::{Rig, Server, programs_in, until, until_or};
 use hopper_fake_engine::real::is_required;
 use hopper_fake_engine::{Script, Step};
 use serde_json::json;
@@ -91,7 +91,7 @@ pub fn upgrade(rig: &Rig) {
     };
     let folder = job.folder();
     // Before the turn, whose own commands come and go.
-    let running = lasting_programs_in(&folder);
+    let running = rig.lasting_programs(&folder).staying;
     assert!(!running.is_empty());
     let steps = [
         act("claim", ""),
@@ -116,7 +116,7 @@ pub fn upgrade(rig: &Rig) {
     assert_eq!(state(&server), "done");
     // A git of the server may still be there for a moment.
     until("the programs that ran before, and no others", || {
-        (programs_in(&folder) == running).then_some(())
+        (rig.programs(&folder).staying == running).then_some(())
     });
     job.answers("after the upgrade");
 

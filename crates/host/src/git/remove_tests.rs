@@ -1,8 +1,11 @@
 use super::*;
 use crate::git::make_copy;
 use crate::git::test_support::*;
+use crate::run::CommandRunner;
+use std::collections::BTreeMap;
 use std::fs::{self, File, FileTimes};
-use std::path::Path;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 fn set_mtime(path: &Path, time: SystemTime) {
@@ -126,7 +129,6 @@ fn remove_copy_saves_binary_patches_counts_ignored_handles_detached_head_and_exp
     );
 
     {
-        use std::os::unix::fs::PermissionsExt;
         let fresh_copy = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap();
         fs::write(fresh_copy.path.join("u.txt"), "u").unwrap();
         assert!(!remove_copy(&ctx, &s.repository("fresh-patch-dir"), &fresh_copy).kept);
@@ -151,7 +153,6 @@ fn remove_copy_ignores_user_diff_settings_refuses_existing_patch_and_guards_non_
     fs::write(&ext_diff, "#!/bin/sh\necho 'EXTERNAL-DIFF'\n").unwrap();
     fs::write(&textconv, "#!/bin/sh\necho 'TEXTCONV'\n").unwrap();
     {
-        use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&ext_diff, fs::Permissions::from_mode(0o755)).unwrap();
         fs::set_permissions(&textconv, fs::Permissions::from_mode(0o755)).unwrap();
     }
@@ -446,4 +447,249 @@ fn a_copy_stays_while_a_repository_inside_it_holds_work_that_is_nowhere_else() {
     clone_into(&copy);
     let res = remove_copy(&ctx, &s.repository("alpha"), &copy);
     assert!(!res.kept, "{}", res.line);
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+fn mode_of(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+/// A read-only folder in the copy, with another in it, as a copied program leaves.
+fn read_only_folders(copy: &Path) -> [PathBuf; 2] {
+    let outer = copy.join("probe");
+    let inner = outer.join("lib");
+    fs::create_dir_all(&inner).unwrap();
+    fs::write(inner.join("tool.log"), "x".repeat(2048)).unwrap();
+    [inner, outer]
+}
+
+fn is_root() -> bool {
+    let id = SandboxRunner.run("id", &["-u"], Default::default());
+    id.stdout.trim() == "0"
+}
+
+/// Everything under a folder, with its mode and what is in it.
+fn contents(folder: &Path) -> BTreeMap<PathBuf, (u32, Vec<u8>)> {
+    let mut found = BTreeMap::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let meta = fs::symlink_metadata(&path).unwrap();
+        let bytes = if meta.is_dir() {
+            found.extend(contents(&path));
+            Vec::new()
+        } else {
+            fs::read(&path).unwrap_or_default()
+        };
+        found.insert(path, (meta.permissions().mode(), bytes));
+    }
+    found
+}
+
+/// Gives the folders their modes, inner ones first, and checks that `removal` keeps the copy with every file, folder and
+/// mode as it was.
+fn stays_as_it_was(
+    copy: &Path,
+    modes: &[(&Path, u32)],
+    removal: impl FnOnce() -> Removed,
+) -> Removed {
+    let open = || {
+        modes
+            .iter()
+            .rev()
+            .for_each(|(folder, _)| set_mode(folder, 0o700))
+    };
+    let close = || {
+        modes
+            .iter()
+            .for_each(|(folder, mode)| set_mode(folder, *mode))
+    };
+    open();
+    let before = contents(copy);
+    close();
+    let done = removal();
+    for (folder, mode) in modes.iter().rev() {
+        assert_eq!(
+            mode_of(folder),
+            *mode,
+            "{}: {}",
+            folder.display(),
+            done.line
+        );
+        set_mode(folder, 0o700);
+    }
+    assert!(done.kept, "{}", done.line);
+    assert_eq!(contents(copy), before, "{}", done.line);
+    done
+}
+
+#[test]
+fn a_copy_with_a_read_only_folder_is_removed_and_no_link_is_followed() {
+    let s = Scratch::new("rm-read-only");
+    let ctx = s.ctx(&SandboxRunner);
+    let repository = s.repository("alpha");
+    let outside = s.root.join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("kept.txt"), "kept").unwrap();
+    set_mode(&outside, 0o500);
+
+    let copy = make_copy(&ctx, &repository, &s.main_dir, None).unwrap();
+    fs::write(copy.path.join("u.txt"), "not committed").unwrap();
+    let folders = read_only_folders(&copy.path);
+    symlink(&outside, folders[1].join("out.link")).unwrap();
+    folders.iter().for_each(|folder| set_mode(folder, 0o500));
+
+    let (done, _) = close_copy(&ctx, &repository, &copy, &|_| true);
+
+    let seen = (mode_of(&outside), fs::read(outside.join("kept.txt")).ok());
+    set_mode(&outside, 0o700);
+    assert!(!done.kept && !copy.path.exists(), "{}", done.line);
+    assert!(done.patch_path.is_some_and(|patch| patch.exists()));
+    assert_eq!(seen, (0o500, Some(b"kept".to_vec())));
+}
+
+#[test]
+fn a_copy_that_cannot_be_removed_says_what_is_left_and_what_to_do() {
+    // Root ignores the folder's mode, so there is nothing to see when the tests run as root.
+    if is_root() {
+        return;
+    }
+    let s = Scratch::new("rm-stuck");
+    let ctx = s.ctx(&SandboxRunner);
+    let repository = s.repository("alpha");
+    // Nothing may change the folder around the copy, so the copy's own folder cannot go.
+    let holder = s.root.join("holder");
+    let path = holder.join("copy");
+    let at = path.to_str().unwrap();
+    run_git(
+        &s.main_dir,
+        &["worktree", "add", "-q", "-b", "job/stuck", at],
+    );
+    fs::write(path.join("u.txt"), "not committed").unwrap();
+    set_mode(&holder, 0o500);
+    let copy = WorkingCopy {
+        path: path.clone(),
+        branch: "job/stuck".into(),
+        base: String::new(),
+        subfolder: None,
+    };
+
+    let done = remove_copy(&ctx, &repository, &copy);
+
+    set_mode(&holder, 0o700);
+    assert!(done.kept && contents(&path).is_empty(), "{}", done.line);
+    let patch = done.patch_path.expect("a patch").display().to_string();
+    for part in [
+        at,
+        "0 bytes",
+        "remove that folder by hand",
+        "chmod -R u+w",
+        &patch,
+    ] {
+        assert!(done.line.contains(part), "{part}: {}", done.line);
+    }
+    assert!(
+        !done.line.contains("git worktree remove failed"),
+        "{}",
+        done.line
+    );
+}
+
+#[test]
+fn a_locked_copy_is_left_as_it_was() {
+    let s = Scratch::new("rm-locked");
+    let ctx = s.ctx(&SandboxRunner);
+    let repository = s.repository("alpha");
+    let copy = make_copy(&ctx, &repository, &s.main_dir, None).unwrap();
+    let [inner, outer] = read_only_folders(&copy.path);
+    let empty = copy.path.join("empty");
+    fs::create_dir(&empty).unwrap();
+    run_git(
+        &s.main_dir,
+        &["worktree", "lock", copy.path.to_str().unwrap()],
+    );
+
+    let modes = [
+        (inner.as_path(), 0o500),
+        (outer.as_path(), 0o500),
+        (empty.as_path(), 0o000),
+    ];
+    let done = stays_as_it_was(&copy.path, &modes, || remove_copy(&ctx, &repository, &copy));
+
+    assert!(
+        done.line.contains("git worktree remove failed"),
+        "{}",
+        done.line
+    );
+}
+
+#[test]
+fn a_folder_closed_to_its_owner_keeps_the_copy_only_when_it_hides_a_file() {
+    // Root reads every folder, so there is nothing to see when the tests run as root.
+    if is_root() {
+        return;
+    }
+    let s = Scratch::new("rm-closed");
+    let ctx = s.ctx(&SandboxRunner);
+    let repository = s.repository("alpha");
+    // What is in the folder, and whether a copy stays for it. git reads a folder of mode 500, so the patch has its file.
+    let (nothing, folder, file) = ("", "sub/", "sub/work.txt");
+    let cases = [
+        (0o000, nothing, false),
+        (0o000, folder, false),
+        (0o000, file, true),
+        (0o100, nothing, false),
+        (0o100, folder, false),
+        (0o100, file, true),
+        (0o200, nothing, false),
+        (0o200, folder, false),
+        (0o200, file, true),
+        (0o300, nothing, false),
+        (0o300, folder, false),
+        (0o300, file, true),
+        (0o400, nothing, false),
+        (0o400, folder, false),
+        (0o400, file, true),
+        (0o500, nothing, false),
+        (0o500, folder, false),
+        (0o500, file, false),
+        (0o600, nothing, false),
+        (0o600, folder, false),
+        (0o600, file, true),
+    ];
+    for (mode, inside, stays) in cases {
+        let case = format!("{mode:03o} with {inside:?}");
+        let copy = make_copy(&ctx, &repository, &s.main_dir, None).unwrap();
+        fs::write(copy.path.join("u.txt"), "not committed").unwrap();
+        let closed = copy.path.join("closed");
+        fs::create_dir(&closed).unwrap();
+        if inside == folder {
+            fs::create_dir(closed.join("sub")).unwrap();
+        } else if inside == file {
+            fs::create_dir(closed.join("sub")).unwrap();
+            fs::write(closed.join(file), "precious").unwrap();
+        }
+        let remove = || remove_copy(&ctx, &repository, &copy);
+
+        if stays {
+            let done = stays_as_it_was(&copy.path, &[(&closed, mode)], remove);
+            for part in ["cannot be read", "chmod -R u+rwX", "access list"] {
+                assert!(done.line.contains(part), "{case}: {}", done.line);
+            }
+        } else {
+            set_mode(&closed, mode);
+            let done = remove();
+            assert!(!done.kept && !copy.path.exists(), "{case}: {}", done.line);
+            let patch = fs::read_to_string(done.patch_path.expect("a patch")).unwrap();
+            assert_eq!(patch.contains("precious"), inside == file, "{case}");
+        }
+    }
+}
+
+#[test]
+fn what_is_gone_is_not_hidden() {
+    let s = Scratch::new("rm-vanished");
+    assert!(!hides_work(&s.root.join("gone"), false));
 }
