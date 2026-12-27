@@ -3,6 +3,7 @@
 //! The server links this crate and calls it. It never opens the database and never depends on the store, so whatever
 //! touches the machine stays behind one small boundary.
 
+mod below;
 pub mod git;
 mod handover;
 pub mod hold;

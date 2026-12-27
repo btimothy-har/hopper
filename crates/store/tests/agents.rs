@@ -6,7 +6,7 @@ use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
 use hopper_domain::fleet::{Finding, JobLevel, Known, Unreached};
 use hopper_domain::tickets::{HandIn, TicketState};
-use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, SessionId, TokenId};
+use hopper_domain::{AgentId, Caller, Caller::Human, FloorId, JobId, SessionId, TokenId};
 use hopper_protocol::*;
 use hopper_store::{AgentRecord, CopyRecord, NewToken, Run, Store, StoreError};
 
@@ -206,6 +206,43 @@ fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
     let again = store.run_again(&Human, &id, 60).expect("again");
     assert_eq!(again.run, Run::Preparing);
     assert_eq!(store.identify("session 2", 61), Ok(None));
+}
+
+#[test]
+fn an_agent_that_the_person_stopped_stays_so_until_it_runs_again() {
+    let folder = Folder::new();
+    let store = worksite(&folder);
+    floor(&store, 1).expect("floor");
+    job(&store, 1, "kestrel").expect("job");
+    let id = AgentId::mint(1);
+    let refused = |caller: &Caller| match store.stop_agent(caller, &id, 25) {
+        Err(StoreError::Refused(refusal)) => refusal.kind,
+        other => panic!("not refused: {other:?}"),
+    };
+    assert_eq!(refused(&Human), Conflict, "it has no session yet");
+    start(&store, 1, &id);
+    let lead = store.caller_for_agent(&floor_agent(1)).expect("a caller");
+    assert_eq!(refused(&lead), Forbidden);
+
+    let number = ready(&store, "work");
+    moved(&store, &operator(1), number, TicketAction::Claim);
+    let times = announced(&store, &id, || {
+        store.stop_agent(&Human, &id, 40).expect("stop");
+    });
+    assert_eq!(times, 1);
+    let stopped = Run::Stopped { at: 40 };
+    let now = agent(&store, 1);
+    assert_eq!((&now.run, now.holds.len()), (&stopped, 1));
+    assert_eq!(store.identify("session 1", 41), Ok(None));
+    store.agent_ended(&id, "late news", 50).expect("late");
+    assert_eq!(agent(&store, 1).run, stopped);
+    assert_eq!(refused(&Human), Conflict, "it does not run");
+
+    let again = store.run_again(&Human, &id, 60).expect("again");
+    assert_eq!(again.run, Run::Preparing);
+    start(&store, 2, &id);
+    store.agent_ended(&id, "it crashed", 70).expect("end");
+    assert!(matches!(agent(&store, 1).run, Run::Ended { .. }));
 }
 
 #[test]

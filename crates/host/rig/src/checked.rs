@@ -80,6 +80,12 @@ impl Work<'_> {
     }
 }
 
+/// Cuts its turn off at its terminal, where the program goes on.
+fn escapes(server: &Server, job: &Agent<'_>) {
+    let answer = server.ask("POST", &job.path("/keys"), Some(&json!({"key": "escape"})));
+    assert_eq!(answer.status, 204, "{}", answer.body);
+}
+
 /// What a Foreman reads of its only Job in `list_jobs`.
 fn listed(floor: &Agent<'_>, words: &str) -> Value {
     floor.tell(&Script::then_say([ours("list_jobs", json!({}))], words));
@@ -95,7 +101,7 @@ fn listed(floor: &Agent<'_>, words: &str) -> Value {
     job[0].clone()
 }
 
-const LAST: usize = 7;
+const LAST: usize = 9;
 
 const BY_CALL: (usize, usize) = (1, 0);
 const BY_POST: (usize, usize) = (0, 1);
@@ -106,6 +112,7 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     let mut server = rig.serve();
     let floor = server.open_floor(&rig.repository);
     floor.reaches(READY);
+    let floor_id = floor.id.clone();
     let id = server.open_job(&rig.repository, "avocet").id;
     server.agent(&id).reaches(READY);
     let worksite = rig.repository.display().to_string();
@@ -180,13 +187,13 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     job.reaches(READY);
     drop(terminal);
 
-    // The person stops it. The check goes on.
-    job.tell(&Script::then_say([hand_in(2)], "stopped"));
+    // Somebody presses Escape at its terminal. The check goes on.
+    job.tell(&Script::then_say([hand_in(2)], "cut off by Escape"));
     work.is_checked(&server, 2);
-    job.act("/stop");
+    escapes(&server, &job);
     let rests = job.reaches(READY);
     assert_eq!(rests["checking"], 2);
-    let seen = listed(&floor, "listed after the stop");
+    let seen = listed(&floor, "listed after Escape");
     assert_eq!(seen["operator"]["state"], "idle", "{seen}");
     assert!(
         seen["check"]
@@ -204,7 +211,7 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
         }
         job.reaches(READY);
     };
-    takes_posts_again(&job, "typed after the stop");
+    takes_posts_again(&job, "typed after Escape");
 
     // Its program is started again.
     job.answers("before the restart");
@@ -235,8 +242,8 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
         job.said_once(&words);
     }
 
-    // It has read the answer and is at work with the engine's own tools when the person stops it or starts it again.
-    for (step, act) in [(6, "/stop"), (LAST, "/restart")] {
+    // It has read the answer and is at work with the engine's own tools when its turn is cut off.
+    for (step, act) in [(6, "escape"), (7, "/restart"), (8, "/stop")] {
         let job = server.agent(&work.job);
         let file = job.folder().join(format!("own-{step}.txt"));
         let at_work = [hand_in(step), Step::Write(file.clone()), Step::Wait(60_000)];
@@ -244,18 +251,59 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
         work.is_checked(&server, step);
         work.passes(&server, step);
         until_or("a file", || file.exists().then_some(()), || job.explain());
-        job.act(act);
-        job.reaches(READY);
-        if act == "/stop" {
-            takes_posts_again(&job, "typed after another stop");
+        match act {
+            "escape" => {
+                escapes(&server, &job);
+                job.reaches(READY);
+                takes_posts_again(&job, "typed after another Escape");
+            }
+            "/stop" => {
+                assert_eq!(job.act(act)["state"], "stopped");
+                // Longer than a result could still come a second time.
+                std::thread::sleep(Duration::from_secs(9));
+                assert_eq!(work.told(&job, step), BY_CALL);
+                job.act("/restart");
+                job.reaches(READY);
+            }
+            _ => {
+                job.act(act);
+                job.reaches(READY);
+            }
         }
     }
+
+    // The person stops it while it waits. The check goes on, and its result starts nothing.
+    let job = server.agent(&work.job);
+    job.answers("before the person's stop");
+    job.tell(&Script::then_say([hand_in(LAST)], "not said either"));
+    work.is_checked(&server, LAST);
+    assert_eq!(job.act("/stop")["state"], "stopped");
+    let seen = listed(&server.agent(&floor_id), "listed after the person's stop");
+    assert_eq!(seen["operator"]["state"], "stopped by the person", "{seen}");
+    work.passes(&server, LAST);
+    work.hears(&job, LAST, BY_POST);
+    let words = format!("Step {LAST} passed its check.");
+    let posted = job.line().iter().find_map(|post| {
+        let is_it = post["text"]
+            .as_str()
+            .is_some_and(|text| text.contains(&words));
+        is_it.then(|| post["id"].as_i64().expect("an id"))
+    });
+    let posted = posted.expect("the result");
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(job.now()["state"], "stopped");
+    job.progress(posted, "posted");
+    job.act("/restart");
+    job.progress(posted, "taken");
+    job.reaches(READY);
 
     // Longer than a result could still come a second time.
     std::thread::sleep(Duration::from_secs(9));
     let job = server.agent(&work.job);
-    for (step, wanted) in (1..).zip([
-        BY_CALL, BY_POST, BY_POST, BY_CALL, BY_CALL, BY_CALL, BY_CALL,
+    // The stand-in may hand the last one in again after the restart, as after the one before, and is told how it ended.
+    assert_eq!(work.told(&job, LAST).1, 1);
+    for (step, wanted) in (1..LAST).zip([
+        BY_CALL, BY_POST, BY_POST, BY_CALL, BY_CALL, BY_CALL, BY_CALL, BY_CALL,
     ]) {
         assert_eq!(work.told(&job, step), wanted, "step {step}");
     }

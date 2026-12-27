@@ -465,7 +465,7 @@ impl Store {
     pub fn tell_after_all(&self, operator: &AgentId, text: &str, now: i64) -> Result<()> {
         self.write(|tx| match agents::one(tx, operator)?.run {
             Run::Closed { .. } => Ok(()),
-            Run::Preparing | Run::Running { .. } | Run::Ended { .. } => {
+            Run::Preparing | Run::Running { .. } | Run::Ended { .. } | Run::Stopped { .. } => {
                 news::tell(tx, operator, News::Blueprint, text, now)
             }
         })

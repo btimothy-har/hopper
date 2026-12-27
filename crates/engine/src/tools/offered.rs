@@ -206,7 +206,8 @@ fn jobs() -> [Tool; 7] {
             "Lists your open Jobs: what their Operators are doing, the tickets they hold, and the branch and folder of \
              their working copies. An Operator that is idle has ended its turn, which does not say that its work is \
              finished. One in error had its turn fail. A message in its ticket starts the next turn of both. One that \
-             is blocked waits for the person at its terminal, and one that ended runs again with reopen_job. Its Job \
+             is blocked waits for the person at its terminal, and one that ended runs again with reopen_job. One that \
+             the person stopped stays stopped until they restart it: leave it and its tickets alone. The Job of either \
              stays open and holds its tickets until you close it.",
             json!({}),
             &[],

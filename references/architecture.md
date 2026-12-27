@@ -47,7 +47,7 @@ it runs in one (decision 62).
 | --- | --- |
 | Start a session and keep it alive | Say which conversation this is |
 | Report state: working, blocked, done, idle, error, gone | Confirm that a post was picked up |
-| Stop a turn, by pressing Escape | Say that a turn ended and which posts it read |
+| End a session with all that can be traced to it (decision 117) | Say that a turn ended and which posts it read |
 | Show the terminal's screen, and press keys | Offer the tools and enforce the guards |
 | | Put before the agent where it stands after compaction |
 
@@ -94,7 +94,7 @@ sends `session` at the start and whenever the conversation changes, and gets the
 It asks `next` for posts, says `taken` for each that entered a turn, `turn-ended` with what the agent read, `compacted`
 when the conversation was shortened, and `tool` for a tool call.
 
-- There is no call for state or for stopping a turn: Herdr does both.
+- There is no call for state, which Herdr knows, and none for stopping: Stop ends the program (decision 117).
 - The session reference is opaque. The server stores it and never reads it.
 - The contract's tests ask of an engine only what its `can` offers. An engine that lacks something needs a fallback in
   the server first. None is built, since both engines offer all that is needed.
@@ -129,7 +129,7 @@ has, the person's plugins and a person who is signed out.
 | Sign-in expired, or a usage limit | The turn ends as `error`, with the reason, and its agent counts under Agents. Signing in again happens on the machine | Asked before each session, so somebody who is signed out is told that |
 | No model chosen, or no sign-in for it | omp would sit at `idle` with the post unsent. The adapter reports an error with the reason, and the post goes in once turns work | |
 | First start | The setup wizard and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it | Claude Code asks once whether you trust a repository, and its agents wait at their terminals until the person answers |
-| After a turn was stopped | | Takes no post until somebody has typed at its terminal (decision 77) |
+| After Escape cut a turn off at its terminal | | Takes no post until somebody has typed at its terminal (decision 77) |
 | Resuming when the folder is gone | By the session file's path, never by its id | By the file's path |
 | Updates | The check at start and updates are off | `DISABLE_AUTOUPDATER=1` |
 | Login shell start-up | The server reads the shell's environment before a start, then starts the agent with no shell (`crates/host/src/shell.rs`) | The same |
@@ -170,9 +170,11 @@ keys.
   is sent, two when every agent it is for has seen it (decision 85).
 - **Answers are posted by the agent:** what it says in its own chat goes nowhere. One that was written to in a ticket
   and finishes its turn without a word there is told so (decision 102).
-- **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
+- **Stop is a button, not a message.** It ends the agent's program, which stays so until the person restarts it. A post
+  to it waits (decision 117).
 - **A question is a post:** a Foreman asks the person in a channel, and an Operator asks its Foreman in the ticket
-  (decision 86). Held Blueprints and stopped Operators are the Foreman's too (decision 84).
+  (decision 86). Held Blueprints are the Foreman's too, and so are Operators whose
+  program ended by itself (decision 84).
 
 ## The web app
 
@@ -182,7 +184,7 @@ keys.
 | Ticket | Text, state, holder, links and what the agents said, beside the board or the channel it was opened from | Edit, assign, change state, comment |
 | Board | Tickets by state, filtered by worksite and label, with a dot for what agents said and the person has not read. One with others under it has a board of those | File, drag to another state or place in the queue, read the worksite's agents beside it |
 | Agents | State, tickets and a Job's level | Open its session |
-| Session | The agent's tickets, branch and working copy, its conversation as it happens with tool calls folded, its terminal screen as plain text, a Foreman's notes, and for a Job the check that runs and what earlier ones did | Stop, restart, close, press Enter, Escape or arrow keys |
+| Session | The agent's tickets, branch and working copy, its conversation as it happens with tool calls folded, its terminal screen as plain text, a Foreman's notes, and for a Job the check that runs and what earlier ones did | Stop, restart, close, and press Enter, Escape or arrow keys at its terminal |
 | Settings | What `settings.json` says and which engines are ready, in tabs | Change it, but for the port and the host names (decision 78) |
 
 - On a phone, the same pages in one column with four tabs at the bottom: Board, Channels, Agents and Settings.
@@ -190,3 +192,17 @@ keys.
   names has (`crates/server/src/hosts.rs`).
 - The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.
 - How the design came about, and what the app leaves out on purpose, is in decision 85.
+
+## The words
+
+| Word | Meaning |
+| --- | --- |
+| Worksite | A repository, or a folder in one, that tickets belong to |
+| Floor | One run of a Foreman over a worksite. Only the code says it: people read "Foreman" |
+| Foreman | The agent that files, orders and hands out tickets |
+| Job | One piece of work with its own copy of the repository |
+| Operator | The agent in a Job |
+| Blueprint | How an Operator does its work: the steps, and what has to hold after each. Not an engine's plan mode |
+| Checker | The agent that checks a Job's work |
+| Scratchpad | The notes of a worksite's Foremen, kept from one to the next |
+| Human | You, on the wire |

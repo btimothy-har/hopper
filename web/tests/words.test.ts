@@ -73,8 +73,20 @@ test("an agent says what it wants, and what can be done with it", () => {
   });
   const blocked = agent({ state: "blocked", on: "permission", line: "Run make?" });
   expect(agentLine(blocked)).toBe("It asks for permission at its terminal. Run make?");
-  expect(agentOffers({ state: "idle" })).toEqual(["restart", "close"]);
-  expect(agentOffers({ state: "closed" })).toEqual([]);
+});
+
+test.each<[Agent["state"][], ReturnType<typeof agentOffers>]>([
+  [
+    ["starting", "idle", "working", "done", "blocked", "failed", "unknown"],
+    ["stop", "restart", "close"],
+  ],
+  [
+    ["ended", "stopped"],
+    ["restart", "close"],
+  ],
+  [["closed"], []],
+])("an agent that is %j can be told to %j", (states, offers) => {
+  for (const state of states) expect(agentOffers({ state }), state).toEqual(offers);
 });
 
 test("an assignment names who held the ticket: an operator by its job, others by themselves", () => {

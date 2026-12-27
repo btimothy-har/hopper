@@ -1,9 +1,11 @@
 # Testing
 
-How Hopper's tests run, what they need and what goes wrong. `AGENTS.md` and the `Makefile` say what the `make` targets
+How Hopper's tests run, what they need and what goes wrong. The comments in the `Makefile` say what the `make` targets
 do. What is marked "seen once" was observed and has no line of code that makes it true: check it before you lean on it.
 
 ## Tests that skip themselves
+
+The tests need Chrome or another browser of its family.
 
 The check on a pull request and on main has Herdr's core on Linux and on macOS. The jobs that run Rust's tests require
 it, and a login service. There is no omp and no Claude Code, so the tests that need one skip themselves, unless a pull
@@ -25,7 +27,7 @@ turn a skip into a failure, or run what is skipped without them:
 
 | Job | On | Runs |
 | --- | --- | --- |
-| `linux-rust` | Linux | `make check-rust`: layout, the decisions, format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
+| `linux-rust` | Linux | `make check-rust`: layout, the decisions, the test of the script for macOS, format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
 | `linux-web` | Linux | `make check-web`: the web app, with its browser tests also against the built server, and the adapters |
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
 | `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
@@ -43,6 +45,11 @@ green merges itself. One that is red stays open and shows what the new version b
 it on that pull request's branch. A pin decides only what is tested: Hopper runs the version that is on the person's
 machine, and refuses an engine that is older than the recipe's `OLDEST`.
 
+## The web app while you change it
+
+`pnpm dev` in `web` uses the server at port 7430. Sign in with the link from `hopper link http://localhost:5173`.
+`pnpm prototype` there shows the app on made-up data, with no server.
+
 ## Linux from a Mac
 
 `make linux` (`scripts/linux.sh`) runs in a container what the two Linux jobs run: `make check-rust` and
@@ -51,7 +58,9 @@ required, and the browser tests run with the core. It works from any working cop
 is copied in, with what is not committed yet. No folder of the Mac is shared into the container, so nothing in it
 reaches the real store, core or login service.
 
-It needs podman, with its machine running on a Mac (`podman machine init`, then `podman machine start`).
+It shows here what fails on Linux only, without a pull request and its wait, such as a red Linux job, or work on the
+login service under systemd, which a Mac cannot run. It needs podman, with its machine running on a Mac
+(`podman machine init`, then `podman machine start`).
 
 - **Memory, seen once:** a run takes up to about 4 GB, and two side by side nearly all of a machine with 8 GB. On one
   with less, or for more at once, give it more: `podman machine set --memory`, while it is stopped.
@@ -117,10 +126,16 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **Cargo takes a built program away for a moment** when it puts it there anew, also when there is nothing to build. Do
   not run `make web` and `make test` at the same time: both build `target/debug/hopper`, and a test that starts it
   meanwhile finds no file.
-  A run that a test starts to kill it is given the built program with the fake engine, in `HOPPER_TEST_WITH_FAKE`, so
-  that it does not build it again under the tests beside it (`crates/host/rig/src/killed.rs`).
-- **Cargo builds examples only when all of a crate's tests are asked for,** so the binary's tests build the fake engine
-  themselves.
+  So only one place in the tests runs cargo, `crates/host/rig/src/built.rs`, and `make layout` refuses another. With
+  `HOPPER_TEST_ALL_BUILT=1` it builds nothing and takes what is there. `make test` sets that, and so does the test of a
+  killed run for the run that it starts (`crates/host/rig/src/killed.rs`).
+- **Once the first group of `make test-side-by-side` runs, nothing builds** (decision 120). The script builds everything,
+  runs the built programs itself, and gives them a `cargo` that only fails and says why (`scripts/no-cargo`). At the end
+  it fails when a built program was put there anew all the same, and names it. A new test program needs nothing for this.
+  Not covered: a build that you start in the same working copy meanwhile, which only the end of the script notices, and
+  tests that you run without `make`, where each test program builds for itself. Do not run two of those at once.
+- **Cargo builds examples only when all of a crate's tests are asked for,** so without that word the tests build the
+  fake engine themselves.
 
 ## Running them
 

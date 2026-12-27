@@ -148,6 +148,8 @@ pub(super) struct Memory {
     /// What each session was started with: its arguments, its folder and its key.
     pub(super) started: Vec<(Vec<String>, PathBuf, String)>,
     pub(super) pressed: Vec<Key>,
+    /// What still ran of a session after its end.
+    pub(super) not_ended: Option<String>,
     /// What each session was told about recording.
     pub(super) recording: Vec<String>,
     pub(super) copies: Vec<String>,
@@ -505,8 +507,12 @@ impl Machine for Shared {
     }
 
     fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
-        self.0.reach()?.sessions.remove(session);
-        Ok(())
+        let mut memory = self.0.reach()?;
+        memory.sessions.remove(session);
+        match memory.not_ended.take() {
+            Some(why) => Err(TerminalError::NotSeenToTheEnd(why)),
+            None => Ok(()),
+        }
     }
 
     fn list(&self) -> Result<Vec<Session>, TerminalError> {

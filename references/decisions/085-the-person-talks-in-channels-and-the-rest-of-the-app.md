@@ -36,6 +36,8 @@ The owner tried a prototype and settled this design, one change after another.
 - **A message brings a Foreman online.** Each worksite shows how its Foreman is. When none runs, sending a message opens
   a Floor, or restarts the Foreman that is there. It then hears of the message, since it gets what nobody has read
   (decision 67). The message is kept when the start fails, and the page says so.
+  After the person stopped the Foreman a message starts nothing (decision 117). It is kept, and the channel says so with
+  Restart beside it.
 - **A channel opens at the first unread post,** with a button that leads to the newest one, and at the newest one when
   nothing is unread. It counts as read once its end was on the screen. Folding changes, cutting long posts and a summary
   were tried for long threads and left out.

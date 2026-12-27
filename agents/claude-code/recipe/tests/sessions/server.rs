@@ -5,7 +5,9 @@ use crate::support::model::THE_LAST;
 use hopper_claude_code::Recipe;
 use hopper_fake_engine::contract;
 use hopper_fake_engine::{Script, Step};
-use hopper_rig::{AfterStop, Agent, Binary, Rig, Server, is_running, server_tests, until};
+use hopper_rig::{
+    AfterStop, Agent, Binary, Rig, Server, is_running, programs_in, server_tests, until,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -173,6 +175,60 @@ fn an_agent_works_until_what_it_left_running_has_ended_and_a_closed_job_leaves_n
     let closed = job.act("/close");
     assert_eq!(closed["state"], "closed", "{closed}");
     assert!(!pids.iter().any(|pid| is_running(*pid)));
+}
+
+/// The person's Stop during a turn and between turns, each with a command and a subagent beside it.
+#[test]
+fn a_stopped_agent_leaves_nothing_running_and_goes_on_in_its_conversation() {
+    let Some((rig, _own)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    job.answers("before");
+    let says = |words: &str| {
+        let entries = job.transcript();
+        entries.iter().any(|entry| entry["text"] == words)
+    };
+
+    for during in [true, false] {
+        let file = |name: &str| rig.folder.join(format!("{name}-{during}"));
+        let mut names = vec!["command", "subagent"];
+        let mut steps = vec![
+            beside(&lasting(300, &file("command"))),
+            subagent(&lasting(300, &file("subagent"))),
+        ];
+        if during {
+            names.push("turn");
+            // It ends for no polite signal, and neither do its children.
+            let deaf = format!("trap '' HUP TERM; {}", lasting(300, &file("turn")));
+            steps.push(shell(&deaf));
+        }
+        let last = format!("the turn is over {during}");
+        job.tell(&Script::then_say(steps, &last));
+        let mut pids: Vec<_> = names.iter().map(|name| pid_in(&file(name))).collect();
+        if !during {
+            until("the end of the turn", || says(&last).then_some(()));
+        }
+        pids.extend(programs_in(&job.folder()));
+        assert!(pids.iter().all(|pid| is_running(*pid)));
+
+        assert_eq!(job.act("/stop")["state"], "stopped");
+        let left: Vec<_> = pids.iter().filter(|pid| is_running(**pid)).collect();
+        assert!(left.is_empty(), "{left:?} of {pids:?}");
+
+        let after = format!("after the stop {during}");
+        let waits = job.tell(&Script::say(&after));
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(job.now()["state"], "stopped");
+        job.progress(waits, "posted");
+        job.act("/restart");
+        job.progress(waits, "taken");
+        job.said_once(&after);
+        assert!(says("before"), "the same conversation");
+    }
 }
 
 fn ours(tool: &str, arguments: Value) -> Step {

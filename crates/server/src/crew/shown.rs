@@ -61,6 +61,7 @@ impl Crew {
             }
             Run::Running { .. } => (doing, known_since),
             Run::Ended { why, at } => (AgentState::Ended { why }, Some(at)),
+            Run::Stopped { at } => (AgentState::Stopped, Some(at)),
             Run::Closed { note, at } => (AgentState::Closed { note }, Some(at)),
         };
         Agent {
@@ -103,6 +104,7 @@ impl Crew {
         let (session, opened) = match &record.run {
             Run::Preparing => return Status::Starting,
             Run::Ended { .. } | Run::Closed { .. } => return Status::Ended,
+            Run::Stopped { .. } => return Status::Stopped,
             Run::Running {
                 session, opened, ..
             } => (session, *opened),
@@ -131,6 +133,7 @@ impl Crew {
                     Standing::Busy
                 }
                 AgentState::Idle | AgentState::Done | AgentState::Closed { .. } => Standing::AtRest,
+                AgentState::Stopped => Standing::Stopped,
                 AgentState::Blocked { .. }
                 | AgentState::Failed { .. }
                 | AgentState::Ended { .. } => Standing::Stuck,

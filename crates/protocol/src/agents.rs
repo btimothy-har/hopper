@@ -22,7 +22,7 @@ pub struct Agent {
     /// The level that an operator's job was opened with.
     pub level: Option<JobLevel>,
     /// The step of an operator's blueprint that is being checked, counted from 1. It works meanwhile when it waits for
-    /// that in a call, and is at rest when the call was cut off.
+    /// that in a call, and the check goes on when the call was cut off.
     pub checking: Option<usize>,
 }
 
@@ -54,6 +54,8 @@ pub enum AgentState {
     Ended {
         why: String,
     },
+    /// The person stopped it. Restarting it goes on with the same conversation, and nothing else starts it.
+    Stopped,
     /// Its work was closed, and it cannot be restarted. `note` says what became of its working copy.
     Closed {
         note: Option<String>,

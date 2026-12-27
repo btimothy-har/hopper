@@ -649,3 +649,173 @@ fn a_job_that_was_closed_is_not_told_what_its_last_call_was_answered() {
         }
     }
 }
+
+/// Everything that starts an agent whose program ended or was lost, but the person and its Foreman.
+#[test]
+fn an_agent_that_the_person_stopped_is_started_by_nobody_else() {
+    let mut work = Work::new(&[StepKind::Build]);
+    let job = work.job.clone();
+    let session = work.world.session(&job);
+    work.world.becomes(&session, State::Working);
+    work.world.reaches(&job, &AgentState::Working);
+    work.end("built");
+    work.asked(0);
+    let floor = work.world.floor();
+    let line = work.world.store.agent(&floor).expect("it").conversation_id;
+    let heard = |world: &World| -> Vec<String> {
+        let page = world.store.posts(&Caller::Human, line, None, None);
+        let posts = page.expect("posts").posts;
+        posts.into_iter().map(|post| post.text).collect()
+    };
+    let before = work.world.store.agent(&job).expect("it");
+    let stopped = work.world.crew.stop(&Caller::Human, &job).expect("stop");
+    assert_eq!(stopped.state, AgentState::Stopped);
+    assert!(stopped.since.is_some());
+    assert_eq!(stopped.holds, before.holds);
+    assert_eq!(work.world.store.agent(&job).expect("it").copy, before.copy);
+    assert!(!work.world.memory().sessions.contains_key(&session));
+    assert!(work.world.memory().pressed.is_empty());
+
+    // Its check ran on, and the result waits for it like any post.
+    work.answer(|_| Ok(nothing()));
+    assert_eq!(work.after_check().blueprint.stage, Stage::Finished);
+    let say = WritePost {
+        text: "Hello?".into(),
+        key: None,
+        mentions: vec![],
+        attachments: vec![],
+    };
+    let direct = before.conversation_id;
+    let post = work.world.store.write_post(&Caller::Human, direct, &say, 5);
+    post.expect("a post");
+    work.world.all();
+    work.world.news(News::Lost);
+    work.world.all();
+    work.world.restart_server();
+    work.world.follow();
+    work.world.all();
+    let later = now() + 3_600_000;
+    work.world.crew.tell_of_stopped(later).expect("look");
+    work.world.crew.remind_foremen(later).expect("look");
+    work.world.crew.remind_foremen(2 * later).expect("look");
+    // Longer than a start after the terminals were lost waits.
+    std::thread::sleep(2 * STOPPING);
+    assert_eq!(work.world.state(&job), AgentState::Stopped);
+    assert_eq!(
+        work.world.store.last_session(&job),
+        Ok(Some(session.clone()))
+    );
+
+    let jobs = work.world.crew.jobs(&work.world.worksite()).expect("jobs");
+    assert_eq!(jobs[0].1, Status::Stopped);
+    let waits = work.world.crew.waiting().expect("reads").agents;
+    assert!(!waits.iter().any(|agent| id(agent) == job), "{waits:?}");
+    let told: Vec<String> = heard(&work.world);
+    let of_it = told.iter().filter(|text| text.contains("kestrel"));
+    let of_it: Vec<_> = of_it.collect();
+    assert_eq!(of_it.len(), 1, "{told:?}");
+    assert!(of_it[0].starts_with("The person stopped the Operator of kestrel."));
+
+    let refused = work.world.crew.stop(&Caller::Human, &job);
+    let refused = refused.expect_err("it does not run").into_words();
+    assert!(refused.expect("words").contains("does not run"));
+    work.world
+        .crew
+        .restart(&Caller::Human, &job)
+        .expect("restart");
+    assert_ne!(work.world.session(&job), session);
+    let resumed = work
+        .world
+        .memory()
+        .started
+        .last()
+        .expect("a start")
+        .0
+        .clone();
+    assert!(resumed.contains(&"talk".to_owned()), "{resumed:?}");
+}
+
+#[test]
+fn a_stopped_agent_can_be_reopened_and_closed() {
+    let work = Work::new(&[StepKind::Build]);
+    let (crew, job) = (&work.world.crew, &work.job);
+    let session = work.world.session(job);
+    // At rest, where Escape reached nothing.
+    work.world.becomes(&session, State::Done);
+    work.world.reaches(job, &AgentState::Done);
+    crew.stop(&Caller::Human, job).expect("stop");
+    let floor = work.world.floor();
+    let lead = work.world.store.caller_for_agent(&floor).expect("a caller");
+    crew.reopen(&lead, job).expect("reopen");
+    assert_ne!(work.world.session(job), session);
+    crew.stop(&Caller::Human, job).expect("stop");
+    let closed = crew.close(&lead, job).expect("close");
+    assert!(matches!(closed.state, AgentState::Closed { .. }));
+}
+
+#[test]
+fn a_stop_that_the_terminals_do_not_answer_changes_nothing() {
+    let work = Work::new(&[StepKind::Build]);
+    let session = work.world.session(&work.job);
+    work.world.memory().no_wake = Some("no core".into());
+    let refused = work.world.crew.stop(&Caller::Human, &work.job);
+    let refused = refused.expect_err("nobody answers").into_words();
+    assert!(refused.expect("words").contains("no core"));
+    work.world.memory().no_wake = None;
+    assert_eq!(work.world.session(&work.job), session);
+}
+
+#[test]
+fn an_agent_is_stopped_also_when_something_of_it_may_still_run() {
+    let work = Work::new(&[StepKind::Build]);
+    work.world.memory().not_ended = Some("7 still runs".into());
+    let refused = work.world.crew.stop(&Caller::Human, &work.job);
+    let refused = refused.expect_err("not all ended").into_words();
+    assert!(refused.expect("words").contains("7 still runs"));
+    assert_eq!(work.world.state(&work.job), AgentState::Stopped);
+}
+
+#[test]
+fn a_foreman_is_reminded_of_nothing_in_a_job_that_the_person_stopped() {
+    let work = Work::new(&[StepKind::Build]);
+    let crew = &work.world.crew;
+    let floor = work.world.floor();
+    let boss = work.world.opened(&floor, "boss");
+    work.world.becomes(&boss, State::Idle);
+    work.world.reaches(&floor, &AgentState::Idle);
+    let change = Change {
+        reason: "wrong".into(),
+        goals: Some(vec!["something else".into()]),
+        ..Change::default()
+    };
+    let held = work
+        .world
+        .store
+        .change_blueprint(&work.operator, &change, 4);
+    assert!(matches!(
+        held.expect("changes").blueprint.stage,
+        Stage::Held { .. }
+    ));
+    let line = work.world.store.agent(&floor).expect("it").conversation_id;
+    let start = now();
+    let reminders = |minute: i64| {
+        let at = start + minute * 60_000;
+        crew.remind_foremen(at).expect("look");
+        let page = work.world.store.posts(&Caller::Human, line, None, None);
+        let posts = page.expect("posts").posts;
+        let held = posts
+            .iter()
+            .filter(|post| post.text.contains("answer_hold"));
+        held.filter(|post| post.text.contains("still waits"))
+            .count()
+    };
+    assert_eq!(
+        (reminders(0), reminders(11)),
+        (0, 1),
+        "it waits for the Foreman"
+    );
+    crew.stop(&Caller::Human, &work.job).expect("stop");
+    assert_eq!((reminders(12), reminders(300)), (1, 1), "it is stopped");
+    crew.restart(&Caller::Human, &work.job).expect("restart");
+    assert_eq!((reminders(301), reminders(312)), (1, 2), "it goes on");
+}

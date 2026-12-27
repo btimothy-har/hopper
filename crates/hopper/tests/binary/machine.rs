@@ -1,12 +1,12 @@
 //! A Hopper of its own in a temporary folder, and a client that sends exactly what a test says.
 
+pub use hopper_rig::example;
 use hopper_rig::{Apart, Keeper, Program};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
-use std::sync::OnceLock;
+use std::process::{Child, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -14,27 +14,6 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// For what comes by itself. A foreman hears of updates only every ten seconds, so ten are not enough.
 const COMES_WITHIN: Duration = Duration::from_secs(30);
 static NEXT: AtomicU32 = AtomicU32::new(0);
-
-/// The path of one of this crate's examples. They are built here, once: cargo builds them only when all of a crate's tests
-/// are asked for, so one that is there could be missing or old.
-pub fn example(name: &str) -> PathBuf {
-    static BUILT: OnceLock<PathBuf> = OnceLock::new();
-    let build = || {
-        let binary = PathBuf::from(env!("CARGO_BIN_EXE_hopper"));
-        let folder = binary.parent().expect("a folder");
-        let mut cargo = Command::new(env!("CARGO"));
-        cargo.args(["build", "--quiet", "--locked", "-p", "hopper", "--examples"]);
-        cargo
-            .arg("--target-dir")
-            .arg(folder.parent().expect("the target folder"));
-        if !cfg!(debug_assertions) {
-            cargo.arg("--release");
-        }
-        assert!(cargo.status().expect("run cargo").success());
-        folder.join("examples")
-    };
-    BUILT.get_or_init(build).join(name)
-}
 
 pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
     let waiting = Instant::now();

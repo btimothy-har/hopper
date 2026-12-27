@@ -1,9 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { agentMoved, api, mayBeLost, queries, useQuery } from "../data";
+import { agentMoved, api, isUnreachable, mayBeLost, queries, useQuery } from "../data";
 import { hrefTo } from "../route";
 import { AgentBadge, Fact, StateBadge, TicketLink, Time } from "../ui/bits";
-import { ActionButton, FormDialog } from "../ui/Dialog";
+import { ActionButton, Failure, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type { Agent, AgentId } from "../wire";
@@ -79,6 +79,7 @@ export function SessionPage({
         <Loaded answer={answer}>
           {(held) => (
             <About
+              key={id}
               id={id}
               agent={held}
               onRecord={(blueprint, run) => setRecord({ blueprint, run })}
@@ -113,7 +114,20 @@ function About({
   onRecord: (blueprint: number, run: CheckRun) => void;
 }) {
   const [asking, setAsking] = useState<"restart" | "close" | null>(null);
+  // What the server said of a Stop. The agent can be stopped although something of it may still run.
+  const [refused, setRefused] = useState<string | null>(null);
   const line = agentLine(agent);
+  const stop = async () => {
+    setRefused(null);
+    try {
+      await api.stopAgent(id);
+    } catch (error) {
+      if (error instanceof Error && !isUnreachable(error)) setRefused(error.message);
+      throw error;
+    } finally {
+      agentMoved(agent.worksite, id);
+    }
+  };
 
   return (
     <section class="session-about" aria-label="About this agent">
@@ -126,6 +140,14 @@ function About({
         )}
       </p>
       {line && <p class="session-line">{line}</p>}
+      {agent.state === "stopped" && (
+        <>
+          <p class="session-line quiet">
+            A program that it set loose from itself, such as with nohup, can still run.
+          </p>
+          <Failure message={refused} />
+        </>
+      )}
       {agent.person.kind === "operator" && <Checks key={id} id={id} onOpen={onRecord} />}
       {agent.state !== "closed" && (
         <p class="session-line">
@@ -135,12 +157,8 @@ function About({
       <div class="buttons">
         {agentOffers(agent).map((offer) =>
           offer === "stop" ? (
-            // Another state is another button: what went wrong with a stop does not outlast the turn.
-            <ActionButton
-              key={`stop ${agent.state} ${agent.since}`}
-              name="Stop"
-              action={() => api.stopAgent(id)}
-            />
+            // Another state is another button: what went wrong with a stop does not outlast the state.
+            <ActionButton key={`stop ${agent.state} ${agent.since}`} name="Stop" action={stop} />
           ) : (
             <button key={offer} type="button" class="button" onClick={() => setAsking(offer)}>
               {OFFER_NAMES[offer]}
