@@ -5,7 +5,7 @@
 //! so that a killed test leaves neither a service nor a server nor a folder.
 
 use crate::machine::{Answer, Home, example, send, until};
-use crate::older::{from_0_1_0, settings, write};
+use crate::older::{on_0_1_0, settings, write};
 use hopper_rig::{is_running, kill, with_descendants};
 use serde_json::json;
 use std::os::unix::process::CommandExt;
@@ -22,7 +22,7 @@ fn domain() -> String {
 }
 
 fn has_service() -> bool {
-    let home = Home::new().kept();
+    let home = Home::kept();
     let asked = if cfg!(target_os = "macos") {
         home.system("launchctl").args(["print", &domain()]).output()
     } else {
@@ -47,7 +47,7 @@ struct Installed(Home);
 
 impl Installed {
     fn new() -> Self {
-        let home = Self(Home::new().kept());
+        let home = Self(Home::kept());
         home.0.say(&["install"]);
         home
     }
@@ -210,7 +210,7 @@ fn an_upgrade_that_was_taken_back_does_not_keep_the_next_one_from_filling_the_le
     let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = taken.local_addr().expect("an address").port();
     let before = json!({"port": port, "models": {"one": {"job_default": {"model": "old"}}}});
-    let home = Installed(from_0_1_0(&before).kept());
+    let home = Installed(on_0_1_0(Home::kept_with(&before.to_string())));
     let store = std::fs::read(home.0.path("state/hopper.db")).expect("the store");
     let mark = home.0.path("state/job-levels-copied");
     let mut install = home.0.command(&["install"]);
@@ -261,7 +261,7 @@ fn release(home: &Home, version: &str) {
 
 #[test]
 fn an_upgrade_takes_a_newer_release_and_nothing_else() {
-    let home = Home::new().kept();
+    let home = Home::kept();
     let folder = home.path("releases");
     let upgrade = || {
         let mut command = home.command(&["upgrade"]);
@@ -313,7 +313,7 @@ fn the_run_that_installs() {
     let Some(report) = std::env::var_os(REPORT).map(PathBuf::from) else {
         return;
     };
-    let home = Installed(Home::new().kept());
+    let home = Installed(Home::kept());
     let says = |file: PathBuf, what: &str| {
         let written = file.with_extension("part");
         std::fs::write(&written, what).expect("write");
@@ -388,13 +388,21 @@ fn programs_of(folder: &Path) -> Vec<String> {
     out.lines().filter(of_it).map(str::to_owned).collect()
 }
 
-/// Kills a run that installs, so long after it said where, or once it has installed. Answers with what is left, and
-/// takes that away.
-fn left_by(
-    own: &Home,
-    how: Killed,
-    after: Option<Duration>,
-) -> (Option<String>, Vec<String>, bool) {
+#[derive(Debug, Clone, Copy)]
+enum When {
+    /// As soon as the folder of its home is there.
+    HomeAppears,
+    /// So long after it said that it is about to install.
+    After(Duration),
+    Installed,
+}
+
+/// A service that is loaded, processes of the run that still run, programs that name its folder, and whether that is
+/// there.
+type Left = (Option<String>, Vec<u32>, Vec<String>, bool);
+
+/// Kills a run that installs. Answers with what is left, and takes that away.
+fn left_by(own: &Home, how: Killed, when: When) -> Left {
     let report = own.path("report");
     let installed = report.with_extension("installed");
     for file in [&report, &installed] {
@@ -408,18 +416,26 @@ fn left_by(
         .process_group(0)
         .spawn()
         .expect("start it");
-    let folder = until("the run's home", || std::fs::read_to_string(&report).ok());
-    let folder = PathBuf::from(folder);
-    match after {
-        Some(after) => std::thread::sleep(after),
-        None => until("the installation", || installed.exists().then_some(())),
+    // The run's first home, which it says once it has all of it.
+    let folder = std::env::temp_dir().join(format!("hopper-run-{}-0", run.id()));
+    let said = || until("the run's home", || std::fs::read_to_string(&report).ok());
+    match when {
+        When::HomeAppears => {
+            let end = Instant::now() + Duration::from_secs(30);
+            while !folder.exists() {
+                assert!(Instant::now() < end, "the run's home never came");
+            }
+        }
+        When::After(after) => {
+            assert_eq!(Path::new(&said()), folder);
+            std::thread::sleep(after);
+        }
+        When::Installed => until("the installation", || installed.exists().then_some(())),
     }
     let mut service = service_in(&folder);
-    assert!(
-        after.is_some() || service.is_some(),
-        "no service to look for"
-    );
-    let started = how.end(&mut run);
+    let is_installed = matches!(when, When::Installed);
+    assert!(!is_installed || service.is_some(), "no service to look for");
+    let mut running = how.end(&mut run);
 
     let end = Instant::now() + Duration::from_secs(60);
     let (mut loaded, mut programs, mut is_there);
@@ -428,10 +444,11 @@ fn left_by(
         service = service_in(&folder).or(service);
         is_there = folder.exists();
         programs = programs_of(&folder);
+        running.retain(|pid| is_running(*pid));
         loaded = service
             .clone()
             .filter(|name| ask_service(own, name, "print", "is-active"));
-        let is_clean = !is_there && programs.is_empty() && loaded.is_none();
+        let is_clean = !is_there && programs.is_empty() && running.is_empty() && loaded.is_none();
         if is_clean || Instant::now() > end {
             break;
         }
@@ -445,14 +462,13 @@ fn left_by(
             ask_service(own, name, "", "disable");
         }
     }
-    let still: Vec<u32> = started.into_iter().filter(|pid| is_running(*pid)).collect();
-    if !still.is_empty() {
-        kill(&still);
+    if !running.is_empty() {
+        kill(&running);
     }
     if is_there {
         let _ = std::fs::remove_dir_all(&folder);
     }
-    (loaded, programs, is_there)
+    (loaded, running, programs, is_there)
 }
 
 #[test]
@@ -460,16 +476,16 @@ fn a_killed_run_that_installs_leaves_no_service_no_program_and_no_folder() {
     if !has_service() {
         return;
     }
-    let own = Home::new().kept();
-    let moments = [Some(0), Some(100), Some(300), None];
+    let own = Home::kept();
+    let at = |millis| When::After(Duration::from_millis(millis));
     for how in [
         Killed::Alone,
         Killed::WithItsGroup,
         Killed::WithEveryDescendant,
     ] {
-        for after in moments.map(|millis| millis.map(Duration::from_millis)) {
-            let left = left_by(&own, how, after);
-            assert_eq!(left, (None, vec![], false), "{how:?}, {after:?}");
+        for when in [When::HomeAppears, at(0), at(100), at(300), When::Installed] {
+            let left = left_by(&own, how, when);
+            assert_eq!(left, (None, vec![], vec![], false), "{how:?}, {when:?}");
         }
     }
 }
