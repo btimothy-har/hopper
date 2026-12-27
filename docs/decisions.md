@@ -626,11 +626,25 @@ decision 82 says.
   branch that has only what the adapter saved stays until somebody deletes it.
 - **Its terminal title stays on.** Without it Claude Code does not tell Herdr either whether it works or waits.
 - **Nothing is put back by itself.** Claude Code tells the agent where the copy is and names its branch, and does not
-  say that somebody has to merge it. The adapter adds that line. It first commits what the subagent left, on that
-  branch, and takes the copy away: it lies inside the agent's folder, where it would pass for a change and keep a Job
-  from closing. It does the same when the turn was stopped. The branch goes like any other (decision 73).
-- **Background tasks are off,** for commands too. Otherwise Claude Code runs subagents beside the turn, which then ends
-  without their work.
+  say that somebody has to merge it. The adapter adds that line to the subagent's report. It first commits what the
+  subagent left, on that branch, and takes the copy away: it lies inside the agent's folder, where it would pass for a
+  change and keep a Job from closing. It does the same when the turn was stopped. The branch goes like any other
+  (decision 73).
+- **Subagents and commands may go on beside the turn.** They were off until 27 December 2026, since a turn would end
+  without a subagent's work. But a late result starts a turn by itself, and a Foreman could not watch a build without
+  staying in its turn. With them on, Claude Code runs every subagent that way. What holds for them:
+  - **The agent counts as working until the last one has ended.** Herdr's core says so by itself.
+  - **A subagent's copy stays until that subagent has reported,** and no longer goes with the agent's turn.
+  - **A turn that is stopped ends them all,** and so does the end of the session. A Stop between turns ends none: the
+    adapter does not hear of it. Until it does, a restart of the agent ends them.
+  - **`end_step` is refused while one runs.** The check would undo what it writes in the working copy, and nobody would
+    be told. The adapter refuses it, since the server does not know what an engine has running.
+  - **A command is ended after an hour,** and the agent is told. A reminder and the update of a Foreman's folder wait
+    until it is at rest, and so does the word that an Operator is idle. Behind a command that never ends they would
+    wait for good.
+  - **A check has none.** It answers once, so a late result would have nowhere to go.
+- **A Claude Code that is killed leaves its commands running,** also one that the turn waited for. Closing an agent or
+  starting it again leaves none.
 
 omp could work the same way. It would take `apply: false` for Operators too, a line of the adapter's after the `task`
 tool that names what to merge, and a branch in the agent's own repository, since omp's copies are repositories of their
