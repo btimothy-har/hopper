@@ -164,8 +164,8 @@ hopper_rig::server_tests!(rig, AfterStop::TakesPosts);
 ```
 
 `rig` makes a `Rig` of the binary as it ships, with the engine's name, which the settings then give to every role.
-`AfterStop` says what the engine does with a post once its turn was stopped. What only one engine does has a test in its
-own crate.
+`AfterStop` says what the engine does with a post once Escape stopped its turn. What only one engine does has a test in
+its own crate.
 
 `phase_2` starts five agents at once, kills one, then kills and restarts the server, and keeps unsaved work.
 `phase_3` posts to an idle, a busy and a restarted agent, stops a long turn, and reads an answer in a ticket.

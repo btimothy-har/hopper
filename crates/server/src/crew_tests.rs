@@ -397,7 +397,7 @@ fn an_agent_whose_start_is_not_over_is_not_closed() {
     });
     let refused = world.crew.close(&Caller::Human, &floor);
     let refused = refused.expect_err("it is being started").into_words();
-    let words = "that agent is just being started or closed: try again shortly";
+    let words = "that agent is just being started, stopped or closed: try again shortly";
     assert_eq!(refused.expect("words"), words);
     drop(go_on);
     world.session(&floor);
@@ -480,6 +480,10 @@ fn jobs_are_told_in_the_words_of_the_terminals_and_not_when_nobody_can_see_them(
     reaches(&job, Status::Idle);
     world.becomes(&session, State::Gone(End::Exited(0)));
     reaches(&job, Status::Ended);
+    world.crew.restart(&Caller::Human, &job).expect("restart");
+    world.session(&job);
+    world.crew.stop(&Caller::Human, &job).expect("stop");
+    reaches(&job, Status::Stopped);
 }
 
 #[test]
@@ -559,7 +563,7 @@ fn a_transcript_goes_on_where_it_was_until_the_conversation_is_another() {
     let other = read(Some(&next.next));
     assert_eq!((other.entries.len(), other.fresh), (2, true));
 
-    world.crew.press(&floor, Key::Escape).expect("stop");
+    world.crew.press(&floor, Key::Escape).expect("press");
     assert_eq!(world.memory().pressed, [Key::Escape]);
 }
 

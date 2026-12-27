@@ -267,6 +267,7 @@ fn agents() -> Vec<Agent> {
         AgentState::Ended {
             why: "The program ended by itself".into(),
         },
+        AgentState::Stopped,
         AgentState::Closed {
             note: Some("Its working copy was removed".into()),
         },

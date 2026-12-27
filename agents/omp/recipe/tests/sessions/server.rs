@@ -5,12 +5,15 @@ use crate::support::model::Model;
 use hopper_fake_engine::contract;
 use hopper_fake_engine::{Script, Step};
 use hopper_omp::Recipe;
-use hopper_rig::{AfterStop, Binary, Rig, own_folders, server_tests, two_engines, until};
+use hopper_rig::{
+    AfterStop, Binary, Rig, is_running, own_folders, programs_in, server_tests, two_engines, until,
+};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// omp's model, and its own folder.
 type Own = (Model, Arc<contract::Rig>);
@@ -50,6 +53,55 @@ fn shell(command: &str) -> Step {
     Step::Call {
         tool: "bash".into(),
         arguments: json!({"command": command}),
+    }
+}
+
+/// The person's Stop in the middle of a command that ends for no polite signal, and between turns.
+#[test]
+fn a_stopped_agent_leaves_nothing_running_and_goes_on_in_its_conversation() {
+    let Some((rig, _own)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    job.answers("before");
+
+    for during in [true, false] {
+        let mut pids = Vec::new();
+        if during {
+            let file = rig.folder.join("deaf");
+            // Its children are deaf too, since a signal that is ignored stays so.
+            let deaf = format!(
+                "trap '' HUP TERM; echo $$ > '{}'; sleep 300; true",
+                file.display()
+            );
+            job.tell(&Script::then_say([shell(&deaf)], "never said"));
+            pids.push(until("a process id", || {
+                fs::read_to_string(&file).ok()?.trim().parse().ok()
+            }));
+        }
+        pids.extend(programs_in(&job.folder()));
+        assert!(!pids.is_empty() && pids.iter().all(|pid| is_running(*pid)));
+
+        assert_eq!(job.act("/stop")["state"], "stopped");
+        let left: Vec<_> = pids.iter().filter(|pid| is_running(**pid)).collect();
+        assert!(left.is_empty(), "{left:?} of {pids:?}");
+
+        let after = format!("after the stop {during}");
+        let waits = job.tell(&Script::say(&after));
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(job.now()["state"], "stopped");
+        job.progress(waits, "posted");
+        job.act("/restart");
+        job.progress(waits, "taken");
+        job.said_once(&after);
+        let entries = job.transcript();
+        assert!(
+            entries.iter().any(|entry| entry["text"] == "before"),
+            "the same conversation"
+        );
     }
 }
 

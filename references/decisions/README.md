@@ -105,6 +105,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 111. [A person releasing what an agent holds](111-a-person-releasing-what-an-agent-holds.md)
 - 112. [Which machine a worksite is on](112-which-machine-a-worksite-is-on.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
+- 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 
 ### crates/engine
 
@@ -123,6 +124,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 96. [A Checker answers for every criterion, and makes no suggestions](096-a-checker-answers-for-every-criterion-and-makes.md)
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 107. [What agents are told says where to put something, and explains no plumbing](107-what-agents-are-told-says-where-to-put-something.md)
+- 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 
 ### crates/engine/prompts
 
@@ -179,6 +181,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 17. [A session is found by its own id, in the core, every time](017-a-session-is-found-by-its-own-id-in-the-core-every-time.md)
 - 62. [`hopper open` is the one way in, and what it shows is a view](062-hopper-open-is-the-one-way-in-and-what-it-shows-is-a-view.md)
 - 75. [How an agent is comes from Herdr, and a Job is open until it is closed](075-how-an-agent-is-comes-from-herdr-and-a-job-is-open-until.md)
+- 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 
 ### crates/protocol
 
@@ -244,6 +247,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
+- 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 
 ### crates/store
 
@@ -266,6 +270,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 91. [Older posts of a channel are folded into one running summary](091-older-posts-of-a-channel-are-folded-into-one-running-summary.md)
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
+- 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 
 ### web
 
@@ -286,6 +291,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 97. [The agents of the open worksite can stand beside a channel or the Board](097-the-agents-of-the-open-worksite-can-stand-beside-a-channel.md)
 - 99. [Each level of a Job has a model of its own, and a summary has the Foreman's](099-each-level-of-a-job-has-a-model-of-its-own-and-a-summary.md)
 - 100. [The settings page has four tabs, and what belongs to one kind of agent stands together](100-the-settings-page-has-four-tabs-and-what-belongs-to-one-kind.md)
+- 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 
 ### No one area
 
