@@ -235,7 +235,9 @@ Operator that the person stopped (decision 117). Read it again on every change t
 - `level` of a Job is `high`, `default` or `low`, and picks its model in the settings. It is given when the Job is
   opened, is `default` without one, and does not change. A Foreman has none.
 - Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes
-  wrong, the agent is `ended` and says why, and it can be restarted or closed.
+  wrong, the agent is `ended` and says why, and it can be restarted or closed. While the worksite's set-up command runs
+  for it, `starting` has a `line` that says so, and `null` otherwise. That is kept in memory only: after a server
+  restart in the middle of the command the agent is `ended`.
 - `stop` ends the agent's program, and with it the turn and what it left running. The agent is `stopped` then and keeps
   its conversation, its tickets and its working copy. Neither a post nor a start of the server starts it: `restart`
   does. One that does not run is refused with `409`. A program that the agent set loose from itself, such as with

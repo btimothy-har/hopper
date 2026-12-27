@@ -3,7 +3,7 @@
 use super::{Crew, Sight, lock, session_of, since};
 use crate::answer::ApiError;
 use hopper_domain::blueprints::Stage;
-use hopper_domain::fleet::{Standing, Status, waits_for_person};
+use hopper_domain::fleet::{SETTING_UP_LINE, Standing, Status, waits_for_person};
 use hopper_domain::{AgentId, WorksiteKey, printable_line};
 use hopper_host::terminals::{State, Wait};
 use hopper_protocol::{Agent, AgentState, Copy, Person, WaitingResponse, WaitsFor};
@@ -42,7 +42,11 @@ impl Crew {
             (None, _) => AgentState::Unknown,
         };
         let (state, since) = match record.run {
-            Run::Preparing => (AgentState::Starting, None),
+            Run::Preparing => {
+                let is_setting_up = lock(&self.setting_up).contains(&record.id);
+                let line = is_setting_up.then(|| SETTING_UP_LINE.to_owned());
+                (AgentState::Starting { line }, None)
+            }
             // A question at the first start would otherwise look like a slow one.
             Run::Running {
                 opened: false,
@@ -53,7 +57,7 @@ impl Crew {
                 AgentState::Blocked { .. } | AgentState::Failed { .. }
             ) =>
             {
-                (AgentState::Starting, Some(started_at))
+                (AgentState::Starting { line: None }, Some(started_at))
             }
             Run::Running { .. } => (doing, known_since),
             Run::Ended { why, at } => (AgentState::Ended { why }, Some(at)),
@@ -124,7 +128,9 @@ impl Crew {
         let mut agents = self.agents(None, false)?;
         agents.retain(|agent| {
             let standing = match agent.state {
-                AgentState::Starting | AgentState::Working | AgentState::Unknown => Standing::Busy,
+                AgentState::Starting { .. } | AgentState::Working | AgentState::Unknown => {
+                    Standing::Busy
+                }
                 AgentState::Idle | AgentState::Done | AgentState::Closed { .. } => Standing::AtRest,
                 AgentState::Stopped => Standing::Stopped,
                 AgentState::Blocked { .. }

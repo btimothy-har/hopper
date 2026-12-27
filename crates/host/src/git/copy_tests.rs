@@ -1076,7 +1076,11 @@ fn branches(s: &Scratch) -> String {
 
 fn make_with(s: &Scratch, command: &str, limit: Duration) -> Result<WorkingCopy, GitError> {
     let env = [("FROM_THE_SHELL".to_owned(), "yes".to_owned())];
-    let setup = Setup { command, env: &env };
+    let setup = Setup {
+        command,
+        env: &env,
+        running: &|_| (),
+    };
     make_copy_within(
         &s.ctx(&SandboxRunner),
         &s.repository("alpha"),

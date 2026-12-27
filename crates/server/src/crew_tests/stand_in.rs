@@ -183,6 +183,8 @@ pub(super) struct Memory {
     /// Keeps the next look at what runs, or the next start, waiting until the other end is dropped.
     pub(super) hold_list: Option<Receiver<()>>,
     pub(super) hold_start: Option<Receiver<()>>,
+    /// Has the next checkout that is made run a set-up command, which goes on until the other end is dropped.
+    pub(super) hold_setup: Option<Receiver<()>>,
     /// How long a look is waited for, where a test wants less than what `until` waits.
     pub(super) look_limit: Option<Duration>,
     /// The engine that is set for each kind of work. The others are done by `first`.
@@ -210,6 +212,15 @@ impl Pretend {
             return Err(TerminalError::CoreUnreachable("gone".into()));
         }
         Ok(memory)
+    }
+
+    /// Runs a set-up command where a test has one held.
+    fn set_up(&self, running: &dyn Fn(bool)) {
+        if lock(&self.0).hold_setup.is_some() {
+            running(true);
+            self.wait_at(|memory| &mut memory.hold_setup);
+            running(false);
+        }
     }
 
     /// Waits where a test holds the machine. Nothing is locked meanwhile, and whoever is held has taken the hold away.
@@ -294,7 +305,9 @@ impl Machine for Shared {
         &self,
         _: &WorksiteKey,
         job: &str,
+        running: &dyn Fn(bool),
     ) -> Result<(CopyRecord, Option<Finding>), String> {
+        self.0.set_up(running);
         let mut memory = lock(&self.0.0);
         memory.copied_for.push(job.to_owned());
         if let Some(why) = memory.no_copy.take() {
@@ -390,7 +403,15 @@ impl Machine for Shared {
         Ok(())
     }
 
-    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<FloorFolder, String> {
+    fn floor_folder(
+        &self,
+        worksite: &WorksiteKey,
+        floor: &FloorId,
+        running: &dyn Fn(bool),
+    ) -> Result<FloorFolder, String> {
+        if !lock(&self.0.0).floors.contains(floor) {
+            self.0.set_up(running);
+        }
         let mut memory = lock(&self.0.0);
         let is_new = !memory.floors.contains(floor);
         if is_new {
@@ -598,6 +619,13 @@ impl World {
     pub(super) fn hold_start(&self) -> Sender<()> {
         let (go_on, hold) = channel();
         self.memory().hold_start = Some(hold);
+        go_on
+    }
+
+    /// Holds the set-up command of the next checkout in the same way.
+    pub(super) fn hold_setup(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_setup = Some(hold);
         go_on
     }
 

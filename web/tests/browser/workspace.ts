@@ -249,7 +249,7 @@ export class Workspace {
         const { worksite } = body as { worksite: string };
         const agent_id: AgentId = `ag_${this.agents.length + 1}`;
         this.addAgent(worksite, { kind: "foreman", agent_id, floor_id: "fl_1" });
-        this.setState(agent_id, { state: "starting" });
+        this.setState(agent_id, { state: "starting", line: null });
         return this.seen(this.agent(agent_id));
       }
       case "GET agents/id":
@@ -261,7 +261,7 @@ export class Workspace {
         return this.seen(this.agent(id));
       case "POST agents/id/restart":
         this.agent(id).asked.push("restart");
-        this.setState(id as AgentId, { state: "starting" });
+        this.setState(id as AgentId, { state: "starting", line: null });
         return this.seen(this.agent(id));
       case "POST agents/id/close":
         this.setState(id as AgentId, { state: "closed", note: "Everything was committed." });

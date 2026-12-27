@@ -219,7 +219,7 @@ pub fn jobs() -> Result<(), String> {
 fn row(job: &Agent) -> [String; 5] {
     let tickets: Vec<String> = job.holds.iter().map(|t| format!("#{}", t.number)).collect();
     let state = match &job.state {
-        AgentState::Starting => "starting".to_owned(),
+        AgentState::Starting { .. } => "starting".to_owned(),
         AgentState::Idle | AgentState::Done => "at rest".to_owned(),
         AgentState::Working => "working".to_owned(),
         AgentState::Blocked { .. } => "waits for you at its terminal".to_owned(),
@@ -449,7 +449,7 @@ impl Hopper {
         let path = |what: &str| format!("/api/v1/agents/{id}/{what}");
         let mut left_behind: Option<SessionId> = None;
         let mut has_restarted = false;
-        let mut has_said = false;
+        let mut said: Option<String> = None;
         let mut since = Instant::now();
         loop {
             let is_settling = since.elapsed() < SETTLING;
@@ -462,6 +462,7 @@ impl Hopper {
                 }
                 Err(why) => return Err(why),
             };
+            let waits = waits_line(&who, &now.agent.state);
             if let Some(why) = why_ended(&now.agent.state) {
                 if has_restarted && left_behind.is_none() {
                     return Err(format!("{who} does not start. {why}"));
@@ -506,18 +507,35 @@ impl Hopper {
                 // It has no terminal yet. A working copy can take minutes to make.
                 _ => {}
             }
-            if !has_said {
-                has_said = true;
-                eprintln!("{who} is starting.");
+            if said.as_ref() != Some(&waits) {
+                eprintln!("{waits}");
+                said = Some(waits);
             }
             sleep(LOOK_AGAIN);
         }
     }
 }
 
+/// What is printed of an agent that has no terminal yet.
+fn waits_line(who: &str, state: &AgentState) -> String {
+    match state {
+        AgentState::Starting { line: Some(line) } => line.clone(),
+        _ => format!("{who} is starting."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_start_that_waits_for_the_set_up_command_says_so_in_place_of_starting() {
+        let line = Some("Running the worksite's set-up command.".to_owned());
+        let waits = waits_line("kestrel", &AgentState::Starting { line });
+        assert_eq!(waits, "Running the worksite's set-up command.");
+        let waits = waits_line("kestrel", &AgentState::Starting { line: None });
+        assert_eq!(waits, "kestrel is starting.");
+    }
 
     #[test]
     fn a_command_can_be_copied_as_it_is_shown() {

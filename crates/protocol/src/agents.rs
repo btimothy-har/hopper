@@ -27,8 +27,11 @@ pub struct Agent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AgentState {
-    /// Its working copy is being made, or its engine has not called yet.
-    Starting,
+    /// Its working copy is being made, or its engine has not called yet. `line` says what the start waits for, when
+    /// that is something that may take long.
+    Starting {
+        line: Option<String>,
+    },
     Idle,
     Working,
     Done,

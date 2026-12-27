@@ -22,7 +22,7 @@ use hopper_engine::{Engine, Models};
 use hopper_host::terminals::{End, Key, Session, State, TerminalError};
 use hopper_protocol::{Agent, AgentTerminal, EngineState, ModelsOffered, OpenJob, Person};
 use hopper_store::{AgentRecord, Run, Store, StoreError};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 use std::time::Duration;
@@ -119,6 +119,8 @@ pub(crate) struct Crew {
     /// Held by whoever starts what holds the terminals, so that it is tried once at a time.
     waking: Mutex<()>,
     busy: Mutex<HashMap<AgentId, Arc<Locks>>>,
+    /// The agents whose start waits for a set-up command right now. Nothing of a command outlasts the server.
+    setting_up: Mutex<HashSet<AgentId>>,
     /// What each foreman was told that a job leaves behind, so that it hears of that once.
     left_open: Mutex<HashMap<AgentId, String>>,
     /// When each foreman's checkout was last looked at, and whether it was told that it stays behind.
@@ -195,6 +197,7 @@ impl Crew {
             sight: Mutex::new(Sight::Lost(None)),
             waking: Mutex::new(()),
             busy: Mutex::new(HashMap::new()),
+            setting_up: Mutex::new(HashSet::new()),
             left_open: Mutex::new(HashMap::new()),
             looked: Mutex::new(HashMap::new()),
             reminders: Mutex::new(HashMap::new()),

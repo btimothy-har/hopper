@@ -495,8 +495,9 @@ export type WaitsFor = "permission" | "question" | "sign_in" | "unsaid";
 
 /** `done` is the end of a turn and not of the work, and no state says that a post was read. */
 export type AgentState =
-  /** Its working copy is being made, or its engine has not called yet. */
-  | { state: "starting" }
+  /** Its working copy is being made, or its engine has not called yet. `line` says what the start waits for, when
+   * that is something that may take long. */
+  | { state: "starting"; line: string | null }
   | { state: "idle" }
   | { state: "working" }
   | { state: "done" }
