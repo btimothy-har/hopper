@@ -30,6 +30,9 @@ decision 82 says.
   subagent left, on that branch, and takes the copy away: it lies inside the agent's folder, where it would pass for a
   change and keep a Job from closing. It does the same when the turn was stopped. The branch goes like any other
   (decision 73).
+- **Where git knows nobody, Hopper commits what a subagent left,** as `Hopper <hopper@localhost>`. On a new machine
+  git would refuse the commit, and the copy would stay. The name goes with that one command and into no git
+  configuration. Where git knows the person, they are the author.
 - **Subagents and commands may go on beside the turn.** They were off until 27 December 2026, since a turn would end
   without a subagent's work. But a late result starts a turn by itself, and a Foreman could not watch a build without
   staying in its turn. With them on, Claude Code runs every subagent that way. What holds for them:

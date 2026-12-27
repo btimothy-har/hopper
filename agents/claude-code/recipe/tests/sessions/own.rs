@@ -660,12 +660,41 @@ fn what_a_subagent_changes_waits_on_a_branch_and_the_agent_is_told_to_merge_it()
         assert_eq!(left.len(), 1, "{left:?}");
         let (branch, files) = &left[0];
         assert_eq!(files, "A\tdone.txt\nA\tleft.txt");
+        assert_eq!(git(&work, &["log", "-1", "--format=%an", branch]), "Them");
         assert!(read.contains(&format!("git merge --squash {branch}")));
         // Nothing of it is in the agent's own folder, nor a copy that closing a Job would trip over.
         assert_eq!(git(&work, &["status", "--porcelain"]), "");
         assert!(!work.join("done.txt").exists());
         assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
     }
+}
+
+/// As on a new machine, where nobody has told git who they are.
+#[test]
+fn what_a_subagent_leaves_is_committed_also_where_git_knows_nobody() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([Step::Write("left.txt".into())], "Changed it.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let (run, ..) = play(rig, &Script::then_say([call("Agent", task)], "Done."));
+    let read = told_of_an_end(&run, &model);
+    let left = left(&work);
+    assert!(
+        matches!(&left[..], [(_, files)] if files == "A\tleft.txt"),
+        "{left:?}: {read}"
+    );
+    let branch = &left[0].0;
+    assert!(read.contains(&format!("git merge --squash {branch}")));
+    let who = git(&work, &["log", "-1", "--format=%an <%ae>", branch]);
+    assert_eq!(who, "Hopper <hopper@localhost>");
+    assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
 }
 
 #[test]
