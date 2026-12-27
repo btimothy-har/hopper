@@ -104,6 +104,8 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **Take a port from the claim,** never a number that you chose: `Port::claim` in `crates/host/rig/src/port.rs`, and
   `claimPort` in `web/tests/real/port.ts`. Both hand out pairs from 20000 to 29999 and have to agree on the numbers. A
   server that nothing has to reach again takes `"port": 0`.
+- **A listener of a test hangs up on whoever calls.** Some programs call each loopback port as it opens, and Node's
+  `close` waits for every connection that it has taken, so a teardown could outlast its test (`web/tests/real/port.ts`).
 - **A killed run has to leave nothing.** Start what runs on through `Rig`, `Home` or the web's keeper, which end it. The
   browser of a browser test is started by `web/tests/browser.sh`, which ends it when the test's process has gone. The
   tests of this are `crates/host/rig/src/killed.rs` and `web/tests/real/killed.spec.ts`.
@@ -113,6 +115,8 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **Cargo takes a built program away for a moment** when it puts it there anew, also when there is nothing to build. Do
   not run `make web` and `make test` at the same time: both build `target/debug/hopper`, and a test that starts it
   meanwhile finds no file.
+  A run that a test starts to kill it is given the built program, in `HOPPER_TEST_BINARY` or `HOPPER_TEST_WITH_FAKE`,
+  so that it does not build it again under the tests beside it (`crates/host/rig/src/killed.rs`).
 - **Cargo builds examples only when all of a crate's tests are asked for,** so the binary's tests build the fake engine
   themselves.
 
