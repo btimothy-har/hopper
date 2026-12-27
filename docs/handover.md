@@ -77,8 +77,9 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 
 ## Tests that skip themselves
 
-The check on most PRs has no omp, no Claude Code and no Herdr core, and maybe no login service. The tests that need one
-skip themselves there, so run them by hand. These settings turn a skip into a failure:
+The check on a PR and on main has Herdr's core and a login service, on Linux and on macOS, and requires both. It has no
+omp and no Claude Code, so the tests that need one skip themselves there. Run those by hand. So do the tests on your own
+machine that need something it lacks. These settings turn a skip into a failure:
 
 | Needs | Run |
 | --- | --- |
@@ -87,6 +88,19 @@ skip themselves there, so run them by hand. These settings turn a skip into a fa
 | omp | `HOPPER_REQUIRE_OMP=1 make test`, with the first one for the built server |
 | launchd, or systemd that runs for the user | `HOPPER_REQUIRE_SERVICE=1 make test`. On Linux it needs `XDG_RUNTIME_DIR` |
 | Herdr's core, in a browser | `HOPPER_TEST_CORE=$(which herdr-core) pnpm check:real` in `web` |
+
+## What CI runs
+
+| Job | On | Runs |
+| --- | --- | --- |
+| `linux-rust` | Linux | `make check-rust`: layout, format, lint and all of Rust's tests. `make engines` when a pin moved |
+| `linux-web` | Linux | `make check-web`: the web app, with its browser tests against the built server, and the adapters |
+| `macos` | macOS | All of Rust's tests, the slow programs at once, and the browser tests with a core at the desktop size |
+| `check` | Linux | Passes when both Linux jobs did. The branch rules and `pins.yml` name it |
+
+`macos` is not part of `check`, so it shows red and does not block. Making it a required check is the owner's step, once
+it has stayed green for a while. To see how a branch does on a platform that you do not have, open a PR, or run
+`gh workflow run ci.yml --ref <branch>`, which runs the engines' tests too.
 
 `make engines` runs the tests of every engine, where all of these have to be there. CI does that with exact versions,
 the pins in `agents/*/pinned` and `crates/host/pinned`, on each PR that moves one. By hand: `gh workflow run ci.yml`,
@@ -111,7 +125,8 @@ there already are left alone, also on the machine that runs the Hopper you work 
 - **The end of a test.** `crates/host/rig/keeper.sh` stops the core when a test ends, also when it is killed. It refuses
   an environment that is not the test's own as well.
 - **No core at all.** The binary's tests, and the web app's without a core, have only git and `/usr/bin:/bin` on the
-  `PATH`. In the web app's, that holds for a login shell too.
+  `PATH`. In the web app's, that holds for a login shell too. The binary's install tests have the keeper with no core:
+  also when such a test is killed, it uninstalls what was installed and removes the folder.
 - **An engine's folder.** An engine may leave a helper that writes there after its session. The end of a test ends
   whatever still uses the folder, and then removes it. The rig holds on to it until the core has stopped.
 

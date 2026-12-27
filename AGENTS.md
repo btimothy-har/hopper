@@ -24,7 +24,9 @@ Start with [docs/handover.md](docs/handover.md): where the work stands, what is 
 
 ## Checking and trying it
 
-The tests need Chrome or another browser of its family. `make check` is what CI runs. Parts of it, and more:
+The tests need Chrome or another browser of its family. CI runs what `make check` does on Linux, in two jobs, and
+Rust's tests and the browser's on macOS too: [the handover](docs/handover.md#what-ci-runs) says what runs where. Parts
+of it, and more:
 
 ```sh
 make layout  # only the boundaries between the folders

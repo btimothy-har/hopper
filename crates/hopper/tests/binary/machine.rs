@@ -1,6 +1,6 @@
 //! A Hopper of its own in a temporary folder, and a client that sends exactly what a test says.
 
-use hopper_rig::{Apart, Program};
+use hopper_rig::{Apart, Keeper, Program};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -65,6 +65,8 @@ impl Drop for Folder {
 
 /// Where one Hopper keeps its files. Outlives the servers started on it.
 pub struct Home {
+    /// Only for a home that is installed from.
+    keeper: Option<Keeper>,
     folder: Folder,
     program: PathBuf,
     apart: Apart,
@@ -76,9 +78,39 @@ impl Home {
     }
 
     pub fn with(settings: &str) -> Self {
+        Self::at(settings, false)
+    }
+
+    /// For a test that installs. What it installed and its folder go when the test does, also when the test is killed,
+    /// at whatever moment. Such a test runs its programs through `runs`, `run`, `say` or `fail`, so that the keeper
+    /// knows of them.
+    pub fn kept() -> Self {
+        Self::kept_with(r#"{"port": 0}"#)
+    }
+
+    pub fn kept_with(settings: &str) -> Self {
+        Self::at(settings, true)
+    }
+
+    fn at(settings: &str, is_kept: bool) -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!("hopper-run-{}-{n}", std::process::id()));
         let folder = Folder(path.clone());
+        let tools = format!("{}/tools:/usr/bin:/bin", path.display());
+        let env = [
+            ("PATH".to_owned(), tools),
+            ("HOME".to_owned(), path.display().to_string()),
+        ];
+        // The keeper makes the folder, so it comes before anything is written there.
+        let (apart, keeper) = if is_kept {
+            let apart = Apart::unmade(&[&path], &path, &env).with_services();
+            let keeper = Keeper::making(&apart, &path);
+            (apart, Some(keeper))
+        } else {
+            (Apart::new(&[&path], &path, &env).with_services(), None)
+        };
+        // An `Apart` that made nothing has no folder for temporary files yet.
+        std::fs::create_dir_all(&apart.vars()["TMPDIR"]).expect("make a folder");
         std::fs::create_dir_all(path.join("config")).expect("make a folder");
         std::fs::write(path.join("config/settings.json"), settings).expect("write settings");
         // Found before any other, so that no test ever starts a core.
@@ -96,17 +128,12 @@ impl Home {
         if let Some(git) = on_the_path("git") {
             std::os::unix::fs::symlink(git, path.join("tools/git")).expect("a link");
         }
-        let tools = format!("{}/tools:/usr/bin:/bin", path.display());
-        std::fs::write(path.join(".profile"), format!("PATH='{tools}'\n")).expect("write");
-        let inside = |name: &str| path.join(name).display().to_string();
-        let env = [
-            ("PATH".to_owned(), tools),
-            ("HOME".to_owned(), path.display().to_string()),
-            ("HC_SOCKET".to_owned(), inside("no-core.sock")),
-        ];
+        let profile = format!("PATH='{}'\n", apart.vars()["PATH"]);
+        std::fs::write(path.join(".profile"), profile).expect("write");
         Self {
-            apart: Apart::new(&[&path], &path, &env).with_services(),
+            apart,
             program: env!("CARGO_BIN_EXE_hopper").into(),
+            keeper,
             folder,
         }
     }
@@ -116,6 +143,10 @@ impl Home {
         let mut home = Self::new();
         home.program = example("fake-hopper");
         home
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder.0
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
@@ -139,7 +170,16 @@ impl Home {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        self.command(args).output().expect("run hopper")
+        self.runs(&mut self.command(args))
+    }
+
+    /// Runs a program of this home to its end. A kept home's keeper waits for it before it takes anything away, so it
+    /// knows of one at a time.
+    pub fn runs(&self, program: &mut Program) -> Output {
+        match &self.keeper {
+            Some(keeper) => keeper.runs(program),
+            None => program.output().expect("run a program of the test"),
+        }
     }
 
     /// The output of a command that has to work.
@@ -188,6 +228,18 @@ impl Home {
             child,
             host,
             key: self.key(),
+        }
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let Some(keeper) = &mut self.keeper else {
+            return;
+        };
+        let has_ended = keeper.finish();
+        if !std::thread::panicking() {
+            assert!(has_ended, "the keeper did not finish");
         }
     }
 }
