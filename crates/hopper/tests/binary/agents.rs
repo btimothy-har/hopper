@@ -11,7 +11,7 @@ use hopper_engine::{Engine, Launch, Role};
 use hopper_fake_engine::{Fake, Script, Step};
 use hopper_protocol::Attachment;
 use hopper_server::now;
-use hopper_store::{NewToken, Store};
+use hopper_store::{CopyRecord, NewToken, Store};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -750,22 +750,43 @@ fn an_agent_is_told_where_the_files_of_a_post_are() {
     assert!(page.contains("Open a file by its path"), "{page}");
 }
 
+/// A foreman's prompt says that it changes no files.
+#[test]
+fn only_an_operator_is_kept_from_writing_outside_its_copy() {
+    let mut crew = Crew::new();
+    let copy = CopyRecord {
+        path: crew.home.path("copy").display().to_string(),
+        branch: "job/swift".into(),
+        base: "refs/heads/main".into(),
+        subfolder: None,
+    };
+    let kept = crew.store().keep_copy(&JobId::mint(3), &copy, 1);
+    kept.expect("a copy");
+    let mut guards = |agent: &AgentId| {
+        // Before the server starts, which ends what it finds without a run.
+        crew.enlist(agent);
+        let server = crew.home.serve();
+        let opened = json!({"conversation": "d"});
+        let brief = crew.ask(&server, "/agent/v1/session", &opened);
+        assert_eq!(brief.status, 200, "{}", brief.body);
+        assert!(server.stop());
+        brief.json()["guards"].clone()
+    };
+    assert_eq!(guards(&foreman()), json!([]));
+    let guards = guards(&operator());
+    assert_eq!(guards.as_array().expect("guards").len(), 1);
+    assert_eq!(guards[0]["kind"], "writes_only_in");
+    let folders = guards[0]["folders"].as_array().expect("folders");
+    assert_eq!(folders.len(), 3, "its copy and the temporary ones");
+    assert_eq!(folders[0], json!(copy.path));
+    assert_eq!(folders[2], "/tmp");
+}
+
 #[test]
 fn a_foreman_sends_a_job_out_and_keeps_notes() {
     let mut crew = Crew::new();
     crew.enlist(&foreman());
     let server = crew.home.serve();
-    let brief = crew.ask(&server, "/agent/v1/session", &json!({"conversation": "d"}));
-    let brief = brief.json();
-    let guard = &brief["guards"][0];
-    assert_eq!(guard["kind"], "writes_only_in");
-    let folders = guard["folders"].as_array().expect("folders");
-    assert!(
-        folders
-            .iter()
-            .all(|folder| folder != &json!(crew.home.path("repo")))
-    );
-
     let tool = |call: &str, name: &str, arguments: Value| {
         let done = crew.tool(&server, call, name, arguments.clone());
         // The answer got lost, and the session sends the call again.
