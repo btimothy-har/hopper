@@ -11,7 +11,11 @@ const OLD: &str = concat!(
 
 /// A home with these settings, on which 0.1.0 ran.
 pub fn from_0_1_0(settings: &Value) -> Home {
-    let home = Home::with(&settings.to_string());
+    on_0_1_0(Home::with(&settings.to_string()))
+}
+
+/// The same in a home that has its settings already.
+pub fn on_0_1_0(home: Home) -> Home {
     std::fs::create_dir_all(home.path("state")).expect("a folder");
     std::fs::copy(OLD, home.path("state/hopper.db")).expect("a store");
     home

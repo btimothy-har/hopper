@@ -1,9 +1,21 @@
-//! What ends a test's core when the test cannot. `keeper.sh` says how.
+//! What ends a test's core and login service when the test cannot. `keeper.sh` says how.
 
 use crate::apart::{Apart, Program};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{ChildStdin, ChildStdout, Output, Stdio};
+
+/// Has the script, which is `$0` here, make the home and then keep it. It waits until the shell that the test started is
+/// gone: only then does no kill of the test reach it, and so there is no moment in which one leaves the folder.
+const MAKES: &str = r#"
+script=$0
+exec 3<&0
+{
+  while kill -s 0 $$ 2>/dev/null; do sleep 0.01; done
+  mkdir -p "$HOPPER_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" &&
+    exec /bin/sh -c "$script" keeper "" "$HOPPER_HOME" <&3 3<&-
+} <&3 &
+"#;
 
 pub struct Keeper {
     tells: ChildStdin,
@@ -13,12 +25,33 @@ pub struct Keeper {
 impl Keeper {
     /// Starts the core that `apart` is about. The folders go at the end, except for those that somebody else `keeps`.
     pub fn start(apart: &Apart, folders: &[&Path], keeps: &[&Path]) -> Self {
-        let mut script = apart
-            .command("/bin/sh")
+        let mut shell = apart.command("/bin/sh");
+        shell
             .args(["-c", include_str!("../keeper.sh"), "keeper", "herdr-core"])
             .args(folders)
             .arg("--")
-            .args(keeps)
+            .args(keeps);
+        Self::ready(&mut shell)
+    }
+
+    /// For a test that has no core, but may install Hopper as a login service. `home` is not there yet: it is made
+    /// here, and goes at the end. `apart` is about it, and from [`Apart::unmade`].
+    #[allow(
+        dead_code,
+        reason = "crates/host's tests take this file too, and each has a core"
+    )]
+    pub fn making(apart: &Apart, home: &Path) -> Self {
+        let mut shell = apart.command("/bin/sh");
+        shell
+            .args(["-c", MAKES, include_str!("../keeper.sh")])
+            .current_dir("/");
+        let keeper = Self::ready(&mut shell);
+        assert!(home.is_dir(), "the keeper did not make the home");
+        keeper
+    }
+
+    fn ready(shell: &mut Program) -> Self {
+        let mut script = shell
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .alone()
@@ -33,7 +66,7 @@ impl Keeper {
             script.wait().expect("wait").success(),
             "the keeper refused, and said why"
         );
-        assert!(keeper.says("ready"), "the core did not start");
+        assert!(keeper.says("ready"), "the keeper did not get ready");
         keeper
     }
 

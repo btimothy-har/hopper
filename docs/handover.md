@@ -125,7 +125,8 @@ there already are left alone, also on the machine that runs the Hopper you work 
 - **The end of a test.** `crates/host/rig/keeper.sh` stops the core when a test ends, also when it is killed. It refuses
   an environment that is not the test's own as well.
 - **No core at all.** The binary's tests, and the web app's without a core, have only git and `/usr/bin:/bin` on the
-  `PATH`. In the web app's, that holds for a login shell too.
+  `PATH`. In the web app's, that holds for a login shell too. The binary's install tests have the keeper with no core:
+  also when such a test is killed, it uninstalls what was installed and removes the folder.
 - **An engine's folder.** An engine may leave a helper that writes there after its session. The end of a test ends
   whatever still uses the folder, and then removes it. The rig holds on to it until the core has stopped.
 

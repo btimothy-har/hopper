@@ -15,7 +15,7 @@
 
 .field-hint {
   color: var(--muted);
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-detail);
 }
 
 .field-pair {
@@ -57,7 +57,7 @@
 
 .dialog h2 {
   margin: 0 0 calc(1rem * var(--room));
-  font-size: calc(1.125rem * var(--text-scale));
+  font-size: var(--text-lead);
 }
 
 .dialog .buttons {

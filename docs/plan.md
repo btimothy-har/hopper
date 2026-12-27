@@ -137,7 +137,7 @@ those that a command, a setting, a sign-in or a missing model can cause, on macO
 | First start | `startup.setupWizard` and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it |
 | Resuming when the folder is gone | Resume by the session file's path, never by its id |
 | Updates | `startup.checkUpdate` and `update.auto` are off |
-| Login shell start-up | Read the shell's environment once, then start agents with no shell |
+| Login shell start-up | Read the shell's environment before each start, then start the agent with no shell |
 | macOS pop-ups for folder or keychain access | Only the Mac's screen can answer. Clear them once at set-up |
 
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow

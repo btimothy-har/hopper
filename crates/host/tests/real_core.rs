@@ -7,6 +7,8 @@
 mod apart;
 #[path = "../rig/src/keeper.rs"]
 mod keeper;
+#[path = "../rig/src/search.rs"]
+mod search;
 
 use apart::Apart;
 use hopper_domain::SessionId;
@@ -15,7 +17,7 @@ use hopper_host::terminals::{
     End, Key, News, Session, Start, State, TerminalError, Terminals, Wait, Watch, core_socket,
 };
 use keeper::Keeper;
-use std::collections::BTreeMap;
+use search::files_with;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -60,6 +62,13 @@ impl Core {
         assert!(out.status.success(), "server {what}: {out:?}");
     }
 
+    fn pid(&self) -> u64 {
+        let mut asks = self.env.command("herdr-core");
+        let out = asks.args(["server", "status", "--json"]).output().unwrap();
+        let status: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        status["pid"].as_u64().unwrap()
+    }
+
     fn terminals(&self, owner: &str) -> Terminals {
         let socket = core_socket(|name| self.env.vars().get(name).map(Into::into)).unwrap();
         let hold = env!("CARGO_BIN_EXE_hopper-hold").to_owned();
@@ -67,7 +76,13 @@ impl Core {
     }
 
     fn run(&self, terminals: &Terminals, id: &SessionId, script: &str) {
-        let env = BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]);
+        self.run_with(terminals, id, script, &[]);
+    }
+
+    fn run_with(&self, terminals: &Terminals, id: &SessionId, script: &str, more: &[(&str, &str)]) {
+        let env = [("PATH", "/usr/bin:/bin")];
+        let env = env.iter().chain(more);
+        let env = env.map(|(k, v)| ((*k).into(), (*v).into())).collect();
         let program = ["/bin/sh".into(), "-c".into(), script.into()];
         let start = Start {
             name: "job-swift",
@@ -256,12 +271,7 @@ fn a_core_is_started_once_and_one_that_runs_is_left_alone() {
     };
     let terminals = core.terminals("us");
     let wake = || terminals.wake(&core, || Ok(vec![("THEIRS".into(), "1".into())]));
-    let pid = || {
-        let mut asks = core.env.command("herdr-core");
-        let out = asks.args(["server", "status", "--json"]).output().unwrap();
-        let status: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-        status["pid"].as_u64().unwrap()
-    };
+    let pid = || core.pid();
     let first = pid();
     let id = SessionId::parse("run_00000000000000aa").unwrap();
     Core::run(&core, &terminals, &id, "echo here; sleep 100");
@@ -286,4 +296,51 @@ fn a_core_is_started_once_and_one_that_runs_is_left_alone() {
     assert_ne!(second, first);
     wake().unwrap();
     assert_eq!(pid(), second);
+}
+
+#[test]
+fn the_core_writes_nothing_of_a_sessions_environment_down() {
+    let Some(core) = Core::start("be") else {
+        return;
+    };
+    const VALUE: &str = "made-up-value-5d1c";
+    let terminals = core.terminals("one");
+    let state = PathBuf::from(&core.env.vars()["XDG_STATE_HOME"]);
+    let stays_out = |when: &str| {
+        let found = files_with(&state, &[VALUE]);
+        assert_eq!(found, Vec::<PathBuf>::new(), "{when}");
+    };
+    // Neither the command nor the screen may hold the value as it is, since the core keeps both.
+    let script = format!(
+        "[ \"$SECRET\" = {} ] && echo has it; sleep 100",
+        VALUE.replace('5', "'5'")
+    );
+    let run = |id: &SessionId| {
+        core.run_with(&terminals, id, &script, &[("SECRET", VALUE)]);
+        shows(&terminals, id, "has it");
+    };
+    let [first, second] = [1, 2].map(SessionId::mint);
+    run(&first);
+    // The search looks where the core writes such things.
+    assert!(!files_with(&state, &["HOPPER_ENV_FROM"]).is_empty());
+    stays_out("while it runs");
+    core.server("restart");
+    shows(&terminals, &first, "has it");
+    stays_out("after a restart of the core");
+
+    let killed = core
+        .env
+        .command("/bin/kill")
+        .args(["-9", &core.pid().to_string()])
+        .output();
+    assert!(killed.unwrap().status.success());
+    stays_out("after the core was killed");
+    core.server("start");
+    shows(&terminals, &first, "has it");
+    terminals.end(&first).unwrap();
+    stays_out("after it was closed");
+
+    run(&second);
+    core.server("stop");
+    stays_out("after the core stopped under it");
 }
