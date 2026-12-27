@@ -1,28 +1,29 @@
 import { useCallback, useState } from "preact/hooks";
 import type { WorksiteKey } from "./wire";
 
-const storageKey = (worksite: WorksiteKey) => `hopper:folded:${worksite}`;
-
-/** Whether a category of the sidebar is folded. This browser remembers it, unless it refuses storage. */
-export function useFolded(worksite: WorksiteKey): [boolean, (folded: boolean) => void] {
-  const [folded, setFolded] = useState(() => {
+/** Whether something was chosen, under a name. This browser remembers it, unless it refuses storage. */
+export function useKept(name: string): [boolean, (chosen: boolean) => void] {
+  const [chosen, setChosen] = useState(() => {
     try {
-      return localStorage.getItem(storageKey(worksite)) !== null;
+      return localStorage.getItem(name) !== null;
     } catch {
       return false;
     }
   });
   const change = useCallback(
     (next: boolean) => {
-      setFolded(next);
+      setChosen(next);
       try {
-        if (next) localStorage.setItem(storageKey(worksite), "1");
-        else localStorage.removeItem(storageKey(worksite));
+        if (next) localStorage.setItem(name, "1");
+        else localStorage.removeItem(name);
       } catch {
         // It stays as it is on this page.
       }
     },
-    [worksite],
+    [name],
   );
-  return [folded, change];
+  return [chosen, change];
 }
+
+/** Whether a category of the sidebar is folded. */
+export const useFolded = (worksite: WorksiteKey) => useKept(`hopper:folded:${worksite}`);
