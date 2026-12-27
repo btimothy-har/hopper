@@ -1,3 +1,4 @@
+import { READ_UP_TO, STORY } from "../../src/mock/story";
 import type { AgentId, JobLevel, LabelColour, ModelsOffered, Person } from "../../src/wire";
 import type { Workspace } from "../browser/workspace";
 
@@ -220,8 +221,38 @@ export function fill(workspace: Workspace): void {
   );
   say(lineOf(mail), "Which address should receipts come from?", SWIFT);
 
+  const checkout = workspace.addChannel(SHOP, "checkout");
+  const tickets = [
+    "Order without an account",
+    "Card payments through the new provider",
+    "Address form that works on a phone",
+    "Receipts by email",
+    "Order confirmation page",
+  ];
+  for (const title of tickets) file(title, "Made up for the mock of a channel's summary.");
+  for (const [, , who, text] of STORY) say(checkout, text, who === "you" ? HUMAN : FOREMAN);
+
   sessions(workspace);
   spread(workspace);
+  tell(workspace, checkout);
+}
+
+/** The story of the mock keeps its own days and times. Its newest day is the last one with a 14:20 behind it. */
+function tell(workspace: Workspace, channel: number): void {
+  const conversation = workspace.conversations.find((one) => one.id === channel);
+  if (!conversation) return;
+  const newest = new Date();
+  if (newest.getHours() < 15) newest.setDate(newest.getDate() - 1);
+  conversation.posts.forEach((post, index) => {
+    const [ago, time] = STORY[index] ?? [0, "00:00"];
+    const [hours = 0, minutes = 0] = time.split(":").map(Number);
+    const at = new Date(newest);
+    at.setDate(at.getDate() - ago);
+    at.setHours(hours, minutes, 0, 0);
+    post.at = at.getTime();
+  });
+  const read = conversation.posts.find((post) => post.text.startsWith(READ_UP_TO));
+  conversation.read_through = read?.id ?? 0;
 }
 
 function sessions(workspace: Workspace): void {

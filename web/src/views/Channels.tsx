@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
 import { useFolded } from "../folded";
+import { SummaryBanner } from "../mock/SummaryBanner";
 import { go, hrefTo, type OpenAgents, type OpenTicket, parseRoute, swap } from "../route";
 import { Unread } from "../ui/bits";
 import { Failure, Field, FormDialog, Toggle, useSending } from "../ui/Dialog";
@@ -368,9 +369,12 @@ function Channel({
         </>
       }
     >
-      <FromTheEnd>
-        <Posts id={id} covered={covered} />
-      </FromTheEnd>
+      <div class="channel-body">
+        <SummaryBanner id={id} channel={name} />
+        <FromTheEnd>
+          <Posts id={id} covered={covered} />
+        </FromTheEnd>
+      </div>
     </Page>
   );
 }

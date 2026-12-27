@@ -103,6 +103,33 @@ function PostList({ page, covered }: { page: PostsResponse; covered: boolean }) 
     setHeld((now) => withOlder(now, before, more));
   });
 
+  // MOCK #84: a point of the summary asks for the post behind it, which may be further back.
+  useEffect(() => {
+    const show = async (event: Event) => {
+      const part = (event as CustomEvent<string>).detail;
+      let now = held;
+      let found = now.posts.find((post) => post.text.includes(part));
+      while (!found && now.older) {
+        const before = now.posts[0]?.id ?? 0;
+        const more = await api.olderPosts(conversation.id, before);
+        now = withOlder(now, before, more);
+        setHeld(now);
+        found = now.posts.find((post) => post.text.includes(part));
+      }
+      requestAnimationFrame(() => {
+        const row = found && list.current?.querySelector(`[data-post="${found.id}"]`);
+        if (!row) return;
+        for (const old of list.current?.querySelectorAll(".pointed") ?? []) {
+          old.classList.remove("pointed");
+        }
+        row.scrollIntoView({ block: "center" });
+        row.classList.add("pointed");
+      });
+    };
+    addEventListener("mock:show-post", show);
+    return () => removeEventListener("mock:show-post", show);
+  }, [held, conversation.id]);
+
   return (
     <div class="posts">
       {held.older && (
@@ -142,7 +169,7 @@ function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
   const time = <Time at={post.at}>{clock(post.at)}</Time>;
   const looks = joins ? "post joins" : "post";
   return (
-    <li>
+    <li data-post={post.id}>
       {startsDay && (
         <p class="divider">
           <span>{dayName(post.at, Date.now())}</span>
