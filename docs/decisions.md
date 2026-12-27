@@ -699,6 +699,7 @@ their phone. All of that costs room in every request and is of no use to an agen
   times, and none are made up.
 - **A hold after a check without a result says both,** how long it ran and what the limit was, in its `why`.
 - **Agents get the times,** as words beside the blueprint in `read_blueprint` and in `list_jobs`.
+- **What was done in a check is kept beside this,** in a file for each run (decision 106).
 
 ## 82. The person sets a model and an effort for each role, and a Job has a level
 
@@ -1176,6 +1177,29 @@ and the owner accepts that.
   failed upgrade and a way back to the older version, and a server that would not start when the file could not be
   written. Cases stayed open. The one rule needs none of it.
 - **The page says it on the row.** A high or low level without a model names Default's.
+
+## 106. What a Checker did is kept for 30 days, with keys hidden
+
+macOS asked the owner to let "hopper" into something, and nobody could say which agent had set that off: a check left
+nothing behind. The owner: "i think we should still keep checker transcripts though".
+
+- **The engine hands it over with its answer,** in the form of a transcript, and keeps nothing itself. Nothing of it
+  lands among the person's own conversations. A check that is stopped at its limit has it too, with the call that ran
+  then. That is the check people ask about.
+- **One file for each run of a check,** in `checks` beside the store, for the person's account only. It is named after
+  the blueprint, the check and its start, so the store has nothing more to keep.
+- **It goes 30 days after the check,** by the same `leftover_days` as what agents leave behind (decision 73), and not
+  with the Job. Jobs close within hours, and the question may come later. The age of the file decides, so one that a
+  crash left goes too.
+- **Keys are hidden before the file is written:** the values of environment variables whose names say that they are
+  keys, what stands beside such a name, and keys of a well-known form. One of an unknown form with no such name beside
+  it gets through, and the page says so. omp itself writes its conversation into a private temporary folder while it
+  runs, keys included, and that folder goes when the check is over.
+- **The person reads it on the Job's page,** and a Foreman gets the file's path in `read_blueprint`. An Operator does
+  not: it is told what was found, and not how it was looked for.
+- **Measured on 27 December 2026** with three checks by DeepSeek Flash in omp: 0.12 MB for one of 1 minute, 0.41 MB for
+  one of 4 minutes, and 0.54 MB for one that was stopped after 9.
+- **A check that the server's end cut off has none.** The check runs again, and that run has one.
 
 ## Open
 
