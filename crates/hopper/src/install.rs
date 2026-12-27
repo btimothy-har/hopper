@@ -4,8 +4,9 @@
 //! new store looks like. Until its server answers, everything it replaced can be put back.
 
 use crate::client;
+use hopper_domain::last_words;
 use hopper_host::run::SystemRunner;
-use hopper_host::service::{Program, Service};
+use hopper_host::service::{Mark, Program, Service};
 use hopper_host::shell;
 use hopper_host::terminals::{
     Session, State, TerminalError, Terminals, Window, can_start_core, core_socket,
@@ -142,14 +143,32 @@ impl Place {
 
     /// Starts the server and waits until it answers.
     pub(crate) fn start(&self) -> Result<String, String> {
+        let mark = self.service.mark(&self.log());
         self.service.start(&SystemRunner)?;
         let end = Instant::now() + STARTING;
         loop {
             match self.address() {
                 Ok(address) => return Ok(address),
                 Err(_) if Instant::now() < end => sleep(Duration::from_millis(100)),
-                Err(why) => return Err(format!("the server does not answer: {why}")),
+                // What `address` says is for a server that nobody has started.
+                Err(_) => return Err(self.why_not_started(mark)),
             }
+        }
+    }
+
+    /// In the server's own words, and where the rest of them are.
+    fn why_not_started(&self, mark: Mark) -> String {
+        let log = self.log();
+        let printed = self.service.printed_since(&SystemRunner, mark, &log);
+        let rest = self.service.where_printed(&log);
+        match last_words(&printed) {
+            Some(words) => format!(
+                "the server did not start. The last thing it said: {}. The rest is in {rest}",
+                words.trim_end_matches('.')
+            ),
+            None => format!(
+                "the server did not start, and no reason of its own was found. Look in {rest}"
+            ),
         }
     }
 
