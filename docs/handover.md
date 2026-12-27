@@ -103,7 +103,8 @@ there already are left alone, also on the machine that runs the Hopper you work 
   is `Apart` that builds it from the test's own folder: `crates/host/rig/src/apart.rs`, and for the web app
   `web/tests/real/apart.ts`. Only `PATH` is inherited, and on Linux `XDG_RUNTIME_DIR` where a test needs systemd. The
   core has a name of the test's own there. What was checked cannot be changed before the program starts, and
-  `make layout` refuses a test that starts one of them in another way.
+  `make layout` refuses a test that starts one of them in another way. It reads text: it does not see a name that is put
+  together from parts, nor a function of the product that starts something and is called by its own name.
 - **What leads out is refused.** A home, a folder for state or a socket outside of the test's folders stops the test
   before a program starts, and so do settings that name no port, since a server would then take 7430.
 - **The end of a test.** `crates/host/rig/keeper.sh` stops the core when a test ends, also when it is killed. It refuses

@@ -49,8 +49,8 @@ refuse ".github/dependabot.yml may name an engine only in the line that says whe
 refuse "Only crates/host/ may name Herdr:" '(?i)herdr' . ':!crates/host/' "${prose[@]}"
 
 # refuse_in_tests <message> <pattern> <pathspec>...
-# As refuse, but the pattern sees a file at once, since a call may go over several lines. Comments and what `$ships` names
-# are left out. A new file is read in full, whatever its name.
+# As refuse, but the pattern sees a file at once, so a name is found however its line is broken or what stands in front.
+# Comments, imports that keep a name, and what `$ships` names are left out. A new file is read in full.
 refuse_in_tests() {
   local message=$1 pattern=$2 found
   shift 2
@@ -62,6 +62,10 @@ refuse_in_tests() {
         # What ships ends where the first test begins. A module of tests in another file is no end.
         $from = /^\s*#\[(?:test\b|cfg\((?:\w+\()*test\b)(?!.*\]\s*(?:#.*\s*)*(?:pub(?:\(\w+\))? )?mod \w+;)/m ? $-[0] : length;
       }
+      my $keeps = qr/(?:pub(?:\([\w ]+\))?\s+)?use\s(?:(?!\bas\b)[\w:{},*\s])*;/;
+      $keeps = qr/import (?:type )?\{(?:\s*(?:type \w+|ChildProcess|spawn|execFile),?)+\s*\} from "node:child_process";/
+        if $ARGV =~ /\.tsx?$/;
+      s{^(\s*)($keeps)}{ $1 . $2 =~ s/[^\n]/ /gr }gme;
       while (/$ENV{PATTERN}/g) {
         my $at = $-[0];
         next if $at < $from;
@@ -75,9 +79,10 @@ refuse_in_tests() {
   fi
 }
 
-# A test's programs could reach the server, the core and the login service of whoever runs it. Only what is named here may be
-# started without the helpers, because it knows nothing of them. The helpers themselves are left out.
-persons='launchctl|systemctl|herdr-core'
+# A test's programs could reach the server, the core and the login service of whoever runs it. So the names of what starts
+# programs, and of those programs, are refused wherever they stand in a test, except in the uses that are written down here.
+# This reads text: it does not see a name that is put together from parts, nor a function of the product that starts
+# something and is called by its own name.
 how="Tests start Hopper, the core and the system's services through Apart, Rig or Home (crates/host/rig/src/apart.rs)"
 # What starts programs in the product. Only the tests in these files are looked at.
 ships=(agents/claude-code/recipe/src/lib.rs agents/omp/recipe/src/lib.rs crates/hopper/src/install.rs
@@ -85,32 +90,31 @@ ships=(agents/claude-code/recipe/src/lib.rs agents/omp/recipe/src/lib.rs crates/
   crates/host/src/run.rs crates/host/src/service.rs crates/host/src/terminals/attach.rs crates/host/src/terminals/mod.rs
   crates/host/src/terminals/wake.rs crates/host/src/terminals/window.rs crates/server/src/machine.rs)
 rust=('crates/*.rs' 'agents/*.rs' ':!crates/host/rig/src/apart.rs' ':!crates/engine/fake/src/terminal.rs')
-harmless='"(git|ps|lsof|id|kill|sleep|sh|/bin/sh)"|std::env::current_exe\(|env!\("CARGO(_BIN_EXE_hopper-hold)?"\)'
-harmless+='|std::env::var_os\("CARGO"\)|program\(\)\.expect'
-refuse_in_tests "$how:" "\bCommand(>|::<[^>]*>)?\s*::\s*(new|from)\b(?!\s*\(\s*($harmless))" "${rust[@]}" \
-  ':!crates/host/src/terminals/tests.rs'
-refuse_in_tests "$how, and give what starts programs no other name:" \
-  '\bCommand\s+as\b|\bprocess\s+as\b|\bSystemRunner\s+as\b|\btype\s+\w+\s*=[^;]*\b(Command|SystemRunner)\b|\bprocess::\*|\brun::\*|\b(posix_spawnp?|exec[vl][pe]*)\b' \
+
+# Programs that know nothing of the server, the core or a service, cargo, and the test itself.
+harmless='"(git|ps|lsof|id|kill|sleep|sh|/bin/sh)"|std::env::current_exe\(\)|program\(\)\.expect'
+harmless+='|env!\("CARGO(_BIN_EXE_hopper-hold)?"\)|std::env::var_os\("CARGO"\)'
+# The engines' own `Command` only says what would be started. `Command::new(code` is the stand-in of a test.
+says='\s*\{|, EngineError>|::new\((0, ""|code, stderr)\)'
+refuse_in_tests "$how, and nothing else with Command:" \
+  "\bCommand\b(?!\s*::\s*new\(\s*($harmless)|$says)|\b(posix_spawnp?|exec[vl][pe]*)\b" "${rust[@]}"
+refuse_in_tests "$how, and nothing else with SystemRunner:" \
+  '\bSystemRunner\b(?!\.run\((\s*"(git|ps|cat|kill|/bin/sh|no-such-program-hopper)"|program, args, opts\)))(?<!environment\(&SystemRunner)(?<!environment_within\(&SystemRunner)(?!,\s*random: &SystemRandom,)' \
   "${rust[@]}"
-# Its `run` is the one use of it that says what it starts.
-refuse_in_tests "$how, and so nothing is asked of the machine itself:" \
-  "\bSystemRunner\b(?!\s*\.\s*run\((\s*\"(?!($persons|hopper)\")|program, args, opts\)))(?<!environment\(&SystemRunner)(?<!environment_within\(&SystemRunner)(?<!run::SystemRunner)(?!(,[^;()]*)?\};)" \
-  "${rust[@]}" ':!crates/host/tests/record.rs'
-refuse_in_tests "$how, and not from a script:" \
-  "\"(?=[^\"\n]* )[^\"\n]*\b(launchctl|systemctl|herdr-core (server|run|send|kill|attach|serve|hold))\b|\"-c\",\s*r?#*\"[^\"]*\b(hopper|$persons)\b|target/(debug|release)[^\"\n]*hopper" \
-  "${rust[@]}" ':!crates/host/src/service.rs' ':!crates/host/src/terminals/tests.rs'
-refuse_in_tests "$how, and not by another way:" "(?<!command\()(?<!system\()\"($persons)\"|(?<!join\()(?<!join\(hopper_host::terminals::)\bCORE_PROGRAM\b" \
-  "${rust[@]}" ':!crates/host/rig/src/keeper.rs'
+refuse_in_tests "$how, which know where the program is:" 'CARGO_BIN(?!_EXE_hopper-(hold|record|fake-engine)")' \
+  "${rust[@]}" ':!crates/hopper/tests/binary/machine.rs'
+refuse_in_tests "$how, and name these programs nowhere else:" \
+  '\b(launchctl|systemctl|herdr-core)\b(?!/| is not installed|: No such file)(?<!command\("launchctl)(?<!command\("systemctl)(?<!command\("herdr-core)(?<!system\("launchctl)(?<!system\("systemctl)(?<!"keeper", "herdr-core)(?<!there is no herdr-core)(?<!-u GIT_TERMINAL_PROMPT herdr-core)|(?<!join\()(?<!join\(hopper_host::terminals::)\bCORE_PROGRAM\b' \
+  "${rust[@]}"
+refuse_in_tests "$how, and not from a script or by its path:" \
+  '"-c",\s*r?#*"[^"]*\bhopper\b|target/(debug|release)[^"\n]*hopper' "${rust[@]}"
 refuse_in_tests "Only the helpers run Hopper in a terminal (crates/host/rig/src/by_hand.rs):" \
-  '\bTerminal::run\b(?!\(&command, &self\.folder\.join\("work"\), self\.env\.clone\(\)\))' "${rust[@]}" ':!crates/host/rig/src/by_hand.rs'
-# The imports have to keep the names, and then each use has to say what it starts.
+  '\bTerminal(\s+as\b|\s*;|\s*>?\s*::\s*run\b(?!\(&command, &self\.folder\.join\("work"\), self\.env\.clone\(\)\)))' \
+  "${rust[@]}" ':!crates/host/rig/src/by_hand.rs'
 ships=('')
 refuse_in_tests "Tests start Hopper, the core and the system's services through Apart (web/tests/real/apart.ts):" \
-  "\b(spawn|execFile)\b(?!\)?\(\s*(\"(git|ps)\"|process\.execPath))(?![^;{}]*\} from \"node:child_process\")|\b(launchctl|systemctl)\b|\bBun\b|\bgetBuiltinModule\b" \
+  '\b(spawn|execFile)\b(?!\)?\(\s*("(git|ps)"|process\.execPath))|\b(spawnSync|execSync|execFileSync|fork|child_process|getBuiltinModule|Bun|launchctl|systemctl)\b|(?<!/\.)\bexec\b(?! /bin/sh )' \
   'web/tests/*.ts' 'web/tests/*.tsx' 'web/*.config.ts' 'web/src/*.test.*' ':!web/tests/real/apart.ts'
-refuse_in_tests "Of what starts programs, import only { spawn } and { execFile }, under these names:" \
-  '(?m)^(?!import type \{|import \{(\s*(type \w+|spawn|execFile),?)+\s*\} from "node:child_process";$).*child_process' \
-  'web/tests/*.ts' 'web/tests/*.tsx' 'web/*.config.ts'
 
 refuse "Only crates/store/ may use SQLite:" '(?i)rusqlite|libsqlite' \
   . ':!crates/store/' ':!Cargo.toml' ':!Cargo.lock' "${prose[@]}"
