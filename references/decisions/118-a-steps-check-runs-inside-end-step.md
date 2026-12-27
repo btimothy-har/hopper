@@ -32,10 +32,15 @@ in without being named. What a real model does with these words was not tried.
 
 **Known limits**
 
-- An answer is not found when more than 4 MiB were written to the conversation after it, so an agent whose turn
-  is cut off within five seconds of it is told twice: with six pictures of 1.2 MB read on Claude Code right after the
-  answer, then a restart, in 2 of 2. If that shows in use, the repair is to note where the conversation ended when the
-  call was answered, and to read on from there.
+- An answer is not found when more than 4 MiB were written to the conversation after it, and then the result is told a
+  second time. Nothing is lost, and no step is handed in twice. There are two ways to it, both seen on Claude Code with
+  six pictures of 1.2 MB that were read after the answer:
+  - The agent's turn is cut off, or its session ends, within five seconds of the answer: told twice in 2 of 2.
+  - The server ends within five seconds of the answer, and the pictures are read before the next one has looked: told
+    twice in 4 of 4, although nobody touched the agent.
+
+  If that shows in use, the repair is to note where the conversation ended when the call was answered, and to read on
+  from there.
 - One of ten runs of the test `a_step_is_checked_inside_its_call` on omp failed, after 92 seconds. It was not seen again
   in 5 more, and it is not explained.
 
