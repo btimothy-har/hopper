@@ -112,7 +112,7 @@ pub(super) fn start_of_job(ctx: &Context<'_>, repository: &Repository) -> Result
 
 /// Where a foreman starts: as a job does, and with an empty remote from what is known here too, since it can help the
 /// person to push. Whatever else keeps git from fetching leaves it what was fetched last, or refuses it. `None` before
-/// the first commit, when there is nothing to check out and no remote that has something.
+/// the first commit, when there is nothing to check out, unless the remote answered and has something.
 pub(super) fn start_of_floor(
     ctx: &Context<'_>,
     repository: &Repository,
@@ -135,7 +135,8 @@ pub(super) fn start_of_floor(
         let unreached = None;
         return Ok(Some(Start { base, unreached }));
     }
-    if (is_empty || remote.is_none()) && has_no_commit(&git)? {
+    let has_something = remote.is_some() && matches!(error, Unfetched::Refused(_));
+    if !has_something && has_no_commit(&git)? {
         return Ok(None);
     }
     Err(error.into_error(repository))
