@@ -430,8 +430,8 @@ async function refusal($: Claude, event: Events["tool.call"][0]): Promise<string
 
 const UNANSWERED =
   "This file was not written. Hopper, the program that started you, says where you may change files, and it has not " +
-  "answered yet. You can go on reading. Try this same call again in a minute, and do not write the file in another " +
-  "way. If it is refused again, end your turn and say that Hopper cannot be reached.";
+  "answered yet. You can go on reading. Run `sleep 30` and then make this same call again, up to three times. Do not " +
+  "write the file in another way. If it is still refused after that, end your turn and say that Hopper cannot be reached.";
 
 const ONLY_IN_A_COPY =
   "A subagent changes files only in a copy of its own. Answer that you need one: whoever started you has to do it " +

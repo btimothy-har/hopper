@@ -276,8 +276,8 @@ async function lendSettings(copy: string): Promise<void> {
 const IS_GUARDED = process.env.HOPPER_GUARDED === "1";
 const UNANSWERED =
   "This file was not written. Hopper, the program that started you, says where you may change files, and it has not " +
-  "answered yet. You can go on reading. Try this same call again in a minute, and do not write the file in another " +
-  "way. If it is refused again, end your turn and say that Hopper cannot be reached.";
+  "answered yet. You can go on reading. Run `sleep 30` and then make this same call again, up to three times. Do not " +
+  "write the file in another way. If it is still refused after that, end your turn and say that Hopper cannot be reached.";
 
 /** Says why a call may not run, or nothing. */
 function refusal(tool: string, input: Record<string, unknown>, ctx: Context): string | undefined {
