@@ -1,5 +1,6 @@
-import { agentMoved, api, queries, useQuery } from "../data";
+import { agentMoved, api, mayBeLost, queries, useQuery } from "../data";
 import { hrefTo } from "../route";
+import { ActionButton } from "../ui/Dialog";
 import type { Agent, AgentId, WorksiteKey } from "../wire";
 import { agentId, agentStates, leadsFloor } from "../words";
 
@@ -9,9 +10,31 @@ export function useForeman(worksite: WorksiteKey): Agent | null | undefined {
   return agents && (agents.find(leadsFloor) ?? null);
 }
 
-/** Whether nobody is there to read what is written. */
+/** Whether nobody is there to read what is written, and a message starts one. Not so after the person stopped it. */
 export const isOffline = (foreman: Agent | null | undefined) =>
   foreman === null || foreman?.state === "ended";
+
+/** What stands above the message field once the person stopped the Foreman. A message starts nobody then. */
+export function StoppedForeman({ foreman }: { foreman: Agent }) {
+  const id = agentId(foreman.person);
+  return (
+    <div class="foreman-stopped">
+      <p>You stopped the Foreman. It reads your messages once you restart it.</p>
+      <ActionButton
+        name="Restart"
+        look="button small"
+        action={async () => {
+          if (!id) return;
+          try {
+            await mayBeLost(api.restartAgent(id), "Look at its state");
+          } finally {
+            agentMoved(foreman.worksite, id);
+          }
+        }}
+      />
+    </div>
+  );
+}
 
 /** Starts the Foreman of a worksite, or the one it had, which goes on where it was. It then reads what waits for it. */
 export async function bringOnline(worksite: WorksiteKey, foreman: Agent | null): Promise<void> {

@@ -216,6 +216,64 @@ fn sessions_live_report_and_end_in_a_real_core() {
     assert_eq!(terminals.screen(&waits), Err(TerminalError::NoSuchSession));
 }
 
+/// Whether a program runs. One that is dead and that nobody has waited for does not.
+fn runs(pid: &str) -> bool {
+    // The pid as well, because macOS can leave the state of a running program blank.
+    let out = std::process::Command::new("ps")
+        .args(["-o", "pid=,stat=", "-p", pid])
+        .output();
+    let line = String::from_utf8(out.unwrap().stdout).unwrap();
+    let mut words = line.split_whitespace();
+    words.next().is_some() && !words.next().is_some_and(|stat| stat.starts_with('Z'))
+}
+
+#[test]
+fn a_session_ends_with_all_that_runs_below_its_program() {
+    let Some(core) = Core::start("bh") else {
+        return;
+    };
+    let terminals = core.terminals("one");
+    let [ended, beside] = [1, 2].map(SessionId::mint);
+    // Each ends by itself after a minute. `set -m` gives a command a group of its own.
+    let own =
+        "perl -MPOSIX -e 'POSIX::setsid(); open F, \">own\"; print F \"$$\\n\"; close F; sleep 60'";
+    let deaf =
+        "sh -c 'trap \"\" HUP TERM; echo $$ > deaf; for i in 1 2 3 4 5 6; do sleep 10; done'";
+    // Nobody who runs has started this one, and it is in the session still.
+    let orphan = deaf.replace("deaf", "orphan");
+    let script = format!("set -m; {own} & {deaf} & ({orphan} &); echo $$ > top; wait");
+    core.run(&terminals, &ended, &script);
+    let start = Start {
+        name: "job-heron",
+        session: &beside,
+        program: &["/bin/sh", "-c", "echo $$ > beside; sleep 60; true"].map(Into::into),
+        cwd: &core.folder,
+        env: &[("PATH".into(), "/usr/bin:/bin".into())].into(),
+    };
+    terminals.start(&start).unwrap();
+    let pid = |name: &str| {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            let said = std::fs::read_to_string(core.folder.join(name)).unwrap_or_default();
+            if said.ends_with('\n') {
+                return said.trim().to_owned();
+            }
+            assert!(Instant::now() < end, "{name} never said who it is");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let below = ["top", "own", "deaf", "orphan"].map(pid);
+    let other = pid("beside");
+    assert!(below.iter().all(|pid| runs(pid)));
+
+    terminals.end(&ended).unwrap();
+    let left: Vec<_> = below.iter().filter(|pid| runs(pid)).collect();
+    assert!(left.is_empty(), "of {below:?} there are still {left:?}");
+    assert!(runs(&other), "a program beside it was ended too");
+    terminals.end(&ended).unwrap();
+    terminals.end(&beside).unwrap();
+}
+
 #[test]
 fn sessions_outlive_the_server_and_a_restart_of_the_core() {
     let Some(core) = Core::start("bd") else {

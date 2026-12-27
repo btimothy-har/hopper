@@ -509,6 +509,8 @@ export type AgentState =
   | { state: "unknown" }
   /** It does not run. Restarting it goes on with the same conversation. */
   | { state: "ended"; why: string }
+  /** The person stopped it. Restarting it goes on with the same conversation, and nothing else starts it. */
+  | { state: "stopped" }
   /** It cannot be restarted. `note` says what became of its working copy. */
   | { state: "closed"; note: string | null };
 

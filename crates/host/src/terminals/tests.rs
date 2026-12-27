@@ -1,6 +1,7 @@
 use super::standin::Standin;
 use super::*;
 use crate::run::{CommandOutput, CommandRunner, RunOptions};
+use std::os::unix::process::CommandExt;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -206,6 +207,68 @@ fn ending_can_be_repeated() {
     }
     assert_eq!(terminals.list(), Ok(vec![]));
     assert_eq!(core.asked("terminal.kill").len(), 1);
+}
+
+/// A program of a session. This core never ends one, so only Hopper does.
+struct Program(std::process::Child);
+
+impl Program {
+    /// Only a kill ends it before its minute is over.
+    #[allow(unsafe_code)]
+    fn start() -> Self {
+        let mut sleep = std::process::Command::new("sleep");
+        // SAFETY: `signal` may be called between fork and exec, and touches no memory.
+        unsafe {
+            sleep.pre_exec(|| {
+                libc::signal(libc::SIGTERM, libc::SIG_IGN);
+                Ok(())
+            });
+        }
+        Self(sleep.arg("60").spawn().unwrap())
+    }
+
+    fn runs(&mut self) -> bool {
+        self.0.try_wait().unwrap().is_none()
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn what_a_session_left_is_ended_also_when_somebody_else_took_its_terminal() {
+    let core = Standin::start();
+    let mut program = Program::start();
+    core.has("t1", A, json!({ "pid": program.0.id() }));
+    core.core.lock().unwrap().refuse = [("terminal.kill", "not_found")].into();
+    assert_eq!(core.terminals().end(&id(A)), Ok(()));
+    assert!(!program.runs());
+}
+
+#[test]
+fn trying_again_ends_what_the_first_try_left() {
+    let core = Standin::start();
+    let mut program = Program::start();
+    core.has("t1", A, json!({ "pid": program.0.id() }));
+    let patient = core.terminals();
+    let mut hasty = patient.clone();
+    let none = Duration::ZERO;
+    hasty.limits.leaving = Patience {
+        by_itself: none,
+        asked: none,
+        killed: none,
+    };
+    let first = hasty.end(&id(A));
+    assert!(
+        matches!(first, Err(TerminalError::NotSeenToTheEnd(_))),
+        "{first:?}"
+    );
+    assert_eq!(patient.end(&id(A)), Ok(()));
+    assert!(!program.runs());
 }
 
 #[test]

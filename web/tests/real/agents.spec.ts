@@ -136,7 +136,7 @@ test.describe("in a real core", () => {
     await answers("And now?", "Still nothing.");
   });
 
-  test("a job takes a post, is stopped, outlives a killed server, restarts and closes", async ({
+  test("a job takes a post, outlives a killed server, is stopped, restarts and closes", async ({
     page,
     hopper,
   }) => {
@@ -144,11 +144,6 @@ test.describe("in a real core", () => {
     await expect(about(page)).toContainText(/Idle|Done/, { timeout: 30_000 });
     await tell(page, "kestrel", play({ say: "All quiet here." }));
     await expect(session(page)).toContainText("All quiet here.");
-
-    await tell(page, "kestrel", play({ steps: [{ wait: 60_000 }], say: "Never said." }));
-    await expect(about(page).getByText("Working", { exact: true })).toBeVisible();
-    await about(page).getByRole("button", { name: "Stop" }).click();
-    await expect(about(page)).toContainText("Done");
 
     await hopper.stop("SIGKILL");
     await hopper.start();
@@ -161,13 +156,19 @@ test.describe("in a real core", () => {
     await expect(page.getByRole("alert")).toHaveCount(0);
     await page.getByRole("button", { name: "Session" }).click();
 
+    await tell(page, "kestrel", play({ steps: [{ wait: 60_000 }], say: "Never said." }));
+    await expect(about(page).getByText("Working", { exact: true })).toBeVisible();
+    await about(page).getByRole("button", { name: "Stop" }).click();
+    await expect(about(page)).toContainText("You stopped it.", { timeout: 30_000 });
+    // It reads this once it is started again.
+    await tell(page, "kestrel", play({ say: "Back again." }));
+    await expect(about(page)).toContainText("You stopped it.");
+
     await about(page).getByRole("button", { name: "Restart" }).click();
     await dialog(page).getByRole("button", { name: "Restart" }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(about(page)).toContainText(/Idle|Done/, { timeout: 30_000 });
     await expect(session(page)).toContainText("Still here.");
-    await tell(page, "kestrel", play({ say: "Back again." }));
-    await expect(session(page)).toContainText("Back again.");
+    await expect(session(page)).toContainText("Back again.", { timeout: 30_000 });
 
     await about(page).getByRole("button", { name: "Close" }).click();
     await dialog(page).getByRole("button", { name: "Close" }).click();
