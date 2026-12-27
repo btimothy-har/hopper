@@ -19,7 +19,7 @@ refuse() {
 }
 
 # People may write about anything in these. A lock file is full of hashes, which can spell any short word. Prompts are Markdown too, and they get no such freedom.
-prose=(':!web/pnpm-lock.yaml' ':!docs/' ':(exclude,glob)**/README.md' ':!AGENTS.md' ':!scripts/check-layout.sh')
+prose=(':!web/pnpm-lock.yaml' ':!docs/' ':!references/' ':(exclude,glob)**/README.md' ':!AGENTS.md' ':!scripts/check-layout.sh')
 
 # The binary links every engine, and so do a few of its examples and tests.
 links_claude_code=(Cargo.lock crates/hopper/Cargo.toml crates/hopper/src/main.rs
@@ -116,7 +116,8 @@ shells=(
   ':!crates/host/rig/src/apart_tests.rs' # gives the keeper environments that `Apart` would refuse
   ':!crates/host/rig/src/killed.rs'      # ends its own process group
   ':!crates/host/src/run.rs'             # tests what runs programs
-  ':!crates/host/tests/ends_with_us.rs'  # the same, when the server is killed
+  ':!crates/host/tests/ends_with_us.rs'  # the same, for what ends with the server
+  ':!crates/host/tests/killed_server.rs' # the same, when the server is killed
 )
 refuse_in_tests "Tests take a shell from Apart, as apart.command(\"/bin/sh\"), so that it has the test's environment:" \
   '\b(Command\s*::\s*new|SystemRunner\s*\.\s*run)\(\s*"(/bin/)?sh"' "${rust[@]}" "${shells[@]}"

@@ -356,14 +356,21 @@ export interface LabelsResponse {
 
 export type ConversationKind =
   | { kind: "channel"; name: string; archived_at: Millis | null }
-  | { kind: "ticket"; number: TicketNumber; title: string; state: TicketState }
+  | {
+      kind: "ticket";
+      number: TicketNumber;
+      title: string;
+      state: TicketState;
+      /** The ticket it is under, if any. */
+      parent: TicketNumber | null;
+    }
   /** The person and one agent. */
   | { kind: "direct"; agent: Person };
 
 export type Conversation = ConversationKind & {
   id: number;
   worksite: WorksiteKey;
-  /** Posts by others that the person has not read. */
+  /** Posts by others that the person has not read. A change of state on a ticket is not one of them. */
   unread: number;
   /** Posts by the person that no agent has answered. In a channel also those that no Foreman has had yet. */
   unanswered: number;

@@ -896,6 +896,7 @@ export const conversations = [
     "number": 4,
     "title": "Show the queue",
     "state": "new",
+    "parent": 1,
     "unread": 2,
     "unanswered": 1,
     "read_through": 0
@@ -944,6 +945,7 @@ export const conversationList = {
       "number": 4,
       "title": "Show the queue",
       "state": "new",
+      "parent": 1,
       "unread": 2,
       "unanswered": 1,
       "read_through": 0
@@ -1032,6 +1034,7 @@ export const posts = {
     "number": 4,
     "title": "Show the queue",
     "state": "new",
+    "parent": 1,
     "unread": 2,
     "unanswered": 1,
     "read_through": 0

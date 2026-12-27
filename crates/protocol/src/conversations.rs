@@ -16,6 +16,8 @@ pub enum ConversationKind {
         number: TicketNumber,
         title: String,
         state: TicketState,
+        /// The ticket it is under, if any: so a dot can be shown on that one too.
+        parent: Option<TicketNumber>,
     },
     /// The person and one agent.
     Direct { agent: Person },
@@ -27,7 +29,7 @@ pub struct Conversation {
     pub worksite: WorksiteKey,
     #[serde(flatten)]
     pub about: ConversationKind,
-    /// Posts by others that the person has not read.
+    /// Posts by others that the person has not read. A change of state on a ticket is not one of them.
     pub unread: u32,
     /// Posts by the person that no agent has answered. In a channel also those that no Foreman has had yet.
     pub unanswered: u32,

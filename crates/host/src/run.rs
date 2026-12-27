@@ -4,6 +4,7 @@ use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -36,6 +37,85 @@ pub struct RunOptions<'a> {
 /// Runs programs. Tests put their own in place of [`SystemRunner`].
 pub trait CommandRunner: Send + Sync {
     fn run(&self, program: &str, args: &[&str], options: RunOptions<'_>) -> CommandOutput;
+}
+
+/// Programs start one at a time, and what a program could inherit is made while none starts.
+///
+/// macOS opens a pipe and then marks it as not to be inherited. A program that another thread starts in between keeps it
+/// open for as long as it runs. Whoever reads from that pipe waits for a program it knows nothing of, and a leash does not
+/// notice that its server is gone.
+static STARTING: Turns = Turns::of(Duration::from_secs(2));
+
+/// One at a time, but nobody waits for ever: whoever has had its turn for longer than the limit loses it to the next one.
+///
+/// A start takes milliseconds. One that hangs does so in the new program, on its way into a folder or while it is loaded.
+/// Its pipes are marked by then, so the others can go on.
+struct Turns {
+    now: Mutex<Now>,
+    is_over: Condvar,
+    limit: Duration,
+}
+
+struct Now {
+    /// The number of the last turn that began.
+    turn: u64,
+    /// When it began. `None` when it is over.
+    since: Option<Instant>,
+}
+
+/// Lasts until it is dropped.
+struct Turn<'a>(&'a Turns, u64);
+
+impl Turns {
+    const fn of(limit: Duration) -> Self {
+        let now = Now {
+            turn: 0,
+            since: None,
+        };
+        Self {
+            now: Mutex::new(now),
+            is_over: Condvar::new(),
+            limit,
+        }
+    }
+
+    fn take(&self) -> Turn<'_> {
+        let mut now = self.now.lock().unwrap_or_else(PoisonError::into_inner);
+        while let Some(since) = now.since {
+            let left = self.limit.saturating_sub(since.elapsed());
+            if left.is_zero() {
+                break;
+            }
+            let woken = self.is_over.wait_timeout(now, left);
+            now = woken.unwrap_or_else(PoisonError::into_inner).0;
+        }
+        now.turn += 1;
+        now.since = Some(Instant::now());
+        Turn(self, now.turn)
+    }
+
+    /// Starts a program, its pipes included.
+    fn start(&self, cmd: &mut Command) -> std::io::Result<Child> {
+        let _turn = self.take();
+        cmd.spawn()
+    }
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        let Self(turns, mine) = self;
+        let mut now = turns.now.lock().unwrap_or_else(PoisonError::into_inner);
+        // Somebody else may have it by now.
+        if now.turn == *mine {
+            now.since = None;
+            turns.is_over.notify_one();
+        }
+    }
+}
+
+/// All that this process starts beside its other threads has to start here.
+fn start(cmd: &mut Command) -> std::io::Result<Child> {
+    STARTING.start(cmd)
 }
 
 /// Runs a real program in a session of its own and captures what it prints. A new session has no controlling terminal, so
@@ -139,7 +219,7 @@ impl Leash {
             .stderr(Stdio::null())
             // What ends this process's group must not end the shell first.
             .process_group(0);
-        cmd.spawn().ok().map(Self)
+        start(&mut cmd).ok().map(Self)
     }
 }
 
@@ -194,7 +274,7 @@ fn run_with_grace(
             _ => Ok(()),
         });
     }
-    let mut child = match cmd.spawn() {
+    let mut child = match start(&mut cmd) {
         Ok(c) => c,
         Err(err) => {
             return CommandOutput {
@@ -257,6 +337,7 @@ mod tests {
     use super::*;
     use crate::test_folder::Folder;
     use std::fs;
+    use std::os::fd::AsRawFd;
 
     #[test]
     fn sets_null_stdin_overrides_git_prompt_and_reports_signal_exit() {
@@ -442,6 +523,157 @@ mod tests {
             assert!(!outlived, "the child outlived the failure");
             assert!(start.elapsed() < Duration::from_secs(5));
         }
+    }
+
+    #[allow(unsafe_code)]
+    fn set(descriptor: &impl AsRawFd, what: libc::c_int, flag: libc::c_int) {
+        // SAFETY: this sets a flag of a descriptor that is open, and touches no memory.
+        assert_eq!(
+            unsafe { libc::fcntl(descriptor.as_raw_fd(), what, flag) },
+            0
+        );
+    }
+
+    /// Whether what `starts` leaves running holds a pipe that was made at that moment. Every new pipe on macOS can be
+    /// inherited for an instant. This one can be for longer, so that a start that does not wait surely falls into it.
+    fn holds_a_pipe<T>(starts: impl FnOnce() -> T) -> (bool, T) {
+        let (is_open, opened) = mpsc::channel();
+        thread::scope(|scope| {
+            let maker = scope.spawn(move || {
+                let _turn = STARTING.take();
+                let (pipe, end) = std::io::pipe().unwrap();
+                set(&end, libc::F_SETFD, 0);
+                is_open.send(()).unwrap();
+                thread::sleep(Duration::from_millis(300));
+                set(&end, libc::F_SETFD, libc::FD_CLOEXEC);
+                pipe
+            });
+            opened.recv().unwrap();
+            let started = starts();
+            let mut pipe = maker.join().unwrap();
+            set(&pipe, libc::F_SETFL, libc::O_NONBLOCK);
+            // Another test's program has a copy of everything for the moment before it is itself.
+            let begun = Instant::now();
+            loop {
+                let is_let_go = matches!(pipe.read(&mut [0]), Ok(0));
+                if is_let_go || begun.elapsed() > Duration::from_secs(5) {
+                    return (!is_let_go, started);
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        })
+    }
+
+    #[test]
+    fn a_program_holds_nothing_that_was_made_while_it_started() {
+        let folder = Folder::new("run-pipes");
+        let dir = &folder.0;
+        thread::scope(|scope| {
+            // It goes on until the file is there, and for a minute at most.
+            let script = "echo > runs; i=0; while [ ! -e done ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done";
+            let (holds, ()) = holds_a_pipe(|| {
+                let options = RunOptions {
+                    cwd: Some(dir),
+                    timeout: Some(Duration::from_secs(90)),
+                    ..Default::default()
+                };
+                scope.spawn(|| SystemRunner.run("/bin/sh", &["-c", script], options));
+                let begun = Instant::now();
+                while !dir.join("runs").exists() && begun.elapsed() < Duration::from_secs(30) {
+                    thread::sleep(Duration::from_millis(10));
+                }
+            });
+            fs::write(dir.join("done"), "").unwrap();
+            assert!(!holds, "the program holds the pipe");
+        });
+    }
+
+    #[test]
+    fn a_leash_holds_nothing_that_was_made_while_it_started() {
+        let mut leader = Command::new("sleep");
+        let mut leader = start(leader.arg("60").process_group(0)).unwrap();
+        let (holds, leash) = holds_a_pipe(|| Leash::on(&leader, Duration::from_millis(100)));
+        let was_there = leash.is_some();
+        drop(leash);
+        stop_group(&mut leader, Duration::from_secs(5));
+        assert!(was_there && !holds, "the leash holds the pipe");
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn a_start_that_hangs_does_not_keep_others_from_starting() {
+        let turns = Turns::of(Duration::from_millis(100));
+        let exits = |code: i32| {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", &format!("exit {code}")]);
+            cmd
+        };
+        let code = |mut cmd| turns.start(&mut cmd).unwrap().wait().unwrap().code();
+        let (mut hangs, says_so) = std::io::pipe().unwrap();
+        let (goes_on, mut let_go) = std::io::pipe().unwrap();
+        let mut held = exits(1);
+        // SAFETY: between fork and exec it only writes from and reads into its own memory, by two pipes that are open.
+        unsafe {
+            held.pre_exec(move || {
+                let mut byte = 0_u8;
+                let at = (&raw mut byte).cast();
+                libc::write(says_so.as_raw_fd(), at, 1);
+                libc::read(goes_on.as_raw_fd(), at, 1);
+                Ok(())
+            });
+        }
+        thread::scope(|scope| {
+            let held = scope.spawn(|| code(held));
+            hangs.read_exact(&mut [0]).unwrap();
+            let (tell, others) = mpsc::channel();
+            scope.spawn(|| {
+                let tell = tell;
+                for n in [2, 3] {
+                    tell.send(code(exits(n))).unwrap();
+                }
+            });
+            let limit = Duration::from_secs(20);
+            let came = [others.recv_timeout(limit), others.recv_timeout(limit)];
+            let still_hangs = !held.is_finished();
+            let_go.write_all(&[0]).unwrap();
+            assert_eq!(came, [Ok(Some(2)), Ok(Some(3))]);
+            assert!(still_hangs);
+            assert_eq!(held.join().unwrap(), Some(1));
+        });
+    }
+
+    #[test]
+    fn whoever_lost_its_turn_does_not_end_the_next_ones() {
+        let turns = Turns::of(Duration::from_millis(20));
+        let is_free = || turns.now.lock().unwrap().since.is_none();
+        let slow = turns.take();
+        let next = turns.take();
+        drop(slow);
+        assert!(!is_free());
+        drop(next);
+        assert!(is_free());
+    }
+
+    #[test]
+    fn many_programs_that_start_at_once_each_give_their_own_answer() {
+        thread::scope(|scope| {
+            for n in 0..64 {
+                scope.spawn(move || {
+                    let script = format!("echo {n}; echo e{n} >&2; exit {n}");
+                    let options = RunOptions {
+                        ends_with_us: n % 2 == 0,
+                        ..Default::default()
+                    };
+                    let out = SystemRunner.run("/bin/sh", &["-c", &script], options);
+                    let expected = CommandOutput {
+                        code: n,
+                        stdout: format!("{n}\n"),
+                        stderr: format!("e{n}\n"),
+                    };
+                    assert_eq!(out, expected);
+                });
+            }
+        });
     }
 
     #[test]

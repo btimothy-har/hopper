@@ -244,6 +244,7 @@ fn conversations() -> Vec<Conversation> {
                 number: TicketNumber(4),
                 title: "Show the queue".into(),
                 state: TicketState::New,
+                parent: Some(TicketNumber(1)),
             },
         ),
         about(12, ConversationKind::Direct { agent: operator() }),
