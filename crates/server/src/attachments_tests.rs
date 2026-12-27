@@ -1,4 +1,5 @@
 use super::*;
+use hopper_host::PrivateFolder;
 
 fn file(n: u64, name: &str, kind: AttachmentType, removed_at: Option<i64>) -> Attachment {
     Attachment {
@@ -57,8 +58,8 @@ fn a_browser_shows_images_and_saves_the_rest() {
 
 #[test]
 fn bytes_that_the_store_does_not_know_go_after_the_same_days() {
-    let folder = std::env::temp_dir().join(format!("hopper-files-{}", std::process::id()));
-    fs::create_dir(&folder).expect("make a folder");
+    let temporary = PrivateFolder::new().expect("make a folder");
+    let folder = temporary.path().to_owned();
     let store = Store::open(&folder.join("hopper.db")).expect("open");
     let files = Attachments::new(folder.join("attachments"));
     let at = now();
@@ -89,5 +90,4 @@ fn bytes_that_the_store_does_not_know_go_after_the_same_days() {
     assert_eq!(there(), (false, vec![true, true, true]));
     files.clear(&store, 30, at + 31 * DAY).expect("clear");
     assert_eq!(there(), (false, vec![false, false, true]));
-    fs::remove_dir_all(&folder).expect("clean up");
 }

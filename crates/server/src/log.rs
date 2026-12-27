@@ -153,11 +153,12 @@ fn word(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hopper_host::PrivateFolder;
 
     #[test]
     fn a_new_day_removes_the_oldest_and_leaves_other_files() {
-        let folder = std::env::temp_dir().join(format!("hopper-log-{}", std::process::id()));
-        fs::create_dir(&folder).expect("make a folder");
+        let temporary = PrivateFolder::new().expect("make a folder");
+        let folder = temporary.path().to_owned();
         for name in [
             "requests-2000-01-01.log",
             "requests-2000-01-02.log",
@@ -179,7 +180,6 @@ mod tests {
         let text = fs::read_to_string(folder.join(today)).expect("read");
         assert_eq!(text.lines().count(), 1);
         assert!(text.ends_with(" failed backup reason=\"two\\nlines \\\"quoted\\\"\"\n"));
-        fs::remove_dir_all(&folder).expect("clean up");
     }
 
     #[test]
