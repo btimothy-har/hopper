@@ -1,5 +1,6 @@
 use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -203,16 +204,19 @@ fn stop_group(leader: &mut Child, grace: Duration) {
 /// A shell waits on a pipe that only this process holds. A line in it means that the program is
 /// done. When this process ends, for whatever reason, the pipe closes without one. macOS has
 /// nothing of its own for this.
+///
+/// It is there before the program, which says itself which group to end, before its first instruction.
+/// So there is no moment at which the program runs and this process could end unnoticed.
 struct Leash(Child);
 
 impl Leash {
     /// Without a shell the program runs all the same.
-    fn on(leader: &Child, grace: Duration) -> Option<Self> {
-        let script =
-            "read -r done && exit; kill -s TERM -- \"-$1\"; sleep \"$2\"; kill -s KILL -- \"-$1\"";
-        let grace = grace.as_secs_f32().to_string();
+    fn new(grace: Duration) -> Option<Self> {
+        let script = "group=; while read -r line; do [ \"$line\" = done ] && exit; group=$line; done; \
+                      [ \"$group\" ] || exit; \
+                      kill -s TERM -- \"-$group\"; sleep \"$1\"; kill -s KILL -- \"-$group\"";
         let mut cmd = Command::new("/bin/sh");
-        cmd.args(["-c", script, "sh", &leader.id().to_string(), &grace])
+        cmd.args(["-c", script, "sh", &grace.as_secs_f32().to_string()])
             .current_dir("/")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -220,6 +224,31 @@ impl Leash {
             // What ends this process's group must not end the shell first.
             .process_group(0);
         start(&mut cmd).ok().map(Self)
+    }
+
+    /// Has the program tell its group, which it leads by then. Until it is itself it holds the pipe open too, so the
+    /// shell hears of the group before it hears that this process is gone.
+    #[allow(unsafe_code)]
+    fn hold(&self, cmd: &mut Command) {
+        let Some(pipe) = self.0.stdin.as_ref().map(AsRawFd::as_raw_fd) else {
+            return;
+        };
+        // SAFETY: between fork and exec it only asks for its id and writes from its own stack.
+        unsafe {
+            cmd.pre_exec(move || {
+                let mut line = [b'\n'; 11];
+                let mut from = line.len() - 1;
+                let mut id = libc::getpid().unsigned_abs();
+                while id > 0 {
+                    from -= 1;
+                    line[from] = b"0123456789"[(id % 10) as usize];
+                    id /= 10;
+                }
+                let line = &line[from..];
+                libc::write(pipe, line.as_ptr().cast(), line.len());
+                Ok(())
+            });
+        }
     }
 }
 
@@ -274,6 +303,10 @@ fn run_with_grace(
             _ => Ok(()),
         });
     }
+    let leash = options.ends_with_us.then(|| Leash::new(grace)).flatten();
+    if let Some(leash) = &leash {
+        leash.hold(&mut cmd);
+    }
     let mut child = match start(&mut cmd) {
         Ok(c) => c,
         Err(err) => {
@@ -284,7 +317,6 @@ fn run_with_grace(
             };
         }
     };
-    let _leash = options.ends_with_us.then(|| Leash::on(&child, grace));
     let out_rx = read_pipe(child.stdout.take().expect("piped stdout"));
     let err_rx = read_pipe(child.stderr.take().expect("piped stderr"));
     let limit = options.timeout.unwrap_or(DEFAULT_TIMEOUT);
@@ -337,7 +369,6 @@ mod tests {
     use super::*;
     use crate::test_folder::Folder;
     use std::fs;
-    use std::os::fd::AsRawFd;
 
     #[test]
     fn sets_null_stdin_overrides_git_prompt_and_reports_signal_exit() {
@@ -590,12 +621,9 @@ mod tests {
 
     #[test]
     fn a_leash_holds_nothing_that_was_made_while_it_started() {
-        let mut leader = Command::new("sleep");
-        let mut leader = start(leader.arg("60").process_group(0)).unwrap();
-        let (holds, leash) = holds_a_pipe(|| Leash::on(&leader, Duration::from_millis(100)));
+        let (holds, leash) = holds_a_pipe(|| Leash::new(Duration::from_millis(100)));
         let was_there = leash.is_some();
         drop(leash);
-        stop_group(&mut leader, Duration::from_secs(5));
         assert!(was_there && !holds, "the leash holds the pipe");
     }
 
