@@ -76,7 +76,7 @@
   border-radius: 0.5rem;
   background: var(--surface);
   color: var(--text);
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-detail);
   text-decoration: none;
 }
 
@@ -126,7 +126,7 @@
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: calc(1.125rem * var(--text-scale));
+  font-size: var(--text-lead);
   cursor: pointer;
   transform: translateY(-50%);
 }

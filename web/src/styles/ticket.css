@@ -9,7 +9,7 @@
   border-radius: 1rem;
   background: var(--tint, var(--hover));
   color: var(--text);
-  font-size: calc(0.75rem * var(--text-scale));
+  font-size: var(--text-small);
   font-weight: 600;
   line-height: calc(1.25rem * var(--text-scale));
 }
@@ -23,7 +23,7 @@
   border: 1px solid var(--border);
   border-radius: 0.25rem;
   color: var(--text);
-  font-size: calc(0.75rem * var(--text-scale));
+  font-size: var(--text-small);
   line-height: calc(1.125rem * var(--text-scale));
 }
 
@@ -122,7 +122,7 @@
 .ticket-more dt {
   margin-top: calc(0.5rem * var(--room));
   color: var(--muted);
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-detail);
 }
 
 .ticket-more dd {

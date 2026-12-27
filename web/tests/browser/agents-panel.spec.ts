@@ -1,4 +1,4 @@
-import { expect, expectToFit, type Page, test } from "./stand";
+import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import type { StandIn } from "./stand-in";
 import { FOREMAN, OPERATOR } from "./workspace";
 
@@ -396,6 +396,7 @@ test("on a phone the channel's name stays whole beside the toggle", async ({ pag
   const whole = async (which: readonly (typeof names)[number][], what: string) => {
     for (const [id, channel] of which) {
       await page.goto(`/#/channels/${id}`);
+      await page.addStyleTag({ content: WIDE_FONT });
       await expect(toggle(page)).toContainText("1");
       const name = page.getByRole("heading", { name: channel });
       const cut = await name.evaluate((heading) => heading.scrollWidth - heading.clientWidth);
