@@ -224,6 +224,10 @@ impl Machine for Shared {
         })
     }
 
+    fn engine_afresh(&self, name: &str) -> Result<Ready, String> {
+        self.engine(name)
+    }
+
     fn unpack(&self, _: &dyn Engine) -> Result<PathBuf, String> {
         Ok(PathBuf::from("/files"))
     }
