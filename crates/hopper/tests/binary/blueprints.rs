@@ -476,67 +476,34 @@ fn what_a_foreman_read_in_the_ticket_is_news_no_longer() {
 }
 
 #[test]
-fn a_foreman_is_told_to_answer_the_person_where_they_wrote() {
+fn what_the_person_wrote_reaches_a_foreman_with_nothing_added() {
     let job = Job::new();
-    let hint = "\n(The person reads your answer there, not in this chat: write it with post.)";
     let ask_in = |conversation: &Value, text: &str| {
         let path = format!("/api/v1/conversations/{conversation}/posts");
         job.server.post(&path, &json!({"text": text}));
     };
     let general = job.server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
-    let ask = |text: &str| ask_in(&general, text);
-    ask("How far are we?");
+    ask_in(&general, "How far are we?");
     let news = job.good("foreman", "read_posts", json!({}));
-    let expected = format!("[from the person, in #general]\nHow far are we?{hint}\n\n[");
-    assert!(news.starts_with(&expected), "{news}");
-    ask("And now?");
-    let there = json!({"channel": "general"});
-    let first = job.good("foreman", "read_posts", there.clone());
-    assert!(first.ends_with(hint), "{first}");
-    let again = job.good("foreman", "read_posts", there);
-    assert!(!again.contains(hint), "{again}");
+    let expected = "[from the person, in #general]\nHow far are we?\n\n[";
+    assert!(news.starts_with(expected), "{news}");
+    ask_in(&general, "And now?");
+    let there = job.good("foreman", "read_posts", json!({"channel": "general"}));
+    assert!(
+        there.contains("And now?") && there.ends_with('}'),
+        "{there}"
+    );
 
-    // In the ticket that its operator holds, that one has the question too.
-    let hint = "\n(The person reads your answer there, not in this chat: write it with post. An Operator that \
-                holds the ticket has it too, and answers it without you.)";
+    // In a ticket that its operator holds.
     let ticket = job.good("foreman", "read_ticket", json!({"number": 1}));
     let ticket: Value = serde_json::from_str(&ticket).expect("a ticket");
     ask_in(&ticket["conversation_id"], "Does it print?");
     let news = job.good("foreman", "read_posts", json!({}));
-    let expected = format!("[from the person, in ticket #1]\nDoes it print?{hint}");
-    assert!(news.starts_with(&expected), "{news}");
+    assert_eq!(news, "[from the person, in ticket #1]\nDoes it print?");
     ask_in(&ticket["conversation_id"], "And twice?");
     let there = job.good("foreman", "read_posts", json!({"ticket": 1}));
-    assert!(there.ends_with(hint), "{there}");
-
-    // Once the ticket is finished nobody holds it, and its operator may be gone.
-    let finish = json!({"number": 1, "action": "finish", "text": "Done."});
-    job.good("operator", "act_on_ticket", finish);
-    ask_in(&ticket["conversation_id"], "Is it fast?");
-    let news = job.good("foreman", "read_posts", json!({}));
     assert!(
-        news.contains("Is it fast?") && !news.contains("An Operator"),
-        "{news}"
-    );
-    ask_in(&ticket["conversation_id"], "And small?");
-    let there = job.good("foreman", "read_posts", json!({"ticket": 1}));
-    assert!(there.ends_with("write it with post.)"), "{there}");
-}
-
-#[test]
-fn a_foreman_answers_itself_when_the_tickets_operator_does_not_run() {
-    let job = Job::new();
-    let ticket = job.good("foreman", "read_ticket", json!({"number": 1}));
-    let ticket: Value = serde_json::from_str(&ticket).expect("a ticket");
-    Store::open(&job.home.path("state/hopper.db"))
-        .expect("open")
-        .agent_ended(&AgentId::mint(2), "It was killed", 5)
-        .expect("end");
-    let path = format!("/api/v1/conversations/{}/posts", ticket["conversation_id"]);
-    job.server.post(&path, &json!({"text": "Does it print?"}));
-    let news = job.good("foreman", "read_posts", json!({}));
-    assert!(
-        news.contains("Does it print?") && !news.contains("An Operator"),
-        "{news}"
+        there.contains("And twice?") && there.ends_with('}'),
+        "{there}"
     );
 }

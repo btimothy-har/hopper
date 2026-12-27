@@ -26,8 +26,6 @@ pub struct Handed {
     pub change: Option<UpdateKind>,
     pub text: String,
     pub attachments: Vec<Attachment>,
-    /// Whether a running operator that holds the ticket got it as well.
-    pub operator_answers: bool,
 }
 
 /// What a session gets next.
@@ -179,11 +177,6 @@ impl Store {
         })
     }
 
-    /// Whether a running operator that holds the post's ticket got the post.
-    pub fn operator_answers(&self, post: i64) -> Result<bool> {
-        self.read(|db| operator_answers(db, post))
-    }
-
     /// Notes that a post entered a turn. A mark nobody knows is passed over: the store may have been put back to before
     /// it was minted, and the session would otherwise report it for ever.
     pub fn take(&self, session: &SessionId, mark: &str, now: i64) -> Result<()> {
@@ -310,24 +303,7 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
         attachments: attachments::of_posts(db, &[post])?
             .remove(&post)
             .unwrap_or_default(),
-        operator_answers: operator_answers(db, post)?,
     })
-}
-
-/// Whether an operator got a post that runs and holds the post's ticket. One that finished the ticket gets it too, and
-/// may be gone for good.
-fn operator_answers(db: &Connection, post: i64) -> Result<bool> {
-    Ok(db
-        .prepare_cached(
-            "SELECT EXISTS (
-                 SELECT 1 FROM posts p JOIN conversations c ON c.id = p.conversation_id
-                 JOIN tickets t ON t.id = c.ticket_id
-                 JOIN agents a ON a.id = t.holder_agent AND a.kind = 'operator'
-                 JOIN deliveries d ON d.post_id = p.id AND d.agent_id = a.id
-                 JOIN sessions s ON s.agent_id = a.id AND s.ended_at IS NULL
-                 WHERE p.id = ?1)",
-        )?
-        .query_row([post], |r| r.get(0))?)
 }
 
 /// An agent has the post now, and was told of its files.

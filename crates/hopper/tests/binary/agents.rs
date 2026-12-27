@@ -615,7 +615,7 @@ fn a_foreman_finds_the_channel_to_post_in() {
 }
 
 #[test]
-fn a_foreman_written_to_in_a_ticket_is_told_to_answer_there() {
+fn a_post_handed_to_a_foreman_has_nothing_added() {
     let mut crew = Crew::new();
     let run = crew.enlist(&foreman());
     let server = crew.home.serve();
@@ -634,12 +634,11 @@ fn a_foreman_written_to_in_a_ticket_is_told_to_answer_there() {
         );
         assert_eq!(crew.heard(words), 1);
     };
-    let hint = "The person reads your answer there, not in this chat: write it with post.";
-    // Its direct line is that chat.
+    // Its words, and at once the end of the delivery.
     post(line_of(&server, &foreman()), "in the line");
-    assert_eq!(crew.heard(hint), 0);
+    assert_eq!(crew.heard(r"in the line\n[end of "), 1);
     post(ticket_line(&server), "in the ticket");
-    assert_eq!(crew.heard(hint), 1);
+    assert_eq!(crew.heard(r"in the ticket\n[end of "), 1);
 }
 
 /// Writes a file down as if it had been sent. That it can be is tested in `files.rs`.

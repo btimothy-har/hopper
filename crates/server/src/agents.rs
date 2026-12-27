@@ -204,7 +204,7 @@ async fn next(
             .ok_or_else(|| ApiError::unauthorized("this session was ended"))?;
         let look_again = match found {
             Due::Post(handed) => {
-                return delivery(&app, &running.caller, &handed).map(|post| Json(Next::Post(post)));
+                return delivery(&app, &handed).map(|post| Json(Next::Post(post)));
             }
             Due::Waiting { mark, about } => {
                 let mark = Mark::try_from(mark).map_err(ApiError::internal)?;
@@ -246,11 +246,13 @@ async fn jobs_line(app: App, caller: Caller) -> Result<Option<String>, ApiError>
     .await
 }
 
-fn delivery(app: &App, caller: &Caller, handed: &Handed) -> Result<Delivery, ApiError> {
+fn delivery(app: &App, handed: &Handed) -> Result<Delivery, ApiError> {
     let mark = Mark::try_from(handed.mark.clone()).map_err(ApiError::internal)?;
-    let hint = posts::with_handed(caller, handed);
-    let words = format!("{}{hint}", with_files(app, handed));
-    Ok(Delivery::new(mark, &heading(handed), &words))
+    Ok(Delivery::new(
+        mark,
+        &heading(handed),
+        &with_files(app, handed),
+    ))
 }
 
 /// The words of a post, and after them what files came with it.
