@@ -479,8 +479,7 @@ fn a_press_while_hopper_tries_again_is_refused_and_changes_nothing() {
 
 #[test]
 fn what_was_refused_is_finished_by_no_later_server() {
-    // Also when nobody can tell whether it still runs.
-    for (wish, no_list) in WISHES.into_iter().flat_map(|w| [(w, false), (w, true)]) {
+    for wish in WISHES {
         let mut world = World::new();
         world.follow();
         world.all();
@@ -490,9 +489,7 @@ fn what_was_refused_is_finished_by_no_later_server() {
         world.becomes(&session, State::Idle);
         world.reaches(&job, &AgentState::Idle);
         world.memory().will_not_end = Some("the program is still there".into());
-        world.memory().no_list = no_list;
         let refused = ask(&world.crew, wish, &job);
-        world.memory().no_list = false;
         let refused = refused.expect_err("it runs on").into_words();
         let refused = refused.expect("words");
         assert!(
@@ -511,16 +508,41 @@ fn what_was_refused_is_finished_by_no_later_server() {
     }
 }
 
-/// The server lives. The program is gone, so there is no way back.
+/// The program was not ended, and the list of terminals does not answer.
+#[test]
+fn what_nobody_can_tell_about_is_finished_by_a_later_server() {
+    for wish in WISHES {
+        let mut world = World::new();
+        world.floor();
+        let job = world.job("kestrel");
+        let session = world.opened(&job, "talk");
+        world.memory().will_not_end = Some("the program is still there".into());
+        world.memory().no_list = true;
+        let refused = ask(&world.crew, wish, &job);
+        let refused = refused.expect_err("not ended").into_words();
+        assert!(refused.expect("words").contains("tries again"), "{wish:?}");
+        let asked = world.store.agent(&job).expect("one").asked;
+        assert_eq!(asked.map(|asked| asked.wish), Some(wish));
+
+        world.memory().no_list = false;
+        world.restart_server();
+        world.follow();
+        world.all();
+        is_done(&world, wish, &job, &session);
+    }
+}
+
+/// The server lives. The program is gone, so there is no way back, also when the list of terminals does not say so.
 #[test]
 fn what_may_not_have_ended_wholly_is_tried_again_until_it_has() {
-    for wish in WISHES {
+    for (wish, no_list) in WISHES.into_iter().flat_map(|w| [(w, false), (w, true)]) {
         let world = World::new();
         world.follow();
         world.floor();
         let job = world.job("kestrel");
         let session = world.opened(&job, "talk");
         world.memory().not_ended = Some("7 still runs".into());
+        world.memory().no_list = no_list;
         let refused = ask(&world.crew, wish, &job);
         let refused = refused.expect_err("not all ended").into_words();
         assert!(refused.expect("words").contains("7 still runs"));
@@ -529,8 +551,61 @@ fn what_may_not_have_ended_wholly_is_tried_again_until_it_has() {
             matches!(state, AgentState::Failed { .. }),
             "{wish:?}: {state:?}"
         );
+        let asked = world.store.agent(&job).expect("one").asked;
+        assert_eq!(asked.map(|asked| asked.wish), Some(wish));
+        world.memory().no_list = false;
         world.all();
         is_done(&world, wish, &job, &session);
+    }
+}
+
+/// Its program had ended by itself, and the core goes away in the middle of starting it again.
+#[test]
+fn a_restart_that_the_core_cut_off_is_carried_out_once_it_answers() {
+    for by_foreman in [false, true] {
+        let world = World::new();
+        world.follow();
+        world.all();
+        world.floor();
+        let job = world.job("kestrel");
+        let session = world.opened(&job, "talk");
+        world.becomes(&session, State::Gone(End::Exited(1)));
+        until("its end", || {
+            let run = world.store.agent(&job).expect("one").run;
+            matches!(run, Run::Ended { .. }).then_some(())
+        });
+        let lead = world.store.caller_for_agent(&world.floor()).expect("one");
+
+        let go_on = world.hold_end();
+        let (crew, its) = (Arc::clone(&world.crew), job.clone());
+        let pressed = thread::spawn(move || {
+            if by_foreman {
+                crew.reopen(&lead, &its)
+            } else {
+                crew.restart(&Caller::Human, &its)
+            }
+        });
+        until("the hold", || {
+            world.memory().hold_end.is_none().then_some(())
+        });
+        world.memory().unreachable = true;
+        drop(go_on);
+        let refused = pressed.join().expect("a thread");
+        let refused = refused.expect_err("no core").into_words();
+        assert!(
+            refused
+                .expect("words")
+                .contains("Its Restart is not finished")
+        );
+
+        world.memory().unreachable = false;
+        world.all();
+        // It says that it ended until the try has had the last word.
+        until("the try", || {
+            let asked = world.store.agent(&job).expect("one").asked;
+            asked.is_none().then_some(())
+        });
+        is_done(&world, Wish::Restart, &job, &session);
     }
 }
 

@@ -88,7 +88,7 @@ impl Crew {
         };
         // Once all has ended, a folder may be gone, and there is no way back.
         let is_open = after.asked.is_some_and(|asked| asked.runs.is_some());
-        if is_new && is_open && last.is_some_and(|session| self.may_run(&session)) {
+        if is_new && is_open && last.is_some_and(|session| self.is_seen_running(&session)) {
             self.store.take_back(agent, now())?;
             return Err(why);
         }
@@ -158,13 +158,13 @@ impl Crew {
         }
     }
 
-    /// Whether a session's program runs, or nobody can tell.
-    fn may_run(&self, session: &SessionId) -> bool {
-        let Ok(all) = self.machine.list() else {
-            return true;
-        };
-        let its = all.iter().find(|one| one.id == *session);
-        its.is_some_and(|one| !matches!(one.state, State::Gone(_)))
+    /// Whether the list of terminals answers and shows a session's program running. When nobody can tell, what was
+    /// asked for holds.
+    fn is_seen_running(&self, session: &SessionId) -> bool {
+        self.machine.list().is_ok_and(|all| {
+            all.iter()
+                .any(|one| one.id == *session && !matches!(one.state, State::Gone(_)))
+        })
     }
 
     /// Goes on with all that was asked for and is not done.
