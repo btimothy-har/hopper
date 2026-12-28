@@ -233,7 +233,11 @@ pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), Str
         "is installed"
     };
     println!("Hopper {version} {what} and runs at {address}");
-    println!("Sign a browser in with `hopper web`.");
+    if has_screen() {
+        println!("Sign a browser in with `hopper web`.");
+    } else {
+        print_way_in(&address);
+    }
     println!("Talk to a Foreman with `hopper open`, in the folder it is to work on.");
     let folder = place.program.parent().unwrap_or(Path::new("/"));
     let path = std::env::var_os("PATH").unwrap_or_default();
@@ -246,7 +250,41 @@ pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), Str
     if let Err(why) = ready_for_agents(&place, &settings, engines) {
         println!("Agents cannot start yet: {why}");
     }
+    stay_up(&place);
     Ok(())
+}
+
+/// A Mac has one. Linux without a display is reached over the network, also when it has a screen that nobody sits at.
+fn has_screen() -> bool {
+    let is_set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    cfg!(target_os = "macos") || is_set("DISPLAY") || is_set("WAYLAND_DISPLAY")
+}
+
+fn print_way_in(address: &str) {
+    println!("This machine has no screen, and Hopper answers only here. From another device:");
+    println!(
+        "  1. Put something in front that passes an HTTPS address on to {address}, such as `tailscale serve`."
+    );
+    println!(
+        "  2. Run `hopper link ADDRESS` here, with that HTTPS address. Hopper then answers to it, and prints a"
+    );
+    println!("     link that signs the other device in.");
+    println!(
+        "  3. Or open the address there, and type the code that `hopper code` prints here instead of the link."
+    );
+}
+
+/// Sees to it that the server goes on with nobody logged in, and says what is left to do where that was not possible.
+/// Also with `HOPPER_HOME` set, which may well be a person's real Hopper.
+fn stay_up(place: &Place) {
+    if place.service.linger(&SystemRunner) != Some(false) {
+        return;
+    }
+    println!(
+        "It stops when you log out and does not start after a reboot, and you may not change that \
+         yourself here. This does, with an administrator's right:"
+    );
+    println!("  {}", place.service.linger_command(&SystemRunner));
 }
 
 fn ready_for_agents(place: &Place, settings: &Settings, engines: &Engines) -> Result<(), String> {
@@ -458,6 +496,12 @@ pub fn uninstall(stop_agents: bool) -> Result<(), String> {
         "  {}  your key and settings",
         settings.parent().unwrap_or(&settings).display()
     );
+    if place.service.lingers(&SystemRunner) == Some(true) {
+        println!(
+            "Lingering stays on, since other services of yours may need it. \
+             `loginctl disable-linger` turns it off."
+        );
+    }
     Ok(())
 }
 

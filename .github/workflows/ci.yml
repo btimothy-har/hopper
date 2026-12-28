@@ -135,10 +135,28 @@ jobs:
       - run: make test-side-by-side
       - run: cd web && pnpm install --frozen-lockfile && pnpm check:real --project desktop --workers 3
 
+  # A real install, and its server with nobody logged in. It stops the user's services, so no test shares its runner.
+  linux-stays-up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-linux-rust-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-linux-rust-
+      - run: cargo build --locked -p hopper
+      - run: crates/host/linux/stays-up.sh target/debug/hopper
+
   # The one check that the branch rules and pins.yml name. It passes only when every job for Linux did. macOS informs
   # and does not block: making it a check that is required is the owner's step.
   check:
-    needs: [linux-rust, linux-web]
+    needs: [linux-rust, linux-web, linux-stays-up]
     # Also after a failure or a cancel, since a check that was skipped counts as passed.
     if: always()
     runs-on: ubuntu-latest
@@ -146,6 +164,7 @@ jobs:
       - env:
           RUST: ${{ needs.linux-rust.result }}
           WEB: ${{ needs.linux-web.result }}
+          STAYS_UP: ${{ needs.linux-stays-up.result }}
         run: |
-          echo "linux-rust: $RUST, linux-web: $WEB"
-          [[ $RUST == success && $WEB == success ]]
+          echo "linux-rust: $RUST, linux-web: $WEB, linux-stays-up: $STAYS_UP"
+          [[ $RUST == success && $WEB == success && $STAYS_UP == success ]]

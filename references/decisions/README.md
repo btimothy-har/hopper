@@ -180,6 +180,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 62. [`hopper open` is the one way in, and what it shows is a view](062-hopper-open-is-the-one-way-in-and-what-it-shows-is-a-view.md)
 - 83. [Claude Code is in the binary, and works only where the settings name it](083-claude-code-is-in-the-binary-and-works-only-where.md)
 - 98. [A code of six digits signs a browser in where a link cannot reach it](098-a-code-of-six-digits-signs-a-browser-in-where-a-link-cannot.md)
+- 126. [The install on Linux turns lingering on, and uninstall leaves it on](126-the-install-on-linux-turns-lingering-on-and-uninstall.md)
 
 ### crates/host
 
@@ -192,6 +193,10 @@ date. When a choice is reversed, the old file keeps its words:
 ### crates/host/rig
 
 - 120. [Nothing builds while tests run side by side](120-nothing-builds-while-tests-run-side-by-side.md)
+
+### crates/host/src
+
+- 126. [The install on Linux turns lingering on, and uninstall leaves it on](126-the-install-on-linux-turns-lingering-on-and-uninstall.md)
 
 ### crates/host/src/git
 

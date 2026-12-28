@@ -1,0 +1,15 @@
+#!/bin/sh
+# Stands in for systemd's loginctl in every program of a test: `Apart` puts this folder on their PATH. Lingering counts
+# for the whole account of whoever runs the tests, so no test reaches the real one.
+#
+# It says that lingering is on. With a file `linger-refused` in HOPPER_HOME, it is off and may not be turned on.
+if [ -e "$HOPPER_HOME/linger-refused" ]; then
+  case "$*" in
+    *enable-linger*) echo "Access denied" >&2 && exit 1 ;;
+    *show-user*) echo no ;;
+  esac
+  exit 0
+fi
+case "$*" in
+  *show-user*) echo yes ;;
+esac
