@@ -18,6 +18,8 @@ Foreman alone, `list_channels`.
 - **The refusal of an unknown name points to the tool.** An Operator never gets that refusal: it is told first that it
   talks in tickets. So the words need to fit a Foreman only.
 
+### A real model, tried
+
 Tried on 27 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11, and with no other model. Each run
 had a store, a Herdr core and a repository of its own, with the Foreman's words of decisions 101 and 102. The worksite
 had the channels `formats`, `general` and `releases`, all without a post. The person settled something at the terminal

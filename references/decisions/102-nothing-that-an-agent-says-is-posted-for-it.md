@@ -23,6 +23,8 @@ reaches a conversation was written with a tool, for a Foreman and an Operator, a
   with nothing, which the adapter reports as finished. A test with a stand-in model holds it to that. What the Claude
   models themselves do there nobody has tried.
 
+### A real model, tried
+
 Tried on 27 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11, and with no other model. Each run
 had a store, a Herdr core and a repository of its own. "Old" is the behaviour and the words before this decision.
 

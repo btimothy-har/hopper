@@ -1,30 +1,57 @@
 # Releasing
 
-A release and a package must be authorised by the repository owner
-([decision 113](decisions/113-a-release-waits-for-the-owners-yes.md)).
+A release and a package must be authorised by the repository owner, each one anew: a yes to one is none to the next. That
+holds for agents and for people. What is published under a tag is installed by `hopper upgrade` on machines that are not
+ours to change back.
 
 ## What a tag starts
 
 A tag makes a release, and only the owner decides on one. Pushing `v<version>` starts `.github/workflows/release.yml`:
 
-1. The tag has to be a commit of main and the version in `Cargo.toml`.
+1. The tag has to be a commit of main and the version in `Cargo.toml`, and `docs/releases/<version>.md` has to say
+   what is in it and how to install it ([the notes](#the-notes)).
 2. `make release` builds the file for macOS on Apple silicon and for Linux on x86-64 and arm64, each on its own kind of
    machine. `SHA256SUMS` covers all three.
-3. It signs where the files come from, and makes a draft release with them. Nothing is public until the owner publishes
-   the draft. `scripts/install.sh`, which `hopper upgrade` runs too, takes the newest release that is public.
+3. It signs where the files come from, and makes a draft release with them and that file as its notes. Nothing is
+   public until the owner publishes the draft. `scripts/install.sh`, which `hopper upgrade` runs too, takes the newest
+   release that is public.
 
 `gh workflow run release.yml` builds the same files, keeps them for a week and publishes nothing. To try them, serve
 their folder and point `HOPPER_RELEASES` at it.
 
 ## The notes
 
-The notes of a release are in `docs/releases/<version>.md`, from 0.2.0 on. They open with what the release does and
-whether anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`,
-`[changed]`, `[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check
-it.
+The notes of a release are in `docs/releases/<version>.md`, from 0.2.0 on. Write them in the pull request that the
+owner says yes to: the file, as it is, is the notes of the draft. They open with what the release does and whether
+anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
+`[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check it.
 
-`.github/workflows/release.yml` does not read that file: the notes of its draft say only how to install and check the
-release. Replace them by hand with the file's text before the draft is published.
+A release that is published under a person's name ends with a line that says who has seen its notes, and that line is
+not in the file. After the workflow has made the draft and before the owner publishes it, the Foreman adds the line to
+the draft's notes and changes nothing else.
+
+Copy that last section from here. Nothing in it changes with the version.
+
+````markdown
+## Install or upgrade
+
+Install it, or bring yours up to date with `hopper upgrade`. Both check the download first:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/btimothy-har/hopper/main/scripts/install.sh | sh
+```
+
+To check a file that you downloaded yourself:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing
+gh attestation verify hopper-macos-aarch64.tar.gz --repo btimothy-har/hopper
+```
+````
+
+`node scripts/release-notes.mjs <version>` prints the notes that a draft would get, and fails when the file is missing
+or has no heading "## Install or upgrade". The workflow runs it before it builds anything, on a tag and when started by
+hand, for the version in `Cargo.toml`. So a new version there needs its notes before either.
 
 ## What the installer does
 

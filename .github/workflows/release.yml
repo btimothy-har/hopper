@@ -1,8 +1,9 @@
 name: Release
 
 # A pushed tag `v<version>` that is a commit of main and the version in Cargo.toml builds the release files, signs where
-# they come from and makes a DRAFT release. Nothing is public until the owner reads the draft and publishes it. Started
-# by hand, it builds the same files, keeps them for a week and publishes nothing. No pull request starts it.
+# they come from and makes a DRAFT release, with docs/releases/<version>.md as its notes. Nothing is public until the
+# owner reads the draft and publishes it. Started by hand, it builds the same files, keeps them for a week and publishes
+# nothing. Without the notes of the version in Cargo.toml it builds nothing either way. No pull request starts it.
 on:
   push:
     tags:
@@ -40,6 +41,11 @@ jobs:
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           [[ v$version == "$GITHUB_REF_NAME" ]] ||
             { echo "::error::$GITHUB_REF_NAME is not the version $version in Cargo.toml"; exit 1; }
+      # Also by hand, which shows the notes that a draft would get.
+      - name: The release has its notes
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          node scripts/release-notes.mjs "$version" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Each on a machine of its own kind. Nothing comes from a cache, which other runs could have written to.
   build:
@@ -129,6 +135,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For the notes, which are those of the tagged commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-files
@@ -138,19 +148,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          cat >notes.md <<EOF
-          Install it, or bring yours up to date with \`hopper upgrade\`. Both check the download first:
-
-          \`\`\`sh
-          curl -fsSL https://raw.githubusercontent.com/$REPO/main/scripts/install.sh | sh
-          \`\`\`
-
-          To check a file that you downloaded yourself:
-
-          \`\`\`sh
-          shasum -a 256 -c SHA256SUMS --ignore-missing
-          gh attestation verify hopper-macos-aarch64.tar.gz --repo $REPO
-          \`\`\`
-          EOF
           gh release create "$GITHUB_REF_NAME" --repo "$REPO" --draft --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes-file notes.md dist/*
+            --title "$GITHUB_REF_NAME" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md" dist/*

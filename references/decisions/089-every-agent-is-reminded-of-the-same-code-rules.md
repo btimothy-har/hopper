@@ -14,6 +14,9 @@ The owner wanted one set of rules for code, followed in every engine, with some 
   the adapter. That leaves nothing of ours to maintain but the prompt. The price is that the agent waits for each
   answer, that a rule may be told of again, and that the request has the whole file in it as it was before the edit.
 - **The hook names Haiku.** With no model named, Claude Code took the agent's own in our tests.
+
+### Measured
+
 - **Measured with DeepSeek V4.1 Flash in Haiku's place:** the hook's prompt found 23 of 24 broken rules that were
   planted, and spoke up at 2 of 160 real edits of Hopper, one of them wrongly. A request has about 7,600 tokens, most of
   them the file's.
