@@ -8,6 +8,7 @@ import { BoardView } from "./views/Board";
 import { ChannelsView } from "./views/Channels";
 import { FileTicketView } from "./views/FileTicket";
 import { SettingsView } from "./views/Settings";
+import { TicketAlone } from "./views/Ticket";
 import { isStuck } from "./words";
 
 export function App() {
@@ -69,10 +70,17 @@ function View({ route }: { route: Route }) {
     case "board":
       return <BoardView board={route} open={null} />;
     case "channels":
-      return <ChannelsView conversation={route.conversation} ticket={route.ticket} />;
+      return (
+        <ChannelsView
+          conversation={route.conversation}
+          ticket={route.ticket}
+          agents={route.agents}
+        />
+      );
     case "file":
       return <FileTicketView worksite={route.worksite} />;
     case "ticket":
+      if (route.alone) return <TicketAlone worksite={route.worksite} number={route.number} />;
       return (
         <BoardView
           board={board.current}
@@ -82,7 +90,7 @@ function View({ route }: { route: Route }) {
     case "agents":
       return <AgentsView agent={route.agent} />;
     case "settings":
-      return <SettingsView />;
+      return <SettingsView tab={route.tab ?? "agents"} />;
     case "unknown":
       return (
         <Page title="Not found">

@@ -4,8 +4,8 @@ use crate::conversations::key_taken;
 use crate::{Result, Store, changes, fleet, stored};
 use hopper_domain::conversations;
 use hopper_domain::scratchpad::{
-    NewEntry, check_not_struck, check_room, check_search, entries_to_read, may_read_all, may_use,
-    strike_reason,
+    NewEntry, check_is_rule, check_not_struck, check_room, check_search, entries_to_read,
+    may_read_all, may_use, strike_reason,
 };
 use hopper_domain::{Caller, FloorId, Refusal, WorksiteKey};
 use hopper_protocol::{ChangeBody, EntriesResponse, Entry};
@@ -82,7 +82,21 @@ fn one(db: &Connection, worksite: &WorksiteKey, id: i64) -> Result<Entry> {
         params![worksite.as_str(), id],
     )?
     .pop()
-    .ok_or_else(|| Refusal::not_found(format!("there is no entry S{id} in this worksite")).into())
+    .ok_or_else(|| Refusal::not_found(format!("there is no note S{id} in this worksite")).into())
+}
+
+/// The words of standing rules, by number and in that order.
+pub(crate) fn rules_by_number(
+    db: &Connection,
+    worksite: &WorksiteKey,
+    numbers: &[i64],
+) -> Result<Vec<String>> {
+    let rule = |id: &i64| {
+        let entry = one(db, worksite, *id)?;
+        check_is_rule(*id, entry.standing_rule, entry.struck_at.is_some())?;
+        Ok(entry.text)
+    };
+    numbers.iter().map(rule).collect()
 }
 
 impl Store {
@@ -316,9 +330,9 @@ mod tests {
         super::score(&words_of(query), text)
     }
 
-    /// Scores that airport gives, so that searches keep finding what they found.
+    /// Pinned, so that searches keep finding what they found.
     #[test]
-    fn fuzzy_matcher_parity() {
+    fn fuzzy_matcher_scores() {
         let wait = "Waiting for kestrel-42's report on #12 before I propose the landing order for #12 and #14.";
         let merge =
             "Merge a pull request that only changes docs once its checks pass, without asking.";
@@ -338,7 +352,7 @@ mod tests {
         assert_eq!(score("on", wait), 4);
         assert_eq!(score("or", wait), 0);
 
-        // NFKD parity beyond Latin é: non-decomposable stroke, Greek, Cyrillic, Vietnamese, compatibility forms.
+        // NFKD beyond Latin é: non-decomposable stroke, Greek, Cyrillic, Vietnamese, compatibility forms.
         assert_eq!(score("ost", "øst"), 1);
         assert_eq!(score("αθηνα", "Αθήνα"), 4);
         assert_eq!(score("иод", "йод"), 4);

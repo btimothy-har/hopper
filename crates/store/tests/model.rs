@@ -8,7 +8,7 @@ mod common;
 use board::Board;
 use common::{Folder, act, crew, foreman, operator, queue, repo, wanted};
 use hopper_domain::Caller;
-use hopper_domain::tickets::{CloseReason, Seen, TicketNumber, TicketState};
+use hopper_domain::tickets::{CloseReason, HandIn, Seen, TicketNumber, TicketState};
 use hopper_domain::{AgentId, JobId};
 use hopper_protocol::{AssignTicket, FileTicket, Person, SeenHolder, TicketAction};
 use hopper_store::{Store, TicketFilter};
@@ -171,13 +171,16 @@ fn run(seed: u64, worked: &mut [u32; 11]) {
                     let to = AssignTicket {
                         job_id: JobId::mint(target),
                         text: None,
+                        rules: vec![],
+                        limits: vec![],
+                        blueprint: None,
                         seen_holder: job.clone().map(|job_id| SeenHolder::Operator { job_id }),
                         key: None,
                     };
                     let seen = job.map(Seen::Operator);
                     (
                         store
-                            .assign_ticket(caller, &repo(), number, &to, now)
+                            .assign_ticket(caller, &repo(), number, &to, HandIn::Commit, now)
                             .map(drop),
                         board
                             .assign(caller, number, target, seen.as_ref())

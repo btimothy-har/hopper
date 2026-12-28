@@ -10,7 +10,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
-use std::path::PathBuf;
 
 /// Where the server listens, in the adapter's environment.
 pub const SERVER_VARIABLE: &str = "HOPPER_SERVER";
@@ -67,10 +66,9 @@ pub struct Opened {
 /// Everything the session needs to play its role. The adapter keeps none of it for another session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Brief {
-    /// The role's rules, for the system prompt.
-    pub rules: String,
+    /// What the server adds to the system prompt. Absent when there is nothing, and then the adapter adds nothing.
+    pub rules: Option<String>,
     pub tools: Vec<Tool>,
-    pub guards: Vec<Guard>,
     /// Where the agent stands, when it goes on from an earlier session. It is put before the next turn and starts none.
     pub state: Option<String>,
 }
@@ -83,18 +81,6 @@ pub struct Tool {
     pub parameters: Value,
     /// A subagent may call it too.
     pub for_subagents: bool,
-}
-
-/// Catches a mistake early. What must hold is enforced elsewhere, because a shell command can get around a guard.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Guard {
-    /// The engine's own tools for changing files are refused outside these folders.
-    WritesOnlyIn {
-        folders: Vec<PathBuf>,
-        /// What the agent is told instead.
-        reason: String,
-    },
 }
 
 /// Asks for the next post.
@@ -183,7 +169,8 @@ pub struct TurnEnded {
     /// left over when a turn was cut off is in the next one that goes on with it.
     pub posts: Vec<Mark>,
     pub how: Ending,
-    /// The last thing the agent said, if the turn finished and it said anything.
+    /// The last thing the agent said, if the turn finished and it said anything. It stays in the agent's own chat: the
+    /// server posts it nowhere. The tests of every engine tell by it what a turn had read.
     pub answer: Option<String>,
 }
 
@@ -198,7 +185,7 @@ pub enum Ending {
     Failed,
 }
 
-/// Where the agent stands, to follow what is left of its conversation once that was shortened. The role's rules need no
+/// Where the agent stands, to follow what is left of its conversation once that was shortened. The rules need no
 /// reminder: they are in the system prompt, which is never shortened.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reminder {

@@ -1,6 +1,6 @@
 //! A Hopper that cannot be installed, in the way that `HOPPER_BROKEN` says. For the tests of an upgrade.
 
-use hopper_recipe::Recipe;
+use hopper_omp::Recipe;
 use hopper_server::Engines;
 use std::io::Write;
 use std::path::Path;
@@ -25,7 +25,12 @@ fn main() -> ExitCode {
         .nth(1)
         .is_some_and(|first| first == "serve")
     {
-        eprintln!("this one never serves");
+        // As a refusal of the real server reads, unless it is to end without a word. The service passes on few variables,
+        // so a file says which.
+        let home = std::env::var_os("HOPPER_HOME").unwrap_or_default();
+        if !Path::new(&home).join("mute").exists() {
+            eprintln!("hopper: this one never serves");
+        }
         return ExitCode::FAILURE;
     }
     hopper::run_with(

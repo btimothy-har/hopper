@@ -4,7 +4,7 @@ pub mod model;
 
 use hopper_fake_engine::contract::Rig;
 use hopper_fake_engine::real;
-use hopper_recipe::Recipe;
+use hopper_omp::Recipe;
 use model::Model;
 use std::fs;
 use std::path::PathBuf;
@@ -55,6 +55,8 @@ pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
             "PI_CODING_AGENT_DIR".to_owned(),
             agent.display().to_string(),
         ),
+        // On a machine in Amazon's cloud, omp would take that machine's account for a model.
+        ("AWS_EC2_METADATA_DISABLED".to_owned(), "true".to_owned()),
     ]);
     let engine = Recipe::new(program.display().to_string(), env.clone());
     Some((real::rig(engine, folder, env), model))

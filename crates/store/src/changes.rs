@@ -17,8 +17,8 @@ pub struct Changes {
 }
 
 /// Records a change in the transaction that made it. Readers follow ids in this table, and SQLite commits one write at
-/// a time, so nobody can be shown a change and miss an earlier one. Airport sent events from memory beside its table,
-/// and two writes could arrive the wrong way round (its issue 324).
+/// a time, so nobody can be shown a change and miss an earlier one. Sent from memory beside the table, two
+/// writes could arrive the wrong way round.
 pub(crate) fn record(
     tx: &Transaction<'_>,
     now: i64,

@@ -4,92 +4,51 @@ use crate::support;
 use crate::support::model::Model;
 use hopper_fake_engine::contract;
 use hopper_fake_engine::{Script, Step};
+use hopper_omp::Recipe;
 use hopper_rig::{
-    AfterStop, Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2,
-    phase_3, two_engines, until, upgrade,
+    AfterStop, Binary, Rig, gone, is_running, own_folders, programs_in, server_tests, two_engines,
+    until,
 };
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
+use std::sync::Arc;
+use std::time::Duration;
 
-/// omp's own folder comes last, since it has to outlive everything that runs in it.
-fn rig(settings: &str) -> Option<(Rig, Model, contract::Rig)> {
-    rig_with(Binary::WithItsEngine, settings)
+/// omp's model, and its own folder.
+type Own = (Model, Arc<contract::Rig>);
+
+fn rig() -> Option<(Rig, Own)> {
+    rig_with(Binary::AsItShips, "")
 }
 
-fn rig_with(binary: Binary, settings: &str) -> Option<(Rig, Model, contract::Rig)> {
+fn rig_with(binary: Binary, settings: &str) -> Option<(Rig, Own)> {
     let (omp, model) = support::set_up(settings)?;
     let text = |value: &std::ffi::OsStr| value.to_str().expect("text").to_owned();
-    let mut env: Vec<_> = omp.env.iter().map(|(k, v)| (text(k), text(v))).collect();
-    // The example with the fake has both, and this puts omp first.
-    env.push(("HOPPER_FIRST".into(), "omp".into()));
-    let rig = Rig::new(binary, &env)?;
-    Some((rig, model, omp))
+    let env: Vec<_> = omp.env.iter().map(|(k, v)| (text(k), text(v))).collect();
+    let omp = Arc::new(omp);
+    let rig = Rig::new(binary, Recipe::NAME, &env, omp.clone())?;
+    // omp asks gh for the repository's address when it starts. The second name is gh's when Nix has wrapped it.
+    let rig = rig.comes_and_goes(&["gh", ".gh-wrapped"]);
+    Some((rig, (model, omp)))
 }
 
-#[test]
-fn five_agents_outlive_the_server_and_lose_nothing() {
-    if let Some((rig, _model, _omp)) = rig("") {
-        phase_2(&rig);
-    }
-}
+server_tests!(rig, AfterStop::TakesPosts);
 
 #[test]
 fn omp_and_the_fake_work_side_by_side() {
-    if let Some((rig, _model, _omp)) = rig_with(Binary::WithTheFake, "") {
-        two_engines(&rig, "omp");
+    if let Some((rig, _own)) = rig_with(Binary::WithTheFake, "") {
+        two_engines(&rig, Recipe::NAME);
     }
 }
 
 #[test]
 fn omp_is_told_that_its_checkout_has_only_some_folders() {
-    if let Some((rig, model, _omp)) = rig("") {
+    if let Some((rig, (model, _omp))) = rig() {
         own_folders(&rig);
         let read = serde_json::json!(model.requests()).to_string();
         assert!(read.contains("`git sparse-checkout add FOLDER`"), "{read}");
-    }
-}
-
-#[test]
-fn a_core_that_is_gone_is_started_and_the_agent_goes_on() {
-    if let Some((rig, _model, _omp)) = rig("") {
-        comes_back(&rig);
-    }
-}
-
-#[test]
-fn every_post_arrives_once_and_a_stopped_agent_goes_on() {
-    if let Some((rig, _model, _omp)) = rig("") {
-        phase_3(&rig, AfterStop::TakesPosts);
-    }
-}
-
-#[test]
-fn an_upgrade_leaves_the_agents_working() {
-    if let Some((rig, _model, _omp)) = rig("") {
-        upgrade(&rig);
-    }
-}
-
-#[test]
-fn a_person_works_from_a_terminal() {
-    if let Some((rig, _model, _omp)) = rig("") {
-        by_hand(&rig);
-    }
-}
-
-#[test]
-fn a_workspace_shows_a_foreman_with_its_operators() {
-    if let Some((rig, _model, _omp)) = rig("") {
-        in_a_workspace(&rig);
-    }
-}
-
-#[test]
-fn agents_write_only_where_they_may() {
-    if let Some((rig, _model, _omp)) = rig("") {
-        guards(&rig);
     }
 }
 
@@ -97,6 +56,59 @@ fn shell(command: &str) -> Step {
     Step::Call {
         tool: "bash".into(),
         arguments: json!({"command": command}),
+    }
+}
+
+/// The person's Stop in the middle of a command that ends for no polite signal, and between turns.
+#[test]
+fn a_stopped_agent_leaves_nothing_running_and_goes_on_in_its_conversation() {
+    let Some((rig, _own)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    job.answers("before");
+
+    for during in [true, false] {
+        let mut pids = Vec::new();
+        if during {
+            let file = rig.folder.join("deaf");
+            // Its children are deaf too, since a signal that is ignored stays so.
+            let deaf = format!(
+                "trap '' HUP TERM; echo $$ > '{}'; sleep 300; true",
+                file.display()
+            );
+            job.tell(&Script::then_say([shell(&deaf)], "never said"));
+            pids.push(until("a process id", || {
+                fs::read_to_string(&file).ok()?.trim().parse().ok()
+            }));
+        }
+        let stay = rig.that_stay(&job.folder());
+        assert!(!stay.is_empty(), "no program of the agent");
+        assert!(gone(&stay).is_empty(), "{:?} of {stay:?}", gone(&stay));
+        assert!(pids.iter().all(|pid| is_running(*pid)), "{pids:?}");
+        // After the Stop one that only passes through has to be gone too.
+        pids.extend(programs_in(&job.folder()));
+
+        assert_eq!(job.act("/stop")["state"], "stopped");
+        let left: Vec<_> = pids.iter().filter(|pid| is_running(**pid)).collect();
+        assert!(left.is_empty(), "{left:?} of {pids:?}");
+
+        let after = format!("after the stop {during}");
+        let waits = job.tell(&Script::say(&after));
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(job.now()["state"], "stopped");
+        job.progress(waits, "posted");
+        job.act("/restart");
+        job.progress(waits, "taken");
+        job.said_once(&after);
+        let entries = job.transcript();
+        assert!(
+            entries.iter().any(|entry| entry["text"] == "before"),
+            "the same conversation"
+        );
     }
 }
 
@@ -133,7 +145,7 @@ fn wants_a_password() -> SocketAddr {
 
 #[test]
 fn nothing_waits_for_a_person() {
-    let Some((rig, _model, omp)) = rig(ASKS) else {
+    let Some((rig, (_model, omp))) = rig_with(Binary::AsItShips, ASKS) else {
         return;
     };
     // Extensions of the person and of the project that open a dialog, and a server that would be asked for a form.
@@ -185,8 +197,7 @@ fn nothing_waits_for_a_person() {
         },
         shell("echo LAST"),
     ];
-    let post = job.tell(&Script::then_say(steps, "nothing asked"));
-    job.progress(post, "answered");
+    job.tell(&Script::then_say(steps, "nothing asked"));
     job.said_once("nothing asked");
     let whole = serde_json::to_string(&job.transcript()).expect("JSON");
     for words in ["RAN", "LAST"] {
@@ -198,7 +209,7 @@ fn nothing_waits_for_a_person() {
 
 #[test]
 fn a_sign_in_that_ran_out_is_shown_and_the_next_post_lands() {
-    let Some((rig, model, _omp)) = rig("") else {
+    let Some((rig, (model, _omp))) = rig() else {
         return;
     };
     let server = rig.serve();
@@ -222,7 +233,7 @@ fn a_sign_in_that_ran_out_is_shown_and_the_next_post_lands() {
 
 #[test]
 fn an_agent_without_a_model_says_so_and_its_post_waits_for_one() {
-    let Some((rig, _model, omp)) = rig("") else {
+    let Some((rig, (_model, omp))) = rig() else {
         return;
     };
     let models = omp.folder.join("home/.omp/agent/models.yml");
@@ -243,6 +254,6 @@ fn an_agent_without_a_model_says_so_and_its_post_waits_for_one() {
     );
     fs::rename(&away, &models).expect("a model");
     floor.act("/restart");
-    floor.progress(post, "answered");
+    floor.progress(post, "taken");
     floor.said_once("at last");
 }

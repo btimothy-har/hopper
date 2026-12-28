@@ -1,7 +1,7 @@
 //! Agents on the built server. The fake engine runs as it would for real, except that a pipe stands in for its
 //! terminal.
 
-use crate::machine::{Answer, Home, Server, example, send, until};
+use crate::machine::{Answer, Home, Server, empty_repository, example, in_address, send, until};
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::{
     AgentId, AttachmentId, Caller, FloorId, JobId, SessionId, TokenId, WorksiteKey,
@@ -14,11 +14,10 @@ use hopper_server::now;
 use hopper_store::{NewToken, Store};
 use serde_json::{Value, json};
 use std::io::Write;
-use std::net::TcpListener;
-use std::process::{Child, Command, Stdio};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
-
-const ACT: &str = "/api/v1/tickets/1/act?worksite=%2Fwork%2Frepo";
 
 /// A worksite with a floor, a job named swift, and ticket 1 in the queue.
 struct Crew {
@@ -60,22 +59,18 @@ fn operator() -> AgentId {
 
 impl Crew {
     fn new() -> Self {
-        // A session keeps the address it was started with, so the server has to come back at the same one.
-        let port = TcpListener::bind("127.0.0.1:0")
-            .and_then(|taken| taken.local_addr())
-            .expect("a free port")
-            .port();
-        let home = Home::with(&format!(r#"{{"port": {port}}}"#));
+        let home = Home::new();
         let server = home.serve();
-        server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
-        let ticket = json!({"worksite": "/work/repo", "title": "Work", "body": "Do it."});
+        let repository = empty_repository(&home);
+        server.post("/api/v1/worksites", &json!({"key": repository}));
+        let ticket = json!({"worksite": repository, "title": "Work", "body": "Do it."});
         server.post("/api/v1/tickets", &ticket);
-        server.post(ACT, &json!({"action": "promote"}));
+        server.post(&ticket_one(&server, "/act"), &json!({"action": "promote"}));
         assert!(server.stop());
 
         let crew = Self { home, runs: 0 };
         let store = crew.store();
-        let worksite = WorksiteKey::parse("/work/repo").expect("a worksite");
+        let worksite = WorksiteKey::parse(&repository).expect("a worksite");
         let (floor, job) = (FloorId::mint(1), JobId::mint(3));
         store
             .record_floor(&floor, &worksite, &foreman(), 1)
@@ -120,6 +115,11 @@ impl Crew {
 
     /// Starts the engine for the run that was recorded last.
     fn launch(&self, server: &Server, session: &SessionId) -> Engineer {
+        self.launch_at(&server.host, session)
+    }
+
+    /// The same for an engine that is to reach its server at another address.
+    fn launch_at(&self, host: &str, session: &SessionId) -> Engineer {
         std::fs::create_dir_all(self.home.path("talks")).expect("a folder");
         let resume = self.store().last_talk(&operator()).expect("look");
         let launch = Launch {
@@ -128,14 +128,17 @@ impl Crew {
             cwd: self.home.path(""),
             files: self.home.path("files"),
             resume: resume.map(|last| Reference(last.reference)),
-            server: format!("http://{}", server.host),
+            server: format!("http://{host}"),
             key: Key::new(self.secret()),
             models: hopper_engine::Models::default(),
         };
         let command = self.engine().command(&launch).expect("a command");
-        let child = Command::new(command.program)
-            .args(command.args)
-            .envs(command.env)
+        let args: Vec<&str> = command.args.iter().map(String::as_str).collect();
+        let mut engine = self.home.command_of(command.program.as_ref(), &args);
+        for (name, value) in &command.env {
+            engine.env(name, value);
+        }
+        let child = engine
             .current_dir(launch.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -147,18 +150,27 @@ impl Crew {
 
     /// How often these words entered a turn, in all the conversations the engine kept.
     fn heard(&self, words: &str) -> usize {
+        self.kept("told", words)
+    }
+
+    /// Waits until the agent has said these words in its own chat, which ends a turn, and checks that it did once.
+    fn says(&self, words: &str) {
+        until(words, || (self.kept("said", words) > 0).then_some(()));
+        assert_eq!(self.kept("said", words), 1, "{words}");
+    }
+
+    fn kept(&self, kind: &str, words: &str) -> usize {
+        let kind = format!(r#""kind":"{kind}""#);
         let talks = std::fs::read_dir(self.home.path("talks")).expect("list");
         let all =
             talks.map(|talk| std::fs::read_to_string(talk.expect("one").path()).expect("read"));
-        all.flat_map(|talk| {
-            let told = |line: &&str| line.contains(r#""kind":"told""#) && line.contains(words);
-            talk.lines()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .filter(move |line| told(&line.as_str()))
+        all.map(|talk| {
+            let found = talk
+                .lines()
+                .filter(|line| line.contains(&kind) && line.contains(words));
+            found.count()
         })
-        .count()
+        .sum()
     }
 
     /// A request as the recorded run sends it.
@@ -178,6 +190,48 @@ impl Crew {
     }
 }
 
+/// An address that stays while servers come and go behind it, since a session keeps the one it was started with. A
+/// server that stops lets its port go, and anything may take it before the next one asks for it.
+struct Door {
+    host: String,
+    behind: Arc<Mutex<String>>,
+}
+
+impl Door {
+    fn to(server: &Server) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let host = listener.local_addr().expect("its address").to_string();
+        let behind = Arc::new(Mutex::new(server.host.clone()));
+        let asked = Arc::clone(&behind);
+        std::thread::spawn(move || {
+            for caller in listener.incoming().flatten() {
+                let host = asked.lock().expect("the address").clone();
+                // With no server there, the caller is hung up on.
+                if let Ok(server) = TcpStream::connect(host) {
+                    join(&caller, &server);
+                    join(&server, &caller);
+                }
+            }
+        });
+        Self { host, behind }
+    }
+
+    /// Leads to this server from now on.
+    fn leads_to(&self, server: &Server) {
+        *self.behind.lock().expect("the address") = server.host.clone();
+    }
+}
+
+/// Carries what one side says to the other, until it has said all.
+fn join(from: &TcpStream, to: &TcpStream) {
+    let mut from = from.try_clone().expect("a second hold");
+    let mut to = to.try_clone().expect("a second hold");
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut from, &mut to);
+        let _ = to.shutdown(Shutdown::Write);
+    });
+}
+
 /// The conversation of the operator's direct line.
 fn line(server: &Server) -> i64 {
     line_of(server, &operator())
@@ -192,8 +246,15 @@ fn line_of(server: &Server, agent: &AgentId) -> i64 {
         .expect("an id")
 }
 
+/// The address of ticket 1, in the only worksite there is.
+fn ticket_one(server: &Server, rest: &str) -> String {
+    let worksites = server.get("/api/v1/worksites");
+    let key = worksites["worksites"][0]["key"].as_str().expect("a key");
+    format!("/api/v1/tickets/1{rest}?worksite={}", in_address(key))
+}
+
 fn ticket_line(server: &Server) -> i64 {
-    let ticket = server.get("/api/v1/tickets/1?worksite=%2Fwork%2Frepo");
+    let ticket = server.get(&ticket_one(server, ""));
     ticket["conversation_id"].as_i64().expect("an id")
 }
 
@@ -228,20 +289,16 @@ fn an_idle_a_busy_and_a_restarted_agent_get_each_post_once() {
     let agent = crew.launch(&server, &run);
 
     let idle = say(&server, line, &Script::say("idle answer"));
-    let receipt = progress(&server, line, idle, "answered");
-    let answer = posts(&server, line).pop().expect("posts");
-    assert_eq!(
-        (&answer["id"], &answer["text"]),
-        (&receipt["by"], &json!("idle answer"))
-    );
-    assert_eq!(answer["author"]["agent_id"], operator().as_str());
+    crew.says("idle answer");
+    progress(&server, line, idle, "taken");
 
-    // While it works on one, the next joins the turn, and one answer is for both.
+    // While it works on one, the next joins the turn, and it speaks once for both.
     let long = say(&server, line, &Script::then_say([Step::Wait(600)], "long"));
     progress(&server, line, long, "taken");
     let busy = say(&server, line, &Script::say("busy answer"));
-    let both = [long, busy].map(|post| progress(&server, line, post, "answered")["by"].clone());
-    assert_eq!(both[0], both[1]);
+    crew.says("busy answer");
+    progress(&server, line, busy, "taken");
+    assert_eq!(crew.kept("said", r#""long""#), 0);
 
     // It dies in the middle of a turn, with a post waiting. The next run goes on with the same conversation.
     let cut = say(
@@ -254,13 +311,14 @@ fn an_idle_a_busy_and_a_restarted_agent_get_each_post_once() {
     let waiting = say(&server, line, &Script::say("waited answer"));
     let run = crew.enlist(&operator());
     let _agent = crew.launch(&server, &run);
-    progress(&server, line, waiting, "answered");
+    crew.says("waited answer");
+    progress(&server, line, waiting, "taken");
 
-    let said: Vec<Value> = posts(&server, line)
-        .iter()
-        .map(|p| p["text"].clone())
-        .collect();
-    assert!(!said.contains(&json!("never said")));
+    assert_eq!(crew.kept("said", "never said"), 0);
+    // What it says stays in its own chat.
+    let all = posts(&server, line);
+    assert!(all.iter().all(|post| post["author"]["kind"] == "human"));
+    assert_eq!(all.len(), 5);
     for words in ["idle answer", "busy answer", "never said", "waited answer"] {
         assert_eq!(crew.heard(words), 1, "{words}");
     }
@@ -272,7 +330,8 @@ fn a_server_that_dies_doubles_nothing() {
     let run = crew.enlist(&operator());
     let mut server = crew.home.serve();
     let line = line(&server);
-    let _agent = crew.launch(&server, &run);
+    let door = Door::to(&server);
+    let _agent = crew.launch_at(&door.host, &run);
     for n in 0..4 {
         let words = format!("answer {n}");
         let post = say(
@@ -283,14 +342,10 @@ fn a_server_that_dies_doubles_nothing() {
         std::thread::sleep(Duration::from_millis(n * 10));
         server.kill();
         server = crew.home.serve();
-        progress(&server, line, post, "answered");
+        door.leads_to(&server);
+        crew.says(&words);
+        progress(&server, line, post, "taken");
         assert_eq!(crew.heard(&words), 1, "{words}");
-        let said = posts(&server, line);
-        assert_eq!(
-            said.iter().filter(|p| p["text"] == words).count(),
-            1,
-            "{words}"
-        );
     }
 }
 
@@ -309,7 +364,8 @@ fn stopping_a_long_turn_lets_the_next_post_land() {
     progress(&server, line, long, "taken");
     agent.stop_turn();
     let next = say(&server, line, &Script::say("on it"));
-    progress(&server, line, next, "answered");
+    crew.says("on it");
+    progress(&server, line, next, "taken");
     assert_eq!(crew.heard("on it"), 1);
 }
 
@@ -325,24 +381,26 @@ fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
     };
     let claim = call("act_on_ticket", json!({"number": 1, "action": "claim"}));
     let line = line(&server);
-    let start = say(&server, line, &Script::then_say([claim], "claimed"));
-    progress(&server, line, start, "answered");
-    let ticket = server.get("/api/v1/tickets/1?worksite=%2Fwork%2Frepo");
+    say(&server, line, &Script::then_say([claim], "claimed"));
+    crew.says("claimed");
+    let ticket = server.get(&ticket_one(&server, ""));
     assert_eq!(
         (&ticket["state"], &ticket["holder"]["kind"]),
         (&json!("claimed"), &json!("operator"))
     );
 
-    // It holds the ticket, so a post there is for it without a mention. A plain answer comes back there.
+    // It holds the ticket, so a post there is for it without a mention. What it says in its own chat does not get
+    // there, and it is told so, once.
     let conversation = ticket_line(&server);
     let asked = say(&server, conversation, &Script::say("It goes well."));
-    progress(&server, conversation, asked, "answered");
-    assert_eq!(
-        posts(&server, conversation).pop().expect("posts")["text"],
-        "It goes well."
-    );
+    crew.says("It goes well.");
+    let notice = "without a word in ticket #1";
+    until("the notice", || (crew.heard(notice) > 0).then_some(()));
+    progress(&server, conversation, asked, "taken");
+    let last = posts(&server, conversation).pop().expect("posts");
+    assert_eq!(last["id"], asked);
 
-    // What it posts there itself is the answer, and its last words are not added.
+    // What it posts there itself is the answer.
     let own = call("post", json!({"ticket": 1, "text": "By hand."}));
     let asked = say(
         &server,
@@ -352,6 +410,8 @@ fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
     let by = progress(&server, conversation, asked, "answered")["by"].clone();
     let last = posts(&server, conversation).pop().expect("posts");
     assert_eq!((&last["id"], &last["text"]), (&by, &json!("By hand.")));
+    crew.says("I posted it.");
+    assert_eq!(crew.heard(notice), 1);
 }
 
 #[test]
@@ -406,7 +466,7 @@ fn a_call_that_comes_again_does_nothing_twice() {
     let next = crew
         .ask(&server, "/agent/v1/session", &json!({"conversation": "x"}))
         .json();
-    assert!(next["rules"].as_str().expect("rules").contains("Operator"));
+    assert_eq!(next["rules"], Value::Null);
     assert_eq!(next["tools"].as_array().expect("tools").len(), 12);
 }
 
@@ -429,15 +489,16 @@ fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
         (
             "post",
             json!({"channel": "general", "text": "hi"}),
-            "operator",
+            "Operator",
         ),
+        ("list_channels", json!({}), "no such tool"),
         ("rm", json!({}), "no such tool"),
         ("read_ticket", json!({}), "number"),
     ] {
         let (worked, text) = crew.tool(&server, name, name, arguments);
         assert!(!worked && text.contains(word), "{name}: {text}");
     }
-    let ticket = server.get("/api/v1/tickets/1?worksite=%2Fwork%2Frepo");
+    let ticket = server.get(&ticket_one(&server, ""));
     assert_eq!(ticket["state"], "ready");
 }
 
@@ -497,7 +558,7 @@ fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
 }
 
 #[test]
-fn very_long_last_words_are_cut_and_say_so() {
+fn very_long_last_words_are_taken_and_posted_nowhere() {
     let mut crew = Crew::new();
     crew.enlist(&operator());
     let server = crew.home.serve();
@@ -519,12 +580,8 @@ fn very_long_last_words_are_cut_and_say_so() {
             200
         );
     }
-    progress(&server, line, post, "answered");
-    let said = posts(&server, line);
-    assert_eq!(said.len(), 2);
-    let text = said[1]["text"].as_str().expect("a text");
-    assert_eq!(text.matches('x').count(), 32_000);
-    assert!(text.ends_with("The session has the rest.]"));
+    progress(&server, line, post, "taken");
+    assert_eq!(posts(&server, line).len(), 1);
 }
 
 #[test]
@@ -576,6 +633,61 @@ fn a_foreman_asks_the_person_with_a_post_and_the_answer_starts_its_next_turn() {
     until("the foreman hears of it", || {
         (crew.heard("1 from the person") == 1).then_some(())
     });
+}
+
+#[test]
+fn a_foreman_finds_the_channel_to_post_in() {
+    let mut crew = Crew::new();
+    crew.enlist(&foreman());
+    let server = crew.home.serve();
+    let general = server.get("/api/v1/conversations")["conversations"][0].clone();
+    for name in ["formats", "old"] {
+        let wanted = json!({"worksite": general["worksite"], "name": name});
+        let id = server.post("/api/v1/channels", &wanted)["id"].clone();
+        if name == "old" {
+            let path = format!("/api/v1/channels/{id}");
+            let archived = server.ask("PATCH", &path, Some(&json!({"archived": true})));
+            assert_eq!(archived.status, 200);
+        }
+    }
+    let post = |call: &str, channel: &str| {
+        let words = json!({"channel": channel, "text": "CSV it is."});
+        crew.tool(&server, call, "post", words)
+    };
+    let (worked, why) = post("p1", "format");
+    assert!(!worked && why.contains("list_channels"), "{why}");
+    let (worked, names) = crew.tool(&server, "l", "list_channels", json!({}));
+    assert!(worked, "{names}");
+    assert_eq!(names, r#"["formats","general"]"#);
+    assert!(post("p2", "formats").0);
+}
+
+#[test]
+fn a_foreman_written_to_in_a_ticket_is_told_to_answer_there() {
+    let mut crew = Crew::new();
+    let run = crew.enlist(&foreman());
+    let server = crew.home.serve();
+    let _agent = crew.launch(&server, &run);
+    let post = |conversation: i64, words: &str| {
+        let path = format!("/api/v1/conversations/{conversation}/posts");
+        let post = server.post(
+            &path,
+            &json!({"text": words, "mentions": [foreman().as_str()]}),
+        );
+        progress(
+            &server,
+            conversation,
+            post["id"].as_i64().expect("an id"),
+            "taken",
+        );
+        assert_eq!(crew.heard(words), 1);
+    };
+    let hint = "(Answer it there with post, and not in this chat.)";
+    // Its direct line is that chat.
+    post(line_of(&server, &foreman()), "in the line");
+    assert_eq!(crew.heard(hint), 0);
+    post(ticket_line(&server), "in the ticket");
+    assert_eq!(crew.heard(hint), 1);
 }
 
 /// Writes a file down as if it had been sent. That it can be is tested in `files.rs`.
@@ -643,13 +755,6 @@ fn a_foreman_sends_a_job_out_and_keeps_notes() {
     let mut crew = Crew::new();
     crew.enlist(&foreman());
     let server = crew.home.serve();
-    let brief = crew.ask(&server, "/agent/v1/session", &json!({"conversation": "d"}));
-    let brief = brief.json();
-    let guard = &brief["guards"][0];
-    assert_eq!(guard["kind"], "writes_only_in");
-    let folders = guard["folders"].as_array().expect("folders");
-    assert!(folders.iter().all(|folder| folder != "/work/repo"));
-
     let tool = |call: &str, name: &str, arguments: Value| {
         let done = crew.tool(&server, call, name, arguments.clone());
         // The answer got lost, and the session sends the call again.
@@ -687,12 +792,17 @@ fn a_foreman_sends_a_job_out_and_keeps_notes() {
         ["JOB LEVEL", "heron default", "swift default", "tern low"]
     );
 
-    let work = json!({"number": 1, "job": "Swift", "text": "This one first."});
+    let work =
+        json!({"number": 1, "job": "Swift", "note": "This one first.", "blueprint": "not_needed"});
     assert!(tool("a", "assign_ticket", work).0);
     let said = posts(&server, ticket_line(&server));
     let told: Vec<_> = said
         .iter()
-        .filter(|p| p["text"] == "This one first.")
+        .filter(|p| {
+            p["text"]
+                .as_str()
+                .is_some_and(|text| text.contains("This one first."))
+        })
         .collect();
     assert_eq!(told.len(), 1);
     assert_eq!(
@@ -700,9 +810,8 @@ fn a_foreman_sends_a_job_out_and_keeps_notes() {
         operator().as_str()
     );
     let word = json!({"ticket": 1, "text": "Look here.", "mentions": ["swift"]});
-    // It may be in the middle of a turn, and the foreman must not think that a post has stopped it.
-    let (posted, answer) = tool("p", "post", word);
-    assert!(posted && answer.contains("does not stop"), "{answer}");
+    // A foreman that hears of more than that does more than that.
+    assert_eq!(tool("p", "post", word), (true, "Posted.".to_owned()));
     let last = posts(&server, ticket_line(&server)).pop().expect("a post");
     assert_eq!(
         last["receipts"][0]["agent"]["agent_id"],

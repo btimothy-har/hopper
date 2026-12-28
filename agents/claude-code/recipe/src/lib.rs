@@ -5,8 +5,8 @@ mod transcript;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, OfferedModel, Once,
-    Page, Position, Used, skill_files, skills,
+    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, ModelChoice, OfferedModel,
+    Once, Page, Position, Role, Used, skill_files, skills,
 };
 use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
@@ -17,6 +17,9 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 const ADAPTER: &str = "claude-code/adapter";
+const FOREMAN_PROMPT: &str = "claude-code/foreman-prompt.md";
+/// A plugin with the skills that only a Foreman gets. Their names start with its name, `hopper-foreman:`.
+const FOREMAN_SKILLS: &str = "claude-code/foreman";
 
 /// Hopper's subagent. It works with what is set for subagents, or with its agent's model.
 static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
@@ -26,22 +29,27 @@ static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
 const OLDEST: [u32; 3] = [2, 1, 355];
 
-/// Kept out of the way of anything that would ask a person, or change it while it runs. Its terminal title stays on: with
-/// `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` it does not tell the terminal either whether it works or waits.
-const QUIET: [(&str, &str); 6] = [
+/// Kept out of the way of anything that would ask a person, or change it while it runs. Its terminal title stays on:
+/// with `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` it does not tell the terminal either whether it works or waits.
+const QUIET: [(&str, &str); 5] = [
     // An agent runs on the person's plan. With a key it would be billed for every request instead.
     ("ANTHROPIC_API_KEY", ""),
     ("DISABLE_AUTOUPDATER", "1"),
-    // A subagent in the background would let the turn end without its work.
-    ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
     ("GIT_TERMINAL_PROMPT", "0"),
     ("GIT_SSH_COMMAND", "ssh -oBatchMode=yes"),
     ("SSH_ASKPASS_REQUIRE", "never"),
 ];
 
+/// For a run that answers once: what comes after its answer has nowhere to go.
+const NOTHING_BESIDE: (&str, &str) = ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1");
+
 /// How the adapter learns what subagents work with. Claude Code has no setting that counts for all of them.
 const SUBAGENT_MODEL: &str = "HOPPER_SUBAGENT_MODEL";
 const SUBAGENT_EFFORT: &str = "HOPPER_SUBAGENT_EFFORT";
+
+/// Where the adapter finds the prompt that goes in the place of Claude Code's own. Empty for a role that keeps that one.
+/// With `--system-prompt-file` Claude Code never asks the adapter, and the server's rules would not reach the model.
+const PROMPT: &str = "HOPPER_PROMPT";
 
 /// Without these Claude Code goes by the person's own settings.
 fn flags(set: &ModelChoice) -> Vec<String> {
@@ -53,7 +61,7 @@ fn flags(set: &ModelChoice) -> Vec<String> {
 
 /// Without the ones that ask a person, wander off, or reach the person's phone and their other sessions.
 const TOOLS: &str = "Agent,Bash,Edit,Glob,Grep,LSP,NotebookEdit,Read,Skill,TaskCreate,TaskGet,\
-                     TaskList,TaskUpdate,TodoWrite,WebFetch,WebSearch,Write";
+                     TaskList,TaskStop,TaskUpdate,TodoWrite,WebFetch,WebSearch,Write";
 const CHECKER_TOOLS: &str = "Bash,Read,Edit,Write";
 
 #[derive(Debug, Clone)]
@@ -86,7 +94,8 @@ impl Recipe {
             .iter()
             .map(|(name, value)| (name.as_str(), value.clone()))
             .collect();
-        env.extend(QUIET.map(|(name, value)| (name, value.to_owned())));
+        let set = QUIET.into_iter().chain([NOTHING_BESIDE]);
+        env.extend(set.map(|(name, value)| (name, value.to_owned())));
         SystemRunner.run(
             &self.program,
             args,
@@ -124,7 +133,8 @@ impl Recipe {
         })
     }
 
-    /// Only when it says so itself: an answer that cannot be read is left to the session, which then says what is wrong.
+    /// Only when it says so itself: an answer that cannot be read is left to the session, which then says what is
+    /// wrong.
     fn is_signed_out(&self) -> bool {
         let said = self.run(&["auth", "status", "--json"], RunOptions::default());
         let said: Option<Value> = serde_json::from_str(&said.stdout).ok();
@@ -179,7 +189,6 @@ impl Engine for Recipe {
     fn can(&self) -> Can {
         Can {
             deliver_while_busy: true,
-            guards: true,
             tell_subagents_apart: true,
             efforts: &["low", "medium", "high", "xhigh", "max"],
             subagent_model: true,
@@ -220,7 +229,8 @@ impl Engine for Recipe {
         Ok(dotted(found))
     }
 
-    /// Claude Code has no command for it, but it tells a program that starts it which models there are. No prompt is sent.
+    /// Claude Code has no command for it, but it tells a program that starts it which models there are. No prompt is
+    /// sent.
     fn models(&self) -> Result<Vec<OfferedModel>, EngineError> {
         let ask = json!({
             "type": "control_request",
@@ -276,11 +286,23 @@ impl Engine for Recipe {
                 contents: include_bytes!("../../adapter/hooks/adapter.ts"),
             },
             File {
+                path: "claude-code/foreman/.claude-plugin/plugin.json",
+                contents: include_bytes!("../foreman-plugin.json"),
+            },
+            File {
+                path: FOREMAN_PROMPT,
+                contents: hopper_engine::FOREMAN_PROMPT.as_bytes(),
+            },
+            File {
                 path: "claude-code/adapter/agents/devils-advocate.md",
                 contents: DEVILS_ADVOCATE.as_bytes(),
             },
         ];
-        let skills = skill_files!("claude-code/adapter", include_bytes!("../driving.md"));
+        let skills = skill_files!(
+            every: "claude-code/adapter",
+            foreman: "claude-code/foreman",
+            driving: include_bytes!("../driving.md")
+        );
         own.into_iter().chain(skills).collect()
     }
 
@@ -316,6 +338,14 @@ impl Engine for Recipe {
         let ModelChoice { model, effort } = launch.models.subagents.clone();
         env.push((SUBAGENT_MODEL.to_owned(), model.unwrap_or_default()));
         env.push((SUBAGENT_EFFORT.to_owned(), effort.unwrap_or_default()));
+        let prompt = match launch.role {
+            Role::Foreman => {
+                args.extend(["--plugin-dir".to_owned(), file(FOREMAN_SKILLS)]);
+                file(FOREMAN_PROMPT)
+            }
+            Role::Operator => String::new(),
+        };
+        env.push((PROMPT.to_owned(), prompt));
         Ok(Command {
             program: self.program.clone(),
             args,
@@ -323,8 +353,19 @@ impl Engine for Recipe {
         })
     }
 
+    /// The adapter makes them there. A subagent's own subagent has its copy inside the other's.
+    fn subagents_branch(&self, inside: &Path) -> Option<String> {
+        let name = inside.file_name()?.to_str()?;
+        let is_its = name.starts_with("agent-") && inside.parent()?.ends_with(".claude/worktrees");
+        is_its.then(|| format!("worktree-{name}"))
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         transcript::read(Path::new(&conversation.0), from)
+    }
+
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        transcript::newest(Path::new(&conversation.0))
     }
 
     fn run_once(&self, once: &Once) -> Answered {
@@ -344,7 +385,9 @@ impl Engine for Recipe {
         let mut args = vec![
             "--print",
             "--output-format",
-            "json",
+            // Each message as it comes, so that a run that is stopped has said what it did.
+            "stream-json",
+            "--verbose",
             "--json-schema",
             &schema,
             "--settings",
@@ -372,11 +415,18 @@ impl Engine for Recipe {
                 ..RunOptions::default()
             },
         );
+        let record = transcript::streamed(&once.prompt, &said.stdout);
         if said.code == TIMED_OUT {
-            return EngineError::TimedOut.into();
+            return Answered {
+                record,
+                ..EngineError::TimedOut.into()
+            };
         }
         // It says what went wrong in the same form.
-        let result: Value = serde_json::from_str(said.stdout.trim()).unwrap_or_default();
+        let lines = said.stdout.lines().rev();
+        let mut lines = lines.filter_map(|line| serde_json::from_str::<Value>(line).ok());
+        let result = lines.find(|line| line["type"] == "result");
+        let result = result.unwrap_or_default();
         let answer = match &result["structured_output"] {
             Value::Null if said.code == 0 => Err(EngineError::Failed(
                 "Claude Code gave no answer that fits the schema".into(),
@@ -390,6 +440,7 @@ impl Engine for Recipe {
         Answered {
             answer,
             used: used(&result),
+            record,
         }
     }
 }

@@ -9,7 +9,7 @@ use std::time::Duration;
 const NAMES: [&str; 5] = ["avocet", "bittern", "curlew", "dunlin", "eider"];
 const READY: &[&str] = &["idle", "done"];
 
-/// Phase 2's test in docs/plan.md: starts five agents at once in one repository, kills one, restarts the server and takes
+/// Starts five agents at once in one repository, kills one, restarts the server and takes
 /// the rest back, and closes one with unsaved work.
 pub fn phase_2(rig: &Rig) {
     let server = rig.serve();
@@ -33,14 +33,17 @@ pub fn phase_2(rig: &Rig) {
             scope.spawn(move || job.answers(&hello(n)));
         }
     });
-    let running: Vec<Vec<u32>> = folders.iter().map(|f| programs_in(f)).collect();
-    assert!(running.iter().all(|pids| !pids.is_empty()), "{running:?}");
+    let running: Vec<_> = folders.iter().map(|f| rig.lasting_programs(f)).collect();
+    assert!(
+        running.iter().all(|its| !its.staying.is_empty()),
+        "{running:?}"
+    );
 
     // The first has work that nobody saved, the second dies, and the third is busy when the server dies.
     let unsaved = Step::Write(folders[0].join("unsaved.txt"));
-    let post = jobs[0].tell(&Script::then_say([unsaved], "written"));
-    jobs[0].progress(post, "answered");
-    kill(&running[1]);
+    jobs[0].tell(&Script::then_say([unsaved], "written"));
+    jobs[0].said_once("written");
+    kill(&running[1].all);
     let ended = until("the end", || {
         let now = jobs[1].now();
         now["why"].as_str().map(str::to_owned)
@@ -50,20 +53,20 @@ pub fn phase_2(rig: &Rig) {
     jobs[2].progress(busy, "taken");
     server.kill();
     // The fourth dies while nobody looks.
-    kill(&running[3]);
+    kill(&running[3].all);
     // Long enough for the turn to end with nobody there to hear it.
     thread::sleep(Duration::from_secs(4));
 
     let server = rig.serve();
     let jobs: Vec<Agent<'_>> = ids.iter().map(|id| server.agent(id)).collect();
-    jobs[2].progress(busy, "answered");
     jobs[2].said_once("worked through");
     until("the end of the fourth", || {
         (jobs[3].now()["state"] == "ended").then_some(())
     });
     for n in [0, 2, 4] {
         jobs[n].reaches(READY);
-        assert_eq!(programs_in(&folders[n]), running[n], "it was left alone");
+        let now = rig.lasting_programs(&folders[n]);
+        assert_eq!(now.staying, running[n].staying, "it was left alone");
         jobs[n].answers(&format!("still here, {}", NAMES[n]));
     }
     server.agent(&floor_id(&server)).answers("the floor too");

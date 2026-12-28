@@ -1,8 +1,9 @@
+import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { agentMoved, api, mayBeLost, queries, useQuery } from "../data";
+import { agentMoved, api, isUnreachable, mayBeLost, queries, useQuery } from "../data";
 import { hrefTo } from "../route";
 import { AgentBadge, Fact, StateBadge, TicketLink, Time } from "../ui/bits";
-import { ActionButton, FormDialog } from "../ui/Dialog";
+import { ActionButton, Failure, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type { Agent, AgentId } from "../wire";
@@ -10,22 +11,38 @@ import {
   type AgentOffer,
   agentLine,
   agentOffers,
+  type CheckRun,
   fullTime,
   personName,
   terminalCommand,
 } from "../words";
+import { Checks } from "./Checks";
 import { Scratchpad } from "./Scratchpad";
 import { Terminal } from "./Terminal";
-import { Transcript } from "./Transcript";
+import { CheckRecord, Transcript } from "./Transcript";
 import { WorksiteMark } from "./worksites";
 
 const LIST = hrefTo({ view: "agents", agent: null });
 
-export function SessionPage({ id }: { id: AgentId }) {
+export function SessionPage({
+  id,
+  back = LIST,
+  titled,
+  tools,
+}: {
+  id: AgentId;
+  back?: string;
+  /** Off where it stands beside another page. */
+  titled?: boolean;
+  /** More buttons beside the tabs. */
+  tools?: ComponentChildren;
+}) {
   const answer = useQuery(queries.agent(id));
   const agent = answer.data;
   const name = agent ? personName(agent.person) : "Agent";
   const [tab, setTab] = useState<Tab>("Session");
+  // It stands in the place of the session until the person goes back or takes a tab.
+  const [record, setRecord] = useState<{ blueprint: number; run: CheckRun } | null>(null);
   // Only a Foreman keeps notes.
   const tabs: Tab[] =
     agent?.person.kind === "foreman" ? ["Session", "Terminal", "Notes"] : ["Session", "Terminal"];
@@ -34,23 +51,52 @@ export function SessionPage({ id }: { id: AgentId }) {
     <Page
       title={name}
       lead={agent && <WorksiteMark worksite={agent.worksite} />}
-      back={LIST}
+      back={back}
+      titled={titled}
       scrolls={false}
       tools={
-        <div class="tabs">
-          {tabs.map((one) => (
-            <button key={one} type="button" aria-pressed={one === tab} onClick={() => setTab(one)}>
-              {one}
-            </button>
-          ))}
-        </div>
+        <>
+          <div class="tabs">
+            {tabs.map((one) => (
+              <button
+                key={one}
+                type="button"
+                aria-pressed={one === tab && !record}
+                onClick={() => {
+                  setRecord(null);
+                  setTab(one);
+                }}
+              >
+                {one}
+              </button>
+            ))}
+          </div>
+          {tools}
+        </>
       }
     >
       <div class="session">
-        <Loaded answer={answer}>{(held) => <About id={id} agent={held} />}</Loaded>
-        {agent && tab === "Session" && <Transcript id={id} agent={agent} />}
-        {agent && tab === "Terminal" && <Terminal id={id} />}
-        {agent && tab === "Notes" && <Scratchpad id={id} worksite={agent.worksite} />}
+        <Loaded answer={answer}>
+          {(held) => (
+            <About
+              key={id}
+              id={id}
+              agent={held}
+              onRecord={(blueprint, run) => setRecord({ blueprint, run })}
+            />
+          )}
+        </Loaded>
+        {agent && record && (
+          <CheckRecord
+            key={`${record.blueprint} ${record.run.step} ${record.run.run}`}
+            {...record}
+            worksite={agent.worksite}
+            onClose={() => setRecord(null)}
+          />
+        )}
+        {agent && !record && tab === "Session" && <Transcript id={id} agent={agent} />}
+        {agent && !record && tab === "Terminal" && <Terminal id={id} />}
+        {agent && !record && tab === "Notes" && <Scratchpad id={id} worksite={agent.worksite} />}
       </div>
     </Page>
   );
@@ -58,9 +104,30 @@ export function SessionPage({ id }: { id: AgentId }) {
 
 type Tab = "Session" | "Terminal" | "Notes";
 
-function About({ id, agent }: { id: AgentId; agent: Agent }) {
+function About({
+  id,
+  agent,
+  onRecord,
+}: {
+  id: AgentId;
+  agent: Agent;
+  onRecord: (blueprint: number, run: CheckRun) => void;
+}) {
   const [asking, setAsking] = useState<"restart" | "close" | null>(null);
+  // What the server said of a Stop. The agent can be stopped although something of it may still run.
+  const [refused, setRefused] = useState<string | null>(null);
   const line = agentLine(agent);
+  const stop = async () => {
+    setRefused(null);
+    try {
+      await api.stopAgent(id);
+    } catch (error) {
+      if (error instanceof Error && !isUnreachable(error)) setRefused(error.message);
+      throw error;
+    } finally {
+      agentMoved(agent.worksite, id);
+    }
+  };
 
   return (
     <section class="session-about" aria-label="About this agent">
@@ -73,6 +140,15 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
         )}
       </p>
       {line && <p class="session-line">{line}</p>}
+      {agent.state === "stopped" && (
+        <>
+          <p class="session-line quiet">
+            A program that it set loose from itself, such as with nohup, can still run.
+          </p>
+          <Failure message={refused} />
+        </>
+      )}
+      {agent.person.kind === "operator" && <Checks key={id} id={id} onOpen={onRecord} />}
       {agent.state !== "closed" && (
         <p class="session-line">
           <span class="quiet">Talk to it in a terminal:</span> <code>{terminalCommand(agent)}</code>
@@ -81,12 +157,8 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
       <div class="buttons">
         {agentOffers(agent).map((offer) =>
           offer === "stop" ? (
-            // Another state is another button: what went wrong with a stop does not outlast the turn.
-            <ActionButton
-              key={`stop ${agent.state} ${agent.since}`}
-              name="Stop"
-              action={() => api.stopAgent(id)}
-            />
+            // Another state is another button: what went wrong with a stop does not outlast the state.
+            <ActionButton key={`stop ${agent.state} ${agent.since}`} name="Stop" action={stop} />
           ) : (
             <button key={offer} type="button" class="button" onClick={() => setAsking(offer)}>
               {OFFER_NAMES[offer]}

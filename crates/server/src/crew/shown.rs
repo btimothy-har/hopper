@@ -2,8 +2,8 @@
 
 use super::{Crew, Sight, lock, session_of, since};
 use crate::answer::ApiError;
-use hopper_domain::fleet::{Standing, Status, waits_for_person};
-use hopper_domain::plans::Stage;
+use hopper_domain::blueprints::Stage;
+use hopper_domain::fleet::{SETTING_UP_LINE, Standing, Status, waits_for_person};
 use hopper_domain::{AgentId, WorksiteKey, printable_line};
 use hopper_host::terminals::{State, Wait};
 use hopper_protocol::{Agent, AgentState, Copy, Person, WaitingResponse, WaitsFor};
@@ -41,8 +41,21 @@ impl Crew {
             (None, Sight::Lost(Some(why))) => AgentState::Failed { line: why.clone() },
             (None, _) => AgentState::Unknown,
         };
+        let unfinished = lock(&self.unfinished).get(&record.id).cloned();
+        let unfinished = record.asked.as_ref().zip(unfinished);
         let (state, since) = match record.run {
-            Run::Preparing => (AgentState::Starting, None),
+            // Neither what its terminal said last nor what was asked for is true yet.
+            _ if let Some((asked, why)) = unfinished => {
+                let state = why.map_or(AgentState::Unknown, |why| AgentState::Failed {
+                    line: asked.wish.unfinished(&why),
+                });
+                (state, None)
+            }
+            Run::Preparing => {
+                let is_setting_up = lock(&self.setting_up).contains(&record.id);
+                let line = is_setting_up.then(|| SETTING_UP_LINE.to_owned());
+                (AgentState::Starting { line }, None)
+            }
             // A question at the first start would otherwise look like a slow one.
             Run::Running {
                 opened: false,
@@ -53,10 +66,11 @@ impl Crew {
                 AgentState::Blocked { .. } | AgentState::Failed { .. }
             ) =>
             {
-                (AgentState::Starting, Some(started_at))
+                (AgentState::Starting { line: None }, Some(started_at))
             }
             Run::Running { .. } => (doing, known_since),
             Run::Ended { why, at } => (AgentState::Ended { why }, Some(at)),
+            Run::Stopped { at } => (AgentState::Stopped, Some(at)),
             Run::Closed { note, at } => (AgentState::Closed { note }, Some(at)),
         };
         Agent {
@@ -71,6 +85,7 @@ impl Crew {
                 branch: copy.branch,
             }),
             level: record.level,
+            checking: record.checking,
         }
     }
 
@@ -95,9 +110,13 @@ impl Crew {
     }
 
     fn status(&self, record: &AgentRecord) -> Status {
+        if record.asked.is_some() && lock(&self.unfinished).contains_key(&record.id) {
+            return Status::Unseen;
+        }
         let (session, opened) = match &record.run {
             Run::Preparing => return Status::Starting,
             Run::Ended { .. } | Run::Closed { .. } => return Status::Ended,
+            Run::Stopped { .. } => return Status::Stopped,
             Run::Running {
                 session, opened, ..
             } => (session, *opened),
@@ -117,23 +136,28 @@ impl Crew {
 
     /// What waits for the person, in every worksite.
     pub fn waiting(&self) -> Result<WaitingResponse, ApiError> {
-        let mut plans = self.store.plans(None, None, false)?;
-        plans.retain(|plan| !matches!(plan.plan.stage, Stage::Working));
+        let mut blueprints = self.store.blueprints(None, None, false)?;
+        blueprints.retain(|blueprint| !matches!(blueprint.blueprint.stage, Stage::Working));
         let mut agents = self.agents(None, false)?;
         agents.retain(|agent| {
             let standing = match agent.state {
-                AgentState::Starting | AgentState::Working | AgentState::Unknown => Standing::Busy,
+                AgentState::Starting { .. } | AgentState::Working | AgentState::Unknown => {
+                    Standing::Busy
+                }
                 AgentState::Idle | AgentState::Done | AgentState::Closed { .. } => Standing::AtRest,
+                AgentState::Stopped => Standing::Stopped,
                 AgentState::Blocked { .. }
                 | AgentState::Failed { .. }
                 | AgentState::Ended { .. } => Standing::Stuck,
             };
-            let plan_waits = plans.iter().any(|plan| plan.operator == agent.person);
-            waits_for_person(standing, !agent.holds.is_empty(), plan_waits)
+            let blueprint_waits = blueprints
+                .iter()
+                .any(|blueprint| blueprint.operator == agent.person);
+            waits_for_person(standing, !agent.holds.is_empty(), blueprint_waits)
         });
-        plans.retain(|plan| matches!(plan.plan.stage, Stage::Held { .. }));
-        plans.reverse();
-        Ok(WaitingResponse { plans, agents })
+        blueprints.retain(|blueprint| matches!(blueprint.blueprint.stage, Stage::Held { .. }));
+        blueprints.reverse();
+        Ok(WaitingResponse { blueprints, agents })
     }
 
     pub fn agent(&self, agent: &AgentId) -> Result<Agent, ApiError> {

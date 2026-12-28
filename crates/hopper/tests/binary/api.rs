@@ -1,8 +1,9 @@
 //! Every route, and the shape of its refusals. What the rules allow is tested in the domain and the store.
 
-use crate::machine::{Home, Server, send};
+use crate::machine::{Home, Server, empty_repository, in_address, send};
+use hopper_domain::channel_summaries::{Parts, Point, QUIET_MS};
 use hopper_domain::{AgentId, FloorId, JobId, WorksiteKey};
-use hopper_store::Store;
+use hopper_store::{Store, Summing};
 use serde_json::{Value, json};
 
 const TICKETS: &str = "/api/v1/tickets";
@@ -69,7 +70,7 @@ fn worksites_tickets_and_labels() {
 }
 
 #[test]
-fn settings_are_changed_in_a_browser_but_for_what_runs_a_command_or_locks_out() {
+fn settings_are_changed_in_a_browser_but_for_what_locks_out() {
     let home = Home::new();
     let server = home.serve();
     let path = "/api/v1/settings";
@@ -86,12 +87,12 @@ fn settings_are_changed_in_a_browser_but_for_what_runs_a_command_or_locks_out() 
     assert_eq!(server.get(path), changed);
     assert_eq!(server.ask("PATCH", path, Some(&change)).status, 409);
 
+    let change = json!({"version": changed["version"], "setup": {"/work/repo": "make"}});
+    let changed = server.good("PATCH", path, Some(&change));
+    assert_eq!(changed["setup"], json!({"/work/repo": "make"}));
+
     let version = &changed["version"];
-    for (name, value) in [
-        ("setup", json!({"/work/repo": "make"})),
-        ("port", json!(1)),
-        ("hosts", json!([])),
-    ] {
+    for (name, value) in [("port", json!(1)), ("hosts", json!([]))] {
         let change = json!({"version": version, name: value});
         assert_eq!(
             server.ask("PATCH", path, Some(&change)).status,
@@ -104,6 +105,7 @@ fn settings_are_changed_in_a_browser_but_for_what_runs_a_command_or_locks_out() 
     let engines = server.get("/api/v1/engines");
     let engines = engines["engines"].as_array().expect("a list").clone();
     let names: Vec<_> = engines.iter().map(|engine| &engine["name"]).collect();
+    assert_eq!(server.get(path)["known_engines"], json!(names));
     assert_eq!(names.len(), 2, "{names:?}");
     for engine in engines {
         assert_ne!(
@@ -160,18 +162,73 @@ fn conversations_and_posts() {
 }
 
 #[test]
-fn a_ticket_is_handed_to_a_job_and_taken_back() {
+fn the_summary_of_a_channel() {
     let home = Home::new();
     let server = home.serve();
     add_worksite(&server);
-    file(&server, "work");
-    server.post(&one(1, "/act"), &json!({"action": "promote"}));
+    let id = server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
+    let path = format!("/api/v1/channels/{id}/summary");
+    assert_eq!(server.get(&path), json!({"summary": null}));
+
+    let posts = format!("/api/v1/conversations/{id}/posts");
+    let ids: Vec<Value> = (0..15)
+        .map(|n| server.post(&posts, &json!({"text": format!("post {n}")}))["id"].clone())
+        .collect();
+    let store = Store::open(&home.path("state/hopper.db")).expect("open");
+    // Long after the posts, so that nobody has to wait for them to be quiet.
+    let later = 100_000_000_000_000 + QUIET_MS;
+    let due = store.due_summary(&std::collections::HashMap::new(), later);
+    let Ok(Summing::Now(due)) = due else {
+        panic!("nothing is due: {due:?}");
+    };
+    let says = Parts {
+        context: "Tea.".into(),
+        waiting: vec![Point {
+            text: "Which tea?".into(),
+            post: ids[3].as_i64().expect("an id"),
+        }],
+        recap: vec![],
+        decided: vec![],
+    };
+    store.keep_summary(&due, says, later).expect("kept");
+    server.post(&posts, &json!({"text": "Green."}));
+    let summary = json!({"summary": {
+        "context": "Tea.",
+        "waiting": [{"text": "Which tea?", "post": ids[3]}],
+        "recap": [],
+        "decided": [],
+        "through": ids[14],
+        "as_of": later,
+        "posts_since": 1,
+    }});
+    assert_eq!(server.get(&path), summary);
+
+    let signed_out = send(&server.host, "GET", &path, &[], None).expect("an answer");
+    assert_eq!(signed_out.status, 401);
+    let ticket = file(&server, "a ticket")["conversation_id"].clone();
+    let ticket = format!("/api/v1/channels/{ticket}/summary");
+    assert_eq!(server.ask("GET", &ticket, None).status, 404);
+}
+
+#[test]
+fn a_ticket_is_handed_to_a_job_and_taken_back() {
+    let home = Home::new();
+    let server = home.serve();
+    let repository = empty_repository(&home);
+    let one = |rest: &str| {
+        let worksite = in_address(&repository);
+        format!("{TICKETS}/1{rest}?worksite={worksite}")
+    };
+    server.post("/api/v1/worksites", &json!({"key": repository}));
+    let ticket = json!({"worksite": repository, "title": "work", "body": "Do it."});
+    server.post(TICKETS, &ticket);
+    server.post(&one("/act"), &json!({"action": "promote"}));
     assert!(server.stop());
 
     // Nothing starts jobs yet, so one is written down by hand.
     let job = JobId::mint(3);
     let store = Store::open(&home.path("state/hopper.db")).expect("open");
-    let worksite = WorksiteKey::parse("/work/repo").expect("a worksite");
+    let worksite = WorksiteKey::parse(&repository).expect("a worksite");
     let floor = FloorId::mint(1);
     store
         .record_floor(&floor, &worksite, &AgentId::mint(2), 1)
@@ -183,10 +240,26 @@ fn a_ticket_is_handed_to_a_job_and_taken_back() {
 
     let server = home.serve();
     let wanted = json!({"job_id": job.as_str()});
-    let done = server.post(&one(1, "/assign"), &wanted);
+    let done = server.post(&one("/assign"), &wanted);
     assert_eq!(done["assigned"], true);
     assert_eq!(done["ticket"]["assigned_to"]["name"], "swift");
-    let back = server.good("POST", &one(1, "/withdraw"), None);
+    // The job is told what to do also when the person says nothing with it.
+    let posts = done["ticket"]["conversation_id"].clone();
+    let posts = server.get(&format!("/api/v1/conversations/{posts}/posts"));
+    let told = posts["posts"]
+        .as_array()
+        .and_then(|all| all.last())
+        .expect("a post");
+    let told = told["text"].as_str().expect("words");
+    assert!(
+        told.contains("finish the ticket with the commit. Your Foreman will look"),
+        "{told}"
+    );
+    assert!(
+        !told.contains("Where to start") && !told.contains("## Blueprint"),
+        "{told}"
+    );
+    let back = server.good("POST", &one("/withdraw"), None);
     assert_eq!(back["assigned_to"], Value::Null);
 }
 
@@ -281,6 +354,20 @@ fn the_log_has_every_request_and_no_secret_or_words() {
     server.ask("GET", "/api/v1/tickets?label=quiet-label", None);
     server.plain("GET", "/api/v1/me", &[]);
     server.plain("GET", "/sign-in?t=quiet-guess", &[]);
+    let code = home.say(&["code"]);
+    let code = code.trim_end();
+    let wrong = if code == "271828" { "314159" } else { "271828" };
+    for (code, status) in [(wrong, 403), (code, 204)] {
+        let body = json!({"code": code});
+        let tried = send(
+            &server.host,
+            "POST",
+            "/api/v1/sign-in",
+            &[&own],
+            Some(&body),
+        );
+        assert_eq!(tried.expect("an answer").status, status);
+    }
     let key = server.key.clone();
     assert!(server.stop());
 
@@ -290,16 +377,19 @@ fn the_log_has_every_request_and_no_secret_or_words() {
         " GET /api/v1/tickets 200 ",
         " GET /api/v1/me 401 ",
         " GET /sign-in 303 ",
+        " POST /api/v1/sign-in-codes 200 ",
+        " POST /api/v1/sign-in 403 ",
+        " POST /api/v1/sign-in 204 ",
     ] {
         assert_eq!(
             log.matches(line).count(),
-            if line.contains("sign-in") { 2 } else { 1 },
+            if line.contains("GET /sign-in") { 2 } else { 1 },
             "{line}"
         );
     }
     assert!(log.contains("ms human\n") && log.contains("ms anonymous\n"));
     assert!(log.contains(" start version=") && log.trim_end().ends_with(" stop"));
-    for hidden in [key.as_str(), &secret, "quiet"] {
+    for hidden in [key.as_str(), &secret, "quiet", code, wrong] {
         assert!(!log.contains(hidden), "{log}");
     }
 }

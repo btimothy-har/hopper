@@ -1,5 +1,5 @@
 import { queries, useQuery } from "../data";
-import { BOARD, type BoardRoute, go, hrefTo, type OpenTicket } from "../route";
+import { BOARD, type BoardRoute, go, hrefTo, type OpenAgents, type OpenTicket } from "../route";
 import { Progress } from "../ui/bits";
 import { Toggle } from "../ui/Dialog";
 import { useEscape } from "../ui/escape";
@@ -7,11 +7,10 @@ import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
 import type { Ticket, TicketLabel, TicketNumber, Worksite, WorksiteKey } from "../wire";
 import { STATES } from "../words";
-import { Columns } from "./Columns";
+import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
+import { Columns, ticketKey } from "./Columns";
 import { TicketBeside } from "./Ticket";
 import { AddWorksite } from "./worksites";
-
-const ticketKey = (worksite: WorksiteKey, number: TicketNumber) => `${number} ${worksite}`;
 
 /** The board, with the open ticket beside it. A phone shows one of the two. */
 export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket | null }) {
@@ -19,18 +18,28 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
   const none = worksites.data?.worksites.length === 0;
   const back = hrefTo(board);
 
-  useEscape(open && back);
+  const { agents, ...bare } = board;
+  const panel = useAgentsPanel({
+    page: "board",
+    shows: agents,
+    covered: open !== null,
+    hrefWith: (shows?: OpenAgents) => hrefTo({ ...bare, ...(shows && { agents: shows }) }),
+  });
+  useEscape(open ? back : panel.open && panel.agent ? panel.listHref : null);
 
   return (
-    <div class={open ? "board-split open" : "board-split"}>
+    <div class={open || panel.open ? "board-split open" : "board-split"}>
       <div class="board-main">
         <Page
           title="Board"
           tools={
             !none && (
-              <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
-                File a ticket
-              </a>
+              <div class="board-tools">
+                <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
+                  File a ticket
+                </a>
+                <AgentsToggle worksite={board.worksite} panel={panel} />
+              </div>
             )
           }
         >
@@ -49,6 +58,7 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
         </Page>
       </div>
       {open && <TicketBeside ticket={open} back={back} />}
+      {panel.open && <AgentsPanel worksite={board.worksite} panel={panel} />}
     </div>
   );
 }
@@ -65,11 +75,20 @@ function Tickets({
   const { worksite, labels, under, closed } = board;
   // Named in full only when closed ones are wanted: the server leaves them out by itself.
   const answer = useQuery(queries.tickets({ worksite, ...(closed && { states: STATES }) }));
+  const talk = useQuery(queries.conversations()).data?.conversations ?? [];
 
   const held = answer.data?.tickets ?? [];
   const byKey = new Map(held.map((one) => [ticketKey(one.worksite, one.number), one]));
   const parentOf = ({ worksite, parent }: Ticket) =>
     parent === null ? undefined : byKey.get(ticketKey(worksite, parent));
+  // A dot, with no number, for a ticket that has something unread from agents, and for the parent of one that has. The
+  // conversations hold every such ticket, closed ones too, and each says its parent: no other ticket is asked for.
+  const dots = new Set<string>();
+  for (const line of talk) {
+    if (line.kind !== "ticket" || line.unread === 0) continue;
+    dots.add(ticketKey(line.worksite, line.number));
+    if (line.parent !== null) dots.add(ticketKey(line.worksite, line.parent));
+  }
   // A ticket under another is on that one's own board. A filter looks for it wherever it is, and one whose parent is
   // not here has no other place to be.
   const searches = labels.length > 0;
@@ -92,7 +111,12 @@ function Tickets({
             <Columns
               states={STATES.filter((state) => closed || state !== "closed")}
               tickets={tickets.filter(fits)}
-              facts={{ board, open, inEvery: worksite === null && worksites.length > 1 }}
+              facts={{
+                board,
+                open,
+                inEvery: worksite === null && worksites.length > 1,
+                dots,
+              }}
             />
           </>
         )}
@@ -115,7 +139,15 @@ function Trail({
   const parent = ticket?.parent_ticket;
   return (
     <nav class="trail" aria-label="Where this board is">
-      <a href={hrefTo({ ...BOARD, worksite: board.worksite })}>All tickets</a>
+      <a
+        href={hrefTo({
+          ...BOARD,
+          worksite: board.worksite,
+          ...(board.agents && { agents: board.agents }),
+        })}
+      >
+        All tickets
+      </a>
       {parent && (
         <>
           <span aria-hidden="true">›</span>
@@ -159,9 +191,17 @@ function Filters({
         <select
           aria-label="Worksite"
           value={board.worksite ?? ""}
-          onChange={(event) =>
-            show({ worksite: event.currentTarget.value || null, labels: [], under: null })
-          }
+          onChange={(event) => {
+            // The open agent is one of the worksite that is left.
+            const { agents, ...bare } = board;
+            go({
+              ...bare,
+              worksite: event.currentTarget.value || null,
+              labels: [],
+              under: null,
+              ...(agents && { agents: "list" }),
+            });
+          }}
         >
           <option value="">Every worksite</option>
           {worksites.map((worksite) => (

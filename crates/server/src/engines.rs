@@ -104,7 +104,7 @@ fn set_for(all: &ModelsChoice, runs: Runs) -> &ModelChoice {
 
 impl Settings {
     /// The model and the effort, each by itself: what is set for the worksite, then what is set for all, and for a job
-    /// of another level then the same for the default one. A summary is light work, so it goes on from a job's low one.
+    /// of another level then the same for the default one, and for a summary for the foreman, whose engine writes it.
     pub fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice {
         let here = self
             .worksite_models
@@ -113,7 +113,7 @@ impl Settings {
         let sets: Vec<&ModelsChoice> = here.into_iter().chain(self.models.get(engine)).collect();
         let order = match runs {
             Runs::Job(JobLevel::High | JobLevel::Low) => vec![runs, Runs::Job(JobLevel::Default)],
-            Runs::Summary => vec![runs, Runs::Job(JobLevel::Low), Runs::Job(JobLevel::Default)],
+            Runs::Summary => vec![runs, Runs::Foreman],
             _ => vec![runs],
         };
         let choices = || {
@@ -189,10 +189,12 @@ mod tests {
             r#"{"models": {"one": {
                     "job_default": {"model": "m", "effort": "much"},
                     "job_high": {"model": "big"},
-                    "checker": {"effort": "little"}}},
+                    "checker": {"effort": "little"},
+                    "foreman": {"model": "chief", "effort": "some"}}},
                 "worksite_models": {"/work/a": {"one": {
                     "job_default": {"model": "here"},
-                    "job_low": {"effort": "little"}}}}}"#,
+                    "job_low": {"effort": "little"},
+                    "foreman": {"model": "boss"}}}}}"#,
         );
         let of = |worksite: &str, engine: &str, runs| {
             let set = set.model_for(&key(worksite), engine, runs);
@@ -204,17 +206,34 @@ mod tests {
             ("/work/b", job(JobLevel::Default), ["m", "much"]),
             ("/work/b", job(JobLevel::Low), ["m", "much"]),
             ("/work/b", Runs::Checker, ["", "little"]),
-            ("/work/b", Runs::Summary, ["m", "much"]),
-            ("/work/b", Runs::Foreman, ["", ""]),
+            ("/work/b", Runs::Summary, ["chief", "some"]),
+            ("/work/b", Runs::Foreman, ["chief", "some"]),
             ("/work/b", Runs::Subagents, ["", ""]),
             // What is set for a level counts before what a worksite says about the default one.
             ("/work/a", job(JobLevel::High), ["big", "much"]),
             ("/work/a", job(JobLevel::Default), ["here", "much"]),
             ("/work/a", job(JobLevel::Low), ["here", "little"]),
-            ("/work/a", Runs::Summary, ["here", "little"]),
+            ("/work/a", Runs::Summary, ["boss", "some"]),
         ] {
             assert_eq!(of(worksite, "one", runs), expected, "{worksite} {runs:?}");
         }
         assert_eq!(of("/work/a", "two", Runs::Job(JobLevel::High)), ["", ""]);
+        let own = settings(
+            r#"{"models": {"one": {"summary": {"model": "tiny"}, "foreman": {"model": "chief"}}},
+                "worksite_models": {"/work/a": {"one": {"foreman": {"model": "boss"}}}}}"#,
+        );
+        let summary = own.model_for(&key("/work/a"), "one", Runs::Summary);
+        assert_eq!(summary.model.as_deref(), Some("tiny"));
+
+        // With nothing for the foreman, a summary takes nothing from a job.
+        let jobs = r#"{"one": {"job_default": {"model": "m", "effort": "e"},
+                               "job_low": {"model": "s", "effort": "l"}}}"#;
+        let jobs = settings(&format!(
+            r#"{{"models": {jobs}, "worksite_models": {{"/work/a": {jobs}}}}}"#
+        ));
+        for worksite in ["/work/a", "/work/b"] {
+            let summary = jobs.model_for(&key(worksite), "one", Runs::Summary);
+            assert_eq!(summary, ModelChoice::default());
+        }
     }
 }

@@ -7,8 +7,8 @@ pub struct JobRef {
     pub name: String,
 }
 
-/// Who holds or wrote something, as fields. Airport packed this into text such as `floor/job@terminal`, which every
-/// reader had to take apart, and which changed whenever an agent moved to another terminal.
+/// Who holds or wrote something, as fields. As one text, every reader would have to take it apart
+/// again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Person {

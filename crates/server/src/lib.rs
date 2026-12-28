@@ -7,6 +7,7 @@ mod agents;
 mod answer;
 mod attachments;
 mod backups;
+mod channel_summaries;
 mod checks;
 mod clock;
 mod crew;
@@ -17,10 +18,12 @@ mod hosts;
 mod leftovers;
 mod log;
 mod machine;
+mod records;
 mod routes;
 mod settings;
 mod sign_in;
 mod summaries;
+mod waits;
 mod web;
 
 pub use backups::{Kept, kept};
@@ -117,6 +120,7 @@ pub async fn serve(
     let file = Arc::new(settings::SettingsFile::new(
         folders.settings_file(),
         settings.clone(),
+        engines.names().map(str::to_owned).collect(),
     ));
     let database = folders.database();
     let is_new = !database.exists();
@@ -159,20 +163,25 @@ pub async fn serve(
         let changed = changed.clone();
         move || changed.send_modify(|n| *n += 1)
     });
-    let machine = machine::RealMachine::new(folders, Arc::clone(&file), engines)?;
+    let machine = {
+        let stopped = stopped.clone();
+        machine::RealMachine::new(folders, Arc::clone(&file), engines, stopped)?
+    };
     let crew = crew::Crew::new(
         Arc::clone(&store),
         Arc::new(machine),
         format!("http://{address}"),
+        records::Records::new(folders.records()),
     )
     .map_err(|e| format!("take up what the last server left: {e}"))?;
     let following = std::thread::spawn({
         let (crew, stopped) = (Arc::clone(&crew), stopped.clone());
         move || crew.follow(&stopped)
     });
-    let (clearing, folding) = (Arc::downgrade(&crew), Arc::downgrade(&crew));
-    let changes = changed.subscribe();
+    let [clearing, folding, summing] = std::array::from_fn(|_| Arc::downgrade(&crew));
+    let (to_fold, to_sum) = (changed.subscribe(), changed.subscribe());
     let attachments = Arc::new(attachments::Attachments::new(folders.attachments()));
+    let records = Arc::clone(&crew.records);
     let app = App {
         crew,
         attachments: Arc::clone(&attachments),
@@ -188,14 +197,15 @@ pub async fn serve(
     let upkeep = tokio::spawn(backups::keep_up(
         Arc::clone(&store),
         folders.backups(),
-        attachments,
+        (attachments, records),
         Arc::clone(&file),
         Arc::clone(&log),
         stopped.clone(),
     ));
 
     leftovers::keep_clearing(clearing, file, Arc::clone(&log), stopped.clone());
-    summaries::keep_folding(folding, Arc::clone(&log), changes, stopped.clone());
+    summaries::keep_folding(folding, Arc::clone(&log), to_fold, stopped.clone());
+    channel_summaries::keep_summing(summing, Arc::clone(&log), to_sum, stopped.clone());
 
     let mut told = stopped;
     let serving = axum::serve(listener, routes::router(app)).with_graceful_shutdown(async move {

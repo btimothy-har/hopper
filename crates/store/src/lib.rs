@@ -4,9 +4,12 @@
 //! change. A write that is refused or fails leaves nothing behind. The clock is an argument everywhere.
 
 mod agents;
+mod asked;
 mod attachments;
 mod backup;
+mod blueprints;
 mod changes;
+mod channel_summaries;
 mod conversations;
 mod deliveries;
 mod fleet;
@@ -14,7 +17,6 @@ mod leftovers;
 mod migrate;
 mod news;
 mod people;
-mod plans;
 mod scratchpad;
 mod sessions;
 mod stored;
@@ -24,11 +26,13 @@ mod tokens;
 mod worksites;
 
 pub use agents::{AgentRecord, CopyRecord, Run};
+pub use asked::Asked;
 pub use backup::{Restored, restore};
+pub use blueprints::{DueCheck, HandedIn, Told};
 pub use changes::Changes;
+pub use channel_summaries::{DueSummary, Summing};
 pub use deliveries::{Ended, Handed, Next};
 pub use leftovers::Leftover;
-pub use plans::DueCheck;
 pub use scratchpad::{EntrySearch, WriteEntry};
 pub use sessions::Talk;
 pub use summaries::{DueFold, Reading, Summary};

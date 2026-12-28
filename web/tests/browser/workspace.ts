@@ -7,7 +7,10 @@ import type {
   AssignTicket,
   Attachment,
   AttachmentId,
+  Blueprint,
   ChangeBody,
+  ChannelSummary,
+  CheckAccount,
   Conversation,
   EditSettings,
   EditTicket,
@@ -48,6 +51,8 @@ interface StoredAgent {
   screen: string;
   /** What was asked of it, such as `stop` or the name of a key. */
   asked: string[];
+  /** What may still run once it was stopped. */
+  left?: string;
 }
 
 const idOf = (person: Person | null) =>
@@ -69,6 +74,11 @@ export class Workspace {
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
+  readonly blueprints: Blueprint[] = [];
+  /** What was done in a run of a check, by its address below the blueprints. */
+  readonly records = new Map<string, TranscriptEntry[]>();
+  /** What the time of a run went on, by the same address. */
+  readonly accounts = new Map<string, CheckAccount>();
   /** The first does what nobody set. */
   engines: EngineState[] = [{ name: "one", version: "1.2", problem: null, offers: null }];
   settings: SettingsResponse = {
@@ -88,9 +98,11 @@ export class Workspace {
     hosts: [],
     setup: {},
     waits_for_restart: [],
+    known_engines: [],
   };
   /** What was written with a key, by that key. */
   private readonly keys = new Map<string, unknown>();
+  private readonly summaries = new Map<number, Omit<ChannelSummary, "posts_since">>();
   files = new Map<string, { about: Attachment; content: Buffer; used: boolean }>();
   private lastPost = 0;
   private lastConversation = 0;
@@ -111,6 +123,25 @@ export class Workspace {
     return this.converse(worksite, { channel: name, archived_at: null }).id;
   }
 
+  /** Writes a channel's summary anew, with all of its posts read. */
+  summarise(
+    channel: number,
+    parts: Pick<ChannelSummary, "context" | "waiting" | "recap" | "decided">,
+    as_of = Date.now(),
+  ): void {
+    const { posts, worksite } = this.conversation(channel);
+    this.summaries.set(channel, { ...parts, through: posts.at(-1)?.id ?? 0, as_of });
+    this.tell({ type: "summary_changed", conversation_id: channel, worksite });
+  }
+
+  private summaryOf(channel: number): ChannelSummary | null {
+    const { posts, about } = this.conversation(channel);
+    if (!("channel" in about)) throw new Refused("not_found", "there is no such channel");
+    const kept = this.summaries.get(channel);
+    if (!kept) return null;
+    return { ...kept, posts_since: posts.filter((post) => post.id > kept.through).length };
+  }
+
   /** Opens the direct line that every agent has from its start. */
   addAgent(worksite: string, agent: Person, level: JobLevel = "default"): number {
     const conversation_id = this.converse(worksite, { direct: agent }).id;
@@ -127,6 +158,7 @@ export class Workspace {
         since: now,
         copy,
         level: agent.kind === "operator" ? level : null,
+        checking: null,
         state: "idle",
       },
       transcript: [],
@@ -172,7 +204,22 @@ export class Workspace {
     const holds = this.tickets
       .filter((one) => idOf(one.holder) === id)
       .map(({ number, title, state, closed_as }) => ({ number, title, state, closed_as }));
-    return { ...agent, holds } as Agent;
+    const checked = this.blueprints.find(
+      (one) => one.stage === "checking" && idOf(one.operator) === id,
+    );
+    const open = checked?.steps.findIndex((step) => step.ended === null);
+    return { ...agent, holds, checking: open === undefined ? null : open + 1 } as Agent;
+  }
+
+  /** Keeps a blueprint, in the place of the one with its number. */
+  keepBlueprint(blueprint: Blueprint): void {
+    const at = this.blueprints.findIndex((one) => one.id === blueprint.id);
+    if (at < 0) this.blueprints.unshift(blueprint);
+    else this.blueprints[at] = blueprint;
+    const { id, worksite } = blueprint;
+    this.tell({ type: "blueprint_changed", blueprint_id: id, worksite });
+    const agent_id = idOf(blueprint.operator) ?? "ag_0";
+    this.tell({ type: "agent_changed", agent_id, worksite });
   }
 
   private assign(worksite: string, number: number, request: AssignTicket): AssignResponse {
@@ -212,18 +259,19 @@ export class Workspace {
         const { worksite } = body as { worksite: string };
         const agent_id: AgentId = `ag_${this.agents.length + 1}`;
         this.addAgent(worksite, { kind: "foreman", agent_id, floor_id: "fl_1" });
-        this.setState(agent_id, { state: "starting" });
+        this.setState(agent_id, { state: "starting", line: null });
         return this.seen(this.agent(agent_id));
       }
       case "GET agents/id":
         return this.seen(this.agent(id));
       case "POST agents/id/stop":
         this.agent(id).asked.push("stop");
-        this.setState(id as AgentId, { state: "done" });
-        return undefined;
+        this.setState(id as AgentId, { state: "stopped" });
+        if (this.agent(id).left) throw new Refused("unavailable", this.agent(id).left as string);
+        return this.seen(this.agent(id));
       case "POST agents/id/restart":
         this.agent(id).asked.push("restart");
-        this.setState(id as AgentId, { state: "starting" });
+        this.setState(id as AgentId, { state: "starting", line: null });
         return this.seen(this.agent(id));
       case "POST agents/id/close":
         this.setState(id as AgentId, { state: "closed", note: "Everything was committed." });
@@ -405,6 +453,11 @@ export class Workspace {
     return this.settings;
   }
 
+  /** The names come from the engines, whether those answer or not. */
+  private shown(settings: SettingsResponse): SettingsResponse {
+    return { ...settings, known_engines: this.engines.map(({ name }) => name) };
+  }
+
   private editSettings({ version, ...change }: EditSettings): SettingsResponse {
     if (version !== this.settings.version) {
       throw new Refused("conflict", "the settings were changed meanwhile: look at them again");
@@ -415,6 +468,20 @@ export class Workspace {
   /** Answers a request, or `null` when it is about something else. */
   route(call: Call): { answer: unknown } | null {
     const { method, path, query, body } = call;
+    const of = /^\/api\/v1\/blueprints\/(\d+\/steps\/\d+\/checks\/\d+)\/record$/.exec(path);
+    if (of?.[1]) {
+      const all = this.records.get(of[1]);
+      if (!all) throw new Refused("not_found", "There is no record of this check.");
+      const from = Number(query.get("from") ?? 0);
+      const answer = { entries: all.slice(from), next: String(all.length), fresh: from === 0 };
+      return { answer };
+    }
+    const account = /^\/api\/v1\/blueprints\/(\d+\/steps\/\d+\/checks\/\d+)\/account$/.exec(path);
+    if (account?.[1]) {
+      const answer = this.accounts.get(account[1]);
+      if (!answer) throw new Refused("not_found", "There is no record of this check.");
+      return { answer };
+    }
     const [, noun = "", id = "", verb = ""] =
       /^\/api\/v1\/([a-z]+)(?:\/(\d+|ag_\w+))?(?:\/([a-z]+))?$/.exec(path) ?? [];
     const worksite = query.get("worksite") ?? "";
@@ -427,11 +494,16 @@ export class Workspace {
     }
     switch (key) {
       case "GET settings":
-        return answer(this.settings);
+        return answer(this.shown(this.settings));
       case "PATCH settings":
-        return answer(this.editSettings(body as EditSettings));
+        return answer(this.shown(this.editSettings(body as EditSettings)));
       case "GET engines":
         return answer({ engines: this.engines });
+      case "GET blueprints": {
+        const agent = query.get("agent");
+        const blueprints = this.blueprints.filter((one) => idOf(one.operator) === agent);
+        return answer({ blueprints });
+      }
       case "GET worksites":
         return answer({ worksites: this.worksites });
       case "POST worksites": {
@@ -483,6 +555,8 @@ export class Workspace {
         this.tell({ type: "channel_changed", conversation_id: made.id, worksite: where });
         return answer(this.about(made));
       }
+      case "GET channels/id/summary":
+        return answer({ summary: this.summaryOf(number) });
       case "PATCH channels/id": {
         const found = this.conversation(number);
         if ("channel" in found.about) {
@@ -626,14 +700,17 @@ export class Workspace {
       id,
       worksite,
       read_through,
-      unread: posts.filter((post) => post.id > read_through && post.author.kind !== "human").length,
+      // As the store counts it: a change of state is not unread, and neither is the person's own word.
+      unread: posts.filter(
+        (post) => post.id > read_through && post.author.kind !== "human" && post.change === null,
+      ).length,
       unanswered: 0,
     };
     if ("channel" in about) {
       return { ...shared, kind: "channel", name: about.channel, archived_at: about.archived_at };
     }
     if ("direct" in about) return { ...shared, kind: "direct", agent: about.direct };
-    const { number, title, state } = this.ticket(worksite, about.ticket);
-    return { ...shared, kind: "ticket", number, title, state };
+    const { number, title, state, parent } = this.ticket(worksite, about.ticket);
+    return { ...shared, kind: "ticket", number, title, state, parent };
   }
 }

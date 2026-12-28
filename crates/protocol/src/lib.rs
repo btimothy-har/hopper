@@ -2,10 +2,10 @@
 //! a malformed id or an unknown state never gets past reading the request.
 
 mod agents;
+mod blueprints;
 mod changes;
 mod conversations;
 mod people;
-mod plans;
 mod scratchpad;
 mod settings;
 mod sign_in;
@@ -16,19 +16,20 @@ pub use agents::{
     Agent, AgentState, AgentTerminal, AgentsResponse, Copy, OpenJob, PressKey, Said, Screen,
     StartForeman, TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
 };
+pub use blueprints::{ActOnBlueprint, Blueprint, BlueprintsResponse, CheckAccount};
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
-    Attachment, Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead,
-    OpenChannel, Post, PostsResponse, Progress, Receipt, WritePost,
+    Attachment, ChannelSummary, ChannelSummaryResponse, Conversation, ConversationKind,
+    ConversationsResponse, EditChannel, MarkRead, OpenChannel, Post, PostsResponse, Progress,
+    Receipt, WritePost,
 };
 pub use people::{JobRef, Person};
-pub use plans::{ActOnPlan, Plan, PlansResponse};
 pub use scratchpad::{EntriesResponse, Entry};
 pub use settings::{
     CopiesChoice, EditSettings, EngineChoice, EngineState, EnginesResponse, ModelChoice,
     ModelsChoice, ModelsOffered, OfferedModel, SettingsResponse,
 };
-pub use sign_in::{LinkResponse, Me};
+pub use sign_in::{CodeResponse, LinkResponse, Me, SignIn};
 pub use tickets::{
     ActOnTicket, AssignResponse, AssignTicket, ChildCount, EditTicket, FileTicket, LabelsResponse,
     Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel, TicketRef, TicketsResponse,

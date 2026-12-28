@@ -1,16 +1,17 @@
 use super::{Row, load, read};
 use crate::{
-    Result, Store, changes,
+    Result, Store, blueprints, changes,
     conversations::{Audience, NewPost, find_key, key_taken},
-    fleet, stored,
+    fleet, scratchpad, stored, unreadable, worksites,
 };
 use hopper_domain::conversations;
 use hopper_domain::deliveries::Origin;
 use hopper_domain::tickets::{
-    self, AssignOutcome, AssignRequest, Assignment, JobFacts, Seen, TicketNumber, Undo,
-    assignment_text, check_worksite, undo_assignment, withdraw_assignment,
+    self, AssignOutcome, AssignRequest, Assignment, FirstMessage, HandIn, JobFacts, Seen,
+    TicketNumber, Undo, UpdateKind, assignment_text, check_worksite, limits, undo_assignment,
+    withdraw_assignment,
 };
-use hopper_domain::{Caller, JobId, Refusal, WorksiteKey};
+use hopper_domain::{AgentId, Caller, JobId, Refusal, WorksiteKey};
 use hopper_protocol::{AssignResponse, AssignTicket, ChangeBody, Ticket};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -20,20 +21,24 @@ pub struct Assigned {
     pub response: AssignResponse,
     /// Takes this one assignment back, for when the job could not be told. Absent when nothing was assigned.
     pub undo: Option<Undo>,
+    /// The job had this ticket before, so it was told the note alone.
+    pub sent_back: bool,
 }
 
 impl Store {
-    /// Assigns a ticket to a job. What the job is told becomes a post in the ticket's conversation.
+    /// Assigns a ticket to a job. What the job is told becomes a post in the ticket's conversation: the whole first
+    /// message, or the note alone when it had the ticket before.
     pub fn assign_ticket(
         &self,
         caller: &Caller,
         worksite: &WorksiteKey,
         number: TicketNumber,
         wanted: &AssignTicket,
+        hand_in: HandIn,
         now: i64,
     ) -> Result<Assigned> {
         check_worksite(caller, worksite)?;
-        let words = assignment_text(wanted.text.as_deref())?;
+        let note = assignment_text(wanted.text.as_deref())?;
         let key = wanted.key.as_deref().map(conversations::key).transpose()?;
         let seen = wanted.seen_holder.clone().map(Seen::from);
         self.write(|tx| {
@@ -53,6 +58,7 @@ impl Store {
                         ticket: read::one(tx, worksite, number)?,
                     },
                     undo: None,
+                    sent_back: false,
                 });
             }
             let job = job(tx, &wanted.job_id, worksite)?;
@@ -65,7 +71,17 @@ impl Store {
                 AssignOutcome::HolderChanged => None,
                 AssignOutcome::Assigned(assigned) => Some(assigned),
             };
+            let mut sent_back = false;
             if let Some(assigned) = &assigned {
+                let operator = fleet::operator_of(tx, &job.id)?;
+                sent_back = had_before(tx, &row, &job.id, &operator)?;
+                let words = match sent_back {
+                    true => note.clone(),
+                    false => {
+                        let note = note.as_deref().unwrap_or_default();
+                        Some(first_message(tx, &row, caller, note, wanted, hand_in)?)
+                    }
+                };
                 set(tx, &row, Some(&assigned.assignment), now)?;
                 tx.prepare_cached("UPDATE tickets SET assignments_made = ?2 WHERE id = ?1")?
                     .execute(params![row.id.0, assigned.assignment.serial])?;
@@ -73,8 +89,17 @@ impl Store {
                     "DELETE FROM ticket_withdrawals WHERE ticket_id = ?1 AND job_id = ?2",
                 )?
                 .execute(params![row.id.0, job.id.as_str()])?;
+                tx.prepare_cached(
+                    "INSERT OR REPLACE INTO ticket_briefings (ticket_id, job_id, blueprint, after)
+                     VALUES (?1, ?2, ?3, ?4)",
+                )?
+                .execute(params![
+                    row.id.0,
+                    job.id.as_str(),
+                    wanted.blueprint.map(|choice| choice.as_str()),
+                    blueprints::newest_over(tx, &job.id)?
+                ])?;
                 if let Some(words) = &words {
-                    let operator = fleet::operator_of(tx, &job.id)?;
                     let entry = NewPost {
                         text: words,
                         change: None,
@@ -94,11 +119,13 @@ impl Store {
                     ticket: read::one(tx, worksite, number)?,
                 },
                 undo: assigned.map(|a| a.undo),
+                sent_back,
             })
         })
     }
 
-    /// Puts back what an assignment replaced. `false` when the ticket was claimed or assigned again since.
+    /// Puts back what an assignment replaced. `false` when the ticket was claimed or assigned again since. What the
+    /// job was told is a post like any other, and stays in the ticket's conversation.
     pub fn undo_assignment(
         &self,
         worksite: &WorksiteKey,
@@ -114,6 +141,8 @@ impl Store {
                 return Ok(false);
             };
             set(tx, &row, undone.assignment.as_ref(), now)?;
+            tx.prepare_cached("DELETE FROM ticket_briefings WHERE ticket_id = ?1 AND job_id = ?2")?
+                .execute(params![row.id.0, current.job.as_str()])?;
             if let Some(at) = undone.withdrawn_at {
                 withdraw(tx, &row, &current.job, at)?;
             }
@@ -139,6 +168,58 @@ impl Store {
             read::one(tx, worksite, number)
         })
     }
+}
+
+/// Whether the job was told of this ticket and then took it.
+fn had_before(db: &Connection, row: &Row, job: &JobId, operator: &AgentId) -> Result<bool> {
+    Ok(db
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM ticket_briefings WHERE ticket_id = ?1 AND job_id = ?2)
+                AND EXISTS (SELECT 1 FROM posts
+                    WHERE conversation_id = ?3 AND author_agent = ?4 AND change IN (?5, ?6))",
+        )?
+        .query_row(
+            params![
+                row.id.0,
+                job.as_str(),
+                row.conversation,
+                operator.as_str(),
+                UpdateKind::Claim.as_str(),
+                UpdateKind::Takeover.as_str()
+            ],
+            |r| r.get(0),
+        )?)
+}
+
+fn first_message(
+    db: &Connection,
+    row: &Row,
+    from: &Caller,
+    note: &str,
+    wanted: &AssignTicket,
+    hand_in: HandIn,
+) -> Result<String> {
+    let (title, branch): (String, Option<String>) = db
+        .prepare_cached(
+            "SELECT t.title, b.copy_branch FROM tickets t, jobs b WHERE t.id = ?1 AND b.id = ?2",
+        )?
+        .query_row(params![row.id.0, wanted.job_id.as_str()], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+    let worksite = worksites::find(db, &row.worksite)?;
+    let message = FirstMessage {
+        from,
+        number: row.ticket.number,
+        title: &title,
+        repository: &worksite.ok_or_else(|| unreadable("a worksite"))?.label,
+        branch: branch.as_deref(),
+        note,
+        rules: &scratchpad::rules_by_number(db, &row.worksite, &wanted.rules)?,
+        limits: &limits(&wanted.limits),
+        blueprint: wanted.blueprint,
+        hand_in,
+    };
+    Ok(message.text()?)
 }
 
 /// Writes who the ticket is assigned to, and announces it.
@@ -193,7 +274,7 @@ fn job(db: &Connection, id: &JobId, worksite: &WorksiteKey) -> Result<JobFacts> 
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })
         .optional()?
-        .ok_or_else(|| Refusal::not_found("there is no such job"))?;
+        .ok_or_else(|| Refusal::not_found("there is no such Job"))?;
     Ok(JobFacts {
         id: id.clone(),
         floor: stored::floor_id(&floor)?,

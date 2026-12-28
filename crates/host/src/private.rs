@@ -9,8 +9,12 @@ pub struct PrivateFolder(PathBuf);
 
 impl PrivateFolder {
     pub fn new() -> io::Result<Self> {
-        let name = format!("hopper-{:016x}", SystemRandom.bits());
-        let path = std::env::temp_dir().join(name);
+        Self::below(&std::env::temp_dir(), "hopper")
+    }
+
+    /// `name` is for a person who finds one that a killed program left.
+    pub(crate) fn below(parent: &Path, name: &str) -> io::Result<Self> {
+        let path = parent.join(format!("{name}-{:016x}", SystemRandom.bits()));
         DirBuilder::new().mode(0o700).create(&path)?;
         Ok(Self(path))
     }

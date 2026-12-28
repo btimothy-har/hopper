@@ -5,8 +5,8 @@
 use super::{Crew, Sight, lock, session_of, since, why_it_ended};
 use crate::machine::Watching;
 use crate::now;
+use hopper_domain::blueprints::Stage;
 use hopper_domain::fleet::{Looked, Standing, Trouble, has_lasted, look_due, waits_for_person};
-use hopper_domain::plans::Stage;
 use hopper_domain::reminders::Waiting;
 use hopper_domain::tickets::TicketState;
 use hopper_domain::{AgentId, Caller, JobId, SessionId, printable_line};
@@ -53,6 +53,7 @@ impl Crew {
             }
             if checked.elapsed() >= LOOK_AROUND {
                 checked = Instant::now();
+                self.finish_asked();
                 let _ = self.tell_of_stopped(now());
                 let _ = self.remind_foremen(now());
                 let _ = self.refresh_floors(now());
@@ -72,7 +73,9 @@ impl Crew {
                 Err(TryLockError::WouldBlock) => return,
             };
             let records = crew.store.agents(None, false).unwrap_or_default();
-            if !records.iter().any(|record| session_of(record).is_some()) {
+            let needs =
+                |record: &AgentRecord| session_of(record).is_some() || record.asked.is_some();
+            if !records.iter().any(needs) {
                 return;
             }
             let why = crew.machine.wake().err().map(|why| printable_line(&why));
@@ -90,7 +93,7 @@ impl Crew {
     /// Agents that were being started when the last server stopped.
     pub(super) fn settle_starts(&self) -> Result<(), StoreError> {
         for record in self.store.agents(None, false)? {
-            if record.run == Run::Preparing {
+            if record.run == Run::Preparing && record.asked.is_none() {
                 let why = "The server stopped while it was being started. Restart it";
                 self.store.agent_ended(&record.id, why, now())?;
             }
@@ -98,7 +101,7 @@ impl Crew {
         Ok(())
     }
 
-    fn hear(self: &Arc<Self>, news: News) -> Result<(), StoreError> {
+    pub(super) fn hear(self: &Arc<Self>, news: News) -> Result<(), StoreError> {
         match news {
             News::Lost => {
                 *lock(&self.sight) = Sight::Lost(None);
@@ -145,6 +148,7 @@ impl Crew {
                     }
                 }
                 self.end_strangers(&live, &records);
+                self.finish_asked();
                 self.announce_all()
             }
         }
@@ -176,19 +180,20 @@ impl Crew {
         let (crew, agent) = (Arc::clone(self), agent.clone());
         std::thread::spawn(move || {
             std::thread::sleep(pause);
-            let mine = crew.lock_of(&agent);
-            let _held = lock(&mine);
+            let mine = crew.locks_of(&agent);
+            let _looking = mine.look.take();
             crew.look_after(&agent, &session);
         });
     }
 
-    /// Deals with a session that seems to be gone. The caller holds the agent's lock, and what was heard may be older
-    /// than what the last one with it did, so both sides are asked again.
-    fn look_after(&self, agent: &AgentId, session: &SessionId) {
+    /// Deals with a session that seems to be gone. The caller holds the agent's `look`, and what was heard may be older
+    /// than what the last one who held it did, so both sides are asked again.
+    fn look_after(self: &Arc<Self>, agent: &AgentId, session: &SessionId) {
         let Ok(record) = self.store.agent(agent) else {
             return;
         };
-        if session_of(&record) != Some(session) {
+        // One that is being stopped, restarted or closed is gone because of that, whoever finishes it.
+        if session_of(&record) != Some(session) || record.asked.is_some() {
             return;
         }
         let Ok(there) = self.machine.list() else {
@@ -206,13 +211,14 @@ impl Crew {
                     _ => self.last_line(session),
                 };
                 let why = printable_line(&format!("{}{last}", why_it_ended(end)));
+                // Also when the store fails now: the next news of all sessions has it looked after again.
                 let _ = self.store.agent_ended(agent, &why, now());
             }
             // The machine or what holds the terminals was restarted. The agent did nothing wrong, so it goes on.
             None | Some(State::Gone(End::Lost)) => {
                 let _ = self.machine.end(session);
                 if self.store.run_again(&Caller::Human, agent, now()).is_ok() {
-                    self.launch(agent);
+                    self.launch_soon(agent);
                 }
             }
             Some(_) => {}
@@ -237,6 +243,9 @@ impl Crew {
 
     /// The state that a running operator has been in for long enough to say something about it.
     fn lasting(&self, record: &AgentRecord, at: i64) -> Option<State> {
+        if record.asked.is_some() {
+            return None;
+        }
         let seen = lock(&self.sight).of(session_of(record)?).cloned()?;
         let is_operator = matches!(record.person, Person::Operator { .. });
         (is_operator && has_lasted(since(&seen), at)).then_some(seen.state)
@@ -290,10 +299,18 @@ impl Crew {
         at: i64,
     ) -> Result<Vec<Waiting>, StoreError> {
         let worksite = &foreman.worksite;
+        // What the person stopped waits for them alone.
+        let is_stopped = |of: &AgentId| {
+            let mut stopped = records
+                .iter()
+                .filter(|r| matches!(r.run, Run::Stopped { .. }));
+            stopped.any(|record| record.id == *of)
+        };
         let mut found = Vec::new();
-        for plan in self.store.plans(Some(worksite), None, false)? {
-            if let (Stage::Held { hold, .. }, Person::Operator { job, .. }) =
-                (&plan.plan.stage, &plan.operator)
+        for blueprint in self.store.blueprints(Some(worksite), None, false)? {
+            if let (Stage::Held { hold, .. }, Person::Operator { agent_id, job, .. }) =
+                (&blueprint.blueprint.stage, &blueprint.operator)
+                && !is_stopped(agent_id)
             {
                 found.push(Waiting::Held {
                     job: job.name.clone(),
@@ -305,7 +322,9 @@ impl Crew {
             let Person::Operator { job, .. } = &record.person else {
                 continue;
             };
-            let trouble = if matches!(record.run, Run::Ended { .. }) {
+            let trouble = if record.asked.is_some() {
+                None
+            } else if matches!(record.run, Run::Ended { .. }) {
                 self.has_work(record, &job.id)?.then_some(Trouble::Ended)
             } else if let Some(state) = self.lasting(record, at) {
                 self.trouble(record, state)?.map(|(trouble, _)| trouble)
@@ -351,6 +370,9 @@ impl Crew {
             else {
                 continue;
             };
+            if record.asked.is_some() {
+                continue;
+            }
             let Some(rests_since) = self.rests(session) else {
                 continue;
             };
@@ -390,8 +412,10 @@ impl Crew {
         if !works || !matches!(record.run, Run::Running { opened: true, .. }) {
             return Ok(false);
         }
-        let plans = self.store.plans(None, Some(&record.id), false)?;
-        let waits = plans.iter().any(|plan| plan.plan.stage != Stage::Working);
+        let blueprints = self.store.blueprints(None, Some(&record.id), false)?;
+        let waits = blueprints
+            .iter()
+            .any(|blueprint| blueprint.blueprint.stage != Stage::Working);
         Ok(waits_for_person(Standing::AtRest, works, waits))
     }
 

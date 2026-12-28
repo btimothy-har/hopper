@@ -3,10 +3,10 @@ use serde_json::{Value, json};
 
 const READY: &[&str] = &["idle", "done"];
 
-/// Two engines in one server. The one it has first runs a foreman and the fake an operator, side by side. Both stay
+/// Two engines in one server. The other one runs a foreman and the fake an operator, side by side. Both stay
 /// where they are when the settings are turned round, and an engine that is not there stops nobody else.
-pub fn two_engines(rig: &Rig, first: &str) {
-    rig.set("engines", &json!({"operator": "fake"}));
+pub fn two_engines(rig: &Rig, other: &str) {
+    rig.set("engines", &json!({"foreman": other, "operator": "fake"}));
     let server = rig.serve();
     let floor = server.open_floor(&rig.repository);
     let job = server.open_job(&rig.repository, "avocet");
@@ -17,7 +17,7 @@ pub fn two_engines(rig: &Rig, first: &str) {
     let ids = [floor.id.clone(), job.id.clone()];
     server.kill();
 
-    rig.set("engines", &json!({"foreman": "fake", "operator": first}));
+    rig.set("engines", &json!({"foreman": "fake", "operator": other}));
     let worksite = rig.repository.display().to_string();
     rig.set(
         "worksite_engines",

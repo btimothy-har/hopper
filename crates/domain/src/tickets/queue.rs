@@ -16,8 +16,9 @@ pub enum QueueMove {
 /// The queue after `moved` makes its move. `queue` is the ready tickets in order, with or without `moved`, and
 /// `remembered` is the rank `moved` last had.
 ///
-/// The answer is always the whole queue, and a ticket's rank is its position in it. Airport let a released ticket keep
-/// its old number beside whichever ticket held that number by then, so two ready tickets could both be first.
+/// The answer is always the whole queue, and a ticket's rank is its position in it. A released ticket that kept its
+/// old number would share it with whichever ticket holds that number by then, and two ready tickets could both be
+/// first.
 pub fn arrange(
     queue: &[TicketNumber],
     moved: TicketNumber,

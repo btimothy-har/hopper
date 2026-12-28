@@ -43,6 +43,16 @@ impl ApiError {
         }
     }
 
+    /// What to say of it where nobody asked, and what went wrong inside.
+    pub fn told(&self) -> (&str, Option<&str>) {
+        (&self.message, self.reason.as_deref())
+    }
+
+    /// The same failure in other words.
+    pub fn saying(self, message: String) -> Self {
+        Self { message, ..self }
+    }
+
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, ErrorKind::Invalid, message)
     }

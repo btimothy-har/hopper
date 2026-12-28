@@ -16,6 +16,16 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0006_worksites.sql"),
     include_str!("../migrations/0007_attachments.sql"),
     include_str!("../migrations/0008_summaries.sql"),
+    include_str!("../migrations/0009_no_questions.sql"),
+    include_str!("../migrations/0010_blueprints.sql"),
+    include_str!("../migrations/0011_briefings.sql"),
+    include_str!("../migrations/0012_sign_in_code.sql"),
+    include_str!("../migrations/0013_ticket_dots.sql"),
+    include_str!("../migrations/0014_channel_summaries.sql"),
+    include_str!("../migrations/0015_stopped_by_person.sql"),
+    include_str!("../migrations/0016_stop_asked.sql"),
+    include_str!("../migrations/0017_owed_answers.sql"),
+    include_str!("../migrations/0018_asked.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -122,6 +132,30 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_that_was_filed_is_a_blueprint_and_so_is_the_news_of_it() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", false).expect("set");
+        migrate_with(&mut db, &MIGRATIONS[..9]).expect("the older store");
+        db.execute_batch(
+            r#"INSERT INTO plans (job_id, stage, body, start_tree, step_tree, created_at, updated_at)
+             VALUES ('jb_1', 'working', '{"stage":"working"}', 'a', 'b', 1, 1);
+             INSERT INTO deliveries (post_id, agent_id, news) VALUES (1, 'a', 'plan'), (2, 'a', 'message');
+             INSERT INTO changes (at, worksite, body) VALUES
+             (1, '/w', '{"type":"plan_changed","plan_id":6}'), (1, '/w', '{"type":"worksite_added"}');"#,
+        )
+        .expect("what it had");
+        migrate(&mut db).expect("upgrade");
+        let all = |sql: &str| -> String { db.query_row(sql, [], |r| r.get(0)).expect("one row") };
+        assert_eq!(all("SELECT job_id FROM blueprints"), "jb_1");
+        let news = "SELECT group_concat(news, ' ' ORDER BY post_id) FROM deliveries";
+        assert_eq!(all(news), "blueprint message");
+        assert_eq!(
+            all("SELECT group_concat(body, ' ' ORDER BY id) FROM changes"),
+            r#"{"type":"blueprint_changed","blueprint_id":6} {"type":"worksite_added"}"#
+        );
+    }
+
+    #[test]
     fn a_store_from_before_worksites_keeps_what_it_had() {
         let mut db = Connection::open_in_memory().expect("open");
         db.pragma_update(None, "foreign_keys", true).expect("set");
@@ -177,6 +211,114 @@ mod tests {
             db.execute("UPDATE sqlite_schema SET sql = sql", [])
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_store_with_old_questions_keeps_every_post() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", true).expect("set");
+        migrate_with(&mut db, &MIGRATIONS[..4]).expect("the older store");
+        db.execute_batch(
+            "INSERT INTO places (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+             INSERT INTO floors (id, place, created_at) VALUES ('fl_1', '/work/repo', 1);
+             INSERT INTO agents (id, kind, floor_id, created_at) VALUES ('ag_1', 'foreman', 'fl_1', 1);
+             INSERT INTO conversations (id, place, channel, created_at) VALUES (1, '/work/repo', 'general', 1);
+             INSERT INTO posts (id, conversation_id, author_kind, at, text, key) VALUES (2, 1, 'human', 3, 'blue', 'k');
+             INSERT INTO posts (id, conversation_id, author_kind, author_agent, at, text, asks, answered_by)
+             VALUES (1, 1, 'agent', 'ag_1', 2, 'which colour?', 1, 2);
+             INSERT INTO deliveries (post_id, agent_id, news) VALUES (2, 'ag_1', 'message');",
+        )
+        .expect("what it had");
+        migrate(&mut db).expect("upgrade");
+
+        let one = |sql: &str| db.query_row(sql, [], |r| r.get::<_, String>(0));
+        let posts = "SELECT group_concat(concat_ws(' ', id, author_kind, author_agent, at, text, key), '; ' ORDER BY id)
+                     FROM posts";
+        assert_eq!(
+            one(posts).expect("the posts"),
+            "1 agent ag_1 2 which colour?; 2 human 3 blue k"
+        );
+        let columns = one("SELECT group_concat(name) FROM pragma_table_info('posts')");
+        assert_eq!(
+            columns.expect("the columns"),
+            "id,conversation_id,author_kind,author_agent,at,text,change,key"
+        );
+        assert_eq!(one("PRAGMA integrity_check").expect("a check"), "ok");
+        let broken = "SELECT COUNT(*) FROM pragma_foreign_key_check";
+        assert_eq!(db.query_row(broken, [], |r| r.get(0)), Ok(0_i64));
+        // The other checks of the table still hold.
+        for wrong in [
+            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, 'agent', 1, 'x')",
+            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, 'program', 1, '')",
+            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (9, 'human', 1, 'x')",
+            "INSERT INTO posts (conversation_id, author_kind, at, text, key) VALUES (1, 'human', 1, 'x', 'k')",
+        ] {
+            assert!(db.execute(wrong, []).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_stop_that_an_older_server_left_is_under_way_still() {
+        for shipped in [15, 16] {
+            let mut db = Connection::open_in_memory().expect("open");
+            db.pragma_update(None, "foreign_keys", true).expect("set");
+            migrate_with(&mut db, &MIGRATIONS[..shipped]).expect("the older store");
+            db.execute_batch(
+                "INSERT INTO worksites (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+                 INSERT INTO floors (id, worksite, created_at) VALUES ('fl_1', '/work/repo', 1);
+                 INSERT INTO agents (id, kind, floor_id, created_at) VALUES ('ag_1', 'foreman', 'fl_1', 1);
+                 INSERT INTO sessions (id, agent_id, engine, started_at, ended_at)
+                 VALUES ('ss_1', 'ag_1', 'one', 1, 2), ('ss_2', 'ag_1', 'one', 3, NULL);",
+            )
+            .expect("what it had");
+            if shipped == 16 {
+                db.execute("UPDATE sessions SET stopping = 'runs ' || id", [])
+                    .expect("a Stop");
+            }
+            migrate(&mut db).expect("upgrade");
+            let asked = "SELECT group_concat(concat_ws(' ', agent_id, wish, runs)) FROM asked";
+            let asked: Option<String> = db.query_row(asked, [], |r| r.get(0)).expect("asked");
+            let expected = (shipped == 16).then_some("ag_1 stop runs ss_2");
+            assert_eq!(asked.as_deref(), expected);
+            let kept: i64 = db
+                .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))
+                .expect("a count");
+            assert_eq!(kept, 2);
+        }
+    }
+
+    #[test]
+    fn what_is_asked_of_an_agent_cannot_be_written_down_wrongly() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", true).expect("set");
+        migrate(&mut db).expect("a store");
+        db.execute_batch(
+            "INSERT INTO worksites (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+             INSERT INTO floors (id, worksite, created_at) VALUES ('fl_1', '/work/repo', 1);
+             INSERT INTO jobs (id, floor_id, name, level, created_at, closed_at)
+             VALUES ('jb_1', 'fl_1', 'open', 'default', 1, NULL), ('jb_2', 'fl_1', 'closed', 'default', 1, 2);
+             INSERT INTO agents (id, kind, floor_id, job_id, created_at)
+             VALUES ('ag_1', 'operator', 'fl_1', 'jb_1', 1), ('ag_2', 'operator', 'fl_1', 'jb_2', 1);
+             INSERT INTO asked (agent_id, wish) VALUES ('ag_1', 'close');",
+        )
+        .expect("what it has");
+        for wrong in [
+            // Two at once, of a closed agent, of nobody, what nobody can ask for, and a Stop of nothing.
+            "INSERT INTO asked (agent_id, wish) VALUES ('ag_1', 'restart')",
+            "INSERT INTO asked (agent_id, wish) VALUES ('ag_2', 'close')",
+            "INSERT INTO asked (agent_id, wish) VALUES ('ag_3', 'close')",
+            "UPDATE asked SET wish = 'pause'",
+            "UPDATE asked SET wish = 'stop'",
+            // Closed while something is asked.
+            "UPDATE jobs SET closed_at = 3 WHERE id = 'jb_1'",
+            "UPDATE floors SET ended_at = 3",
+        ] {
+            assert!(db.execute(wrong, []).is_err(), "{wrong}");
+        }
+        db.execute_batch(
+            "DELETE FROM asked; UPDATE jobs SET closed_at = 3; UPDATE floors SET ended_at = 3;",
+        )
+        .expect("closed once nothing is asked");
     }
 
     #[test]

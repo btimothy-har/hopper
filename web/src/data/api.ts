@@ -7,7 +7,10 @@ import type {
   AssignResponse,
   AssignTicket,
   Attachment,
+  BlueprintsResponse,
   Change,
+  ChannelSummaryResponse,
+  CheckAccount,
   Conversation,
   ConversationsResponse,
   EditChannel,
@@ -24,6 +27,7 @@ import type {
   PressKey,
   Screen,
   SettingsResponse,
+  SignIn,
   StartForeman,
   Ticket,
   TicketDetail,
@@ -49,7 +53,8 @@ export class ApiError extends Error {
 }
 
 /** Whether the answer got lost, so that nobody knows if the request was carried out. */
-const isUnreachable = (error: unknown) => error instanceof ApiError && error.kind === "unreachable";
+export const isUnreachable = (error: unknown) =>
+  error instanceof ApiError && error.kind === "unreachable";
 
 /** Waits for something that is not safe to do twice. When its answer got lost, it says to `look` before a next try. */
 export async function mayBeLost(answer: Promise<unknown>, look: string): Promise<void> {
@@ -168,7 +173,8 @@ export const queries = {
     touchedBy: (change) =>
       change.type !== "scratchpad_changed" &&
       change.type !== "worksite_added" &&
-      change.type !== "plan_changed",
+      change.type !== "blueprint_changed" &&
+      change.type !== "summary_changed",
   }),
 
   // An agent carries the tickets it holds.
@@ -186,14 +192,35 @@ export const queries = {
         : aboutTickets(change) && within(held.worksite, change),
   }),
 
+  /** The blueprints of one Job, also those that are over. */
+  blueprints: (agent: AgentId): Query<BlueprintsResponse> => ({
+    path: withQuery("/api/v1/blueprints", { agent, over: true }),
+    touchedBy: (change) => change.type === "blueprint_changed",
+  }),
+
+  /** What the time of one run of a check went on. Its record does not change any more. */
+  checkAccount: (blueprint: number, step: number, run: number): Query<CheckAccount> => ({
+    path: `/api/v1/blueprints/${blueprint}/steps/${step}/checks/${run}/account`,
+    touchedBy: () => false,
+  }),
+
   scratchpad: (id: AgentId, worksite: WorksiteKey): Query<EntriesResponse> => ({
     path: `/api/v1/agents/${id}/scratchpad`,
     touchedBy: (change) => change.type === "scratchpad_changed" && change.worksite === worksite,
   }),
 
+  /** What the person sees on top of a channel. How many posts came since is part of it. */
+  summary: (channel: number): Query<ChannelSummaryResponse> => ({
+    path: `/api/v1/channels/${channel}/summary`,
+    touchedBy: (change) =>
+      (change.type === "summary_changed" || change.type === "posted") &&
+      change.conversation_id === channel,
+  }),
+
   posts: (conversation: number): Query<PostsResponse> => ({
     path: `/api/v1/conversations/${conversation}/posts`,
     touchedBy: (change, held) => {
+      if (change.type === "summary_changed") return false;
       if ("conversation_id" in change) return change.conversation_id === conversation;
       const about = held.conversation;
       return (
@@ -211,6 +238,7 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     withQuery(`/api/v1/tickets/${number}${rest}`, { worksite });
 
   return {
+    signIn: (body: SignIn) => request<void>("POST", "/api/v1/sign-in", body),
     signOut: () => request<void>("POST", "/api/v1/sign-out"),
     addWorksite: (body: AddWorksite) => request<Worksite>("POST", "/api/v1/worksites", body),
     editSettings: (body: EditSettings) =>
@@ -225,7 +253,7 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     assign: (worksite: WorksiteKey, number: TicketNumber, body: AssignTicket) =>
       request<AssignResponse>("POST", ticketPath(worksite, number, "/assign"), body),
     startForeman: (body: StartForeman) => request<Agent>("POST", "/api/v1/foremen", body),
-    stopAgent: (id: AgentId) => request<void>("POST", `/api/v1/agents/${id}/stop`),
+    stopAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/stop`),
     restartAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/restart`),
     closeAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/close`),
     screen: (id: AgentId) => request<Screen>("GET", `/api/v1/agents/${id}/screen`),
@@ -234,6 +262,12 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     /** Without `from`, the transcript from its beginning. */
     transcript: (id: AgentId, from: string | null) =>
       request<TranscriptResponse>("GET", withQuery(`/api/v1/agents/${id}/transcript`, { from })),
+    /** What was done in one run of a check. Steps and the runs of a step are counted from 1. */
+    checkRecord: (blueprint: number, step: number, run: number, from: string | null) =>
+      request<TranscriptResponse>(
+        "GET",
+        withQuery(`/api/v1/blueprints/${blueprint}/steps/${step}/checks/${run}/record`, { from }),
+      ),
     openChannel: (body: OpenChannel) => request<Conversation>("POST", "/api/v1/channels", body),
     editChannel: (id: number, body: EditChannel) =>
       request<Conversation>("PATCH", `/api/v1/channels/${id}`, body),

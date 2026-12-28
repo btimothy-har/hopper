@@ -12,11 +12,9 @@ hopper-host.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-hopper = { path = "../../../crates/hopper" }
 hopper-domain.workspace = true
 hopper-fake-engine.workspace = true
 hopper-rig.workspace = true
-hopper-server.workspace = true
 
 [lints]
 workspace = true

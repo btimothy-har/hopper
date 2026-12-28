@@ -2,7 +2,7 @@
 # what an agent needs to run with nobody at its terminal, and to have one of each skill. Models, sign-ins, skills and
 # rules stay the person's.
 # What only one role needs is in a file of that role's: foreman.yml.
-# docs/headless-proof.md has what happens without each of these.
+# references/omp-settings.md has what happens without each of these.
 
 # Nothing asks. A tool that the person's own settings ask about is allowed by the adapter.
 tools: { approvalMode: yolo, restrictedFolders: [] }
@@ -27,7 +27,7 @@ images: { questionRouting: active, describeForTextModels: false }
 worktree: { onStart: "off" }
 # A plugin's skill with the name of one of Hopper's is offered as `plugin/name` beside it. An agent gets one of the two.
 # The person's own list of skills to leave out does not count here: omp takes the last list alone.
-skills: { ignoredSkills: ["*/writing-tests", "*/pull-request", "*/browser-checks"] }
+skills: { ignoredSkills: ["*/writing-tests", "*/pull-request", "*/browser-checks", "*/publishing", "*/merging"] }
 # How the host learns what the agent is doing.
 terminal: { programStatus: true }
 # Guesses the person's next message after every turn, with a request over the whole conversation.

@@ -1,4 +1,4 @@
-//! Random callers doing random things, checked after every step. Airport ran the same kind of test on its store.
+//! Random callers doing random things, checked after every step.
 
 mod board;
 

@@ -1,0 +1,6 @@
+# The core of Herdr that the tests use. Nobody runs pre-commit here: Dependabot follows a repository's tags in a file of
+# this kind, and has no other for a program that comes from a page of its own. `install.sh` reads the version.
+repos:
+  - repo: https://github.com/herdrdev/herdr-core
+    rev: v0.1.23
+    hooks: []

@@ -1,57 +1,58 @@
 # Hopper
 
-Hopper runs a crew of coding agents on one repository and gives you one place to steer them. You file tickets, a
-Foreman hands them out, and each Operator works alone in its own copy of the repository, called a Job. Agents run
-headless. You follow them in the browser and talk to them there or in your terminal.
+Hopper is an autonomous software factory for your own machine. It takes work from a conversation to a merged pull
+request, with a crew of coding agents that plan, build and check each change.
 
-**There is no release yet.** It runs from a local build, on macOS and Linux, and is being tried before the first one. It
-takes the parts of [airport](https://github.com/btimothy-har/airport) that held up and rebuilds the rest.
+- **One conversation.** Give it work and follow along in the browser or the terminal.
+- **Parallel by default.** Agents work side by side, each in its own copy of the repository.
+- **Verification engineering first.** Every plan settles how the work will be proven before it is built, then a fresh
+  pair of eyes proves it.
+- **Headless.** It runs omp or Claude Code with the models you choose, and keeps going when you close the browser.
 
-## What is here
-
-| Folder | What it does |
-| --- | --- |
-| `crates/domain` | The rules for tickets, posts, agents, Plans and the scratchpad. No IO, no clock, no dependencies |
-| `crates/host` | The machine where agents run: git working copies, locks, processes and terminals |
-| `crates/engine` | The contract between the server and an engine, the agents' tools, the code rules and skills, and a scripted engine for tests |
-| `crates/protocol` | The shapes that cross the wire |
-| `crates/store` | SQLite, numbered migrations, the change feed, backup and restore |
-| `crates/server` | The HTTP API, sign-in, the live feed and running the agents, with the web app inside |
-| `crates/hopper` | The one binary: server, command line, install and upgrade |
-| `web` | Channels, tickets, the Board and agents in the browser |
-| `agents` | One folder per engine. omp is the first and Claude Code the second, see [agents](agents/README.md) |
-
-## Working on it
-
-You need Rust through `rustup`, which picks up the pinned version by itself, git, Node 22.12 or newer, pnpm, and Chrome
-or another browser of its family for the tests.
+## Install
 
 ```sh
-make check   # layout, format, lint and tests: what CI runs
-make layout  # only the boundaries between the folders
-make web     # only the web app
-make adapter # only the engines' adapters
-make build   # the binary with the web app inside, in target/release/hopper
-make release # the release file for this machine, in target/release-files. Uploads nothing
-make wire    # after changing crates/protocol: the examples the web app's types are checked against
+curl -fsSL https://raw.githubusercontent.com/btimothy-har/hopper/main/scripts/install.sh | sh
 ```
 
-To try it without touching a real store:
+On macOS with Apple silicon and on Linux, this checks the download, puts `hopper` in `~/.local/bin` and starts its server,
+now and at every login. `hopper upgrade` brings it up to date. It needs git, Herdr's core, and omp or Claude Code signed
+in. Herdr's core is the program that keeps the agents' terminals, and has an installer of its own:
 
 ```sh
-export HOPPER_HOME=$(mktemp -d)
-target/release/hopper serve    # in one terminal
-target/release/hopper web      # in another with the same HOPPER_HOME: signs your browser in
-target/release/hopper open     # there too: talks to this repository's Foreman
+curl -fsSL https://releases.herdr.dev/core/install.sh | sh
 ```
 
-`hopper help` lists the other commands. To work on the web app, run `pnpm dev` in `web`, which uses the server at
-port 7430, and sign in with the link from `hopper link http://localhost:5173`. `pnpm prototype` there shows it on
-made-up data.
+Hopper starts with omp. To use Claude Code, choose it under Settings in the web app. It asks once whether you trust a
+repository, and its agents wait at their terminals until you answer. To answer beforehand, open the repository in Claude
+Code yourself.
 
-[docs/plan.md](docs/plan.md) has the phases and the design, and [docs/handover.md](docs/handover.md) says where the work
-stands. [AGENTS.md](AGENTS.md) holds the rules of the layout and the glossary, and
-[docs/decisions.md](docs/decisions.md) says why things are the way they are.
+### From source
+
+Building needs Rust (`rustup`), Node 22.12 or newer and pnpm.
+
+```sh
+git clone https://github.com/btimothy-har/hopper
+cd hopper
+make build
+export PATH="$PWD/target/release:$PATH"
+hopper serve
+```
+
+## Quick start
+
+From the repository to work on. After a build from source, use a second terminal with the same `PATH`:
+
+```sh
+hopper web     # opens the web app, signed in
+hopper open    # or work with it in the terminal
+```
+
+## Documentation
+
+- [Architecture](references/architecture.md): the design
+- [Decisions](references/decisions/README.md): why it works the way it does
+- [Working on Hopper](AGENTS.md): layout, boundaries and how the code is written
 
 ## Licence
 

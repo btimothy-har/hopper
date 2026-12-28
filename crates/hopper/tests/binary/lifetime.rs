@@ -1,12 +1,17 @@
 //! Starting, stopping, crashing and coming back.
 
-use crate::machine::{Feed, Home, Server, send};
+use crate::machine::{Feed, Home, Server, send, until};
+use hopper_host::terminals::APP_PROGRAM;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+/// Names a stand-in for the app's program.
+const APP: &str = "HOPPER_TEST_APP";
 const POSTS: &str = "/api/v1/conversations/1/posts";
 
 fn texts(server: &Server) -> Vec<String> {
@@ -138,6 +143,47 @@ fn one_server_has_the_store_at_a_time() {
     assert!(home.say(&["status"]).contains(&server.host));
 }
 
+/// A server that is killed while it starts a program leaves a fork of itself, which has the lock until it becomes that
+/// program. No test can hit that moment at will, so another program is given the same open file here.
+#[test]
+fn a_server_starts_although_what_a_killed_one_left_has_the_lock_for_a_moment() {
+    let home = Home::new();
+    home.serve().kill();
+    let lock = std::fs::File::open(home.path("state/server.lock")).expect("the lock's file");
+    until("the lock of the killed server", || lock.try_lock().ok());
+    let mut left = Command::new("sleep")
+        .arg("0.5")
+        .stdin(lock)
+        .spawn()
+        .expect("run sleep");
+    let server = home.serve();
+    assert_eq!(server.plain("GET", "/api/v1/health", &[]).status, 204);
+    assert!(left.wait().expect("wait").success());
+}
+
+/// `hopper uninstall` deletes the lock's file. A server that waited for that very file would keep nobody out.
+#[test]
+fn a_server_that_waited_for_a_deleted_lock_still_keeps_others_out() {
+    let home = Home::new();
+    home.serve().kill();
+    let path = home.path("state/server.lock");
+    let lock = std::fs::File::open(&path).expect("the lock's file");
+    until("the lock of the killed server", || lock.try_lock().ok());
+    let deleting = std::thread::spawn({
+        let path = path.clone();
+        move || {
+            std::thread::sleep(Duration::from_millis(500));
+            std::fs::remove_file(path).expect("delete it");
+            drop(lock);
+        }
+    });
+    let server = home.serve();
+    deleting.join().expect("deleted");
+    let now = std::fs::File::open(&path).expect("a new file for the lock");
+    assert!(now.try_lock().is_err(), "another server could start");
+    assert_eq!(server.plain("GET", "/api/v1/health", &[]).status, 204);
+}
+
 #[test]
 fn a_sign_in_outlives_a_restart() {
     let home = Home::new();
@@ -232,6 +278,10 @@ fn the_command_line_explains_itself() {
 #[test]
 fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
     let home = Home::new();
+    // From the test below, which looks whether it is called.
+    if let Some(app) = std::env::var_os(APP) {
+        std::fs::copy(app, home.path("tools").join(APP_PROGRAM)).expect("copy");
+    }
     let said = home.fail(&["jobs"]);
     assert!(said.contains("run `hopper install`"), "{said}");
     let _server = home.serve();
@@ -249,4 +299,42 @@ fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
         said,
         "No Job is open. The Foreman opens them: `hopper open`\n"
     );
+}
+
+/// Whoever runs the tests may do it in a terminal of the app. The test above is run once more in one, and both that
+/// terminal and the app are stand-ins.
+#[test]
+fn a_test_opens_nothing_in_the_app_of_the_person_who_runs_it() {
+    let temporary = hopper_host::PrivateFolder::new().expect("a folder");
+    let folder = temporary.path().to_owned();
+    let called = folder.join("called");
+    let app = folder.join(APP_PROGRAM);
+    let shown =
+        json!({"spaces": [{"id": "s", "tabs": [{"id": "t", "terminals": [{"terminal": "one"}]}]}]});
+    let script = format!(
+        "#!/bin/sh\necho \"$@\" >>'{}'\necho '{shown}'\n",
+        called.display()
+    );
+    std::fs::write(&app, script).expect("write a program");
+    std::fs::set_permissions(&app, PermissionsExt::from_mode(0o755)).expect("make it run");
+    let socket = folder.join("s");
+    let listener = UnixListener::bind(&socket).expect("listen");
+    listener.set_nonblocking(true).expect("no waiting");
+    let path = std::env::var("PATH").expect("a PATH");
+    let out = Command::new(std::env::current_exe().expect("this test"))
+        .args([
+            "--exact",
+            "lifetime::commands_for_the_terminal_say_what_to_do_when_they_cannot",
+        ])
+        .env(APP, &app)
+        .env("HC_TERMINAL_SOCKET", &socket)
+        .env("HC_TERMINAL_ID", "one")
+        .env("PATH", format!("{}:{path}", folder.display()))
+        .output()
+        .expect("run it");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let calls = std::fs::read_to_string(&called).unwrap_or_default();
+    let is_contacted = listener.accept().is_ok();
+    assert_eq!((calls.as_str(), is_contacted), ("", false), "{said}");
+    assert!(out.status.success() && said.contains("1 passed"), "{said}");
 }

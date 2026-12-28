@@ -1,6 +1,8 @@
 #!/bin/sh
 # Installs Hopper, or brings it up to date. `hopper upgrade` runs this same file.
 #
+#   curl -fsSL https://raw.githubusercontent.com/btimothy-har/hopper/main/scripts/install.sh | sh
+#
 # It downloads the newest release for this machine, checks it, and lets the program in it do the rest.
 # HOPPER_RELEASES is another place to download from. The first argument is a version that is not worth installing again.
 set -eu
@@ -22,16 +24,18 @@ main() {
     arm64 | aarch64) arch=aarch64 ;;
     *) fail "there is no Hopper for $(uname -m)" ;;
   esac
+  [ "$os-$arch" != macos-x86_64 ] || fail "there is no Hopper for a Mac with an Intel processor"
   file=hopper-$os-$arch.tar.gz
   folder=$(mktemp -d)
   trap 'rm -rf "$folder"' EXIT
-  for name in "$file" "$file.sha256"; do
+  for name in "$file" SHA256SUMS; do
     curl -fsSL "$releases/$name" -o "$folder/$name" || fail "$releases/$name cannot be downloaded"
   done
   cd "$folder"
   if command -v sha256sum >/dev/null 2>&1; then found=$(sha256sum "$file"); else found=$(shasum -a 256 "$file"); fi
-  wanted=$(cat "$file.sha256")
-  [ "${found%% *}" = "${wanted%% *}" ] || fail "the download is damaged: try again"
+  wanted=$(awk -v file="$file" '$2 == file { print $1 }' SHA256SUMS)
+  [ -n "$wanted" ] || fail "SHA256SUMS does not name $file"
+  [ "${found%% *}" = "$wanted" ] || fail "the download is damaged: try again"
   tar -xzf "$file"
   version=$(./hopper version) || fail "this release does not run on this machine"
   if [ "$version" = "hopper $known" ]; then

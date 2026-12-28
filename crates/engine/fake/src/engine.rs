@@ -1,13 +1,14 @@
 use crate::script::{Script, Step};
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, OfferedModel, Once, Page,
-    Position, Used,
+    Answered, Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, OfferedModel,
+    Once, Page, Position, Used, lines,
 };
 use serde_json::Value;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// Starts the program of this crate as if it were an engine.
 #[derive(Debug, Clone)]
@@ -37,7 +38,6 @@ impl Engine for Fake {
     fn can(&self) -> Can {
         Can {
             deliver_while_busy: true,
-            guards: true,
             tell_subagents_apart: true,
             efforts: &["little", "much"],
             subagent_model: false,
@@ -87,6 +87,10 @@ impl Engine for Fake {
         })
     }
 
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         let mut file = fs::File::open(&conversation.0).map_err(failed)?;
         file.seek(SeekFrom::Start(from.0)).map_err(failed)?;
@@ -102,15 +106,53 @@ impl Engine for Fake {
         })
     }
 
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        lines::newest(Path::new(&conversation.0), |line, entries| {
+            entries.extend(serde_json::from_value::<Entry>(line.clone()));
+        })
+    }
+
     fn run_once(&self, once: &Once) -> Answered {
-        let script = Script::find(&once.prompt).unwrap_or_default();
+        let script = Script::find_last(&once.prompt).unwrap_or_default();
         let busy: u64 = script
             .steps
             .iter()
             .map(|step| if let Step::Wait(ms) = step { *ms } else { 0 })
             .sum();
-        if u128::from(busy) > once.limit.as_millis() {
-            return EngineError::TimedOut.into();
+        let entry = |kind| Entry { at: None, kind };
+        let mut record = vec![entry(EntryKind::Told {
+            text: once.prompt.clone(),
+        })];
+        for (at, step) in script.steps.iter().enumerate() {
+            if let Step::Call { tool, arguments } = step {
+                let call = format!("call_{at}");
+                record.push(entry(EntryKind::Called {
+                    call: call.clone(),
+                    tool: tool.clone(),
+                    arguments: arguments.clone(),
+                }));
+                record.push(entry(EntryKind::Returned {
+                    call,
+                    text: "done".to_owned(),
+                    failed: false,
+                }));
+            }
+        }
+        let end = Instant::now() + once.limit;
+        let awaited = script.steps.iter().filter_map(|step| match step {
+            Step::Until(path) => Some(path),
+            _ => None,
+        });
+        for path in awaited {
+            while !path.exists() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        if u128::from(busy) > once.limit.as_millis() || Instant::now() >= end {
+            return Answered {
+                record,
+                ..EngineError::TimedOut.into()
+            };
         }
         let answer: Option<Value> = script.say.and_then(|say| serde_json::from_str(&say).ok());
         let needed = once.schema["required"]
@@ -134,6 +176,7 @@ impl Engine for Fake {
         Answered {
             answer,
             used: vec![used],
+            record,
         }
     }
 }

@@ -6,7 +6,7 @@ use common::*;
 use hopper_domain::AgentId;
 use hopper_domain::Caller::{self, Human};
 use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
-use hopper_domain::tickets::CloseReason;
+use hopper_domain::tickets::{CloseReason, TicketNumber};
 use hopper_protocol::*;
 use hopper_store::Store;
 
@@ -202,6 +202,47 @@ fn channels_open_archive_and_come_back() {
 }
 
 #[test]
+fn a_foreman_is_told_the_open_channels_of_its_worksite_and_nothing_else() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    file(&store, "has a conversation too");
+    let open = |worksite, name: &str| {
+        let wanted = OpenChannel {
+            worksite,
+            name: name.into(),
+        };
+        store.open_channel(&Human, &wanted, 5).expect("open").id
+    };
+    open(repo(), "release");
+    let design = open(repo(), "design");
+    open(other(), "elsewhere");
+    let listed = |floor, worksite| store.open_channels(&foreman(floor), &worksite);
+    let archive = |archived| {
+        store
+            .archive_channel(&Human, design, archived, 6)
+            .expect("archive");
+    };
+    let all = Ok(["design", "general", "release"].map(String::from).to_vec());
+    assert_eq!(listed(1, repo()), all);
+    archive(true);
+    assert_eq!(
+        listed(1, repo()),
+        Ok(["general", "release"].map(String::from).to_vec())
+    );
+    archive(false);
+    assert_eq!(listed(1, repo()), all);
+    assert_eq!(
+        listed(3, other()),
+        Ok(["elsewhere", "general"].map(String::from).to_vec())
+    );
+    assert_eq!(
+        refused(store.open_channels(&operator(1), &repo())),
+        Forbidden
+    );
+}
+
+#[test]
 fn an_operator_sees_and_uses_its_own_line_and_its_worksites_tickets_only() {
     let folder = Folder::new();
     let store = folder.open();
@@ -241,11 +282,16 @@ fn an_operator_sees_and_uses_its_own_line_and_its_worksites_tickets_only() {
 }
 
 #[test]
-fn a_closed_ticket_stays_listed_while_something_is_unread() {
+fn a_closed_ticket_stays_listed_while_something_agents_said_is_unread() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
     let number = file(&store, "t");
+    let line = line_of(&store, number).id;
+    store
+        .write_post(&foreman(1), line, &say("a word", None), 5)
+        .expect("post");
+    // The close is a change of state, which does not count as unread: it is the talk that keeps the ticket listed.
     let close = TicketAction::Close {
         reason: CloseReason::Dropped,
     };
@@ -334,4 +380,128 @@ fn a_summary_takes_the_place_of_the_one_it_was_made_from_and_of_no_other() {
         (24, false),
         "every post stays"
     );
+}
+
+/// The line of a ticket, as the list gives it, with its unread count.
+fn line_of(store: &Store, number: TicketNumber) -> Conversation {
+    store
+        .conversations(&Human, Some(&repo()), false)
+        .expect("list")
+        .into_iter()
+        .find(|c| matches!(c.about, ConversationKind::Ticket { number: n, .. } if n == number))
+        .expect("the ticket's line")
+}
+
+#[test]
+fn a_ticket_is_unread_for_what_agents_said_and_not_for_its_changes() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let number = ready(&store, "t");
+    let id = line_of(&store, number).id;
+    // A claim carries words of its own, which do not count.
+    moved(&store, &operator(1), number, TicketAction::Claim);
+    assert_eq!(line_of(&store, number).unread, 0);
+    store
+        .write_post(&foreman(1), id, &say("a word", None), 5)
+        .expect("post");
+    store
+        .write_post(&Human, id, &say("mine", None), 6)
+        .expect("post");
+    assert_eq!(
+        line_of(&store, number).unread,
+        1,
+        "the agent's word, not the person's"
+    );
+    moved(&store, &operator(1), number, TicketAction::Finish);
+    assert_eq!(line_of(&store, number).unread, 1, "a finish adds nothing");
+}
+
+#[test]
+fn tickets_that_exist_when_the_dot_comes_start_as_read_and_a_channel_does_not_move() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let talked = ready(&store, "talked");
+    let read = ready(&store, "read");
+    let talked_id = line_of(&store, talked).id;
+    let read_id = line_of(&store, read).id;
+    let chat = general(&store).id;
+    let unread = store
+        .write_post(&foreman(1), talked_id, &say("unread", None), 5)
+        .expect("post");
+    store
+        .write_post(&foreman(1), read_id, &say("seen", None), 5)
+        .expect("post");
+    store.mark_read(&Human, read_id, i64::MAX, 6).expect("mark");
+    store
+        .write_post(&foreman(1), chat, &say("chat", None), 5)
+        .expect("post");
+    let channel_before = general(&store);
+    assert_eq!(channel_before.unread, 1);
+    // A read point that is already past the newest post must not come back: the file is changed behind the store.
+    let raw = folder.raw();
+    raw.execute(
+        "UPDATE conversations SET read_through = read_through + 50 WHERE id = ?1",
+        [read_id],
+    )
+    .expect("ahead");
+    let ahead = line_of(&store, read).read_through;
+    // The store as it stood before the dot came: the migration runs on it.
+    raw.execute_batch(include_str!("../migrations/0013_ticket_dots.sql"))
+        .expect("the migration");
+    let talked_after = line_of(&store, talked);
+    assert_eq!(
+        talked_after.read_through, unread.id,
+        "moved to its newest post"
+    );
+    assert_eq!(
+        talked_after.unread, 0,
+        "what was said before the dot is read"
+    );
+    assert_eq!(
+        line_of(&store, read).read_through,
+        ahead,
+        "never moved back"
+    );
+    let channel_after = general(&store);
+    assert_eq!(
+        (channel_after.unread, channel_after.read_through),
+        (channel_before.unread, channel_before.read_through),
+        "a channel does not move"
+    );
+}
+
+#[test]
+fn a_ticket_line_says_the_ticket_it_is_under() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let parent = file(&store, "whole");
+    let child = store
+        .file_ticket(
+            &Human,
+            &FileTicket {
+                parent: Some(parent),
+                ..wanted("part")
+            },
+            0,
+            1,
+        )
+        .expect("file")
+        .number;
+    let line = |number: TicketNumber| {
+        store
+            .conversations(&Human, Some(&repo()), true)
+            .expect("list")
+            .into_iter()
+            .find(|c| matches!(c.about, ConversationKind::Ticket { number: n, .. } if n == number))
+            .expect("the ticket's line")
+    };
+    let parent_of = |c: &Conversation| match &c.about {
+        ConversationKind::Ticket { parent, .. } => *parent,
+        _ => panic!("a ticket's line"),
+    };
+    assert_eq!(parent_of(&line(child)), Some(parent));
+    assert_eq!(parent_of(&line(parent)), None);
 }

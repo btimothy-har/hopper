@@ -7,6 +7,7 @@
 
 mod attach;
 mod feed;
+mod keys;
 #[cfg(test)]
 mod standin;
 #[cfg(test)]
@@ -17,16 +18,19 @@ mod wire;
 
 pub use attach::After;
 pub use feed::{News, Watch};
+pub use keys::KeysAsPressed;
 pub use wake::{CORE_PROGRAM, can_start_core};
-pub use window::{View, Window, has_pressed_enter, mark_trouble};
+pub use window::{APP_PROGRAM, View, Window, has_pressed_enter, mark_trouble};
 
-use crate::hold::KEEP;
+use crate::below::{Patience, Tree};
+use crate::handover::{FROM, Handover};
 use hopper_domain::SessionId;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use wire::{Failure, Line, Terminal};
 
@@ -42,6 +46,8 @@ pub struct Terminals {
     owner: String,
     launcher: Vec<String>,
     limits: Limits,
+    /// What was noted of sessions that were told to end, until all of it is gone.
+    left: Arc<Mutex<BTreeMap<SessionId, Tree>>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -49,6 +55,10 @@ struct Limits {
     answer: Duration,
     /// The core asks a program to stop, then insists, then kills it.
     ending: Duration,
+    /// For what a program leaves behind, once it was told to end. An engine takes up to two seconds to clear up.
+    leaving: Patience,
+    /// How long a new terminal may take to ask for its environment. A busy machine is slow to start a program.
+    asking: Duration,
     /// The core sends a sign of life every 15 seconds.
     silence: Duration,
     retry: Duration,
@@ -62,6 +72,12 @@ impl Default for Limits {
         Self {
             answer: Duration::from_secs(10),
             ending: Duration::from_secs(30),
+            leaving: Patience {
+                by_itself: Duration::from_secs(3),
+                asked: Duration::from_secs(1),
+                killed: Duration::from_secs(5),
+            },
+            asking: Duration::from_secs(30),
             silence: Duration::from_secs(45),
             retry: Duration::from_millis(100),
             longest_retry: Duration::from_secs(5),
@@ -70,7 +86,8 @@ impl Default for Limits {
     }
 }
 
-/// What to run for one session. `env` is all of its environment, apart from what the terminal says about itself.
+/// What to run for one session. `env` is all of its environment, apart from what the terminal says about itself. The core
+/// never gets it.
 #[derive(Debug, Clone, Copy)]
 pub struct Start<'a> {
     pub session: &'a SessionId,
@@ -166,6 +183,8 @@ pub enum TerminalError {
     CannotStart(String),
     /// The core refused for a reason this version has no word for.
     Refused(String),
+    /// Nobody can say that all below the program has ended.
+    NotSeenToTheEnd(String),
     /// The core speaks in a way this version does not follow.
     Unintelligible(String),
 }
@@ -193,6 +212,9 @@ impl fmt::Display for TerminalError {
             ),
             Self::CannotStart(why) => write!(f, "the program could not be started: {why}"),
             Self::Refused(why) => write!(f, "Herdr's core refused: {why}"),
+            Self::NotSeenToTheEnd(why) => {
+                write!(f, "it is not sure that all of it has ended: {why}. Restarting or closing it looks again")
+            }
             Self::Unintelligible(what) => write!(
                 f,
                 "Herdr's core answered in a way this version does not know ({what}): update Hopper or Herdr"
@@ -212,24 +234,28 @@ impl Terminals {
             owner: owner.to_owned(),
             launcher,
             limits: Limits::default(),
+            left: Arc::default(),
         }
     }
 
     /// Starts a session. A session starts once, also when two of these come together: the core allows one live terminal
     /// of a name, and only one that belongs to somebody else makes this one take a longer name.
+    ///
+    /// Comes back once the launcher has the environment. After an error there may be a terminal, without an engine in it.
     pub fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
         let mut line = self.connect()?;
         if self.find(&mut line, start.session)?.is_some() {
             return Err(TerminalError::AlreadyStarted);
         }
         let argv: Vec<&String> = self.launcher.iter().chain(start.program).collect();
-        let names: Vec<&str> = start.env.keys().map(String::as_str).collect();
-        let mut env = start.env.clone();
-        env.insert(KEEP.into(), names.join(","));
+        let no_env = |what: &str, why: std::io::Error| {
+            TerminalError::CannotStart(format!("{what} its environment: {why}"))
+        };
+        let handover = Handover::open().map_err(|e| no_env("nothing can hand over", e))?;
         let mut asked = json!({
             "argv": argv,
             "cwd": start.cwd,
-            "env": env,
+            "env": { FROM: handover.socket() },
             "labels": self.labels(start.session),
             "name": start.name,
             "no_parent": true,
@@ -246,7 +272,9 @@ impl Terminals {
             answer = line.ask("terminal.run", asked, self.limits.answer);
         }
         match answer {
-            Ok(_) => Ok(()),
+            Ok(_) => handover
+                .give(start.env, self.limits.asking)
+                .map_err(|e| no_env("its terminal did not get", e)),
             Err(Failure::Refused { kind, .. }) if kind == "name_taken" => {
                 Err(TerminalError::AlreadyStarted)
             }
@@ -257,28 +285,88 @@ impl Terminals {
         }
     }
 
-    /// Ends a session and forgets its terminal. Ending one that is not there is fine, so this can be repeated.
-    pub fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
+    /// What runs of a session now, for [`Self::end_noted`]. Nothing when its program has ended.
+    pub fn note(&self, session: &SessionId) -> Result<String, TerminalError> {
         let mut line = self.connect()?;
-        let Some(mut terminal) = self.find(&mut line, session)? else {
-            return Ok(());
+        let terminal = self.find(&mut line, session)?;
+        let runs = terminal.filter(|terminal| !terminal.has_ended());
+        let below = match runs.and_then(|terminal| terminal.pid) {
+            Some(pid) => Tree::of(pid).map_err(TerminalError::NotSeenToTheEnd)?,
+            None => Tree::default(),
         };
-        if !terminal.has_ended() {
+        Ok(below.to_text())
+    }
+
+    /// Ends a session as [`Self::end`] does, with what was noted of it before, also by a process that is gone. What it
+    /// ends beside that descends from what was noted: it takes no look of its own at the program.
+    pub fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError> {
+        let below = Tree::from_text(noted).map_err(TerminalError::NotSeenToTheEnd)?;
+        self.left().entry(session.clone()).or_default().add(below);
+        self.end_with(session, |_| {
+            let mut below = self.left().get(session).cloned().unwrap_or_default();
+            below.follow()?;
+            Ok(below)
+        })
+    }
+
+    /// Ends a session with all that runs below its program, and forgets its terminal. Ending one that is not there is
+    /// fine, so this can be repeated.
+    ///
+    /// The core ends the program alone, and an engine starts commands that no signal to it reaches. What has let go of
+    /// its parent and of its session before this looks is not found, and goes on. So does whoever calls this from below.
+    pub fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
+        self.end_with(session, Tree::of)
+    }
+
+    fn end_with(
+        &self,
+        session: &SessionId,
+        // Asked right before the program is ended.
+        look: impl Fn(libc::pid_t) -> Result<Tree, String>,
+    ) -> Result<(), TerminalError> {
+        let mut line = self.connect()?;
+        let terminal = self.find(&mut line, session)?;
+        if let Some(terminal) = &terminal
+            && !terminal.has_ended()
+        {
+            if let Some(pid) = terminal.pid {
+                let below = look(pid).map_err(TerminalError::NotSeenToTheEnd)?;
+                self.left().entry(session.clone()).or_default().add(below);
+            }
             let asked = json!({ "terminal": terminal.address });
             match line.ask("terminal.kill", asked, self.limits.ending) {
-                Ok(answer) => terminal = Terminal::read(answer)?,
-                Err(failure) if failure.is("not_found") => return Ok(()),
+                Ok(answer) if Terminal::read(answer.clone())?.has_ended() => {}
+                Ok(_) => return Err(TerminalError::Refused("the program is still there".into())),
+                // Somebody else ended it meanwhile.
+                Err(failure) if failure.is("not_found") => {}
                 Err(failure) => return Err(failure.into()),
             }
-            if !terminal.has_ended() {
-                return Err(TerminalError::Refused("the program is still there".into()));
-            }
         }
+        self.see_off(session)?;
+        let Some(terminal) = terminal else {
+            return Ok(());
+        };
         let asked = json!({ "terminal": terminal.address });
         match line.ask("terminal.rm", asked, self.limits.answer) {
             Err(failure) if !failure.is("not_found") => Err(failure.into()),
             _ => Ok(()),
         }
+    }
+
+    /// Comes back once nothing is left of what was noted of a session, also by somebody else or at an earlier try.
+    fn see_off(&self, session: &SessionId) -> Result<(), TerminalError> {
+        let noted = self.left().get(session).cloned();
+        let Some(mut below) = noted else {
+            return Ok(());
+        };
+        let gone = below.end(self.limits.leaving);
+        gone.map_err(TerminalError::NotSeenToTheEnd)?;
+        self.left().remove(session);
+        Ok(())
+    }
+
+    fn left(&self) -> MutexGuard<'_, BTreeMap<SessionId, Tree>> {
+        self.left.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Where the core listens.

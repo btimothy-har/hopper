@@ -2,7 +2,7 @@
 //! nothing is blocked.
 //!
 //! They are files, in the form of the engine that had them first. Each engine's recipe says how its engine learns of
-//! them. One with a `question` needs a judge, a small model that answers it. docs/engines.md has more.
+//! them. One with a `question` needs a judge, a small model that answers it. references/engines.md has more.
 
 use crate::File;
 

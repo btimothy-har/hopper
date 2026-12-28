@@ -1,13 +1,12 @@
 // Hopper's side of an omp session. omp loads this file as it is, so it imports nothing but Node's own modules.
 //
 // It only passes things along: posts into turns, answers and tool calls out. What it has to remember outlives it in the
-// conversation or in the server. docs/engines.md describes the requests, and crates/engine their shapes.
+// conversation or in the server. references/engines.md describes the requests, and crates/engine their shapes.
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync, writeSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { writeSync } from "node:fs";
+import { join } from "node:path";
 
 // ---- What the server says and hears ----
 
@@ -18,16 +17,9 @@ interface Tool {
   for_subagents: boolean;
 }
 
-interface Guard {
-  kind: "writes_only_in";
-  folders: string[];
-  reason: string;
-}
-
 interface Brief {
-  rules: string;
+  rules: string | null;
   tools: Tool[];
-  guards: Guard[];
   state: string | null;
 }
 
@@ -74,7 +66,7 @@ interface Events {
   agent_start: object;
   message_start: { message: Message };
   agent_end: { messages: Message[]; willContinue?: boolean; awaitingAsyncWork?: boolean };
-  tool_call: { toolName: string; input: Record<string, unknown> };
+  tool_call: object;
   tool_approval_requested: { approvalId: string; answerable: boolean };
 }
 
@@ -179,7 +171,7 @@ function tell<T>(path: string, body: object): Promise<T | undefined> {
 
 /**
  * omp cannot start a turn, for example with no model or no sign-in, and would sit there as if it had nothing to do. Its
- * state says so instead, in the way that the host reads (docs/headless-proof.md). omp stays, since a person at the
+ * state says so instead, in the way that the host reads (references/omp-settings.md). omp stays, since a person at the
  * terminal can put it right there. Waits until `isRight`.
  */
 async function waitStuck(error: unknown, ctx: Context, isRight: () => boolean): Promise<void> {
@@ -237,16 +229,6 @@ const textOf = (message: Message | undefined): string => {
     .join("\n");
 };
 
-/** Where a path really leads, although its last parts may not exist yet. */
-function realPath(path: string): string {
-  if (existsSync(path)) return realpathSync(path);
-  const parent = dirname(path);
-  return parent === path ? path : join(realPath(parent), basename(path));
-}
-
-const isInside = (path: string, folder: string): boolean =>
-  path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
-
 /** Whether this is a subagent in a copy of its own. */
 const isIsolated = (ctx: Context): boolean => ctx.agent.kind === "sub" && ctx.cwd !== known.folder;
 
@@ -270,27 +252,6 @@ async function lendSettings(copy: string): Promise<void> {
   } catch {
     // Outside git there is nothing to lend.
   }
-}
-
-/** Says why a call may not run, or nothing. */
-function refusal(tool: string, input: Record<string, unknown>, ctx: Context): string | undefined {
-  if (tool !== "write" && tool !== "edit") return undefined;
-  const paths = [input.path, ...(Array.isArray(input.paths) ? input.paths : [])].filter(
-    (path): path is string => typeof path === "string",
-  );
-  // A subagent may write in a copy of its own. Without one it works in the main session's folder, by the same rules.
-  const own = isIsolated(ctx) ? [ctx.cwd] : [];
-  for (const guard of known.brief?.guards ?? []) {
-    const folders = [...guard.folders, ...own].map((folder) => realPath(resolve(folder)));
-    for (const path of paths) {
-      // omp's own addresses, such as `local://notes.md`, are no files of anybody's.
-      if (/^[a-z][a-z0-9+.-]+:\/\//i.test(path)) continue;
-      const home = path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
-      const real = realPath(isAbsolute(home) ? resolve(home) : resolve(ctx.cwd, home));
-      if (!folders.some((folder) => isInside(real, folder))) return guard.reason;
-    }
-  }
-  return undefined;
 }
 
 export default function hopper(omp: Omp): void {
@@ -407,8 +368,9 @@ export default function hopper(omp: Omp): void {
   omp.on("session_branch", (_event, ctx) => open(ctx));
 
   omp.on("before_agent_start", (event, ctx) => {
-    if (ctx.agent.kind !== "main" || !known.brief) return undefined;
-    return { systemPrompt: [...event.systemPrompt, known.brief.rules] };
+    const rules = known.brief?.rules;
+    if (ctx.agent.kind !== "main" || !rules) return undefined;
+    return { systemPrompt: [...event.systemPrompt, rules] };
   });
 
   omp.on("agent_start", (_event, ctx) => {
@@ -488,14 +450,12 @@ export default function hopper(omp: Omp): void {
   });
 
   let lent: Promise<void> | undefined;
-  omp.on("tool_call", async (event, ctx) => {
+  omp.on("tool_call", async (_event, ctx) => {
     // Nothing else tells of a subagent's start.
     if (isIsolated(ctx)) {
       lent ??= lendSettings(ctx.cwd);
       await lent;
     }
-    const reason = refusal(event.toolName, event.input, ctx);
-    return reason === undefined ? undefined : { block: true, reason };
   });
 
   // Nobody is there to answer. What the person forbade is refused before this, and what is left they only wanted to see.

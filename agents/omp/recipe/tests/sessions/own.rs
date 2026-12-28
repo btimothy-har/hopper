@@ -2,9 +2,9 @@
 
 use crate::support;
 use crate::support::model::{Model, words};
-use hopper_engine::wire::{Ending, Guard};
+use hopper_engine::wire::Ending;
 use hopper_engine::{EntryKind, ModelChoice, Models, Once, Position, Role};
-use hopper_fake_engine::contract::{Rig, Run};
+use hopper_fake_engine::contract::{self, Rig, Run};
 use hopper_fake_engine::real::{git, play, returned};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
@@ -42,7 +42,10 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
         .filter(|message| message["role"] == "system")
         .map(words)
         .collect();
-    assert!(system.contains(RULES));
+    let own = system.find("You are the Foreman of this worksite");
+    // In the place of omp's own prompt, with the skills it can read and the server's rules after it.
+    assert_eq!(own, Some(0), "{system}");
+    assert!(system.contains("\n- merging: ") && system.contains(RULES));
     let probe = "What is 17 times 23?";
     let others: Vec<_> = model
         .requests()
@@ -52,6 +55,77 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
         .filter(|request| !request["messages"].to_string().contains(probe))
         .collect();
     assert_eq!(others, Vec::<Value>::new());
+}
+
+/// How often each request that offers tools has the line about temporary files in its system prompt.
+fn told_of_temporary_files(model: &Model) -> Vec<usize> {
+    let rule = include_str!("../../temporary-files.md");
+    let line = rule.lines().last().expect("the line");
+    turns(model)
+        .iter()
+        .map(|turn| {
+            let messages = turn["messages"].as_array().expect("messages");
+            let system = messages.iter().filter(|m| m["role"] == "system");
+            let system: String = system.map(words).collect();
+            system.matches(line).count()
+        })
+        .collect()
+}
+
+#[test]
+fn every_role_is_told_once_where_temporary_files_go() {
+    for role in [Role::Foreman, Role::Operator] {
+        let Some((mut rig, model)) = support::set_up("") else {
+            return;
+        };
+        rig.role = role;
+        let (_run, end, _) = play(rig, &Script::say("Done."));
+        assert_eq!(end.how, Ending::Finished);
+        assert_eq!(told_of_temporary_files(&model), [1], "{role:?}");
+    }
+}
+
+/// A Checker is a question with a folder. A question without one has no tool to make a file with.
+#[test]
+fn a_question_is_told_where_temporary_files_go_only_when_it_has_a_folder() {
+    for (has_folder, told) in [(true, 1), (false, 0)] {
+        let Some((rig, model)) = support::set_up("") else {
+            return;
+        };
+        let asked = rig.engine.run_once(&Once {
+            prompt: Script::say("{}").words(),
+            schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            cwd: has_folder.then(|| rig.folder.join("work")),
+            limit: rig.patience,
+            models: Models::default(),
+        });
+        assert_eq!(asked.answer, Ok(json!({})));
+        assert_eq!(told_of_temporary_files(&model), [told]);
+    }
+}
+
+#[test]
+fn a_role_without_rules_adds_nothing_to_the_system_prompt() {
+    let Some((rig, model)) = support::set_up("") else {
+        return;
+    };
+    let server = StandIn::start();
+    server.has_no_rules();
+    let mut run = rig.run(server, None);
+    let post = run.server.post(&Script::say("Done.").words());
+    assert_eq!(run.end_of(&post).how, Ending::Finished);
+    let turns = turns(&model);
+    let messages = turns[0]["messages"].as_array().expect("messages");
+    let system = messages
+        .iter()
+        .filter(|message| message["role"] == "system");
+    let system: Vec<String> = system.map(words).collect();
+    assert!(!system.is_empty() && !system.concat().contains(RULES));
+    assert!(
+        system
+            .iter()
+            .all(|part| part != "null" && !part.trim().is_empty())
+    );
 }
 
 #[test]
@@ -80,7 +154,8 @@ fn an_agent_whose_conversation_omp_shortens_by_itself_asks_nothing_before_it_kno
         let last = turn["messages"].as_array().and_then(|all| all.last());
         last.is_some_and(|last| words(last).contains("Write a handoff document"))
     };
-    let sizes: Vec<(usize, bool)> = turns
+    // How the conversation begins, after the system prompt. That is new once it was shortened.
+    let beginnings: Vec<(String, bool)> = turns
         .iter()
         .filter(|turn| !is_for_a_summary(turn))
         .map(|turn| {
@@ -88,14 +163,14 @@ fn an_agent_whose_conversation_omp_shortens_by_itself_asks_nothing_before_it_kno
             let told = messages
                 .iter()
                 .any(|message| words(message).contains("You hold ticket 7."));
-            (messages.len(), told)
+            (words(&messages[1]), told)
         })
         .collect();
-    let shortened = sizes.windows(2).position(|two| two[1].0 < two[0].0);
+    let shortened = beginnings.windows(2).position(|two| two[1].0 != two[0].0);
     let shortened = shortened.expect("nothing was shortened") + 1;
     assert!(
-        sizes[shortened..].iter().all(|(_, told)| *told),
-        "{sizes:?}"
+        beginnings[shortened..].iter().all(|(_, told)| *told),
+        "{beginnings:?}"
     );
     let heard = run.server.heard();
     let ends = heard.iter().filter(|h| matches!(h, Heard::TurnEnded(_)));
@@ -224,7 +299,7 @@ fn an_agent_works_in_the_home_folder_when_its_worksite_is_there() {
         .iter()
         .map(|(name, value)| (text(name), text(value)));
     let program = support::program().expect("omp").display().to_string();
-    rig.engine = Box::new(hopper_recipe::Recipe::new(program, env.collect()));
+    rig.engine = Box::new(hopper_omp::Recipe::new(program, env.collect()));
 
     let asked = rig.engine.run_once(&Once {
         prompt: Script::then_say([shell("touch asked")], "{}").words(),
@@ -354,7 +429,13 @@ fn a_subagent_writes(
     let before = git(&["status", "--porcelain"]);
 
     let look = shell("echo \"at=[$(pwd -P)] file=[$(cat probe.txt)]\"");
-    let worker = Script::then_say([Step::Write("probe.txt".into()), look], "Done.");
+    let outside = rig.folder.join("outside.txt");
+    let steps = [
+        Step::Write("probe.txt".into()),
+        Step::Write(outside.clone()),
+        look,
+    ];
+    let worker = Script::then_say(steps, "Done.");
     let mut task = json!({
         "agent": "task",
         "name": "Work",
@@ -365,13 +446,6 @@ fn a_subagent_writes(
         task["isolated"] = json!(true);
     }
     let server = StandIn::start();
-    server.guard(Guard::WritesOnlyIn {
-        folders: match role {
-            Role::Foreman => vec![],
-            Role::Operator => vec![work.clone()],
-        },
-        reason: "File a ticket instead.".to_owned(),
-    });
     let mut run = rig.run(server, None);
     let spawn = Step::Call {
         tool: "task".to_owned(),
@@ -387,6 +461,7 @@ fn a_subagent_writes(
     assert!(read.contains("at=[/"), "no subagent ran: {read}");
     let at_home = read.contains(&format!("at=[{}]", work.display()));
     assert_eq!(at_home, !isolated, "{read}");
+    assert!(outside.exists(), "{read}");
     // Nobody takes a folder that was left out for one that was deleted.
     let after = git(&["status", "--porcelain"]);
     let changed: Vec<_> = after.lines().filter(|l| !before.contains(l)).collect();
@@ -404,12 +479,12 @@ fn what_a_foremans_subagent_changes_stays_in_its_own_copy() {
 }
 
 #[test]
-fn a_foremans_subagent_without_a_copy_changes_nothing() {
+fn a_foremans_subagent_without_a_copy_writes_into_its_folder() {
     let Some((written, read)) = a_subagent_writes(Role::Foreman, false, false) else {
         return;
     };
-    assert!(read.contains("File a ticket instead."), "{read}");
-    assert!(!written);
+    assert!(read.contains("file=[written]"), "{read}");
+    assert!(written);
 }
 
 #[test]
@@ -475,18 +550,10 @@ fn a_foremans_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() {
 
     let publish = "git checkout -q -b small && git add -A && git commit -q -m Small && \
         git push -q origin small";
-    let steps = [
-        Step::Write(main.join("theirs.txt")),
-        Step::Write("probe.txt".into()),
-        shell(publish),
-    ];
+    let steps = [Step::Write("probe.txt".into()), shell(publish)];
     let worker = Script::then_say(steps, "Done.");
     rig.role = Role::Foreman;
     let server = StandIn::start();
-    server.guard(Guard::WritesOnlyIn {
-        folders: vec![],
-        reason: "File a ticket instead.".to_owned(),
-    });
     let mut run = rig.run(server, None);
     let task = json!({
         "agent": "task",
@@ -505,7 +572,6 @@ fn a_foremans_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() {
     run.end_of(&post);
 
     let read = json!(model.requests()).to_string();
-    assert!(!main.join("theirs.txt").exists(), "the guard holds there");
     let branches = git(&origin, &["branch", "--list"]);
     assert!(branches.contains("small"), "{branches} {read}");
     let files = git(&origin, &["ls-tree", "--name-only", "small"]);
@@ -664,7 +730,13 @@ fn skills_of_the_person(rig: &Rig) {
         std::fs::write(path, text).expect("a file");
     };
     let skill = |name: &str, about: &str| format!("---\nname: {name}\ndescription: {about}\n---\n");
-    for name in ["writing-tests", "pull-request", "browser-checks", "stripes"] {
+    for name in [
+        "writing-tests",
+        "pull-request",
+        "browser-checks",
+        "merging",
+        "stripes",
+    ] {
         let path = plugin.join("skills").join(name).join("SKILL.md");
         write(path, &skill(name, "from-a-plugin"));
     }
@@ -693,6 +765,31 @@ fn skills_of_the_person(rig: &Rig) {
 }
 
 #[test]
+fn only_a_foreman_has_the_skill_for_merging() {
+    for (role, merging) in [(Role::Foreman, 1), (Role::Operator, 0)] {
+        let Some((mut rig, model)) = support::set_up("") else {
+            return;
+        };
+        rig.role = role;
+        play(rig, &Script::say("Done."));
+        let turns = turns(&model);
+        let messages = turns[0]["messages"].as_array().expect("messages");
+        let system = messages.iter().filter(|m| m["role"] == "system");
+        let system: String = system.map(words).collect();
+        let offered = |name: &str| system.matches(&format!("- {name}: Use ")).count();
+        assert_eq!(offered("merging"), merging, "{role:?}: {system}");
+        for name in [
+            "writing-tests",
+            "pull-request",
+            "publishing",
+            "browser-checks",
+        ] {
+            assert_eq!(offered(name), 1, "{role:?}, {name}: {system}");
+        }
+    }
+}
+
+#[test]
 fn an_agent_has_one_skill_of_each_name() {
     let Some((rig, model)) = support::set_up("") else {
         return;
@@ -709,20 +806,17 @@ fn an_agent_has_one_skill_of_each_name() {
     let (_run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
     let turns = turns(&model);
     let prompt = words(&turns[0]["messages"][0]);
-    let (_, skills) = prompt.split_once("<skills>").expect("skills");
-    let (skills, _) = skills.split_once("</skills>").expect("skills");
+    let (_, skills) = prompt.split_once("\n# Skills\n").expect("skills");
+    let (skills, _) = skills.split_once("\n# ").expect("what follows");
     let offered = |name: &str| -> Vec<&str> {
         let lines = skills.lines().filter_map(|line| line.strip_prefix("- "));
         let named = lines.filter_map(|line| line.split_once(": "));
         let same = named.filter(|(one, _)| one.rsplit('/').next() == Some(name));
         same.map(|(_, about)| about).collect()
     };
-    for ours in ["writing-tests", "browser-checks"] {
+    for ours in ["writing-tests", "browser-checks", "merging"] {
         let found = offered(ours);
-        assert!(
-            found.len() == 1 && found[0].starts_with("Use when"),
-            "{skills}"
-        );
+        assert!(found.len() == 1 && found[0].starts_with("Use "), "{skills}");
     }
     assert_eq!(offered("pull-request"), ["the-persons-own"], "{skills}");
     // The plugin is there, and its other skill stays.
@@ -785,4 +879,64 @@ fn the_devils_advocate_only_reads_and_works_with_what_is_set_for_subagents() {
             assert!(tools.contains("read"), "{tools:?}");
         }
     }
+}
+
+#[test]
+fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
+    let Some((rig, _model)) = support::set_up("") else {
+        return;
+    };
+    hopper_fake_engine::contract::a_question_says_what_was_done_for_it(&rig, shell);
+}
+
+#[test]
+fn an_operator_works_before_the_server_has_answered_and_gets_its_rules_late() {
+    let Some((mut rig, model)) = support::set_up("") else {
+        return;
+    };
+    rig.role = Role::Operator;
+    let its = rig.folder.join("sub.txt").display().to_string();
+    let subagent = Step::Delegate {
+        tool: "write".to_owned(),
+        arguments: json!({"path": its, "content": "written"}),
+    };
+    let has_asked = || !turns(&model).is_empty();
+    let (_run, wrote) =
+        contract::writes_while_the_server_is_away(rig, has_asked, subagent, "sub.txt");
+    assert_eq!(wrote, [true; 3], "inside, outside, by a subagent");
+    let last = turns(&model).pop().expect("a turn").to_string();
+    assert!(last.contains(RULES), "{last}");
+}
+
+/// omp offers these in the shell, and runs them when they are called by name too.
+#[test]
+fn an_operator_rewrites_and_renames_files_in_its_copy() {
+    let Some((mut rig, _model)) = support::set_up("") else {
+        return;
+    };
+    rig.role = Role::Operator;
+    let work = rig.folder.join("work");
+    for name in ["a.ts", "b.ts"] {
+        std::fs::write(work.join(name), "foo(1);\n").expect("a file");
+    }
+    let call = |tool: &str, arguments| Step::Call {
+        tool: tool.to_owned(),
+        arguments,
+    };
+    let rewrite = json!({"ops": [{"pat": "foo($A)", "out": "bar($A)"}], "paths": ["a.ts"]});
+    let rename = json!({"action": "rename_file", "file": "b.ts", "new_name": "c.ts"});
+    let steps = [
+        call("ast_edit", rewrite),
+        shell("resolve because"),
+        call("lsp", rename),
+    ];
+    let (_run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
+    let results = returned(&entries);
+    let holds = |name: &str| std::fs::read_to_string(work.join(name)).ok();
+    assert_eq!(holds("a.ts").as_deref(), Some("bar(1);\n"), "{results:#?}");
+    assert_eq!(
+        (holds("b.ts"), holds("c.ts").as_deref()),
+        (None, Some("foo(1);\n")),
+        "{results:#?}"
+    );
 }

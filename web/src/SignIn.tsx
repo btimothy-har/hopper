@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
-import { checkSignIn } from "./data";
+import { checkSignIn, signInWith } from "./data";
+import { Failure, Field, useSending } from "./ui/Dialog";
 import { useTitle } from "./ui/title";
 
 /** Whether the page was opened by a sign-in link that did not work. Read once, then taken out of the address. */
@@ -9,6 +10,34 @@ function takeFailedLink(): boolean {
   url.searchParams.delete("sign-in");
   history.replaceState(history.state, "", url);
   return true;
+}
+
+function CodeForm() {
+  const [code, setCode] = useState("");
+  const { sending, failure, send } = useSending(() => signInWith(code));
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+    >
+      <Field label="Code">
+        <input
+          class="code-field"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          required
+          value={code}
+          onInput={(event) => setCode(event.currentTarget.value)}
+        />
+      </Field>
+      <Failure message={failure} />
+      <button type="submit" class="button strong" disabled={sending}>
+        Sign in
+      </button>
+    </form>
+  );
 }
 
 export function SignInPage() {
@@ -43,12 +72,15 @@ export function SignInPage() {
         </p>
       )}
       <p>
-        On the machine that Hopper runs on, <code>hopper web</code> signs a browser in. For a phone
-        or another computer, <code>hopper link</code> with the address of this page prints a link to
-        open here. A link works once, for ten minutes.
+        On the machine that Hopper runs on, run <code>hopper code</code> and type the six digits
+        here. A code works once, for five minutes.
       </p>
+      <CodeForm />
+      <h2>With a link instead</h2>
       <p>
-        The address of this page is <code>{location.origin}</code>.
+        <code>hopper web</code> signs in a browser on that machine.{" "}
+        <code>hopper link {location.origin}</code> prints a link to open in this browser. A link
+        works once, for ten minutes.
       </p>
       <button type="button" class="button" onClick={() => void check()}>
         I have opened the link

@@ -3,17 +3,17 @@
 use super::Running;
 use crate::App;
 use crate::answer::ApiError;
+use hopper_domain::blueprints::{Reason, Stage};
 use hopper_domain::fleet::{JobLevel, Status};
-use hopper_domain::plans::{ItemState, Reason, Stage};
 use hopper_domain::recap::{self, Section};
 use hopper_domain::tickets::TicketState;
 use hopper_domain::{AgentId, Caller, FloorId, WorksiteKey, deliveries, summaries};
 use hopper_engine::{Role, tools as offered};
-use hopper_protocol::{Agent, JobRef, Person, Plan, Ticket};
+use hopper_protocol::{Agent, Blueprint, JobRef, Person, Ticket};
 use hopper_store::{EntrySearch, Store, StoreError, TicketFilter};
 
-const BEFORE: &str = "Your conversation was shortened, or goes on in a new session. This is how things stand now, by \
-                      Hopper's records. Where you remember it differently, this is right.";
+const BEFORE: &str =
+    "This is how things stand now. Where you remember it differently, this is right.";
 const AFTER_FOREMAN: &str = "What the person settled is in the tickets and the notes. Read a ticket again before you act on it.";
 const AFTER_OPERATOR: &str = "Read your ticket and its posts again before you go on.";
 
@@ -44,7 +44,7 @@ pub(super) fn of(app: &App, running: &Running) -> Result<Option<String>, ApiErro
     Ok((!both.is_empty()).then(|| both.join("\n\n")))
 }
 
-const IN_CHANNELS: &str = "What the person and the Foremen of this worksite said in its channels, as a model summed it up. The newest \
+const IN_CHANNELS: &str = "What the person and the Foremen of this worksite said in its channels, summed up. The newest \
      posts are not in it: read_posts shows them, and opens any other by its number.";
 
 /// The summaries of the channels, for a foreman. An operator talks in tickets.
@@ -88,20 +88,20 @@ fn foreman(
     tickets.sort_by_key(|ticket| {
         std::cmp::Reverse(TicketState::ALL.iter().position(|s| *s == ticket.state))
     });
-    let plans = store.plans(Some(worksite), None, false)?;
+    let blueprints = store.blueprints(Some(worksite), None, false)?;
     let jobs = app.crew.jobs(worksite)?;
     let jobs = jobs
         .iter()
-        .filter_map(|(agent, status)| job(agent, *status, &tickets, &plans));
+        .filter_map(|(agent, status)| job(agent, *status, &tickets, &blueprints));
 
-    let held = plans.iter().rev().filter_map(|plan| {
-        let Stage::Held { because, .. } = &plan.plan.stage else {
+    let held = blueprints.iter().rev().filter_map(|blueprint| {
+        let Stage::Held { because, .. } = &blueprint.blueprint.stage else {
             return None;
         };
-        let whose = name(&plan.operator).unwrap_or_default();
+        let whose = name(&blueprint.operator).unwrap_or_default();
         Some(format!(
             "{whose}, {}: {}",
-            step(plan),
+            step(blueprint),
             held_because(because)
         ))
     });
@@ -129,7 +129,7 @@ fn foreman(
                 rules.entries.iter().map(note).collect(),
             )
         },
-        section("Held plans", "read_plan", held.collect()),
+        section("Held blueprints", "read_blueprint", held.collect()),
         section("Jobs", "list_jobs", jobs.collect()),
         section(
             "Tickets that are not closed",
@@ -187,27 +187,30 @@ fn operator(
         ))
     });
 
-    let mut plan = Vec::new();
-    for filed in store.plans(None, Some(agent), false)? {
-        let stage = match &filed.plan.stage {
+    let mut blueprint = Vec::new();
+    for filed in store.blueprints(None, Some(agent), false)? {
+        let stage = match &filed.blueprint.stage {
             Stage::Held { because, .. } => held_because(because),
             stage => stands(stage).to_owned(),
         };
-        plan.push(format!("{}: {stage}", step(&filed)));
-        plan.push(format!("its goals: {}", filed.plan.goals.join("; ")));
-        let open = filed.plan.open_step().map(|open| &filed.plan.steps[open]);
+        blueprint.push(format!("{}: {stage}", step(&filed)));
+        blueprint.push(format!("its goals: {}", filed.blueprint.goals.join("; ")));
+        let open = filed
+            .blueprint
+            .open_step()
+            .map(|open| &filed.blueprint.steps[open]);
         let items = open.into_iter().flat_map(|open| &open.items);
-        let items = items.filter(|item| matches!(item.state, ItemState::Open));
-        plan.extend(items.map(|item| {
+        let items = items.filter(|item| item.must_be_fixed());
+        blueprint.extend(items.map(|item| {
             let seen = item.evidence.as_ref().map(|evidence| evidence.seen);
             let seen = seen.map_or(String::new(), |seen| format!(" ({seen})"));
-            format!("{}{seen} is not answered: {}", item.id, item.text)
+            format!("{}{seen} is not answered: {}", item.id, item.finding())
         }));
     }
 
     Ok(vec![
         section("Your tickets", "read_ticket", own.collect()),
-        section("Your plan", "read_plan", plan),
+        section("Your blueprint", "read_blueprint", blueprint),
     ])
 }
 
@@ -252,7 +255,12 @@ fn links(ticket: &Ticket) -> String {
     }
 }
 
-fn job(agent: &Agent, status: Status, tickets: &[Ticket], plans: &[Plan]) -> Option<String> {
+fn job(
+    agent: &Agent,
+    status: Status,
+    tickets: &[Ticket],
+    blueprints: &[Blueprint],
+) -> Option<String> {
     let name = name(&agent.person)?;
     let status = status.as_str();
     let of = |which: &dyn Fn(&Ticket) -> bool| {
@@ -272,24 +280,28 @@ fn job(agent: &Agent, status: Status, tickets: &[Ticket], plans: &[Plan]) -> Opt
         "" => String::new(),
         assigned => format!(", was assigned {assigned}"),
     };
-    let plan = plans.iter().find(|plan| plan.operator == agent.person);
-    let plan = plan.map_or(String::new(), |plan| {
-        format!("; its plan is {}", stands(&plan.plan.stage))
+    let blueprint = blueprints
+        .iter()
+        .find(|blueprint| blueprint.operator == agent.person);
+    let blueprint = blueprint.map_or(String::new(), |blueprint| {
+        format!("; its blueprint is {}", stands(&blueprint.blueprint.stage))
     });
     let level = match agent.level {
         None | Some(JobLevel::Default) => String::new(),
         Some(level) => format!(", level {level}"),
     };
-    Some(format!("{name}: {status}{level}, {holds}{assigned}{plan}"))
+    Some(format!(
+        "{name}: {status}{level}, {holds}{assigned}{blueprint}"
+    ))
 }
 
-fn step(plan: &Plan) -> String {
-    let steps = plan.plan.steps.len();
-    match plan.plan.open_step() {
+fn step(blueprint: &Blueprint) -> String {
+    let steps = blueprint.blueprint.steps.len();
+    match blueprint.blueprint.open_step() {
         Some(open) => format!(
             "step {} of {steps} ({})",
             open + 1,
-            plan.plan.steps[open].goal
+            blueprint.blueprint.steps[open].goal
         ),
         None => format!("the end of its {steps} steps"),
     }
@@ -308,12 +320,15 @@ fn stands(stage: &Stage) -> &'static str {
 fn held_because(reason: &Reason) -> String {
     match reason {
         Reason::Declined => {
-            "held, because its operator declined what the checker wants fixed".into()
+            "held, because its Operator declined what the Checker wants fixed".into()
         }
         Reason::NotSettled => {
-            "held, because the checker still finds something after several looks".into()
+            "held, because the Checker still finds something after several looks".into()
         }
         Reason::CheckFailed { why } => format!("held, because the check gave no result: {why}"),
-        Reason::ChangeAsked { .. } => "held, because its operator wants to change the plan".into(),
+        Reason::NotChecked { .. } => "held, because the Checker could not check all of it".into(),
+        Reason::ChangeAsked { .. } => {
+            "held, because its Operator wants to change the blueprint".into()
+        }
     }
 }

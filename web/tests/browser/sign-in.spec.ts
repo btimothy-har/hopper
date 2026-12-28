@@ -13,6 +13,39 @@ test.describe("a browser that is not signed in", () => {
     await expect(page.getByRole("heading", heading)).toHaveText("Board");
   });
 
+  test("types a code, hears that a wrong one does not work, and gets in with the right one", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByText("run hopper code")).toBeVisible();
+    const field = page.getByLabel("Code");
+    await expect(field).toHaveAttribute("inputmode", "numeric");
+    await field.pressSequentially("543210");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("alert")).toContainText("wrong, used or too old");
+    const wide = await page.evaluate(
+      () =>
+        [...document.querySelectorAll("main, main *")].filter(
+          (part) => part.getBoundingClientRect().right > window.innerWidth,
+        ).length,
+    );
+    expect(wide, "parts that reach past the screen").toBe(0);
+    await field.fill("");
+    await field.pressSequentially("012345");
+    await field.press("Enter");
+    await expect(page.getByRole("heading", heading)).toHaveText("Board");
+  });
+
+  test("pastes a code with a space in it", async ({ page }) => {
+    await page.goto("/");
+    await page.getByLabel("Code").evaluate((field: HTMLInputElement) => {
+      field.focus();
+      document.execCommand("insertText", false, " 012 345 ");
+    });
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", heading)).toHaveText("Board");
+  });
+
   test("hears that a link did not work, once", async ({ page }) => {
     await page.goto("/sign-in?t=used");
     await expect(page.getByRole("alert")).toContainText("used already or is too old");

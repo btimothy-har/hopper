@@ -5,32 +5,32 @@
 }
 
 .state {
-  padding: 0 0.4375rem;
+  padding: 0 calc(0.4375rem * var(--room));
   border-radius: 1rem;
   background: var(--tint, var(--hover));
   color: var(--text);
-  font-size: 0.75rem;
+  font-size: var(--text-small);
   font-weight: 600;
-  line-height: 1.25rem;
+  line-height: calc(1.25rem * var(--text-scale));
 }
 
 /* A tag with a dot. A state is filled, and both use the same colours. */
 .label {
   display: inline-flex;
   align-items: center;
-  gap: 0.3125rem;
-  padding: 0 0.375rem;
+  gap: calc(0.3125rem * var(--room));
+  padding: 0 calc(0.375rem * var(--room));
   border: 1px solid var(--border);
   border-radius: 0.25rem;
   color: var(--text);
-  font-size: 0.75rem;
-  line-height: 1.125rem;
+  font-size: var(--text-small);
+  line-height: calc(1.125rem * var(--text-scale));
 }
 
 .label::before {
   flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
+  width: calc(0.5rem * var(--text-scale));
+  height: calc(0.5rem * var(--text-scale));
   border-radius: 50%;
   background: var(--dot, var(--control));
   content: "";
@@ -80,20 +80,20 @@
 }
 
 .children {
-  margin-top: 0.75rem;
+  margin-top: calc(0.75rem * var(--room));
 }
 
 .children ul {
-  margin: 0.375rem 0;
+  margin: calc(0.375rem * var(--room)) 0;
 }
 
 .ticket-main > .markdown {
-  padding: 1rem 1.25rem;
+  padding: calc(1rem * var(--room)) calc(1.25rem * var(--room));
   border-bottom: 1px solid var(--border);
 }
 
 .ticket-facts {
-  padding: 1rem 1.25rem;
+  padding: calc(1rem * var(--room)) calc(1.25rem * var(--room));
   border-bottom: 1px solid var(--border);
 }
 
@@ -101,12 +101,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.5rem;
-  margin: 0 0 0.75rem;
+  gap: calc(0.25rem * var(--room)) calc(0.5rem * var(--room));
+  margin: 0 0 calc(0.75rem * var(--room));
 }
 
 .ticket-more {
-  margin-top: 0.75rem;
+  margin-top: calc(0.75rem * var(--room));
 }
 
 .ticket-more summary {
@@ -115,22 +115,63 @@
 }
 
 .ticket-more dl {
-  margin: 0.5rem 0 0;
+  margin: calc(0.5rem * var(--room)) 0 0;
   overflow-wrap: anywhere;
 }
 
 .ticket-more dt {
-  margin-top: 0.5rem;
+  margin-top: calc(0.5rem * var(--room));
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-detail);
 }
 
 .ticket-more dd {
   margin: 0;
 }
 
+/* On a page of its own: a column in the middle, under its title. */
+.ticket-alone {
+  height: 100%;
+}
+
+.ticket-alone .page-head {
+  padding-inline: max(
+    calc(1.25rem * var(--room)),
+    calc((100% - var(--reading-width)) / 2 + 1.25rem * var(--room))
+  );
+}
+
+/* All of a long title is there to read. */
+.ticket-alone .page-head h1 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ticket-alone .page-body > * {
+  max-width: var(--reading-width);
+  margin-inline: auto;
+}
+
+/* A phone's arrow, which this page has on a wide screen too: nothing else on it leads back. */
+@media (min-width: 48rem) {
+  .ticket-alone .page-back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: calc(2rem * var(--text-scale));
+    height: calc(2rem * var(--text-scale));
+    margin-left: calc(-0.5rem * var(--room));
+    border-radius: 0.375rem;
+    color: var(--text);
+  }
+
+  .ticket-alone .page-back:hover {
+    background: var(--hover);
+  }
+}
+
 @media (max-width: 47.99rem) {
   .ticket-more summary {
-    min-height: 2.75rem;
+    min-height: calc(2.75rem * var(--control-room));
   }
 }

@@ -5,14 +5,14 @@ mod common;
 
 use common::*;
 use hopper_domain::Caller::Human;
+use hopper_domain::blueprints::{Outcome, Stage, StepKind};
 use hopper_domain::deliveries::Ending;
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::fleet::Trouble;
-use hopper_domain::plans::{Outcome, Stage, StepKind};
-use hopper_domain::tickets::CloseReason;
+use hopper_domain::tickets::{CloseReason, HandIn};
 use hopper_domain::{AgentId, FloorId, JobId, SessionId};
 use hopper_protocol::*;
-use hopper_store::{Ended, NewToken, Store, StoreError, WriteEntry};
+use hopper_store::{Ended, NewToken, Store, StoreError, Told, WriteEntry};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
@@ -87,10 +87,13 @@ const WRITES: &[Work] = &[
         let to = AssignTicket {
             job_id: JobId::mint(1),
             text: Some("please".into()),
+            rules: vec![],
+            limits: vec![],
+            blueprint: None,
             seen_holder: None,
             key: None,
         };
-        s.assign_ticket(&Human, &repo(), number(2), &to, 50)
+        s.assign_ticket(&Human, &repo(), number(2), &to, HandIn::Commit, 50)
             .map(drop)
     }),
     ("withdraw", |s| {
@@ -118,7 +121,6 @@ const WRITES: &[Work] = &[
         let ended = Ended {
             posts: &["first"],
             how: Ending::Finished,
-            last_words: Some("done"),
         };
         s.end_turn(&SessionId::mint(1), &ended, 50)
     }),
@@ -157,16 +159,17 @@ const WRITES: &[Work] = &[
         };
         s.open_channel(&Human, &new, 50).map(drop)
     }),
-    ("file a plan", |s| {
-        file_plan(s, 1, &[number(8)], &[StepKind::Build], 50).map(drop)
+    ("file a blueprint", |s| {
+        file_blueprint(s, 1, &[number(8)], &[StepKind::Build], 50).map(drop)
     }),
     ("end a step", |s| {
-        s.end_plan_step(&operator(2), "did it", "tree", 50)
+        s.end_blueprint_step(&operator(2), (1, "did it"), "tree", 50)
             .map(drop)
     }),
-    ("stop a plan", |s| {
-        let stop = ActOnPlan::Stop { text: "no".into() };
-        s.act_on_plan(&Human, 1, &stop, "", 50).map(drop)
+    ("stop a blueprint", |s| {
+        let stop = ActOnBlueprint::Stop { text: "no".into() };
+        s.act_on_blueprint(&Human, 1, &stop, "", Told::ByPost, 50)
+            .map(drop)
     }),
     ("add a worksite", |s| {
         let new = AddWorksite {
@@ -187,7 +190,8 @@ const WRITES: &[Work] = &[
     }),
     ("a check fails", |s| {
         let failed = Outcome::Failed("x".into());
-        s.plan_checked(2, 1, (&failed, &[]), "tree", 50).map(drop)
+        s.blueprint_checked(2, 1, (&failed, &[], None), "tree", Told::ByPost, 50)
+            .map(drop)
     }),
     ("use a link", |s| {
         let browser = NewToken {
@@ -202,8 +206,8 @@ fn number(n: u32) -> hopper_domain::tickets::TicketNumber {
     hopper_domain::tickets::TicketNumber(n)
 }
 
-/// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by job 2, which has a plan for them, 7 by
-/// job 3, whose plan is being checked, and 8 by job 1. One worksite has no floor.
+/// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by job 2, which has a blueprint for them,
+/// 7 by job 3, whose blueprint is being checked, and 8 by job 1. One worksite has no floor.
 fn fill(store: &Store) {
     crew(store);
     let empty = AddWorksite {
@@ -221,21 +225,24 @@ fn fill(store: &Store) {
     let to = AssignTicket {
         job_id: JobId::mint(1),
         text: None,
+        rules: vec![],
+        limits: vec![],
+        blueprint: None,
         seen_holder: None,
         key: None,
     };
     store
-        .assign_ticket(&Human, &repo(), number(3), &to, 40)
+        .assign_ticket(&Human, &repo(), number(3), &to, HandIn::Commit, 40)
         .expect("assign");
-    file_plan(store, 2, &[number(5), number(6)], &[StepKind::Build], 40).expect("a plan");
+    file_blueprint(store, 2, &[number(5), number(6)], &[StepKind::Build], 40).expect("a blueprint");
     for (job, title) in [(3, "g"), (1, "h")] {
         let ticket = ready(store, title);
         moved(store, &operator(job), ticket, TicketAction::Claim);
     }
-    file_plan(store, 3, &[number(7)], &[StepKind::Build], 40).expect("a plan");
-    let checking = store.end_plan_step(&operator(3), "did it", "tree", 40);
+    file_blueprint(store, 3, &[number(7)], &[StepKind::Build], 40).expect("a blueprint");
+    let checking = store.end_blueprint_step(&operator(3), (1, "did it"), "tree", 40);
     assert_eq!(
-        checking.expect("ends").plan.stage,
+        checking.expect("ends").blueprint.blueprint.stage,
         Stage::Checking { check: 1 }
     );
     let link = NewToken {

@@ -29,7 +29,7 @@ pub struct Settings {
     /// Where a worksite's working copies go and what is in them, such as
     /// `{"/work/shop": {"folder": "/big/copies", "only": ["libs/shared"]}}`.
     pub copies: BTreeMap<WorksiteKey, CopiesChoice>,
-    /// How long the check of a Plan's step may take, in minutes.
+    /// How long the check of a Blueprint's step may take, in minutes.
     pub check_minutes: u64,
     /// Which engine works as a foreman, as an operator and as a checker, such as `{"operator": "NAME"}`. The first
     /// engine that Hopper has does the rest. An agent that has begun stays with its engine.
@@ -38,7 +38,7 @@ pub struct Settings {
     pub worksite_engines: BTreeMap<WorksiteKey, EngineChoice>,
     /// The model and effort of each role, by engine, such as
     /// `{"NAME": {"foreman": {"model": "M", "effort": "high"}}}`. Whatever is left out the engine decides, but a job of
-    /// level high or low takes what is set for the default one, and a summary what is set for a job of level low.
+    /// level high or low takes what is set for the default one, and a summary what is set for the foreman.
     pub models: BTreeMap<String, ModelsChoice>,
     /// The same for single worksites, which goes before what is set for all.
     pub worksite_models: BTreeMap<WorksiteKey, BTreeMap<String, ModelsChoice>>,
@@ -59,6 +59,17 @@ fn wrong_copies(set: &CopiesChoice) -> Option<String> {
     Some(format!(
         "\"{bad}\" has to be a folder by its path in the repository, such as \"libs/shared\""
     ))
+}
+
+/// Why this cannot be a new set-up command. One that the file has already is not asked, so that a file written by hand
+/// stays as it is.
+fn wrong_setup(command: &str) -> Option<&'static str> {
+    if command.trim().is_empty() {
+        return Some("a set-up command cannot be blank. Leave the worksite out to run nothing");
+    }
+    command
+        .contains('\0')
+        .then_some("a set-up command cannot hold a NUL character. Take it out")
 }
 
 /// A word that an engine is given as it is. One that starts with `-` would be read as an option.
@@ -145,16 +156,19 @@ fn raw(path: &Path) -> Result<Option<String>, String> {
 pub(crate) struct SettingsFile {
     path: PathBuf,
     started: Settings,
+    /// The names of the engines that this Hopper has, the one that does what nobody set first.
+    known_engines: Vec<String>,
     /// What it said when it could last be read. Held while the file is changed.
     last: Mutex<Settings>,
 }
 
 impl SettingsFile {
-    pub fn new(path: PathBuf, started: Settings) -> Self {
+    pub fn new(path: PathBuf, started: Settings, known_engines: Vec<String>) -> Self {
         Self {
             path,
             last: Mutex::new(started.clone()),
             started,
+            known_engines,
         }
     }
 
@@ -197,6 +211,7 @@ impl SettingsFile {
             version,
             problem,
             waits_for_restart: waits.map(|(name, _)| name.to_owned()).collect(),
+            known_engines: self.known_engines.clone(),
             engines: now.engines,
             worksite_engines: now.worksite_engines,
             models: now.models,
@@ -226,6 +241,11 @@ impl SettingsFile {
         let before = Settings::parse(&self.path, raw.as_deref()).map_err(fix_first)?;
         if edit.check_minutes == Some(0) {
             return Err(ApiError::invalid("a check needs at least one minute"));
+        }
+        let new = edit.setup.iter().flatten();
+        let mut new = new.filter(|(worksite, command)| before.setup.get(worksite) != Some(command));
+        if let Some(why) = new.find_map(|(_, command)| wrong_setup(command)) {
+            return Err(ApiError::invalid(why));
         }
         let mut all: Map<String, Value> = match raw.as_deref() {
             Some(raw) => serde_json::from_str(raw).map_err(|e| fix_first(e.to_string()))?,
@@ -261,6 +281,7 @@ impl SettingsFile {
             edit.copies.map(|v| json!(v)),
             json!(before.copies),
         );
+        put("setup", edit.setup.map(|v| json!(v)), json!(before.setup));
         put(
             "check_minutes",
             edit.check_minutes.map(|v| json!(v)),

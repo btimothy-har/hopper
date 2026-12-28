@@ -1,23 +1,82 @@
-use crate::{Agent, Rig, kill, programs_in, until, until_or};
+use crate::{Agent, PATIENCE, Rig, kill, programs_in, until, until_or};
 use hopper_engine::Command;
 use hopper_fake_engine::Script;
 use hopper_fake_engine::terminal::Terminal;
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const READY: &[&str] = &["idle", "done"];
 
-/// Runs a command as a person does, in a terminal of theirs. That one belongs to no core, and says so of another.
+/// Runs a command as a person does, in a terminal of theirs. That one belongs to no core, and names another one.
+///
+/// It ends with the test, however that ends, since the terminal closes then.
 fn types(rig: &Rig, folder: &Path, args: &[&str]) -> Terminal {
+    runs(rig, folder, &rig.program.display().to_string(), args)
+}
+
+fn runs(rig: &Rig, folder: &Path, program: &str, args: &[&str]) -> Terminal {
     let command = Command {
-        program: rig.program.display().to_string(),
+        program: program.to_owned(),
         args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-        env: vec![("HC_SESSION".to_owned(), "another".to_owned())],
+        env: Vec::new(),
     };
-    let env = rig.env.iter().map(|(k, v)| (k.into(), v.into())).collect();
+    let path = format!("{}:{}", Gate::folder(rig).display(), rig.env.vars()["PATH"]);
+    let name = rig.folder.file_name().expect("a name").to_string_lossy();
+    let env = rig.env.clone();
+    let env = env.with(&[("HC_SESSION", &format!("{name}-another")), ("PATH", &path)]);
+    let env = env
+        .vars()
+        .iter()
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect();
     Terminal::run(&command, folder, env)
+}
+
+/// Stands before the core's program for a person's commands, and holds an `attach` back for as long as the gate is shut.
+const GATE: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = attach ] && [ -e "$here/shut" ]; then
+    : >"$here/held"
+    while [ -e "$here/shut" ]; do sleep 0.05; done
+fi
+PATH=${PATH#*:} exec "$(basename "$0")" "$@"
+"#;
+
+/// Brings about the time in which a person's terminal is on no agent's, which is short unless the machine is slow.
+struct Gate(PathBuf);
+
+impl Gate {
+    fn folder(rig: &Rig) -> PathBuf {
+        rig.folder.join("gate")
+    }
+
+    /// Made before the first command of a person, whose `PATH` names it.
+    fn new(rig: &Rig) -> Self {
+        let folder = Self::folder(rig);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let program = folder.join(hopper_host::terminals::CORE_PROGRAM);
+        std::fs::write(&program, GATE).expect("a file");
+        let mode = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(program, mode).expect("a mode");
+        Self(folder)
+    }
+
+    fn shut(&self) {
+        std::fs::write(self.0.join("shut"), "").expect("a file");
+    }
+
+    /// Waits until an `attach` is held back. The one before it is gone by then.
+    fn holds(&self) {
+        until("an attach that is held back", || {
+            self.0.join("held").exists().then_some(())
+        });
+    }
+
+    fn open(&self) {
+        std::fs::remove_file(self.0.join("shut")).expect("it was shut");
+    }
 }
 
 fn shows(terminal: &mut Terminal, words: &str) {
@@ -34,11 +93,21 @@ fn shows(terminal: &mut Terminal, words: &str) {
     });
 }
 
+/// The last that a terminal showed, with what draws the screen spelled out.
+fn last_of(terminal: &Terminal) -> String {
+    let shown = terminal.output();
+    let from = shown.char_indices().rev().nth(1500);
+    format!("{:?}", &shown[from.map_or(0, |(at, _)| at)..])
+}
+
 /// Waits for the command to end, and answers with what its terminal shows.
 fn ends(terminal: &mut Terminal) -> String {
-    until("the end of the command", || {
-        (!terminal.is_running()).then_some(())
-    });
+    let end = Instant::now() + PATIENCE;
+    while terminal.is_running() {
+        let shown = last_of(terminal);
+        assert!(Instant::now() < end, "it goes on: {shown}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     // The last of it may still be on its way.
     std::thread::sleep(Duration::from_millis(200));
     terminal.output()
@@ -46,15 +115,33 @@ fn ends(terminal: &mut Terminal) -> String {
 
 /// Has the agent say something by typing, and waits until it did.
 fn has_it_say(terminal: &mut Terminal, agent: &Agent<'_>, words: &str) {
+    types_line(terminal, agent, words);
+    says(terminal, agent, words);
+}
+
+/// Types a line and Enter as soon as the agent takes them, also when this terminal is not on it yet.
+///
+/// An engine may say that it is idle a moment before it takes an Enter. One that has answered a post takes it.
+fn types_line(terminal: &mut Terminal, agent: &Agent<'_>, words: &str) {
     agent.reaches(READY);
-    // Until its own screen is drawn, keys may get lost.
-    std::thread::sleep(Duration::from_secs(1));
-    terminal.press(&Script::say(words).words());
-    std::thread::sleep(Duration::from_millis(300));
-    terminal.press("\r");
-    until(&format!("the agent says {words:?}"), || {
+    agent.answers(&format!("ready for {words}"));
+    until("a terminal that hands on keys as they are pressed", || {
+        terminal.is_raw().then_some(())
+    });
+    terminal.press(&format!("{}\r", Script::say(words).words()));
+}
+
+fn says(terminal: &Terminal, agent: &Agent<'_>, words: &str) {
+    let look = || {
         let said = |entry: &serde_json::Value| entry["kind"] == "said" && entry["text"] == words;
         agent.transcript().iter().any(said).then_some(())
+    };
+    until_or(&format!("the agent says {words:?}"), look, || {
+        format!(
+            "the person's terminal: {}\nthe agent: {}",
+            last_of(terminal),
+            agent.explain()
+        )
     });
 }
 
@@ -62,6 +149,7 @@ fn has_it_say(terminal: &mut Terminal, agent: &Agent<'_>, words: &str) {
 /// a restart in between, an agent that ended, and a folder outside git.
 pub fn by_hand(rig: &Rig) {
     let server = rig.serve();
+    let gate = Gate::new(rig);
     let inside = rig.repository.join("deep/inside");
     std::fs::create_dir_all(&inside).expect("a folder");
     let agents = || {
@@ -81,25 +169,29 @@ pub fn by_hand(rig: &Rig) {
     );
     has_it_say(&mut terminal, &floor, "typed one");
 
-    // A restart brings the person along.
+    // A restart brings the person along, with what they type before their terminal is on the agent's new one.
+    gate.shut();
     floor.act("/restart");
-    has_it_say(&mut terminal, &floor, "typed two");
+    gate.holds();
+    types_line(&mut terminal, &floor, "typed two");
+    gate.open();
+    says(&terminal, &floor, "typed two");
 
     // Leaving leaves the agent as it is, and coming back is the same command.
     let own = rig.floor_folder().expect("a checkout");
-    let working = programs_in(&own);
+    let working = rig.lasting_programs(&own);
     terminal.press("\x1c");
     let said = ends(&mut terminal);
     assert!(
         said.contains("goes on. `hopper open` brings you back"),
         "{said}"
     );
-    assert_eq!(programs_in(&own), working);
+    assert_eq!(rig.lasting_programs(&own).staying, working.staying);
     let mut terminal = types(rig, &rig.repository, &["open"]);
     has_it_say(&mut terminal, &floor, "typed three");
 
     // It ends by itself, which is said. The same command then starts it again, in the same conversation.
-    kill(&working);
+    kill(&working.all);
     let said = ends(&mut terminal);
     assert!(said.contains("`hopper open` starts it again"), "{said}");
     let mut terminal = types(rig, &rig.repository, &["open"]);
@@ -152,6 +244,60 @@ pub fn by_hand(rig: &Rig) {
     shows(&mut terminal, "typed outside git");
 }
 
+/// Runs a command as a shell does, and says whether the terminal's mode is as it was before. macOS notes `pendin` there by
+/// itself, until the next key is read.
+const LOOKS_AFTER: &str = r#"trap : INT
+mode() { stty -a | sed 's/-*pendin//'; }
+before=$(mode)
+"$0" "$@"
+if [ "$(mode)" = "$before" ]; then echo "mode kept"; else echo "mode changed"; mode; fi"#;
+
+/// Whoever stops waiting for an agent's terminal with Ctrl+C, or leaves the agent, has their own terminal as it was.
+pub fn leaves_the_mode(rig: &Rig) {
+    let server = rig.serve();
+    let gate = Gate::new(rig);
+    let program = rig.program.display().to_string();
+    let opens = || {
+        let args = ["-c", LOOKS_AFTER, &program, "open"];
+        runs(rig, &rig.repository, "/bin/sh", &args)
+    };
+
+    gate.shut();
+    let mut terminal = opens();
+    gate.holds();
+    assert!(terminal.is_raw(), "keys would not stay as they are pressed");
+    terminal.interrupt();
+    let said = ends(&mut terminal);
+    assert!(said.contains("mode kept"), "{said}");
+    gate.open();
+
+    let mut terminal = opens();
+    let all = server.get("/api/v1/agents");
+    let id = all["agents"][0]["person"]["agent_id"].as_str();
+    has_it_say(&mut terminal, &server.agent(id.expect("a floor")), "typed");
+    terminal.press("\x1c");
+    let said = ends(&mut terminal);
+    assert!(said.contains("brings you back"), "{said}");
+    assert!(said.contains("mode kept"), "{said}");
+}
+
+/// A person with two terminals: one that is on the Foreman, and one that the gate holds back before its `attach`. They
+/// last as long as what this answers with.
+#[cfg(test)]
+pub(crate) fn a_person_at_two_terminals(rig: &Rig, server: &crate::Server) -> [Terminal; 2] {
+    let gate = Gate::new(rig);
+    let mut attached = types(rig, &rig.repository, &["open"]);
+    let id = until("the floor", || {
+        let all = server.get("/api/v1/agents");
+        Some(all["agents"][0]["person"]["agent_id"].as_str()?.to_owned())
+    });
+    has_it_say(&mut attached, &server.agent(&id), "typed");
+    gate.shut();
+    let held = types(rig, &rig.repository, &["open"]);
+    gate.holds();
+    [attached, held]
+}
+
 /// Stands in for Herdr's app. Every terminal has a tab in one workspace, and what it is told ends up in a file.
 const APP: &str = r#"#!/bin/sh
 here=$(dirname "$0")
@@ -175,7 +321,7 @@ pub fn in_a_workspace(rig: &Rig) {
     let mode = std::fs::Permissions::from_mode(0o755);
     std::fs::set_permissions(bin.join("herdr-app"), mode).expect("a mode");
     let core = |args: &[&str]| {
-        let path = format!("{}:{}", bin.display(), rig.env["PATH"]);
+        let path = format!("{}:{}", bin.display(), rig.env.vars()["PATH"]);
         let mut command = rig.command("herdr-core");
         let out = command.args(args).env("PATH", path).output();
         let out = out.expect("run the core");
@@ -290,4 +436,14 @@ pub fn in_a_workspace(rig: &Rig) {
     swift.reaches(READY);
     opens();
     assert_ne!(lists(&["swift"]), first);
+}
+
+/// A person's terminal on a job, which hands on keys as they are pressed.
+pub(crate) fn opens(rig: &Rig, job: &str) -> Terminal {
+    Gate::new(rig);
+    let terminal = types(rig, &rig.repository, &["open", job]);
+    until("a terminal that hands on keys as they are pressed", || {
+        terminal.is_raw().then_some(())
+    });
+    terminal
 }

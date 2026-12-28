@@ -78,6 +78,7 @@ export function Page({
   lead,
   back,
   tools,
+  titled = true,
   scrolls = true,
   foot,
   children,
@@ -89,12 +90,14 @@ export function Page({
   lead?: ComponentChildren;
   /** Buttons beside the title. */
   tools?: ComponentChildren;
+  /** Off where it stands beside the page that the browser's tab is named after. */
+  titled?: boolean | undefined;
   /** Off when something inside scrolls by itself. */
   scrolls?: boolean;
   foot?: ComponentChildren;
   children: ComponentChildren;
 }) {
-  useTitle(title);
+  useTitle(titled ? title : null);
   return (
     <section class="page" aria-label={title}>
       <header class="page-head">

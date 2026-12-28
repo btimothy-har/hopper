@@ -9,6 +9,27 @@ pub fn read(path: &Path, from: Position) -> Result<Page, EngineError> {
     lines::read(path, from, add)
 }
 
+pub fn newest(path: &Path) -> Result<Vec<Entry>, EngineError> {
+    lines::newest(path, add)
+}
+
+/// What a run printed, a message a line in the form of the file. It leaves out what it was asked.
+pub fn streamed(asked: &str, printed: &str) -> Vec<Entry> {
+    let mut entries = vec![Entry {
+        at: None,
+        kind: EntryKind::Told {
+            text: asked.to_owned(),
+        },
+    }];
+    for line in printed.lines() {
+        // The last line of a run that was stopped may be cut off.
+        if let Ok(line) = serde_json::from_str(line) {
+            add(&line, &mut entries);
+        }
+    }
+    entries
+}
+
 /// The words of a message, whose content is a text or a list of blocks.
 fn words(content: &Value) -> String {
     match content {

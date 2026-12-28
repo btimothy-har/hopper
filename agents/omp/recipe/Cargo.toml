@@ -1,5 +1,5 @@
 [package]
-name = "hopper-recipe"
+name = "hopper-omp"
 description = "How Hopper starts omp, reads what it wrote, and asks it one question."
 version.workspace = true
 edition.workspace = true

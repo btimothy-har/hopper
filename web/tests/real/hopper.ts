@@ -1,24 +1,17 @@
-import { type ChildProcess, execFile, spawn } from "node:child_process";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import type { AddressInfo } from "node:net";
-import { createServer } from "node:net";
+import { type ChildProcess, execFile } from "node:child_process";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable, Writable } from "node:stream";
 import { promisify } from "node:util";
 import { test as base, type Page } from "@playwright/test";
-import type { AgentsResponse, Plan, PlansResponse } from "../../src/wire";
+import type { AgentsResponse, Blueprint, BlueprintsResponse } from "../../src/wire";
+import { Apart, CORE } from "./apart";
+import { claimPort, type Port } from "./port";
 
 export { expect, type Page } from "@playwright/test";
+export { CORE } from "./apart";
 
 /** Asks the server as the open page would, for what the app has no place for. */
 export const ask = <T>(page: Page, path: string, body?: object): Promise<T> =>
@@ -44,9 +37,9 @@ export async function tell(page: Page, name: string, text: string): Promise<void
   await ask(page, `conversations/${agent.conversation_id}/posts`, { text });
 }
 
-/** The newest plan there is. The app does not show plans: they are between an Operator and its Foreman. */
-export async function newestPlan(page: Page): Promise<Plan | undefined> {
-  return (await ask<PlansResponse>(page, "plans?over=true")).plans[0];
+/** The newest blueprint there is. The app does not show blueprints: they are between an Operator and its Foreman. */
+export async function newestBlueprint(page: Page): Promise<Blueprint | undefined> {
+  return (await ask<BlueprintsResponse>(page, "blueprints?over=true")).blueprints[0];
 }
 
 /** Signs in and adds a worksite, as a person does it. */
@@ -82,54 +75,70 @@ const BINARY = resolve(
 /** The same program with an engine in it that does what its posts say. */
 const WITH_FAKE_ENGINE = join(import.meta.dirname, "../../../target/debug/examples/fake-hopper");
 
-/** The program that keeps terminals, for the tests in which agents really run. Without it they skip themselves. */
-export const CORE = process.env.HOPPER_TEST_CORE;
+const KEEPER = join(import.meta.dirname, "../../../crates/host/rig/keeper.sh");
 
-/** A core of the test's own, in folders of its own. The one that the person uses is never touched. */
-export class Core {
+/** Stops the test's core and server and removes its folders, also when the test is killed. The script says how. */
+class Keeper {
   private constructor(
-    private readonly folder: string,
-    readonly env: NodeJS.ProcessEnv,
+    private readonly tells: Writable,
+    private readonly says: AsyncIterator<string>,
   ) {}
 
-  static async start(): Promise<Core> {
-    // Short, because the path of a socket may have 103 bytes on macOS.
-    const folder = await realpath(await mkdtemp(join(tmpdir(), "hw-")));
-    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, SHELL: "/bin/sh", HC_SESSION: "t" };
-    const folders = {
-      HOME: "h",
-      TMPDIR: "t",
-      XDG_STATE_HOME: "s",
-      XDG_CONFIG_HOME: "c",
-      XDG_DATA_HOME: "d",
-      XDG_CACHE_HOME: "e",
-      XDG_RUNTIME_DIR: "r",
-    };
-    for (const [name, sub] of Object.entries(folders)) {
-      env[name] = join(folder, sub);
-      await mkdir(join(folder, sub));
-    }
-    const core = new Core(folder, env);
-    await core.server("start");
-    return core;
+  /** Starts a core, if the test is to have one. */
+  static async start(apart: Apart, hasCore: boolean, folders: string[]): Promise<Keeper> {
+    const program = hasCore ? (CORE ?? "") : "";
+    // Node closes a program's input when the program ends, and the script goes on in the background after that.
+    const reads = 'exec /bin/sh "$0" "$@" <&3';
+    const script = await apart.start("/bin/sh", ["-c", reads, KEEPER, program, ...folders], {
+      stdio: ["ignore", "pipe", "inherit", "pipe"],
+      // In a process group of its own.
+      detached: true,
+    });
+    const [, says, , tells] = script.stdio;
+    const lines = createInterface({ input: says as Readable })[Symbol.asyncIterator]();
+    const keeper = new Keeper(tells as Writable, lines);
+    await keeper.hears("ready", "the core did not start, or the keeper refused and said why");
+    return keeper;
   }
 
-  async stop(): Promise<void> {
-    await this.server("stop");
-    await rm(this.folder, { recursive: true, force: true });
+  private async hears(word: string, otherwise: string): Promise<void> {
+    if ((await this.says.next()).value !== word) throw new Error(otherwise);
   }
 
-  private async server(what: "start" | "stop"): Promise<void> {
-    await promisify(execFile)(CORE ?? "", ["server", what], { env: this.env, cwd: this.folder });
+  /** Has it end this server too. */
+  minds(server: number | undefined): void {
+    this.tells.write(`server ${server}\n`);
+  }
+
+  /** The test has stopped its servers. */
+  async finish(): Promise<void> {
+    this.tells.end("done\n");
+    await this.hears("stopped", "the core did not stop");
   }
 }
 
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((done) => server.close(done));
-  return port;
+/**
+ * The id, if it can be of a process of the test's own. A missing one must not become a number: from 0 or 1 a walk goes
+ * over the whole machine, and a signal to 0, -0 or -1 reaches what the test did not start.
+ */
+export function ownId(pid: number | undefined): number {
+  if (pid !== undefined && Number.isInteger(pid) && pid > 1) return pid;
+  throw new Error(
+    `${pid} is not the id of a process of the test's own: give one of a program the test started`,
+  );
+}
+
+/** These processes and all that they started, with everything that those started. */
+export async function withDescendants(pids: number[]): Promise<number[]> {
+  const { stdout } = await promisify(execFile)("ps", ["-axo", "pid=,ppid="]);
+  const lines = stdout.trim().split("\n");
+  const parents = lines.map((line) => line.trim().split(/\s+/).map(Number));
+  const found = pids.map(ownId);
+  // It grows while it is walked, down to the last descendant.
+  for (const parent of found) {
+    for (const [pid, parentPid] of parents) if (pid && parentPid === parent) found.push(pid);
+  }
+  return found;
 }
 
 /** The real program, with a folder of its own that outlives each run of the server. */
@@ -140,22 +149,27 @@ export class Hopper {
     private readonly home: string,
     readonly url: string,
     private readonly program: string,
-    private readonly core: Core | null,
+    private readonly apart: Apart,
+    private readonly hasCore: boolean,
+    private readonly keeper: Keeper,
+    private readonly port: Port,
   ) {}
 
-  /** With `agents`, its agents run on the fake engine, in the terminals of `core` if there is one. */
-  static async make(agents = false, core: Core | null = null): Promise<Hopper> {
+  /** With agents, they run on the fake engine, in the terminals of a core of the test's own if it is to have one. */
+  static async make(agents: Agents): Promise<Hopper> {
+    const hasCore = agents === "in a core";
     const home = await realpath(await mkdtemp(join(tmpdir(), "hopper-web-")));
+    const apart = await Apart.make(home, hasCore);
+    const keeper = await Keeper.start(apart, hasCore, [home, apart.folder]);
     // The page has to find the server again at the same address after a restart.
-    const port = await freePort();
+    const port = await claimPort();
     await mkdir(join(home, "config"));
     // The fake engine keeps its conversations here.
-    if (agents) await mkdir(join(home, "talks"));
-    // The server starts what keeps terminals from the login shell's `PATH`. Here there is only the system on it.
-    if (!core) await writeFile(join(home, ".profile"), "PATH=/usr/bin:/bin\n");
-    await writeFile(join(home, "config/settings.json"), JSON.stringify({ port }));
-    const program = agents ? WITH_FAKE_ENGINE : BINARY;
-    return new Hopper(home, `http://127.0.0.1:${port}`, program, core);
+    if (agents !== "none") await mkdir(join(home, "talks"));
+    await writeFile(join(home, "config/settings.json"), JSON.stringify({ port: port.number }));
+    const program = agents === "none" ? BINARY : WITH_FAKE_ENGINE;
+    const url = `http://127.0.0.1:${port.number}`;
+    return new Hopper(home, url, program, apart, hasCore, keeper, port);
   }
 
   /** A repository with one commit. */
@@ -169,26 +183,16 @@ export class Hopper {
     return folder;
   }
 
-  /** Never the terminals of the person who runs the tests. */
-  private env(): NodeJS.ProcessEnv {
-    if (this.core) return { ...this.core.env, HOPPER_HOME: this.home };
-    return {
-      ...process.env,
-      HOPPER_HOME: this.home,
-      HC_SOCKET: join(this.home, "no-core.sock"),
-    };
-  }
-
   async start(): Promise<void> {
-    const server = spawn(this.program, ["serve"], {
-      env: this.env(),
+    const server = await this.apart.start(this.program, ["serve"], {
       stdio: ["ignore", "pipe", "inherit"],
     });
     this.server = server;
+    this.keeper.minds(server.pid);
     await new Promise<void>((done, fail) => {
       server.once("error", fail);
       server.once("exit", () => fail(new Error("the server ended before it listened")));
-      createInterface({ input: server.stdout }).on("line", (line) => {
+      createInterface({ input: server.stdout as Readable }).on("line", (line) => {
         if (line.includes("listening on http://")) done();
       });
     });
@@ -206,7 +210,16 @@ export class Hopper {
 
   /** What a command of the program prints. */
   async run(...args: string[]): Promise<string> {
-    return (await promisify(execFile)(this.program, args, { env: this.env() })).stdout.trim();
+    return this.apart.run(this.program, args);
+  }
+
+  /** What a run with a core has of its own: the folders, and the ids of the core, of the server and of all below them. */
+  async own(): Promise<{ folders: string[]; pids: number[] }> {
+    if (!this.hasCore)
+      throw new Error('this test has no core: give it one with `agents: "in a core"`');
+    const status = await this.apart.run(CORE ?? "", ["server", "status", "--json"]);
+    const pids = await withDescendants([JSON.parse(status).pid, ownId(this.server?.pid)]);
+    return { folders: [this.home, this.apart.folder], pids };
   }
 
   /** What the file of settings says. */
@@ -231,25 +244,26 @@ export class Hopper {
 
   async remove(): Promise<void> {
     await this.stop("SIGKILL");
-    await rm(this.home, { recursive: true, force: true });
+    await this.keeper.finish();
+    await this.port.release();
   }
 }
 
+type Agents = "none" | "without a core" | "in a core";
+
 export const test = base.extend<{
-  agents: "none" | "without a core" | "in a core";
+  agents: Agents;
   hopper: Hopper;
   complaints: string[];
 }>({
   agents: ["none", { option: true }],
   hopper: async ({ agents }, use) => {
-    const core = agents === "in a core" ? await Core.start() : null;
-    const hopper = await Hopper.make(agents !== "none", core);
+    const hopper = await Hopper.make(agents);
     try {
       await hopper.start();
       await use(hopper);
     } finally {
       await hopper.remove();
-      await core?.stop();
     }
   },
   baseURL: ({ hopper }, use) => use(hopper.url),

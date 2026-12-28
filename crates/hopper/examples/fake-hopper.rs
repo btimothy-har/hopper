@@ -1,10 +1,10 @@
 //! The whole binary with the fake engine in it, for tests that let the server start agents. An example never ships.
 //!
-//! It has the engine that Hopper ships too, under its own name and with the fake as the second one. Which of the two
-//! comes first is in `HOPPER_FIRST`: nothing for the fake, and anything for the other.
+//! It has one of the engines that Hopper ships too, each under its own name. The fake
+//! does whatever the settings give to neither.
 
 use hopper_fake_engine::Fake;
-use hopper_recipe::Recipe;
+use hopper_omp::Recipe;
 use hopper_server::{Engines, MakeEngine};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -19,9 +19,5 @@ fn main() -> ExitCode {
         Arc::new(Fake::new(engine.unwrap_or_default(), talks))
     });
     let real: MakeEngine = Box::new(|env| Arc::new(Recipe::from_env(env)));
-    hopper::run(if std::env::var_os("HOPPER_FIRST").is_none() {
-        Engines::new("fake", fake).and(Recipe::NAME, real)
-    } else {
-        Engines::new(Recipe::NAME, real).and("fake", fake)
-    })
+    hopper::run(Engines::new("fake", fake).and(Recipe::NAME, real))
 }

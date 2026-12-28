@@ -9,28 +9,48 @@ use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Caller, WorksiteKey};
 use hopper_engine::tools::{ReadPosts, Where};
 use hopper_protocol::{ConversationKind, Person, Post};
-use hopper_store::Store;
+use hopper_store::{Handed, Store};
 use serde_json::{Map, Value, json};
 
 /// Added to the news that a ticket is finished. A report is what somebody else says about their own work.
-const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this report.)";
+const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this report. When something is \
+                             missing, assign the ticket to the same Job again and say what.)";
 
-/// Added to what the person wrote. A foreman talks to them in its own chat, and answered there in a real run.
-const ANSWER_THERE: &str =
-    "\n(The person reads your answer there, not in this chat: write it with post.)";
+/// Added to what the person wrote to a foreman. It talks to them in its own chat, and answered there in a real run.
+const ANSWER_THERE: &str = "\n(Answer it there with post, and not in this chat.)";
+
+/// The same for a post in a ticket whose operator got it as well. In real runs both answered.
+const OPERATOR_ANSWERS: &str =
+    "\n(The Operator that holds the ticket has it too, and answers it without you.)";
 
 /// What a foreman is told with a post that it has just read, where it is needed.
-fn reminder(caller: &Caller, author: &Person, change: Option<UpdateKind>) -> &'static str {
+fn reminder(
+    caller: &Caller,
+    author: &Person,
+    change: Option<UpdateKind>,
+    operator_answers: bool,
+) -> &'static str {
     match (caller, author, change) {
         (Caller::Foreman { .. }, _, Some(UpdateKind::Done)) => LOOK_YOURSELF,
+        (Caller::Foreman { .. }, Person::Human, None) if operator_answers => OPERATOR_ANSWERS,
         (Caller::Foreman { .. }, Person::Human, None) => ANSWER_THERE,
         _ => "",
     }
 }
 
+/// What a foreman is told with a post that is handed to it whole.
+pub(super) fn with_handed(caller: &Caller, handed: &Handed) -> &'static str {
+    match (caller, &handed.author, &handed.about) {
+        // Its direct line is that chat.
+        (_, _, ConversationKind::Direct { .. }) => "",
+        (Caller::Foreman { .. }, Person::Human, _) => ANSWER_THERE,
+        _ => "",
+    }
+}
+
 /// Said below the summary of a channel.
-const SUMMARY: &str = "\n(A model wrote the summary from the posts up to `summary_through`. Before you act on what it says, open the \
-     post behind it with `post`.)";
+const SUMMARY: &str =
+    "\n(Before you act on what the summary says, open the post behind it with `post`.)";
 
 /// A post in the conversation that an agent reads.
 struct Shown<'a> {
@@ -92,9 +112,16 @@ fn in_place(
     };
     let all = || posts.iter().map(|shown| shown.post);
     let new = all().filter(|post| news.contains(&post.id));
-    let mut reminders: Vec<&str> = new
-        .map(|post| reminder(from.caller, &post.author, post.change))
-        .collect();
+    let mut reminders = Vec::new();
+    for post in new {
+        let operator_answers = app.store.operator_answers(post.id)?;
+        reminders.push(reminder(
+            from.caller,
+            &post.author,
+            post.change,
+            operator_answers,
+        ));
+    }
     reminders.sort_unstable();
     reminders.dedup();
     let shown: Vec<_> = posts.iter().map(|post| post.words(app)).collect();
@@ -152,7 +179,7 @@ pub(super) fn read(
                 .map(|post| {
                     let remind = match post.about {
                         ConversationKind::Direct { .. } => "",
-                        _ => reminder(caller, &post.author, post.change),
+                        _ => reminder(caller, &post.author, post.change, post.operator_answers),
                     };
                     format!("[{}]\n{}{remind}", heading(post), with_files(app, post))
                 })

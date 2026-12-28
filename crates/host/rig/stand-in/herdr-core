@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for a person's core in the tests that show that none of them finds it. Beside it, it writes down that it was
+# called.
+echo "$@" >>"$(dirname "$0")/called"

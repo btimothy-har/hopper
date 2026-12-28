@@ -94,7 +94,9 @@ fn each_engine_says_whether_it_can_work() {
 #[test]
 fn a_job_keeps_its_level_and_takes_what_the_settings_say_by_then() {
     let mut world = World::new();
-    world.floor();
+    // Or it starts after the job on a busy machine, and is the last one.
+    let foreman = world.floor();
+    world.session(&foreman);
     let settings = |text: &str| serde_json::from_str(text).expect("settings");
     world.memory().settings = settings(
         r#"{"models": {"first": {

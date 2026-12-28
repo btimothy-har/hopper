@@ -1,10 +1,10 @@
-use crate::until_or;
+use crate::{Program, until_or};
 use hopper_fake_engine::Script;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 /// A running server, and the person's own way to ask it.
@@ -27,9 +27,11 @@ fn read(home: &Path, file: &str) -> String {
 }
 
 impl Server {
-    pub(crate) fn start(mut command: Command, home: &Path) -> Self {
+    /// Says its process id as soon as there is one, before it listens.
+    pub(crate) fn start(mut command: Program, home: &Path, started: impl FnOnce(u32)) -> Self {
         let child = command.arg("serve").stdout(Stdio::piped()).spawn();
         let mut child = child.expect("start the server");
+        started(child.id());
         let mut said = BufReader::new(child.stdout.take().expect("its output"));
         let host = loop {
             let mut line = String::new();
@@ -59,6 +61,23 @@ impl Server {
         }
     }
 
+    /// `None` when the system keeps it running.
+    #[cfg(test)]
+    pub(crate) fn pid(&self) -> Option<u32> {
+        self.child.as_ref().map(Child::id)
+    }
+
+    /// As an upgrade does it.
+    pub fn stop(mut self) {
+        let child = self.child.as_mut().expect("a server of the test's own");
+        let pid = child.id().to_string();
+        let sent = std::process::Command::new("kill")
+            .args(["-TERM", &pid])
+            .status();
+        assert!(sent.expect("run kill").success());
+        assert!(child.wait().expect("wait").success());
+    }
+
     /// As a crash or a power cut would.
     pub fn kill(mut self) {
         let child = self.child.as_mut().expect("a server of the test's own");
@@ -66,7 +85,8 @@ impl Server {
         child.wait().expect("wait");
     }
 
-    pub fn ask(&self, method: &str, path: &str, body: Option<&Value>) -> Answer {
+    /// Asks and does not wait for the answer.
+    pub(crate) fn send(&self, method: &str, path: &str, body: Option<&Value>) -> TcpStream {
         let mut stream = TcpStream::connect(&self.host).expect("the server");
         // Closing an agent waits for its program to end.
         let limit = Some(Duration::from_secs(60));
@@ -80,6 +100,11 @@ impl Server {
             body.len()
         );
         stream.write_all(request.as_bytes()).expect("ask");
+        stream
+    }
+
+    pub fn ask(&self, method: &str, path: &str, body: Option<&Value>) -> Answer {
+        let mut stream = self.send(method, path, body);
         let mut raw = String::new();
         stream.read_to_string(&mut raw).expect("an answer");
         let (head, body) = raw.split_once("\r\n\r\n").expect("a whole answer");
@@ -240,17 +265,54 @@ impl<'a> Agent<'a> {
         format!("{}\n{}\n{last:#?}", self.now(), self.screen())
     }
 
-    /// Has it say these words, and waits until the person has them, once.
+    /// Has it say these words, and waits until it has, once.
     pub fn answers(&self, words: &str) {
         let post = self.tell(&Script::say(words));
-        self.progress(post, "answered");
+        self.progress(post, "taken");
         self.said_once(words);
     }
 
+    /// Waits until it has said these words in its own chat and its turn is over. It was told to once and said them once,
+    /// and nobody posted them.
     pub fn said_once(&self, words: &str) {
+        let mut blocked = None;
+        let look = || {
+            if self.times_said(words) > 0 {
+                return Some(());
+            }
+            self.waits_for_nobody(&self.now(), &mut blocked);
+            None
+        };
+        until_or(&format!("{words:?} of {}", self.id), look, || {
+            self.explain()
+        });
+        self.reaches(&["idle", "done"]);
+        let times = (self.times_told(words), self.times_said(words));
+        assert_eq!(times, (1, 1), "{words}: {}", self.explain());
         let line = self.line();
-        let said = line.iter().filter(|post| post["text"] == words);
-        assert_eq!(said.count(), 1, "{words}: {line:#?}");
+        let is_posted = line.iter().any(|post| post["text"] == words);
+        assert!(!is_posted, "{words}: {line:#?}");
+    }
+
+    /// How often a script that has it say these words entered a turn.
+    pub fn times_told(&self, words: &str) -> usize {
+        let entries = self.transcript();
+        entries.iter().filter(|entry| tells(entry, words)).count()
+    }
+
+    /// How often it said exactly these words in its own chat, when it was told to. A stand-in for a model says its last
+    /// words again in a turn over news, which has no script.
+    pub fn times_said(&self, words: &str) -> usize {
+        let (mut is_told, mut times) = (false, 0);
+        for entry in self.transcript() {
+            is_told |= tells(&entry, words);
+            if entry["kind"] == "said" {
+                let is_it = entry["text"].as_str().map(str::trim) == Some(words);
+                times += usize::from(is_told && is_it);
+                is_told = false;
+            }
+        }
+        times
     }
 
     /// Its conversation from the beginning.
@@ -258,4 +320,13 @@ impl<'a> Agent<'a> {
         let page = self.server.get(&self.path("/transcript"));
         page["entries"].as_array().expect("entries").clone()
     }
+}
+
+/// Whether an entry of a transcript has a script with these words.
+fn tells(entry: &Value, words: &str) -> bool {
+    let quoted = json!(words).to_string();
+    entry["kind"] == "told"
+        && entry["text"]
+            .as_str()
+            .is_some_and(|text| text.contains(&quoted))
 }

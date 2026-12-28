@@ -1,17 +1,17 @@
 use super::{Row, load, read};
 use crate::{
-    Result, Store, changes,
+    Result, Store, blueprints, changes,
     conversations::{self, Audience, NewPost},
-    people, plans, stored,
+    people, stored, unreadable,
 };
 use hopper_domain::deliveries::Origin;
 use hopper_domain::tickets::{
-    Change, Decision, Facts, LinkKind, QueueMove, Standing, TicketNumber, arrange, check_worksite,
-    decide, link, release_at_session_end, text,
+    BlueprintChoice, BlueprintDuty, Change, Decision, Facts, LinkKind, QueueMove, Standing,
+    TicketNumber, arrange, check_worksite, decide, link, release_at_session_end, text,
 };
 use hopper_domain::{Actor, AgentId, Caller, WorksiteKey};
 use hopper_protocol::{ActOnTicket, ChangeBody, Ticket};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 impl Store {
     pub fn act_on_ticket(
@@ -77,6 +77,17 @@ impl Store {
         })
     }
 
+    /// How a ticket stands with a blueprint of the caller's.
+    pub fn blueprint_duty(
+        &self,
+        caller: &Caller,
+        worksite: &WorksiteKey,
+        number: TicketNumber,
+    ) -> Result<BlueprintDuty> {
+        check_worksite(caller, worksite)?;
+        self.read(|db| blueprint_duty(db, &load(db, worksite, number)?, caller))
+    }
+
     /// Lets go of everything an agent holds and leaves its job open, for tests. Closing its work does this too. Answers
     /// with what was released.
     pub fn release_held_by(
@@ -126,15 +137,40 @@ fn facts(db: &Connection, row: &Row, caller: &Caller) -> Result<Facts> {
             )?
             .query_row(params![row.id.0, job.as_str()], |r| r.get(0))?,
     };
-    let planned = match caller.job() {
-        None => false,
-        Some(job) => plans::open_of(db, job)?
-            .is_some_and(|open| open.plan.plan.tickets.contains(&row.ticket.number)),
-    };
     Ok(Facts {
         open_children,
         withdrawn_from_caller,
-        planned,
+        blueprint: blueprint_duty(db, row, caller)?,
+    })
+}
+
+fn blueprint_duty(db: &Connection, row: &Row, caller: &Caller) -> Result<BlueprintDuty> {
+    let Some(job) = caller.job() else {
+        return Ok(BlueprintDuty::Unsaid);
+    };
+    let number = row.ticket.number;
+    let open = blueprints::open_of(db, job)?;
+    if open.is_some_and(|open| open.blueprint.blueprint.tickets.contains(&number)) {
+        return Ok(BlueprintDuty::Open);
+    }
+    let told: Option<(Option<String>, i64)> = db
+        .prepare_cached(
+            "SELECT blueprint, after FROM ticket_briefings WHERE ticket_id = ?1 AND job_id = ?2",
+        )?
+        .query_row(params![row.id.0, job.as_str()], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    let Some((Some(choice), after)) = told else {
+        return Ok(BlueprintDuty::Unsaid);
+    };
+    Ok(match BlueprintChoice::parse(&choice) {
+        None => return Err(unreadable("whether a ticket needs a blueprint")),
+        Some(BlueprintChoice::NotNeeded) => BlueprintDuty::NotNeeded,
+        Some(BlueprintChoice::Needed) if blueprints::filed_since(db, job, number, after)? => {
+            BlueprintDuty::Over
+        }
+        Some(BlueprintChoice::Needed) => BlueprintDuty::Owed,
     })
 }
 

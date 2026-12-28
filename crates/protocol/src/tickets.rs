@@ -1,6 +1,6 @@
 use crate::{JobRef, Person};
 use hopper_domain::tickets::{
-    Action, CloseReason, LabelColour, LinkKind, Seen, TicketNumber, TicketState,
+    Action, BlueprintChoice, CloseReason, LabelColour, LinkKind, Seen, TicketNumber, TicketState,
 };
 use hopper_domain::{AgentId, JobId, WorksiteKey};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -204,13 +204,23 @@ impl From<SeenHolder> for Seen {
 #[serde(deny_unknown_fields)]
 pub struct AssignTicket {
     pub job_id: JobId,
-    /// What to tell the job.
+    /// Where to start. It goes into the first message that Hopper writes for a new ticket. A job that had the ticket
+    /// before gets it alone.
     #[serde(default)]
     pub text: Option<String>,
+    /// Standing rules of the worksite, by their number in the scratchpad. The job gets their words with a new ticket.
+    #[serde(default)]
+    pub rules: Vec<i64>,
+    /// What holds for this job only, told like the rules.
+    #[serde(default)]
+    pub limits: Vec<String>,
+    /// Whether the job has to file a blueprint before it changes code. Without one that is needed it cannot finish.
+    #[serde(default)]
+    pub blueprint: Option<BlueprintChoice>,
     /// Who held the ticket when the sender last read it. Needed when someone else does.
     #[serde(default)]
     pub seen_holder: Option<SeenHolder>,
-    /// As in `FileTicket`. It counts only together with `text`: without words, doing it twice changes nothing.
+    /// As in `FileTicket`.
     #[serde(default)]
     pub key: Option<String>,
 }

@@ -101,7 +101,7 @@ impl Crew {
     ) -> Result<impl FnOnce() -> Result<String, String> + use<>, String> {
         // It is for the foreman, so whoever does the foreman's work writes it.
         let name = self.machine.engine_for(&due.worksite, Work::Foreman);
-        let engine = self.machine.engine(&name)?.check()?.engine;
+        let engine = self.machine.engine_afresh(&name)?.check()?.engine;
         let models = self.models(&due.worksite, (&name, engine.as_ref()), Runs::Summary)?;
         let once = Once {
             prompt: prompt(due),
@@ -143,7 +143,7 @@ fn prompt(due: &DueFold) -> String {
 }
 
 /// A post under a line of our own. Its text is indented, so that nothing in it looks like another such line.
-fn told(post: &Post) -> String {
+pub(crate) fn told(post: &Post) -> String {
     let who = match &post.author {
         Person::Human => "the person",
         Person::Program => "Hopper",

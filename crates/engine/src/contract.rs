@@ -1,11 +1,11 @@
 use crate::wire::{Key, Reference};
 use hopper_domain::SessionId;
-use hopper_domain::plans::Used;
+use hopper_domain::blueprints::Used;
 use hopper_protocol::{ModelChoice, OfferedModel};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// What the server needs from an engine outside a running session.
@@ -17,8 +17,8 @@ pub trait Engine: Send + Sync {
     /// has to be quick.
     fn installed(&self) -> Result<String, EngineError>;
 
-    /// The models that this person can use now, without asking any of them. Only for the settings page, so it may take a
-    /// few seconds.
+    /// The models that this person can use now, without asking any of them. Only for the settings page, so it may take
+    /// a few seconds.
     fn models(&self) -> Result<Vec<OfferedModel>, EngineError>;
 
     /// The files its sessions read. The server unpacks them into a folder named after what they hold, so that an
@@ -28,8 +28,16 @@ pub trait Engine: Send + Sync {
     /// How to start or resume a session. The host runs it.
     fn command(&self, launch: &Launch) -> Result<Command, EngineError>;
 
+    /// The branch that the engine made for a subagent with this worktree, given by its path inside the folder of the
+    /// subagent's agent. Nothing for a worktree that is not a subagent's. The server saves what is in those copies when
+    /// the agent closes, since the engine's own program is gone by then.
+    fn subagents_branch(&self, inside: &Path) -> Option<String>;
+
     /// What was said and done in a conversation, from where the last page stopped.
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError>;
+
+    /// The end of a conversation, however long that is: as much of what was said and done last as fits on a page.
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError>;
 
     /// Asks one question outside any session and waits for an answer that fits a schema.
     fn run_once(&self, once: &Once) -> Answered;
@@ -41,8 +49,6 @@ pub trait Engine: Send + Sync {
 pub struct Can {
     /// A post can join a turn that is running. Otherwise it waits for the turn to end.
     pub deliver_while_busy: bool,
-    /// The adapter can refuse a tool call before it runs.
-    pub guards: bool,
     /// A tool call says whether a subagent made it.
     pub tell_subagents_apart: bool,
     /// The engine's words for how hard a model thinks, the least first.
@@ -115,6 +121,9 @@ pub struct Answered {
     pub answer: Result<Value, EngineError>,
     /// What it took, with an answer or without. Empty when the engine cannot say.
     pub used: Vec<Used>,
+    /// What was said and done for it, oldest first, also when it was stopped at its limit. A call that ran at that
+    /// moment is there. The engine keeps nothing of it. Whatever it saw is in it, secrets included.
+    pub record: Vec<Entry>,
 }
 
 impl From<EngineError> for Answered {
@@ -122,6 +131,7 @@ impl From<EngineError> for Answered {
         Self {
             answer: Err(why),
             used: Vec::new(),
+            record: Vec::new(),
         }
     }
 }

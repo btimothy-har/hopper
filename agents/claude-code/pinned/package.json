@@ -1,0 +1,8 @@
+{
+  "name": "hopper-claude-code-pinned",
+  "description": "The Claude Code that the tests use.",
+  "private": true,
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.358"
+  }
+}

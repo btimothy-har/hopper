@@ -1,0 +1,339 @@
+# The API
+
+What the server answers, for the web app and the command line. The shapes are in `crates/protocol`, and in TypeScript
+in `web/src/wire.ts`. When this page and the program disagree, the page is wrong: fix it in the same pull request.
+
+These routes are for the person. What a session calls, under `/agent/v1/`, is in [engines.md](engines.md).
+
+## Rules for every route
+
+- Bodies are JSON in UTF-8, and a request with a body says `Content-Type: application/json`. At most 256 KiB. Only a
+  [file](#files) goes as it is.
+- An unknown field in a request is refused, except beside an action on a ticket, where it is ignored.
+- Times are milliseconds since the epoch. Ids are opaque.
+- A worksite is a path, so it goes in the query, percent-encoded: `?worksite=%2Fwork%2Frepo`.
+- A request that worked answers `200` with a body or `204` without one. A redirect is `303`.
+- Everything under `/api/` is sent with `Cache-Control: no-store`.
+
+A refused or failed request changed nothing and answers with an `ErrorResponse`. Show its `message` as it is.
+
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| 400, 405, 413, 415 | `invalid` | The request is malformed |
+| 401 | `unauthorized` | Not signed in, or not any more. Show how to sign in |
+| 403 | `forbidden` | This caller may not, or the host name or origin is not allowed |
+| 404 | `not_found` | No such route or thing |
+| 409 | `conflict` | It does not fit the current state. Read again, then decide |
+| 500 | `internal` | Hopper failed. Its log says why |
+| 503 | `unavailable` | Something it needs on its machine does not answer. The message says what to do |
+
+**Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket,
+writing a post and assigning a ticket with a text take a `key` that the client makes up, 1 to 64 letters, digits,
+hyphens or underscores. Send the same key again and the answer is what was written the first time. Adding a worksite,
+marking as read, archiving and opening a channel are safe to repeat without one. For an action on a ticket, read the
+ticket again first.
+
+## Reaching the server
+
+It listens on this machine alone, at port 7430. To reach it from a phone, put a proxy in front that speaks HTTPS, such
+as Tailscale's `serve`, and add the name it is reached under to `hosts` in `settings.json`. A request under any other
+name answers `403`, pages included.
+
+The web app is served from everywhere outside `/api/` and `/sign-in`, under a content security policy that allows
+scripts, styles and connections from this server alone. An inline `<script>`, an inline `<style>` or a `style`
+attribute in HTML does nothing. Setting a style from a script works.
+
+## Signing in
+
+The person's own key is in a file that only they can read. The command line sends it as `Authorization: Bearer …` and
+gets a link that works once and for ten minutes. The browser follows the link and gets the cookie `hopper_session`,
+which scripts cannot read. With that cookie, a write must come from the same origin: the browser says so by itself.
+
+Where a link cannot reach the browser, the command line gets a code of six digits instead, and the sign-in page sends
+it. A code works once and for five minutes. The fifth wrong try ends it, and so does a newer code.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `POST /api/v1/sign-in-links` | Nothing. Only with the person's key, never in a browser | `LinkResponse` |
+| `GET /sign-in?t=…` | | Uses the link up, sets the cookie and redirects to `/`. A bad link redirects to `/?sign-in=failed` |
+| `POST /api/v1/sign-in-codes` | Nothing. Only with the person's key, never in a browser | `CodeResponse` |
+| `POST /api/v1/sign-in` | `SignIn`. Needs no sign-in, and must come from the same origin | `204`, and sets the cookie. `403` for every code that does not work, with one message for all |
+| `GET /api/v1/me` | | `Me` |
+| `POST /api/v1/sign-out` | Nothing | `204`. Ends this browser's sign-in and its live feeds |
+| `GET /api/v1/health` | Needs no sign-in | `204` once the server can answer |
+
+## Worksites
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/worksites` | | `WorksitesResponse`, by label |
+| `POST /api/v1/worksites` | `AddWorksite` | `Worksite`. An added worksite answers as it is |
+
+A worksite starts with one channel, `general`, which cannot be archived.
+
+## Settings
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/settings` | | `SettingsResponse`: what `settings.json` says now, with the usual value for the rest |
+| `PATCH /api/v1/settings` | `EditSettings` | `SettingsResponse` |
+| `GET /api/v1/engines` | | `EnginesResponse`: which engines there are and whether each can work. It asks their programs, so it may take a while |
+
+- `version` in a change is the one from the answer that the person looked at. When the file is another one by now, the
+  change is refused with `409`: read it again and show what is new.
+- A map in a change replaces the whole one. What a change leaves out stays.
+- `port` and `hosts` are changed only in the file. A change that names one is refused.
+- `setup` has a shell command by worksite. As any map it replaces the whole one, so a worksite that is left out has no
+  command. A command that is new or changed is refused when it is blank or holds a NUL character; one that the file has
+  already is taken as it is.
+- `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
+  `job_default`, `job_low`, `checker`, `summary` and `subagents`. `worksite_models` has the same for a worksite, and
+  what is `null` there comes from `models`. What is `null` in both of them `job_high` and `job_low` take from
+  `job_default`, and `summary` from `foreman`. Any other `null` leaves it to the engine (decisions 99 and 105).
+- `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
+  when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an
+  effort of their own.
+- `known_engines` has the names of the engines here, the one that does what nobody set first. So everything that is set
+  can be shown before `/api/v1/engines` has answered, or when it cannot.
+- `problem` says why the file cannot be read. What is shown is then what held before, and a change is refused.
+- A change counts at once, except for what `waits_for_restart` names. No event on the live feed tells of one.
+
+## Tickets
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/tickets` | `worksite`, `state`, `label`, `limit` | `TicketsResponse` |
+| `POST /api/v1/tickets` | `FileTicket` | `Ticket` |
+| `GET /api/v1/tickets/{number}?worksite=` | | `TicketDetail` |
+| `PATCH /api/v1/tickets/{number}?worksite=` | `EditTicket` | `TicketDetail` |
+| `POST /api/v1/tickets/{number}/act?worksite=` | `ActOnTicket` | `Ticket` |
+| `POST /api/v1/tickets/{number}/assign?worksite=` | `AssignTicket` | `AssignResponse` |
+| `POST /api/v1/tickets/{number}/withdraw?worksite=` | Nothing | `Ticket`. Takes the assignment back |
+| `GET /api/v1/labels?worksite=` | | `LabelsResponse`, by name |
+
+For the list, everything is optional. Without `worksite` it covers every worksite. `state` is one state or several
+joined by commas, and without it closed tickets are left out. `label` is one label. `limit` is 1 to 1000, and 500
+without it. The order is by state, as in `TicketState`: ready tickets by rank, closed ones by the newest change, and the
+rest by number.
+
+A new ticket starts as `new`. Everything that moves it is an action:
+
+| Action | From | To | Needs `text` |
+| --- | --- | --- | --- |
+| `promote`, at `rank` or the top | new | ready | |
+| `rerank`, to `rank` | ready | ready | |
+| `claim` | ready, or blocked by you | claimed | |
+| `block` | claimed by you | blocked | Yes |
+| `finish` | held by you | done | Yes |
+| `release`, to `rank` or where it stood | held by you | ready | Yes |
+| `return`, to `rank` or where it stood | done | ready | |
+| `close`, with a `reason` | anything but closed | closed | |
+
+Hopper writes a Job's first message about a ticket from what `AssignTicket` holds, and posts it in the ticket. A Job that
+had the ticket before gets `text` alone (decision 93).
+
+`text`, `branch` and `pull` go with any action. Each action becomes an entry in the ticket's conversation. To talk
+about a ticket without moving it, post in its conversation.
+
+## Conversations
+
+A channel, a ticket's own, or the direct line between the person and one agent. A ticket's `conversation_id` names its
+conversation.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/conversations` | `worksite`, `archived` | `ConversationsResponse` |
+| `POST /api/v1/channels` | `OpenChannel` | `Conversation`. An open channel answers as it is. Only the person opens and archives them |
+| `PATCH /api/v1/channels/{id}` | `EditChannel` | `Conversation` |
+| `GET /api/v1/channels/{id}/summary` | | `ChannelSummaryResponse`. Its `summary` is `null` while the channel has none. `404` for a conversation that is no channel |
+| `GET /api/v1/conversations/{id}/posts` | `before`, `limit` | `PostsResponse` |
+| `POST /api/v1/conversations/{id}/posts` | `WritePost` | `Post` |
+| `POST /api/v1/conversations/{id}/read` | `MarkRead` | `204` |
+
+- The list has channels by name, then direct lines and then tickets, each with the newest post first. Without
+  `worksite` it covers every worksite. Archived channels are left out unless `archived=true`. A closed ticket, or the
+  line to an agent whose work was closed, is there only while it has something unread.
+- Posts come as the newest page, oldest first within it. `limit` is 1 to 200, and 50 without it. For the page before,
+  send `before` with the first id you have.
+- Reading a page marks nothing as read. The client says so with the newest id that was on the screen. Marking never
+  goes backwards.
+- An archived channel can be read but takes no posts.
+- A channel's summary is for the person who comes back to it: one line of `context`, what is `waiting` on them, a `recap`
+  of the newest stretch, and what was `decided` and still holds. Show each list in the order it comes in. A point names
+  the `post` that it rests on, which can be older than the posts that were loaded.
+- Every post until `as_of` is in the summary, and `through` is the newest of them. `posts_since` counts those after it.
+  Read the route again when the feed says `summary_changed` or `posted` for the channel.
+- A summary is written once a channel has 15 posts, something is new and nobody has posted for three minutes. When that
+  fails, the last one stays. An archived channel keeps its last one.
+- A post is for the agent that holds the ticket or finished it, the agent whose direct line it is, every agent in
+  `mentions`, and in a ticket the Foreman of its worksite. In a channel that Foreman gets every post of the person.
+  What the person wrote in either while no Foreman was there has no receipt, and the next Foreman gets it, but not
+  what it did to a ticket. Each has a receipt on the post:
+  `posted`, then `taken` once it entered a turn of the agent or the agent read it with its tool, then `answered`.
+  Everybody else only sees it as unread. Naming an agent that cannot read the conversation is refused.
+- What an agent writes in a conversation answers every post that it had read there. The end of a turn answers nothing:
+  what an agent says in its own chat is posted nowhere. When it finished a turn without a word in an open ticket where
+  the person or another agent had written to it, Hopper tells it so in its direct line, once for each time. For what
+  other Operators wrote it says so three times at most in one ticket, until the person or a Foreman writes there again.
+  A post in a direct line stays `taken`, since the answer is at the agent's terminal.
+- `unanswered` counts the person's posts in a channel or a ticket of which no receipt is `answered`, also those that no
+  Foreman has had yet. In a direct line it is 0.
+- A question is a post like any other: a Foreman asks the person in a channel, and an Operator asks its Foreman in the
+  ticket.
+
+## Files
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `POST /api/v1/attachments?name=` | The bytes of one file as the body, with any `Content-Type` or none | `Attachment` |
+| `GET /api/v1/attachments/{id}` | | The bytes |
+
+- Send each file first, and then the post with their ids in `attachments`. The text may then be empty. Only the person
+  sends files, in any conversation.
+- A file has 1 byte to 10 MiB (10,485,760 bytes), and a post at most 10 files. A larger file answers `413`.
+- `name` is the file's own name, percent-encoded, with at most 200 characters. Of a path only the last part is kept,
+  and characters that would break or turn the line are replaced, so show the name from the answer.
+- `type` comes from the content and not from the name or the sender. The four image types can be shown in an `<img>`
+  with the route as its `src`. A browser saves everything else and never opens it as a page.
+- A file belongs to one post. A post that names a file of another post, or one that is gone, is refused with `409`, and
+  the person has to choose it again. One that no post named goes after a day.
+- A file goes 30 days after its last use, or after `leftover_days` in `settings.json`. Opening it is a use, and so is
+  telling an agent of it. It stays while a ticket that is not closed has it or names it (decision 88). When it goes, the
+  post keeps it with `removed_at` set, a `receipt` change says so, and the route answers `404`. Show the name without a
+  link.
+- When the answer to a file is lost, send it again. The first one goes by itself.
+
+## Waiting on you
+
+`GET /api/v1/waiting` answers with `WaitingResponse`: the Blueprints that are held, and the agents that do not go on
+without the person, in every worksite. Those are the agents that are `blocked`, `failed` or `ended`, and those that are
+`idle` or `done` while they hold tickets. One that is `stopped` is not among them. One whose blueprint is held shows
+only as that blueprint, and one whose blueprint is being checked waits for nobody. Held Blueprints and Operators that
+ended are the Foreman's to deal with, and it is told of them again until it does (decision 84), but for those of an
+Operator that the person stopped (decision 117). Read it again on every change that says `posted`, `agent_changed` or
+`blueprint_changed`, or that a ticket moved.
+
+## Agents
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/agents` | `worksite`, `closed` | `AgentsResponse`: by worksite, Foreman first, then Operators by name |
+| `GET /api/v1/agents/{id}` | | `Agent` |
+| `POST /api/v1/foremen` | `StartForeman` | `Agent`, the Foreman. One that is there already answers as it is |
+| `POST /api/v1/jobs` | `OpenJob` | `Agent`, the Operator |
+| `POST /api/v1/agents/{id}/stop` | Nothing | `Agent`, stopped. Ends its program |
+| `POST /api/v1/agents/{id}/restart` | Nothing | `Agent`. Ends its session if it has one, and goes on with the same conversation in a new one |
+| `POST /api/v1/agents/{id}/close` | Nothing | `Agent`, closed |
+| `GET /api/v1/agents/{id}/terminal` | | `AgentTerminal`: what `hopper open` needs to attach on the same machine |
+| `GET /api/v1/agents/{id}/screen` | | `Screen`: what its terminal shows, also after it ended by itself |
+| `POST /api/v1/agents/{id}/keys` | `PressKey` | `204` |
+| `GET /api/v1/agents/{id}/transcript` | `from` | `TranscriptResponse` |
+| `GET /api/v1/agents/{id}/scratchpad` | | `EntriesResponse`: every note of a Foreman's worksite, struck ones too, oldest first |
+
+- A worksite has one Foreman at a time. A Job needs one, and a Foreman closes only once its Jobs have. `floor_id` names
+  one run of a Foreman, from its start until it is closed.
+- `level` of a Job is `high`, `default` or `low`, and picks its model in the settings. It is given when the Job is
+  opened, is `default` without one, and does not change. A Foreman has none.
+- Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes
+  wrong, the agent is `ended` and says why, and it can be restarted or closed. While the worksite's set-up command runs
+  for it, `starting` has a `line` that says so, and `null` otherwise. That is kept in memory only: after a server
+  restart in the middle of the command the agent is `ended`.
+- `stop` ends the agent's program, and with it the turn and what it left running. The agent is `stopped` then and keeps
+  its conversation, its tickets and its working copy. Neither a post nor a start of the server starts it: `restart`
+  does. One that does not run is refused with `409`. A program that the agent set loose from itself, such as with
+  `nohup`, can go on.
+- `stop`, `restart` and `close` can answer with a `503` that begins with "Its Stop is not finished", or Restart or
+  Close. The program is gone then, and something that it had started may still run. That is no refusal: the agent is
+  `failed` with the same line, and what was asked for is tried again every few seconds until it is done, also by the
+  next server. Another of the three can be asked for between two tries and takes its place. During a try all three are
+  refused with `409`, and what was asked for before goes on. During one of Hopper's own tries the refusal says that,
+  names which of the three is not finished, and says to wait or to end the program that survives. During a try that
+  somebody asked for it says "try again shortly".
+- Of an agent that is being closed and has nothing running any more, `stop` and `restart` are refused with `409`, since
+  its folder may be gone. While a Foreman is being closed, a Job in its worksite is refused with `409`.
+- `checking` is the step of an Operator's blueprint that is being checked, counted from 1, and `null` otherwise. The
+  Operator is `working` while it waits for the result in a call. When that call was cut off, for example by `restart`,
+  the check goes on without it.
+- Closing a Job ends the session, releases its tickets to the queue and removes the working copy. What was not
+  committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its
+  branch goes too when its work has landed on the default branch, and stays otherwise. This can take a while.
+- Without an answer from the terminals, `stop`, `keys`, `screen`, `restart` and `close` are refused with `503` and
+  change nothing. While an agent is just being started, stopped or closed, `stop`, `restart` and `close` are refused
+  with `409`. While Hopper looks whether the agent's session is gone, they wait for that for up to 10 seconds. After
+  that they are refused with `503` and change nothing.
+- An agent whose terminal was lost, for example with a restart of the machine, starts again by itself. One whose program
+  ended does not. One whose engine has not called yet is `starting` for as long as its program runs, and `since` says
+  from when.
+- Closed agents are left out of the list unless `closed=true`.
+- When the state of an agent cannot be known, it is `unknown` and never the last one that was seen.
+- The transcript holds whatever the agent saw, secrets included. Without `from` it starts at the beginning. Ask again
+  with `next` until `entries` is empty, and then every second or two while it is on the screen. When `fresh` is true,
+  throw away what you had. It is empty until the engine wrote something, and that can be after the first turn. The
+  screen has no change of its own either.
+
+## Blueprints
+
+An Operator's blueprint for its Job: steps that are worked on one after another. The server has each step checked before
+the next one opens.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/blueprints` | `worksite`, `agent`, `over` | `BlueprintsResponse`. Blueprints that are over only with `over=true` |
+| `GET /api/v1/blueprints/{id}` | | `Blueprint` |
+| `POST /api/v1/blueprints/{id}/act` | `ActOnBlueprint` | `Blueprint` |
+
+- The open step is the first one whose `ended` is `null`. Its `items` are what the Checker found, and all of it must be
+  fixed. Only an older blueprint has some with an `S`: those were suggestions, and nobody has to answer them.
+- An item has a `criterion` when a criterion or a goal does not hold. Its `text` is then how the Checker knows. Anything
+  else that the change breaks has `evidence`: how to see it, and whether the Checker ran something that showed it
+  (`reproduced`) or only read the code (`read`).
+- A blueprint that is `held` goes on only when the person or the Foreman answers. `because.kind` says what fits:
+
+| `because.kind` | Why | Answers |
+| --- | --- | --- |
+| `declined` | The Operator will not fix something that the Checker says must be | `approve` lets it be, `refuse` has it fixed |
+| `not_settled` | The third look, or a later one, still found something | `approve` lets the step pass, `continue` gives a direction |
+| `check_failed` | The Checker failed or took too long | `continue` checks again, `approve` lets the step pass unchecked. A Foreman has to say why |
+| `not_checked` | The Checker found nothing wrong, and could not check what is in `what` | `approve` lets the step pass, `continue` gives a direction. A Foreman has to say why it may pass |
+| `change_asked` | The Operator wants other goals, or other criteria for the open step | `approve`, `refuse` |
+
+- `text` goes to the Operator. It is needed for `refuse` and `stop`, and for `continue` unless it checks again.
+- `hold` is the number from the blueprint that is on the screen. When the blueprint is held for something else by now,
+  the answer is refused with `409`, so nobody approves what they have not seen.
+- `stop` ends a blueprint that is not over. What was done stays in the working copy.
+- `checks` on a step has one entry for each run of a check, with the tokens that each model `used`. `used` is empty
+  when the engine did not say, and while it runs.
+- A run has `started_at`, `ended_at` and `limit_ms`. While a blueprint is `checking`, the last entry of the open step
+  with that number and no `ended_at` is running. An earlier one without an end was cut off when the server ended, and
+  the server ran the check again. All three are `null` for a check from before they were kept.
+- `GET /api/v1/blueprints/{id}/steps/{step}/checks/{run}/record` says what the Checker did in a run. The step, and the
+  run among the `checks` of that step, are counted from 1. It takes `from` and answers with a `TranscriptResponse`, as
+  the transcript of an agent does. Keys are hidden by their form or the name beside them, so one of an unknown form can
+  be in it. It is `404` while the check runs, when the server ended during it, and `leftover_days` after it.
+- `GET /api/v1/blueprints/{id}/steps/{step}/checks/{run}/account` says what the time of that run went on, as a
+  `CheckAccount`. It is worked out from the record, so it is `404` whenever the record is. Time in which two calls of
+  one row or one tool ran counts once. A call in `unanswered` has no length: the record has no answer to it, which does
+  not say that it was the one that was cut off. A Checker may work on for a while after its check was stopped: the
+  record has that too, and the account ends with the check.
+- A check may take an hour, or `check_minutes` in `settings.json`. A server that starts again runs open checks again.
+- While a blueprint is not over, its Operator cannot finish its tickets. Closing the Job stops the blueprint.
+- A step that was `approved` did not pass its check. Show the two differently.
+
+## The live feed
+
+`GET /api/v1/changes` answers with server-sent events and stays open. An event says what to read again and never
+carries what anybody wrote.
+
+| Event | Data | What to do |
+| --- | --- | --- |
+| `ready` | `FeedPosition` | Always first, unless `resync` is. Changes follow from here |
+| `change` | `Change` | Read again what it names, if it is on the screen. Ignore a `type` you do not know. When a ticket moves, the ranks of others in its worksite may have moved too |
+| `resync` | `FeedPosition` | You missed something that cannot be told any more. Read everything again |
+
+Each event's id is a cursor. A browser that reconnects sends the last one by itself as `Last-Event-ID`. A page that
+starts a new connection sends it as `?after=`, and the header wins when both are there. Without either, the feed
+starts from now.
+
+To miss nothing: open the feed, wait for `ready`, then read the data. A change that arrives meanwhile may name
+something you have just read, which does no harm. The server sends a comment every 15 seconds, so that a dead
+connection shows. The feed ends when the sign-in does. Connecting again then answers `401`.

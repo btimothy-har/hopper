@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, normalize } from "node:path";
-import type { ChangeBody, ErrorKind } from "../../src/wire";
+import type { ChangeBody, ErrorKind, SignIn } from "../../src/wire";
 import { Workspace } from "./workspace";
 
 const FILES = join(import.meta.dirname, "../../.test");
@@ -23,7 +23,7 @@ const STATUS: Record<ErrorKind, number> = {
   internal: 500,
 };
 
-/** Thrown by a route to refuse, as `docs/api.md` describes. */
+/** Thrown by a route to refuse, as `references/api.md` describes. */
 export class Refused extends Error {
   constructor(
     readonly kind: ErrorKind,
@@ -40,7 +40,7 @@ export interface Call {
   body: unknown;
 }
 
-/** Answers like the server in `docs/api.md`, from memory. What it holds outlives `stop`, as a database would. */
+/** Answers like the server in `references/api.md`, from memory. What it holds outlives `stop`, as a database would. */
 export class StandIn {
   /** Every request to the API, as `GET /api/v1/me`. */
   readonly calls: string[] = [];
@@ -121,6 +121,9 @@ export class StandIn {
 
     const method = request.method ?? "GET";
     this.calls.push(`${method} ${url.pathname}`);
+    if (method === "POST" && url.pathname === "/api/v1/sign-in") {
+      return this.signInWithCode(request, response);
+    }
     const session = /hopper_session=([^;]+)/.exec(request.headers.cookie ?? "")?.[1];
     if (!session || !this.sessions.has(session)) {
       throw new Refused("unauthorized", "sign in first");
@@ -162,14 +165,30 @@ export class StandIn {
     request.on("close", () => this.feeds.delete(response));
   }
 
+  /** The code `012345` is always open. */
+  private async signInWithCode(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { code } = JSON.parse(Buffer.concat(chunks).toString()) as SignIn;
+    if (code.replace(/[\s-]/g, "") !== "012345") {
+      throw new Refused(
+        "forbidden",
+        "that code is wrong, used or too old: run `hopper code` on the machine for a new one",
+      );
+    }
+    response.writeHead(204, { "Set-Cookie": this.cookie() }).end();
+  }
+
+  private cookie(): string {
+    return `hopper_session=${this.newSession()}; HttpOnly; SameSite=Lax; Path=/`;
+  }
+
   private signIn(url: URL, response: ServerResponse): void {
     const good = url.searchParams.get("t") === "good";
     response
       .writeHead(303, {
         Location: good ? "/" : "/?sign-in=failed",
-        ...(good && {
-          "Set-Cookie": `hopper_session=${this.newSession()}; HttpOnly; SameSite=Lax; Path=/`,
-        }),
+        ...(good && { "Set-Cookie": this.cookie() }),
       })
       .end();
   }

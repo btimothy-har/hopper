@@ -2,8 +2,8 @@ use crate::{Refusal, text::breaks_a_line};
 use std::fmt;
 
 /// The folder that a floor, its tickets and its scratchpad belong to: a normalised absolute path, compared byte for
-/// byte. The rules never touch the disk with it. Which machine the folder is on is still an open decision, see
-/// `docs/decisions.md`.
+/// byte. The rules never touch the disk with it. It does not say which machine the folder is on: two machines with the
+/// same path would look like one worksite. That is fine while everything runs on one, and nothing tells them apart yet.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(
     feature = "serde",
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn unicode_line_breaks_are_refused() {
-        // Airport let these through (its issue 390), so a worksite could print as two lines.
+        // With one of these a worksite would print as two lines.
         for raw in [
             "/work/re\u{2028}po",
             "/work/re\u{2029}po",

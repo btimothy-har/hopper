@@ -1,7 +1,8 @@
 version: 2
 
 # Weekly, grouped, and nothing younger than 5 days. Security updates do not wait. A pull request that fails its checks
-# stays open until somebody puts right what the new version needs.
+# stays open until somebody puts right what the new version needs. The programs that the engines' tests run are the
+# exception, at the end.
 updates:
   - package-ecosystem: cargo
     directory: /
@@ -43,3 +44,25 @@ updates:
       interval: weekly
     cooldown:
       default-days: 5
+
+  # The pins of the programs that the engines' tests run: the newest of each, every day, weekends too, with no wait.
+  # Each has a pull request of its own, where `check` runs those tests too (.github/workflows/ci.yml), and which merges
+  # itself when it is green (.github/workflows/pins.yml). Dependabot takes no second list with a `*` in it, so every
+  # engine has its line here.
+  - package-ecosystem: npm
+    directories:
+      - /agents/claude-code/pinned
+      - /agents/omp/pinned
+    schedule:
+      interval: cron
+      cronjob: "23 18 * * *"
+    cooldown:
+      default-days: 0
+
+  - package-ecosystem: pre-commit
+    directory: /crates/host/pinned
+    schedule:
+      interval: cron
+      cronjob: "23 18 * * *"
+    cooldown:
+      default-days: 0

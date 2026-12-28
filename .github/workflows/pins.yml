@@ -1,0 +1,32 @@
+name: Pins
+
+# A pull request of Dependabot's that moves nothing but a pin merges itself once `check` is green, which runs the
+# engines' tests on it. This may write, so it runs nothing from the pull request.
+on:
+  pull_request:
+    types: [opened, reopened]
+    paths:
+      - agents/*/pinned/**
+      - crates/host/pinned/**
+
+permissions: {}
+
+jobs:
+  merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: |
+          files=$(gh pr diff "$PR" --name-only)
+          # The same pattern as in ci.yml, which runs the engines' tests by it.
+          if grep -vE '^(agents/[^/]+|crates/host)/pinned/' <<< "$files"; then
+            echo "It changes more than a pin, so somebody has to merge it."
+          else
+            gh pr merge "$PR" --auto --squash
+          fi

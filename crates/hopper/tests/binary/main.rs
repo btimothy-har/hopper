@@ -2,6 +2,7 @@
 
 mod agents;
 mod api;
+mod blueprints;
 mod browser;
 mod crew;
 mod feed;
@@ -9,6 +10,6 @@ mod files;
 mod install;
 mod lifetime;
 mod machine;
-mod plans;
+mod older;
 mod questions;
 mod summaries;

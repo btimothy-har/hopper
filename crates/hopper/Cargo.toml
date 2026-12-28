@@ -7,12 +7,12 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+hopper-claude-code.workspace = true
 hopper-domain.workspace = true
 hopper-engine.workspace = true
 hopper-host.workspace = true
+hopper-omp.workspace = true
 hopper-protocol.workspace = true
-hopper-recipe.workspace = true
-hopper-second-recipe.workspace = true
 hopper-server.workspace = true
 hopper-store.workspace = true
 serde.workspace = true
@@ -21,6 +21,7 @@ tokio.workspace = true
 
 [dev-dependencies]
 hopper-fake-engine.workspace = true
+hopper-rig.workspace = true
 libc.workspace = true
 
 [lints]

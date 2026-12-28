@@ -1,4 +1,4 @@
-//! The ticket rules as a board uses them, case by case. Most cases come from airport's `tickets-*.test.ts`.
+//! The ticket rules as a board uses them, case by case.
 
 mod board;
 
@@ -27,7 +27,8 @@ fn the_second_claim_of_a_ready_ticket_loses() {
     assert_eq!(refusal.kind, Conflict);
     assert_eq!(
         refusal.message,
-        "ticket #1 is held by job jb_0000000000000001"
+        "ticket #1 is held by a Job: read_ticket says which. Ask it to release it, in a post on the \
+         ticket"
     );
     assert_eq!(board.kinds(ticket).last(), Some(&UpdateKind::Claim));
 }
@@ -51,21 +52,71 @@ fn nobody_else_moves_a_held_ticket() {
     let mut board = Board::new();
     let ticket = board.held_by_job_one("held");
     let other_floor = foreman(2);
-    for (caller, action, kind) in [
-        (&foreman(1), RELEASE, Conflict),
-        (&operator(2), Action::Claim, Conflict),
-        (&operator(2), Action::Block, Conflict),
-        (&operator(2), Action::Finish, Conflict),
-        (&human(), RELEASE, Conflict),
-        (&other_floor, CLOSE, Forbidden),
-        (&operator(1), CLOSE, Forbidden),
-        (&foreman(1), PROMOTE, Conflict),
-        (&foreman(1), Action::Rerank { rank: 1 }, Conflict),
-        (&foreman(1), RETURN, Conflict),
+    let to_person = "ticket #1 is held by a Job: ask it to release it, assign the ticket to another Job, or close that \
+                     Job, which releases all that it holds";
+    let to_foreman = "ticket #1 is held by a Job: read_ticket says which. Ask it to release it, assign the ticket to \
+                      another Job, or close that Job, which releases all that it holds";
+    let to_operator = "ticket #1 is held by a Job: read_ticket says which. Ask it to release it, in a post on the \
+                       ticket";
+    let to_other_floor = "ticket #1 is held by another Foreman or one of its Jobs: ask for it in a post on the ticket";
+    let new_only = "ticket #1 is claimed: only a new ticket can be promoted";
+    let ready_only = "ticket #1 is claimed: only a ready ticket is in the queue";
+    let done_only = "ticket #1 is claimed: only a done ticket can be returned";
+    let no_close = "only a Foreman or the person may close a ticket";
+    for (caller, action, kind, words) in [
+        (&foreman(1), RELEASE, Conflict, to_foreman),
+        (&operator(2), Action::Claim, Conflict, to_operator),
+        (&operator(2), Action::Block, Conflict, to_operator),
+        (&operator(2), Action::Finish, Conflict, to_operator),
+        (&human(), RELEASE, Conflict, to_person),
+        (&other_floor, CLOSE, Forbidden, to_other_floor),
+        (&operator(1), CLOSE, Forbidden, no_close),
+        (&foreman(1), PROMOTE, Conflict, new_only),
+        (
+            &foreman(1),
+            Action::Rerank { rank: 1 },
+            Conflict,
+            ready_only,
+        ),
+        (&foreman(1), RETURN, Conflict, done_only),
     ] {
+        let refusal = board.refused(caller, ticket, action, "why");
+        assert_eq!(refusal.kind, kind, "{action:?} by {caller:?}");
+        assert_eq!(refusal.message, words, "{action:?} by {caller:?}");
+    }
+}
+
+#[test]
+fn a_refusal_names_a_foreman_that_holds_a_ticket_and_no_id() {
+    let mut board = Board::new();
+    let ticket = board.ready("the foreman's");
+    board
+        .act(&foreman(1), ticket, Action::Claim, "")
+        .expect("claim");
+    let own = board.refused(&operator(1), ticket, Action::Claim, "");
+    assert_eq!(
+        own.message,
+        "ticket #1 is held by the Foreman: ask the Foreman to release it, in a post on the ticket"
+    );
+    let persons = board.refused(&human(), ticket, RELEASE, "why");
+    assert_eq!(
+        persons.message,
+        "ticket #1 is held by the Foreman: ask the Foreman to release it, or assign the ticket to a Job"
+    );
+}
+
+#[test]
+fn an_agent_is_told_to_ask_the_person_for_what_they_hold() {
+    let mut board = Board::new();
+    let ticket = board.ready("the person's");
+    board
+        .act(&human(), ticket, Action::Claim, "")
+        .expect("claim");
+    for (caller, action) in [(&foreman(1), CLOSE), (&operator(1), Action::Claim)] {
+        let refusal = board.refused(caller, ticket, action, "why");
         assert_eq!(
-            board.refused(caller, ticket, action, "why").kind,
-            kind,
+            refusal.message,
+            "ticket #1 is held by the person: ask them to release it, in a post on the ticket",
             "{action:?} by {caller:?}"
         );
     }
@@ -73,8 +124,8 @@ fn nobody_else_moves_a_held_ticket() {
 
 #[test]
 fn a_late_action_is_refused_and_never_becomes_a_claim() {
-    // Airport's clients sent the state they believed the ticket was in. A foreman's note on a claimed ticket that
-    // had just been released arrived as "claimed", and claimed the ticket for the foreman.
+    // If callers sent the state they believe a ticket is in, a foreman's note on a claimed ticket that was just
+    // released would arrive as "claimed", and claim the ticket for the foreman.
     let mut board = Board::new();
     let ticket = board.held_by_job_one("moved on");
     board
@@ -273,7 +324,7 @@ fn promoted_tickets_go_on_top_and_released_ones_go_back_to_their_place() {
     let (a, b, c) = (board.ready("a"), board.ready("b"), board.ready("c"));
     assert_eq!(board.queue(), [c, b, a]);
 
-    // Airport gave b its old rank 2 back beside whichever ticket held rank 2 by then.
+    // b must not get its old rank 2 back beside whichever ticket holds rank 2 by then.
     board
         .act(&operator(1), b, Action::Claim, "")
         .expect("claim");
@@ -376,7 +427,7 @@ fn a_withdrawn_job_waits_until_it_is_assigned_again() {
     let refusal = board.refused(&operator(1), ticket, Action::Claim, "");
     assert_eq!(
         (refusal.kind, refusal.message.as_str()),
-        (Forbidden, "ticket #1 was withdrawn from your job")
+        (Forbidden, "ticket #1 was withdrawn from your Job")
     );
     board
         .assign(&foreman(1), ticket, 1, None)
@@ -408,7 +459,7 @@ fn an_undelivered_assignment_is_undone_whatever_happened_to_other_tickets() {
     else {
         panic!("nobody holds it");
     };
-    // In airport this promotion moved the ticket down a rank, and the undo below was then skipped.
+    // This promotion moves the ticket down a rank, which must not stop the undo below.
     board.ready("something else");
     assert!(board.undo(ticket, &second.undo));
     assert_eq!(board.assigned_job(ticket), Some(board::job(1)));
@@ -461,8 +512,8 @@ fn a_session_end_frees_its_tickets_and_keeps_another_jobs_assignment() {
 
 #[test]
 fn any_job_in_the_worksite_may_claim_a_ticket_assigned_to_another() {
-    // An open question carried over from airport (its issue 390): an assignment is guidance, and a claim by someone
-    // else uses it up. This test is here so that a change of mind is a visible change.
+    // An open question: an assignment is guidance, and a claim by someone else uses it up. This test is here so that
+    // a change of mind is a visible change.
     let mut board = Board::new();
     let ticket = board.ready("meant for job one");
     board.assign(&foreman(1), ticket, 1, None).expect("assign");

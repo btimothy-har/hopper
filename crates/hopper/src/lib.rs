@@ -6,7 +6,7 @@ mod terminal;
 
 pub use install::{UpgradeStore, upgrade_store};
 
-use hopper_protocol::LinkResponse;
+use hopper_protocol::{CodeResponse, LinkResponse};
 use hopper_server::{Engines, Folders, HOLD, RECORD, Settings, kept, now, serve};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -27,6 +27,8 @@ Hopper runs a crew of coding agents on your repositories.
   hopper on                Start the installed server
   hopper off               Stop it. Agents go on
   hopper web               Sign a browser on this machine in
+  hopper code              Print a code to type on the sign-in page of any other browser, for
+                           example on a phone. It works once, for five minutes
   hopper link [ADDRESS]    Print a sign-in link, for example for a phone. ADDRESS is what the
                            other device calls this server, such as https://box.example.net
   hopper status            Say whether the server runs, and where
@@ -68,6 +70,7 @@ pub fn run_with(engines: Engines, upgrade_store: UpgradeStore) -> ExitCode {
         ["jobs"] => terminal::jobs(),
         ["serve"] => run_server(engines),
         ["web"] => web(),
+        ["code"] => code(),
         ["link"] => link(None).map(|link| println!("{link}")),
         ["link", address] => link(Some(address)).map(|link| println!("{link}")),
         ["status"] => status(),
@@ -129,6 +132,19 @@ fn link(address: Option<&str>) -> Result<String, String> {
         serde_json::from_slice(&body).map_err(|e| format!("read the server's answer: {e}"))?;
     let address = address.unwrap_or(&own).trim_end_matches('/');
     Ok(format!("{address}{}", link.path))
+}
+
+/// The digits are alone on standard output, so that they can be piped to what copies them.
+fn code() -> Result<(), String> {
+    let folders = Folders::from_env()?;
+    let own = folders.address()?;
+    let key = folders.read_key()?;
+    let body = client::request(&own, "POST", "/api/v1/sign-in-codes", Some(&key), "")?;
+    let made: CodeResponse =
+        serde_json::from_slice(&body).map_err(|e| format!("read the server's answer: {e}"))?;
+    println!("{}", made.code.as_str());
+    eprintln!("Type it on Hopper's sign-in page. It works once, for five minutes.");
+    Ok(())
 }
 
 fn web() -> Result<(), String> {

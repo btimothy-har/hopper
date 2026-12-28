@@ -2,10 +2,10 @@
 
 #![allow(dead_code)]
 
-use hopper_domain::plans::{NewStep, StepKind};
+use hopper_domain::blueprints::{NewStep, StepKind};
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::{AgentId, Caller, FloorId, JobId, RefusalKind, WorksiteKey};
-use hopper_protocol::{ActOnTicket, AddWorksite, FileTicket, Plan, Ticket, TicketAction};
+use hopper_protocol::{ActOnTicket, AddWorksite, Blueprint, FileTicket, Ticket, TicketAction};
 use hopper_store::{Store, StoreError};
 use std::fmt::Debug;
 use std::path::PathBuf;
@@ -179,14 +179,14 @@ pub fn refused<T: Debug>(result: Result<T, StoreError>) -> RefusalKind {
     }
 }
 
-/// A plan of job `n`, filed with the files as they are in the tree `start`.
-pub fn file_plan(
+/// A blueprint of job `n`, filed with the files as they are in the tree `start`.
+pub fn file_blueprint(
     store: &Store,
     n: u64,
     tickets: &[TicketNumber],
     kinds: &[StepKind],
     now: i64,
-) -> Result<Plan, StoreError> {
+) -> Result<Blueprint, StoreError> {
     let steps: Vec<NewStep> = kinds
         .iter()
         .map(|kind| NewStep {
@@ -196,5 +196,5 @@ pub fn file_plan(
         })
         .collect();
     let wanted = (&["a goal".to_owned()][..], tickets, &steps[..]);
-    store.file_plan(&operator(n), wanted, ("start", "base"), now)
+    store.file_blueprint(&operator(n), wanted, ("start", "base"), now)
 }

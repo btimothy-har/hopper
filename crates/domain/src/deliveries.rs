@@ -2,11 +2,8 @@
 //! agent's own side says it was taken. Nothing else proves that it landed.
 
 use crate::fleet::Trouble;
-use crate::tickets::UpdateKind;
+use crate::tickets::{TicketNumber, UpdateKind};
 use crate::{Actor, AgentId};
-
-/// How many characters of a turn's last words join the conversation. The session has them all.
-pub const MAX_LAST_WORDS: usize = 32_000;
 
 /// An entry in a conversation, with the facts that decide who hears of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,8 +26,6 @@ pub struct Said<'a> {
 pub enum Origin {
     /// Somebody chose to say it.
     Written,
-    /// The last words of a turn, added by Hopper.
-    Captured,
     /// Hopper tells an agent something that it waits for.
     Told(News),
 }
@@ -41,11 +36,11 @@ pub enum News {
     /// The person wrote it. It comes before everything else.
     Person,
     Ticket(UpdateKind),
-    /// A plan is held.
-    Plan,
+    /// A blueprint is held.
+    Blueprint,
     /// An operator does not go on.
     Job(Trouble),
-    /// A foreman's own checkout stays behind.
+    /// The agent's own checkout is behind, or may be.
     Folder,
     /// Something that a foreman heard of before still waits for it.
     Reminder,
@@ -57,7 +52,7 @@ impl News {
         match self {
             Self::Person => "person",
             Self::Ticket(change) => change.as_str(),
-            Self::Plan => "plan",
+            Self::Blueprint => "blueprint",
             Self::Job(trouble) => trouble.as_str(),
             Self::Folder => "folder",
             Self::Reminder => "reminder",
@@ -68,7 +63,7 @@ impl News {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "person" => Some(Self::Person),
-            "plan" => Some(Self::Plan),
+            "blueprint" => Some(Self::Blueprint),
             "folder" => Some(Self::Folder),
             "reminder" => Some(Self::Reminder),
             "message" => Some(Self::Message),
@@ -90,9 +85,8 @@ pub enum Way {
 
 /// The agents an entry is for, each once.
 ///
-/// A foreman hears of everything in the tickets of its worksite, and of what the person writes in its channels. For
-/// everybody else last words are for nobody, since two agents would answer each other for ever. What Hopper itself
-/// records wakes nobody else either, unless it was written to tell them, and nobody hears of what they wrote
+/// A foreman hears of everything in the tickets of its worksite, and of what the person writes in its channels. What
+/// Hopper itself records wakes nobody else, unless it was written to tell them, and nobody hears of what they wrote
 /// themselves.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
     let records = *said.author == Actor::Program && !matches!(said.origin, Origin::Told(_));
@@ -103,7 +97,7 @@ pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
             found.push(agent.clone());
         }
     };
-    if said.origin != Origin::Captured && !records {
+    if !records {
         let all = said.addressed.into_iter().chain(said.holder);
         all.chain(said.mentioned).for_each(&mut add);
     }
@@ -126,7 +120,7 @@ pub fn way(said: Said<'_>, to: &AgentId, is_foreman: bool) -> Way {
         (Some(change), _) => News::Ticket(change),
         (None, Origin::Told(news)) => news,
         (None, Origin::Written) if by_person => News::Person,
-        (None, Origin::Written | Origin::Captured) => News::Message,
+        (None, Origin::Written) => News::Message,
     })
 }
 
@@ -206,10 +200,13 @@ pub fn count_line(waiting: &[News]) -> String {
                     };
                     format!("{n}{noun} {}", done_to_it(change))
                 }
-                News::Plan => format!("{n} plan{} held", s(n)),
+                News::Blueprint => format!("{n} blueprint{} held", s(n)),
                 News::Job(trouble) => match (trouble, n) {
                     // The job itself is still open.
-                    (Trouble::Ended, _) => format!("{n} Operator{} stopped", s(n)),
+                    (Trouble::Ended, _) => format!("{n} Operator{} ended", s(n)),
+                    (Trouble::Stopped, _) => {
+                        format!("{n} Operator{} stopped by the person", s(n))
+                    }
                     (Trouble::Failed, _) => format!("{n} Job{} failed", s(n)),
                     (Trouble::Waits, 1) => "1 Job waits at a dialog".to_owned(),
                     (Trouble::Waits, _) => format!("{n} Jobs wait at a dialog"),
@@ -228,6 +225,15 @@ pub fn count_line(waiting: &[News]) -> String {
     let updates = (n > 0).then(|| format!("{n} update{}: {}", s(n), updates.join(", ")));
     let said = first.iter().cloned().chain(updates);
     said.collect::<Vec<_>>().join(", ")
+}
+
+/// Said with the number of updates that wait.
+pub fn read_later(waiting: &[News]) -> &'static str {
+    if waiting.iter().all(|news| *news == News::Person) {
+        "Read what the person wrote with read_posts."
+    } else {
+        "Finish with the person first, news can wait. Then read them with read_posts."
+    }
 }
 
 fn done_to_it(change: UpdateKind) -> &'static str {
@@ -255,35 +261,17 @@ pub enum Ending {
     Failed,
 }
 
-/// The part of an agent's or a person's words that joins the conversation, and whether that cut them.
-pub fn fitting(words: &str) -> (&str, bool) {
-    let end = words.char_indices().nth(MAX_LAST_WORDS).map(|(at, _)| at);
-    (&words[..end.unwrap_or(words.len())], end.is_some())
-}
+/// How often an agent is told of its silence towards other operators in one ticket, until the person or a foreman writes
+/// there again. Each answer can bring the next silence, so without an end two operators could go on for ever.
+pub const SILENCES_AMONG_OPERATORS: u32 = 3;
 
-/// How a turn answers a post that the agent read in it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Answer<'a> {
-    /// The agent posted there itself, and this is its newest post.
-    Posted(i64),
-    /// Its last words go there. `cut` when they were too long to go there whole.
-    Say { words: &'a str, cut: bool },
-    /// It said nothing, or was cut off. What it had said by then is no answer.
-    None,
-}
-
-/// `own` is the newest post the agent wrote in that conversation since it took the post.
-pub fn answer(ending: Ending, last_words: Option<&str>, own: Option<i64>) -> Answer<'_> {
-    if let Some(own) = own {
-        return Answer::Posted(own);
-    }
-    match last_words.map(str::trim) {
-        Some(words) if ending == Ending::Finished && !words.is_empty() => {
-            let (words, cut) = fitting(words);
-            Answer::Say { words, cut }
-        }
-        _ => Answer::None,
-    }
+/// What an agent is told that was written to in a ticket and finished its turn without a word there. Nobody reads what it
+/// said in its own chat, and it may think that somebody does.
+pub fn left_unanswered(ticket: TicketNumber) -> String {
+    format!(
+        "You ended your turn without a word in ticket {ticket}, where you were written to. If you were asked something, \
+         answer there with post, also when you said it here. If not, do nothing."
+    )
 }
 
 #[cfg(test)]
@@ -330,15 +318,8 @@ mod tests {
     }
 
     #[test]
-    fn last_words_and_records_wake_nobody() {
-        let [one, two] = [1, 2].map(AgentId::mint);
-        let (author, mentioned) = (Actor::Agent(one), [two.clone()]);
-        let captured = Said {
-            origin: Origin::Captured,
-            holder: Some(&two),
-            ..said(&author, &mentioned)
-        };
-        assert!(recipients(captured).is_empty());
+    fn records_wake_nobody() {
+        let two = AgentId::mint(2);
         let recorded = Said {
             holder: Some(&two),
             ..said(&Actor::Program, &[])
@@ -355,9 +336,7 @@ mod tests {
             (&Actor::Human, Origin::Written, true),
             (&Actor::Program, Origin::Written, true),
             (&theirs, Origin::Written, true),
-            (&theirs, Origin::Captured, true),
             (&own, Origin::Written, false),
-            (&own, Origin::Captured, false),
         ] {
             let entry = Said {
                 origin,
@@ -406,10 +385,10 @@ mod tests {
         let news = News::Ticket(UpdateKind::Filed);
         assert_eq!(to_boss(filed), Way::Counted(news));
         let entry = Said {
-            origin: Origin::Told(News::Plan),
+            origin: Origin::Told(News::Blueprint),
             ..said(&theirs, &names_it)
         };
-        assert_eq!(to_boss(entry), Way::Counted(News::Plan));
+        assert_eq!(to_boss(entry), Way::Counted(News::Blueprint));
         assert_eq!(way(entry, &operator, false), Way::Whole);
     }
 
@@ -438,11 +417,11 @@ mod tests {
 
     #[test]
     fn a_count_says_what_waits_by_type() {
-        use News::{Folder, Job, Message, Person, Plan, Reminder, Ticket};
+        use News::{Blueprint, Folder, Job, Message, Person, Reminder, Ticket};
         let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
         for news in changes
             .chain(Trouble::ALL.map(Job))
-            .chain([Person, Plan, Folder, Reminder, Message])
+            .chain([Person, Blueprint, Folder, Reminder, Message])
         {
             assert_eq!(News::parse(news.as_str()), Some(news));
         }
@@ -463,42 +442,39 @@ mod tests {
             "2 from the person, 2 updates: 1 ticket finished, 1 new message"
         );
         assert_eq!(
-            count_line(&[Message, Plan]),
-            "2 updates: 1 plan held, 1 new message"
+            count_line(&[Message, Blueprint]),
+            "2 updates: 1 blueprint held, 1 new message"
         );
-        let [ended, _, waits, idle] = Trouble::ALL.map(Job);
+        let [ended, stopped, _, waits, idle] = Trouble::ALL.map(Job);
         assert_eq!(
-            count_line(&[idle, waits, ended, ended, waits]),
-            "5 updates: 2 Operators stopped, 2 Jobs wait at a dialog, 1 Job idle with work"
+            count_line(&[idle, waits, ended, stopped, ended, waits]),
+            "6 updates: 2 Operators ended, 1 Operator stopped by the person, 2 Jobs wait at a dialog, 1 Job idle \
+             with work"
         );
     }
 
     #[test]
-    fn only_a_finished_turn_answers_with_its_last_words() {
-        let say = |words, cut| Answer::Say { words, cut };
+    fn silence_in_a_ticket_is_told_with_its_number() {
+        let told = left_unanswered(TicketNumber(7));
         assert_eq!(
-            answer(Ending::Finished, Some(" yes\n"), None),
-            say("yes", false)
+            told,
+            "You ended your turn without a word in ticket #7, where you were written to. If you were asked something, \
+             answer there with post, also when you said it here. If not, do nothing."
         );
-        let long = "é".repeat(MAX_LAST_WORDS + 1);
-        let kept = "é".repeat(MAX_LAST_WORDS);
+    }
+
+    #[test]
+    fn only_news_can_wait_until_the_person_is_done() {
+        use News::{Message, Person};
         assert_eq!(
-            answer(Ending::Finished, Some(&long), None),
-            say(&kept, true)
+            read_later(&[Person, Person]),
+            "Read what the person wrote with read_posts."
         );
-        assert_eq!(
-            answer(Ending::Finished, Some(&kept), None),
-            say(&kept, false)
-        );
-        for ending in [Ending::Stopped, Ending::Failed] {
-            assert_eq!(answer(ending, Some("I was abou"), None), Answer::None);
-            assert_eq!(answer(ending, Some("x"), Some(7)), Answer::Posted(7));
+        for waiting in [&[Person, Message][..], &[Message]] {
+            assert_eq!(
+                read_later(waiting),
+                "Finish with the person first, news can wait. Then read them with read_posts."
+            );
         }
-        assert_eq!(answer(Ending::Finished, Some(" "), None), Answer::None);
-        assert_eq!(answer(Ending::Finished, None, None), Answer::None);
-        assert_eq!(
-            answer(Ending::Finished, Some("Posted it."), Some(7)),
-            Answer::Posted(7)
-        );
     }
 }

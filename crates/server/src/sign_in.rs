@@ -1,14 +1,16 @@
-//! Who is asking. The person's key makes links, a link signs one browser in, and the browser keeps a cookie.
+//! Who is asking. The person's key makes links and codes, each signs one browser in, and the browser
+//! keeps a cookie.
 
-use crate::answer::{ApiError, Asked};
+use crate::answer::{ApiError, Asked, Body};
 use crate::{App, hosts, now, random, secret};
 use axum::Json;
 use axum::extract::{FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use hopper_domain::sign_in::SignInCode;
 use hopper_domain::{Caller, TokenId};
-use hopper_protocol::{LinkResponse, Me, Person};
+use hopper_protocol::{CodeResponse, LinkResponse, Me, Person, SignIn};
 use hopper_store::{BROWSER_LIFE, Credential, NewToken, StoreError, TokenKind};
 use serde::Deserialize;
 use std::sync::{Arc, OnceLock};
@@ -87,15 +89,38 @@ impl FromRequestParts<App> for Human {
     }
 }
 
+/// The person by key, which is what the command line has. Only it lets another browser in.
+pub(crate) struct ByKey;
+
+impl FromRequestParts<App> for ByKey {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self, ApiError> {
+        let Human(credential) = Human::from_request_parts(parts, app).await?;
+        match credential.kind {
+            TokenKind::Key => Ok(Self),
+            _ => Err(ApiError::forbidden(
+                "only the person's key signs a browser in: run `hopper web` or `hopper code` on the machine",
+            )),
+        }
+    }
+}
+
+/// A request that Hopper's own page sent. Checked before the body is read.
+pub(crate) struct OwnPage;
+
+impl<S: Send + Sync> FromRequestParts<S> for OwnPage {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, ApiError> {
+        hosts::check_same_origin(&parts.headers).map(|()| Self)
+    }
+}
+
 pub(crate) async fn make_link(
     State(app): State<App>,
-    Human(credential): Human,
+    _: ByKey,
 ) -> Result<Json<LinkResponse>, ApiError> {
-    if credential.kind != TokenKind::Key {
-        return Err(ApiError::forbidden(
-            "only the person's key makes sign-in links: run `hopper web` on the machine",
-        ));
-    }
     let secret = secret();
     let path = format!("/sign-in?t={secret}");
     app.store(move |store| {
@@ -107,6 +132,46 @@ pub(crate) async fn make_link(
     })
     .await?;
     Ok(Json(LinkResponse { path }))
+}
+
+pub(crate) async fn make_code(
+    State(app): State<App>,
+    _: ByKey,
+) -> Result<Json<CodeResponse>, ApiError> {
+    let code = SignInCode::mint(random());
+    let kept = code.clone();
+    app.store(move |store| {
+        let link = NewToken {
+            id: TokenId::mint(random()),
+            secret: &secret(),
+        };
+        store.add_code(&link, &kept, now())
+    })
+    .await?;
+    Ok(Json(CodeResponse { code }))
+}
+
+/// Signs the browser in that sends the open code. Another site's page must not get here: it could not read the answer,
+/// but its wrong tries would end the code.
+pub(crate) async fn use_code(
+    State(app): State<App>,
+    _: OwnPage,
+    headers: HeaderMap,
+    Body(wanted): Body<SignIn>,
+) -> Result<Response, ApiError> {
+    let code = SignInCode::parse(&wanted.code)?;
+    let browser = secret();
+    let value = browser.clone();
+    app.store(move |store| {
+        let browser = NewToken {
+            id: TokenId::mint(random()),
+            secret: &browser,
+        };
+        store.use_code(&code, &browser, now())
+    })
+    .await?;
+    let cookie = set_cookie(&headers, &value, BROWSER_LIFE / 1000);
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
 #[derive(Deserialize)]

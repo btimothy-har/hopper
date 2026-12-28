@@ -39,7 +39,7 @@ test("one ticket goes from filed to merged, and the person answers in the browse
       call("file_ticket", { title: "Show the queue", body: "Nobody can see it." }),
       call("act_on_ticket", { number: 1, action: "promote" }),
       call("open_job", { job: "kestrel" }),
-      call("assign_ticket", { number: 1, job: "kestrel", text: claims }),
+      call("assign_ticket", { number: 1, job: "kestrel", note: claims, blueprint: "not_needed" }),
     ]),
   );
 

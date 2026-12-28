@@ -35,6 +35,21 @@ pub enum Action {
     },
 }
 
+/// How a ticket stands with a blueprint of the caller's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BlueprintDuty {
+    /// Nobody said whether it needs one, and it has none.
+    #[default]
+    Unsaid,
+    NotNeeded,
+    /// It needs one, and none was filed since the ticket was assigned.
+    Owed,
+    /// It has one that is not over.
+    Open,
+    /// It had the one that it needs.
+    Over,
+}
+
 /// Facts the store reads in the same transaction as the ticket.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Facts {
@@ -42,8 +57,7 @@ pub struct Facts {
     pub open_children: Vec<TicketNumber>,
     /// Whether an assignment to the caller's job was withdrawn and not made again.
     pub withdrawn_from_caller: bool,
-    /// Whether it belongs to a plan of the caller's that is not over.
-    pub planned: bool,
+    pub blueprint: BlueprintDuty,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,11 +137,20 @@ pub fn decide(
         }
         Action::Finish => {
             own_hold(ticket, caller)?;
-            if facts.planned {
-                return Err(Refusal::conflict(format!(
-                    "ticket {number} belongs to your plan, which is not finished: end its steps first, or ask your \
-                     foreman to stop it"
-                )));
+            match facts.blueprint {
+                BlueprintDuty::Open => {
+                    return Err(Refusal::conflict(format!(
+                        "ticket {number} belongs to your blueprint, which is not finished: end its steps first, or \
+                         ask your Foreman to stop it"
+                    )));
+                }
+                BlueprintDuty::Owed => {
+                    return Err(Refusal::conflict(format!(
+                        "ticket {number} needs a blueprint, and you filed none for it: file one with file_blueprint \
+                         and have its steps checked, or ask your Foreman to assign the ticket again without one"
+                    )));
+                }
+                BlueprintDuty::Unsaid | BlueprintDuty::NotNeeded | BlueprintDuty::Over => {}
             }
             (
                 Change {
@@ -152,7 +175,7 @@ pub fn decide(
             }
             if !caller.runs_the_board() {
                 return Err(Refusal::forbidden(
-                    "only a foreman or the person may return a done ticket to ready",
+                    "only a Foreman or the person may return a ticket to the queue",
                 ));
             }
             (
@@ -175,7 +198,7 @@ pub(super) fn check_same_floor(ticket: &Ticket, caller: &Caller) -> Result<(), R
     let held_from = ticket.standing.hold().and_then(|hold| hold.holder.floor());
     match (caller.floor(), held_from) {
         (Some(own), Some(other)) if own != other => Err(Refusal::forbidden(format!(
-            "ticket {} is held on another floor",
+            "ticket {} is held by another Foreman or one of its Jobs: ask for it in a post on the ticket",
             ticket.number
         ))),
         _ => Ok(()),
@@ -187,9 +210,28 @@ fn wrong_state(ticket: &Ticket, rule: &str) -> Refusal {
     Refusal::conflict(format!("ticket {number} is {state}: {rule}"))
 }
 
-fn held_by(ticket: &Ticket, holder: &Holder) -> Refusal {
+/// What the caller can do instead. A caller that holds the ticket is never refused with this.
+fn held_by(ticket: &Ticket, holder: &Holder, caller: &Caller) -> Refusal {
+    const OF_A_JOB: &str =
+        "assign the ticket to another Job, or close that Job, which releases all that it holds";
+    let next = match (holder, caller) {
+        (Holder::Operator { .. }, Caller::Human) => format!(": ask it to release it, {OF_A_JOB}"),
+        (Holder::Operator { .. }, Caller::Foreman { .. }) => {
+            format!(": read_ticket says which. Ask it to release it, {OF_A_JOB}")
+        }
+        (Holder::Operator { .. }, Caller::Operator { .. }) => {
+            ": read_ticket says which. Ask it to release it, in a post on the ticket".to_owned()
+        }
+        (Holder::Foreman { .. }, Caller::Human) => {
+            ": ask the Foreman to release it, or assign the ticket to a Job".to_owned()
+        }
+        (Holder::Foreman { .. }, _) => {
+            ": ask the Foreman to release it, in a post on the ticket".to_owned()
+        }
+        (Holder::Human, _) => ": ask them to release it, in a post on the ticket".to_owned(),
+    };
     let (number, who) = (ticket.number, holder.describe());
-    Refusal::conflict(format!("ticket {number} is held by {who}"))
+    Refusal::conflict(format!("ticket {number} is held by {who}{next}"))
 }
 
 pub(super) fn checked_rank(rank: Option<u32>) -> Result<Option<u32>, Refusal> {
@@ -203,7 +245,7 @@ fn own_hold<'t>(ticket: &'t Ticket, caller: &Caller) -> Result<&'t Hold, Refusal
     match ticket.standing.hold() {
         None => Err(wrong_state(ticket, "claim it first")),
         Some(hold) if hold.holder.is(caller) => Ok(hold),
-        Some(hold) => Err(held_by(ticket, &hold.holder)),
+        Some(hold) => Err(held_by(ticket, &hold.holder, caller)),
     }
 }
 
@@ -219,7 +261,7 @@ fn back_to_ready(kind: UpdateKind, rank: Option<u32>) -> Change {
 fn promote(ticket: &Ticket, caller: &Caller, rank: Option<u32>) -> Result<Change, Refusal> {
     if !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "only a foreman or the person may promote a ticket to ready",
+            "only a Foreman or the person may promote a ticket",
         ));
     }
     if ticket.standing != Standing::New {
@@ -236,7 +278,7 @@ fn promote(ticket: &Ticket, caller: &Caller, rank: Option<u32>) -> Result<Change
 fn rerank(ticket: &Ticket, caller: &Caller, rank: u32) -> Result<Change, Refusal> {
     if !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "only a foreman or the person may reorder the queue",
+            "only a Foreman or the person may reorder the queue",
         ));
     }
     if ticket.standing != Standing::Ready {
@@ -263,7 +305,7 @@ fn claim(
         _ => false,
     };
     let (kind, since, queue) = match &ticket.standing {
-        Standing::New => return Err(wrong_state(ticket, "promote it to ready first")),
+        Standing::New => return Err(wrong_state(ticket, "promote it first")),
         Standing::Ready => (UpdateKind::Claim, now, QueueMove::Leave),
         Standing::Claimed(hold) if hold.holder.is(caller) => return Ok(None),
         Standing::Blocked(hold) if hold.holder.is(caller) => {
@@ -282,15 +324,15 @@ fn claim(
             (UpdateKind::Takeover, now, QueueMove::Stay)
         }
         Standing::Claimed(hold) | Standing::Blocked(hold) => {
-            return Err(held_by(ticket, &hold.holder));
+            return Err(held_by(ticket, &hold.holder, caller));
         }
         Standing::Done if assigned_to_caller => (UpdateKind::Claim, now, QueueMove::Stay),
-        Standing::Done => return Err(wrong_state(ticket, "a foreman must assign it first")),
+        Standing::Done => return Err(wrong_state(ticket, "a Foreman must assign it first")),
         Standing::Closed(_) => unreachable!("closed tickets are refused before any action"),
     };
     if facts.withdrawn_from_caller {
         return Err(Refusal::forbidden(format!(
-            "ticket {} was withdrawn from your job",
+            "ticket {} was withdrawn from your Job",
             ticket.number
         )));
     }
@@ -313,14 +355,14 @@ fn close(
 ) -> Result<Change, Refusal> {
     if !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "only a foreman or the person may close a ticket",
+            "only a Foreman or the person may close a ticket",
         ));
     }
     // A foreman closes over its own jobs, but not over the person.
     if let (Caller::Foreman { .. }, Some(hold)) = (caller, ticket.standing.hold())
         && hold.holder == Holder::Human
     {
-        return Err(held_by(ticket, &hold.holder));
+        return Err(held_by(ticket, &hold.holder, caller));
     }
     if !facts.open_children.is_empty() {
         let list: Vec<String> = facts

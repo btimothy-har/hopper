@@ -3,9 +3,9 @@
 #![allow(dead_code)]
 
 use hopper_domain::tickets::{
-    Action, AssignOutcome, AssignRequest, Assignment, Change, Decision, Facts, JobFacts, QueueMove,
-    Seen, Standing, Ticket, TicketNumber, TicketState, Undo, UpdateKind, arrange, assign, decide,
-    release_at_session_end, text, undo_assignment, withdraw_assignment,
+    Action, AssignOutcome, AssignRequest, Assignment, BlueprintDuty, Change, Decision, Facts,
+    JobFacts, QueueMove, Seen, Standing, Ticket, TicketNumber, TicketState, Undo, UpdateKind,
+    arrange, assign, decide, release_at_session_end, text, undo_assignment, withdraw_assignment,
 };
 use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, WorksiteKey};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -132,8 +132,8 @@ impl Board {
             withdrawn_from_caller: caller
                 .job()
                 .is_some_and(|job| self.withdrawals.contains_key(&(number, job.clone()))),
-            // The board knows no plans. The store's tests do.
-            planned: false,
+            // The board knows no blueprints. The store's tests do.
+            blueprint: BlueprintDuty::Unsaid,
         };
         let words = text(raw)?;
         let ticket = &self.rows[&number].ticket;
