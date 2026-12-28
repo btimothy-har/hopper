@@ -241,7 +241,16 @@ Operator that the person stopped (decision 117). Read it again on every change t
 - `stop` ends the agent's program, and with it the turn and what it left running. The agent is `stopped` then and keeps
   its conversation, its tickets and its working copy. Neither a post nor a start of the server starts it: `restart`
   does. One that does not run is refused with `409`. A program that the agent set loose from itself, such as with
-  `nohup`, can go on. A `503` that says what may still run comes after the agent was stopped.
+  `nohup`, can go on.
+- `stop`, `restart` and `close` can answer with a `503` that begins with "Its Stop is not finished", or Restart or
+  Close. The program is gone then, and something that it had started may still run. That is no refusal: the agent is
+  `failed` with the same line, and what was asked for is tried again every few seconds until it is done, also by the
+  next server. Another of the three can be asked for meanwhile and takes its place.
+- Of an agent that is being closed and has nothing running any more, `stop` and `restart` are refused with `409`, since
+  its folder may be gone. While a Foreman is being closed, a Job in its worksite is refused with `409`.
+- `checking` is the step of an Operator's blueprint that is being checked, counted from 1, and `null` otherwise. The
+  Operator is `working` while it waits for the result in a call. When that call was cut off, for example by `restart`,
+  the check goes on without it.
 - Closing a Job ends the session, releases its tickets to the queue and removes the working copy. What was not
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its
   branch goes too when its work has landed on the default branch, and stays otherwise. This can take a while.
@@ -298,6 +307,11 @@ the next one opens.
   run among the `checks` of that step, are counted from 1. It takes `from` and answers with a `TranscriptResponse`, as
   the transcript of an agent does. Keys are hidden by their form or the name beside them, so one of an unknown form can
   be in it. It is `404` while the check runs, when the server ended during it, and `leftover_days` after it.
+- `GET /api/v1/blueprints/{id}/steps/{step}/checks/{run}/account` says what the time of that run went on, as a
+  `CheckAccount`. It is worked out from the record, so it is `404` whenever the record is. Time in which two calls of
+  one row or one tool ran counts once. A call in `unanswered` has no length: the record has no answer to it, which does
+  not say that it was the one that was cut off. A Checker may work on for a while after its check was stopped: the
+  record has that too, and the account ends with the check.
 - A check may take an hour, or `check_minutes` in `settings.json`. A server that starts again runs open checks again.
 - While a blueprint is not over, its Operator cannot finish its tickets. Closing the Job stops the blueprint.
 - A step that was `approved` did not pass its check. Show the two differently.

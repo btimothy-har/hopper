@@ -1,5 +1,6 @@
+import type { ComponentChildren } from "preact";
 import { useCallback, useMemo, useState } from "preact/hooks";
-import { api } from "../data";
+import { api, queries, useQuery } from "../data";
 import { Markdown } from "../markdown";
 import { POLL, usePolling } from "../polling";
 import { type Item, itemsOf, withMore } from "../transcript";
@@ -37,32 +38,109 @@ export function CheckRecord({
   );
   return (
     <section class="session-body" aria-label="What the Checker did">
-      <div class="check-record">
-        <h2>
-          What the Checker did: step {run.step}, look {run.look}
-        </h2>
-        <p class="quiet">
-          Keys are hidden by their form or by the name beside them. One of an unknown form can get
-          through, so look before you pass this on.
-        </p>
-        <button type="button" class="button" onClick={onClose}>
-          Back to the session
-        </button>
-      </div>
-      <Entries page={page} speaker="Checker" worksite={worksite} />
+      <Entries
+        page={page}
+        speaker="Checker"
+        worksite={worksite}
+        before={
+          <>
+            <div class="check-record">
+              <h2>
+                What the Checker did: step {run.step}, look {run.look}
+              </h2>
+              <p class="quiet">
+                Keys are hidden by their form or by the name beside them. One of an unknown form can
+                get through, so look before you pass this on.
+              </p>
+              <button type="button" class="button" onClick={onClose}>
+                Back to the session
+              </button>
+            </div>
+            <TimeWentOn blueprint={blueprint} run={run} />
+          </>
+        }
+      />
     </section>
   );
 }
+
+const FromTheStart = ({ children }: { children: ComponentChildren }) => (
+  <div class="from-the-start">{children}</div>
+);
+
+/** What the time of a run went on. Why there is none is what the record says as well, so nothing is said twice. */
+function TimeWentOn({ blueprint, run }: { blueprint: number; run: CheckRun }) {
+  const account = useQuery(queries.checkAccount(blueprint, run.step, run.run)).data;
+  if (!account || account.calls === 0) return null;
+  const { longest, tools, unanswered } = account;
+  return (
+    <details class="time-went-on" open>
+      <summary>What its time went on</summary>
+      {longest.length > 0 && (
+        <>
+          <h3>Longest calls</h3>
+          <ol>
+            {longest.map((row, at) => (
+              <li key={at}>
+                {tookWords(row.ms)}: <CallName {...row} />
+                {row.calls > 1 && `, run ${row.calls} times`}
+              </li>
+            ))}
+          </ol>
+          <h3>Each tool</h3>
+          <ul>
+            {tools.map((tool) => (
+              <li key={tool.tool}>
+                {tookWords(tool.ms)}: <code>{tool.tool}</code>, {tool.calls}{" "}
+                {tool.calls === 1 ? "call" : "calls"}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {account.overlaps && (
+        <p class="quiet">
+          Calls ran at the same time, so these can add up to more than the check took.
+        </p>
+      )}
+      {unanswered.length > 0 && (
+        <>
+          <h3>No answer in the record</h3>
+          <p class="quiet">Nobody knows how long these took, or whether one of them was cut off.</p>
+          <ul>
+            {unanswered.map((call, at) => (
+              <li key={at}>
+                <CallName {...call} />
+                {call.before_end_ms !== null &&
+                  `, began ${lengthWords(call.before_end_ms)} before the end`}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </details>
+  );
+}
+
+const tookWords = (ms: number | null) => (ms === null ? "Time not known" : lengthWords(ms));
+
+/** A command says by itself what it is. Of another call, the tool does. */
+const CallName = (call: { tool: string; about: string; is_command: boolean }) => (
+  <code>{call.is_command ? call.about : `${call.tool} ${call.about}`}</code>
+);
 
 function Entries({
   page,
   speaker,
   worksite,
+  before,
 }: {
   page: ReadPage;
   /** Who says what is said. */
   speaker: string;
   worksite: WorksiteKey;
+  /** What comes first when all of it is over. The page then opens at its beginning, and not at its end. */
+  before?: ComponentChildren;
 }) {
   const [entries, setEntries] = useState<readonly TranscriptEntry[] | null>(null);
   const [shown, setShown] = useState(SHOWN);
@@ -83,12 +161,14 @@ function Entries({
   const failure = usePolling(read);
   const items = useMemo(() => itemsOf(entries ?? []), [entries]);
   const from = Math.max(0, items.length - shown);
+  const Scroller = before === undefined ? FromTheEnd : FromTheStart;
 
   return (
     <div class="session-body">
       <Failure message={failure} />
       {entries === null && !failure && <p class="loading">Loading…</p>}
-      <FromTheEnd>
+      <Scroller>
+        {before}
         {from > 0 && (
           <div class="older">
             <button type="button" class="button" onClick={() => setShown(shown + SHOWN)}>
@@ -107,7 +187,7 @@ function Entries({
             </li>
           ))}
         </ol>
-      </FromTheEnd>
+      </Scroller>
     </div>
   );
 }

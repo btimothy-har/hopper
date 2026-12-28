@@ -4,6 +4,7 @@
 //! change. A write that is refused or fails leaves nothing behind. The clock is an argument everywhere.
 
 mod agents;
+mod asked;
 mod attachments;
 mod backup;
 mod blueprints;
@@ -25,8 +26,9 @@ mod tokens;
 mod worksites;
 
 pub use agents::{AgentRecord, CopyRecord, Run};
+pub use asked::Asked;
 pub use backup::{Restored, restore};
-pub use blueprints::DueCheck;
+pub use blueprints::{DueCheck, HandedIn, Told};
 pub use changes::Changes;
 pub use channel_summaries::{DueSummary, Summing};
 pub use deliveries::{Ended, Handed, Next};

@@ -1,6 +1,7 @@
 use super::branches::{Standing, delete_branch, standing};
 use super::leftovers::worktree_inside;
 use super::locks::with_worktree_lock;
+use super::subagents::{PutAway, Subagents, put_away, said, why_it_stays};
 use super::{
     Context, Git, Repository, TREE_TIMEOUT, WorkingCopy, first_line, io_error_code, private_dir,
     real,
@@ -40,6 +41,10 @@ pub struct Removed {
     pub branch: Option<String>,
     /// The branch that was made for commits which no other had.
     pub new_branch: Option<String>,
+    /// The branches that hold what subagents had not finished.
+    pub subagents: Vec<String>,
+    /// How many files and folders that git ignores went with it.
+    pub ignored: usize,
 }
 
 fn unix_ms(now: SystemTime) -> u128 {
@@ -157,12 +162,23 @@ fn work_inside(ctx: &Context<'_>, copy_path: &Path) -> Result<(), String> {
 ///
 /// Patches older than [`PATCH_DAYS`] days are deleted along the way.
 pub fn remove_copy(ctx: &Context<'_>, repository: &Repository, copy: &WorkingCopy) -> Removed {
+    remove_with_subagents(ctx, repository, copy, &|_| None)
+}
+
+/// The same for a copy that an agent worked in, whose subagents may have left copies inside it.
+pub(super) fn remove_with_subagents(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    copy: &WorkingCopy,
+    subagents: Subagents<'_>,
+) -> Removed {
     let patch_dir = ctx.folder_for(repository);
-    let mut done = save_and_remove(ctx, repository, copy, &patch_dir);
+    let (mut done, inside) = save_and_remove(ctx, repository, copy, subagents, &patch_dir);
     if let Some(branch) = &done.branch {
         let stays = format!("; its branch {branch} stays in the repository");
         done.line.push_str(&stays);
     }
+    done.line.push_str(&said(&inside.unfinished));
     expire(ctx, &patch_dir, done)
 }
 
@@ -175,14 +191,16 @@ pub fn close_copy(
     repository: &Repository,
     copy: &WorkingCopy,
     is_ours: &dyn Fn(&str) -> bool,
+    subagents: Subagents<'_>,
 ) -> (Removed, Vec<(String, String)>) {
     let patch_dir = ctx.folder_for(repository);
-    let mut done = save_and_remove(ctx, repository, copy, &patch_dir);
+    let (mut done, inside) = save_and_remove(ctx, repository, copy, subagents, &patch_dir);
     let mut deleted = Vec::new();
     if !done.kept {
         let on = done.branch.iter().filter(|on| **on != copy.branch);
         let on = on.filter(|on| is_ours(on)).cloned();
-        for branch in std::iter::once(copy.branch.clone()).chain(on) {
+        let own = std::iter::once(copy.branch.clone());
+        for branch in own.chain(on).chain(inside.made) {
             // Without an answer from the remote it stays, until its days are over.
             if let Ok(Standing::Landed { tip }) = standing(ctx, repository, &branch)
                 && let Ok(kept) = delete_branch(ctx, repository, &branch, &tip)
@@ -192,17 +210,23 @@ pub fn close_copy(
         }
         let gone = |name: &String| deleted.iter().any(|(branch, _)| branch == name);
         let stays = done.branch.iter().filter(|name| !gone(name));
-        let names: Vec<&String> = deleted.iter().map(|(name, _)| name).chain(stays).collect();
-        let mut said = String::new();
+        let is_its = |name: &&String| **name == copy.branch || done.branch.as_ref() == Some(name);
+        let went = deleted.iter().map(|(name, _)| name).filter(is_its);
+        let names: Vec<&String> = went.chain(stays).collect();
+        let mut text = String::new();
         for name in names {
-            said.push_str(&if gone(name) {
+            text.push_str(&if gone(name) {
                 format!("; its branch {name} was deleted, since its work has landed")
             } else {
                 format!("; its branch {name} stays in the repository")
             });
         }
-        done.line.push_str(&said);
+        done.line.push_str(&text);
+        // What the job's own history does not have can have landed all the same.
+        done.subagents.retain(|name| !gone(name));
     }
+    let unfinished = said(&done.subagents);
+    done.line.push_str(&unfinished);
     (expire(ctx, &patch_dir, done), deleted)
 }
 
@@ -216,29 +240,79 @@ fn expire(ctx: &Context<'_>, patch_dir: &Path, mut done: Removed) -> Removed {
     done
 }
 
+/// Why a copy is still there, and where the patch is when one was saved before that.
+pub(super) struct Kept {
+    pub why: String,
+    patch_path: Option<PathBuf>,
+}
+
+/// Puts the copies of its subagents away first. While one of them has to stay, so does this.
 fn save_and_remove(
     ctx: &Context<'_>,
     repository: &Repository,
     copy: &WorkingCopy,
+    subagents: Subagents<'_>,
     patch_dir: &Path,
-) -> Removed {
+) -> (Removed, PutAway) {
+    // Nothing is touched in a folder that is not ours to remove, such as the person's own.
+    let is_ours = is_linked_worktree(ctx, repository, &copy.path) == Ok(true);
+    let inside = if is_ours {
+        put_away(ctx, repository, &copy.path, subagents, patch_dir)
+    } else {
+        PutAway::default()
+    };
+    let removed = match &inside.stays {
+        Some((path, why)) => Err(Kept {
+            why: why_it_stays(path, why),
+            patch_path: None,
+        }),
+        None => try_remove(ctx, repository, copy, patch_dir),
+    };
+    let removed = removed.unwrap_or_else(|kept| Removed {
+        path: copy.path.clone(),
+        line: format!(
+            "Its working copy stays at {}: {}",
+            copy.path.display(),
+            kept.why
+        ),
+        kept: true,
+        patch_path: kept.patch_path,
+        branch: None,
+        new_branch: None,
+        subagents: Vec::new(),
+        ignored: 0,
+    });
+    let removed = Removed {
+        line: format!("{}{}", removed.line, inside.ignored_words()),
+        subagents: inside.unfinished.clone(),
+        ..removed
+    };
+    (removed, inside)
+}
+
+pub(super) fn try_remove(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    copy: &WorkingCopy,
+    patch_dir: &Path,
+) -> Result<Removed, Kept> {
     if !copy.path.exists() {
-        return Removed {
+        return Ok(Removed {
             path: copy.path.clone(),
             line: format!("Its working copy {} was gone already", copy.path.display()),
             kept: false,
             patch_path: None,
             branch: None,
             new_branch: None,
-        };
+            subagents: Vec::new(),
+            ignored: 0,
+        });
     }
-    let stays = |why: String| Removed {
-        path: copy.path.clone(),
-        line: format!("Its working copy stays at {}: {why}", copy.path.display()),
-        kept: true,
-        patch_path: None,
-        branch: None,
-        new_branch: None,
+    let stays = |why: String| {
+        Err(Kept {
+            why,
+            patch_path: None,
+        })
     };
     match is_linked_worktree(ctx, repository, &copy.path) {
         Ok(true) => {}
@@ -307,6 +381,7 @@ fn save_and_remove(
             new_branch = Some(branch.clone());
         }
     }
+    inside.wait_for_index();
     if let Err(why) = step(&["add", "--sparse", "-A"]).and_then(|()| work_inside(ctx, &copy.path)) {
         return stays(why);
     }
@@ -398,10 +473,10 @@ fn save_and_remove(
             )),
         };
         if let Some(why) = why {
-            let mut res = stays(why);
-            res.line.push_str(&patched);
-            res.patch_path = saving.then_some(patch_file);
-            return res;
+            return Err(Kept {
+                why: why + &patched,
+                patch_path: saving.then_some(patch_file),
+            });
         }
     }
     let ignored_part = if ignored > 0 {
@@ -409,7 +484,7 @@ fn save_and_remove(
     } else {
         String::new()
     };
-    Removed {
+    Ok(Removed {
         path: copy.path.clone(),
         line: format!(
             "Its working copy {} was removed{patched}{ignored_part}",
@@ -419,7 +494,9 @@ fn save_and_remove(
         patch_path: saving.then_some(patch_file),
         branch: (!branch.is_empty()).then_some(branch),
         new_branch,
-    }
+        subagents: Vec::new(),
+        ignored,
+    })
 }
 
 /// Whether `path` has files that git cannot read. It passes over them without failing, so no patch has them. A folder

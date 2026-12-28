@@ -10,6 +10,7 @@ import type {
   Blueprint,
   ChangeBody,
   ChannelSummary,
+  CheckAccount,
   Conversation,
   EditSettings,
   EditTicket,
@@ -76,6 +77,8 @@ export class Workspace {
   readonly blueprints: Blueprint[] = [];
   /** What was done in a run of a check, by its address below the blueprints. */
   readonly records = new Map<string, TranscriptEntry[]>();
+  /** What the time of a run went on, by the same address. */
+  readonly accounts = new Map<string, CheckAccount>();
   /** The first does what nobody set. */
   engines: EngineState[] = [{ name: "one", version: "1.2", problem: null, offers: null }];
   settings: SettingsResponse = {
@@ -155,6 +158,7 @@ export class Workspace {
         since: now,
         copy,
         level: agent.kind === "operator" ? level : null,
+        checking: null,
         state: "idle",
       },
       transcript: [],
@@ -200,7 +204,11 @@ export class Workspace {
     const holds = this.tickets
       .filter((one) => idOf(one.holder) === id)
       .map(({ number, title, state, closed_as }) => ({ number, title, state, closed_as }));
-    return { ...agent, holds } as Agent;
+    const checked = this.blueprints.find(
+      (one) => one.stage === "checking" && idOf(one.operator) === id,
+    );
+    const open = checked?.steps.findIndex((step) => step.ended === null);
+    return { ...agent, holds, checking: open === undefined ? null : open + 1 } as Agent;
   }
 
   /** Keeps a blueprint, in the place of the one with its number. */
@@ -210,6 +218,8 @@ export class Workspace {
     else this.blueprints[at] = blueprint;
     const { id, worksite } = blueprint;
     this.tell({ type: "blueprint_changed", blueprint_id: id, worksite });
+    const agent_id = idOf(blueprint.operator) ?? "ag_0";
+    this.tell({ type: "agent_changed", agent_id, worksite });
   }
 
   private assign(worksite: string, number: number, request: AssignTicket): AssignResponse {
@@ -464,6 +474,12 @@ export class Workspace {
       if (!all) throw new Refused("not_found", "There is no record of this check.");
       const from = Number(query.get("from") ?? 0);
       const answer = { entries: all.slice(from), next: String(all.length), fresh: from === 0 };
+      return { answer };
+    }
+    const account = /^\/api\/v1\/blueprints\/(\d+\/steps\/\d+\/checks\/\d+)\/account$/.exec(path);
+    if (account?.[1]) {
+      const answer = this.accounts.get(account[1]);
+      if (!answer) throw new Refused("not_found", "There is no record of this check.");
       return { answer };
     }
     const [, noun = "", id = "", verb = ""] =

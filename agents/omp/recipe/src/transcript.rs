@@ -9,6 +9,10 @@ pub fn read(path: &Path, from: Position) -> Result<Page, EngineError> {
     lines::read(path, from, add)
 }
 
+pub fn newest(path: &Path) -> Result<Vec<Entry>, EngineError> {
+    lines::newest(path, add)
+}
+
 /// Everything in a folder of conversations. Those of subagents are in folders below it.
 pub fn whole(folder: &Path) -> Vec<Entry> {
     let mut entries = Vec::new();

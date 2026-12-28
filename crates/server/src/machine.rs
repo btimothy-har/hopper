@@ -4,6 +4,7 @@
 use crate::Folders;
 use crate::engines::{Engines, Runs, Work};
 use crate::settings::SettingsFile;
+use crate::waits::Times;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
@@ -48,6 +49,11 @@ pub(crate) trait Machine: Send + Sync {
     fn engines(&self) -> Vec<String>;
     /// How long the check of a blueprint's step may take.
     fn check_limit(&self) -> Duration;
+
+    /// How long an answer to a call is waited for and looked for.
+    fn answer_times(&self) -> Times {
+        Times::default()
+    }
     /// How long whoever closes or restarts an agent waits while it is looked whether its session is gone.
     fn look_limit(&self) -> Duration;
     /// The name of the engine that is to do this work in a worksite.
@@ -271,6 +277,15 @@ impl RealMachine {
         Ok(known.insert(Self::ask_shell()?).clone())
     }
 
+    /// Every engine is asked, since an agent can have changed to another one. None needs the person's environment for it.
+    fn subagents(&self) -> impl Fn(&Path) -> Option<String> {
+        let names = self.engines.names();
+        let engines: Vec<_> = names
+            .filter_map(|name| self.engines.make(name, &[]).ok())
+            .collect();
+        move |inside| engines.iter().find_map(|one| one.subagents_branch(inside))
+    }
+
     /// By the name that [`Machine::repository`] gave it. A folder that is not there now may be on a disk that is not
     /// plugged in.
     fn in_repository<T>(
@@ -388,7 +403,14 @@ impl Machine for RealMachine {
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String> {
         self.in_repository(worksite.as_str(), |ctx, repository| {
-            Ok(git::close_copy(ctx, repository, &copy_of(copy), is_ours))
+            let copy = copy_of(copy);
+            Ok(git::close_copy(
+                ctx,
+                repository,
+                &copy,
+                is_ours,
+                &self.subagents(),
+            ))
         })
         .map_err(|why| format!("Its working copy stays at {}: {why}", copy.path))
     }
@@ -510,7 +532,7 @@ impl Machine for RealMachine {
 
     fn remove_floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Option<Removed> {
         self.at_worksite(worksite, |ctx, folder| {
-            git::remove_floor_folder(ctx, folder, floor)
+            git::remove_floor_folder(ctx, folder, floor, &self.subagents())
         })
     }
 

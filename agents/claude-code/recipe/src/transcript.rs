@@ -9,6 +9,10 @@ pub fn read(path: &Path, from: Position) -> Result<Page, EngineError> {
     lines::read(path, from, add)
 }
 
+pub fn newest(path: &Path) -> Result<Vec<Entry>, EngineError> {
+    lines::newest(path, add)
+}
+
 /// What a run printed, a message a line in the form of the file. It leaves out what it was asked.
 pub fn streamed(asked: &str, printed: &str) -> Vec<Entry> {
     let mut entries = vec![Entry {

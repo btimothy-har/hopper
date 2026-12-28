@@ -5,8 +5,8 @@ mod transcript;
 
 use hopper_engine::wire::{GUARDED_VARIABLE, KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, OfferedModel, Once,
-    Page, Position, Role, Used, skill_files, skills,
+    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, ModelChoice, OfferedModel,
+    Once, Page, Position, Role, Used, skill_files, skills,
 };
 use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
@@ -355,8 +355,19 @@ impl Engine for Recipe {
         })
     }
 
+    /// The adapter makes them there. A subagent's own subagent has its copy inside the other's.
+    fn subagents_branch(&self, inside: &Path) -> Option<String> {
+        let name = inside.file_name()?.to_str()?;
+        let is_its = name.starts_with("agent-") && inside.parent()?.ends_with(".claude/worktrees");
+        is_its.then(|| format!("worktree-{name}"))
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         transcript::read(Path::new(&conversation.0), from)
+    }
+
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        transcript::newest(Path::new(&conversation.0))
     }
 
     fn run_once(&self, once: &Once) -> Answered {

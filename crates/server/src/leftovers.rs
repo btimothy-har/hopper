@@ -254,6 +254,8 @@ impl Crew {
                 .new_branch
                 .map(|name| (Thing::Branch(name), Change::Made)),
         );
+        let unfinished = removed.subagents.into_iter();
+        changes.extend(unfinished.map(|name| (Thing::Branch(name), Change::Touched)));
         for (branch, kept) in deleted {
             changes.push((Thing::Branch(branch), Change::Gone));
             changes.push((Thing::Kept(kept), Change::Made));

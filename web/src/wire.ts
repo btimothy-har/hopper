@@ -527,6 +527,8 @@ export type Agent = AgentState & {
   copy: { path: string; branch: string } | null;
   /** How strong a model its job asked for. Only a job has one. */
   level: JobLevel | null;
+  /** The step of its blueprint that is being checked, counted from 1. It is `working` while it waits for that. */
+  checking: number | null;
 };
 
 export interface AgentsResponse {
@@ -580,6 +582,31 @@ export type TranscriptEntry = { at: Millis | null } & (
   /** The engine reported a failure. */
   | { kind: "failed"; text: string }
 );
+
+/** What the time of one run of a check went on, by the record of what its Checker did. */
+export interface CheckAccount {
+  /** How many calls there were. */
+  calls: number;
+  /** Those that were answered, the longest time first, and ten at most. */
+  longest: {
+    tool: string;
+    /** Its command, or the first text that it was given. */
+    about: string;
+    /** `about` is a command. Without that, only the tool says what kind of call it was. */
+    is_command: boolean;
+    calls: number;
+    /** `null` when the engine did not say when any of them ran. */
+    ms: number | null;
+    /** A call of another row ran in some of that time. */
+    beside_others: boolean;
+  }[];
+  /** The time of each tool, the longest first. */
+  tools: { tool: string; calls: number; ms: number | null }[];
+  /** Those that the record has no answer to. That does not say which one was cut off. */
+  unanswered: { tool: string; about: string; is_command: boolean; before_end_ms: number | null }[];
+  /** Some calls ran at the same time, so the times can add up to more than the check took. */
+  overlaps: boolean;
+}
 
 export interface TranscriptResponse {
   /** Oldest first. */
