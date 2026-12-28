@@ -48,15 +48,12 @@ interface Shown {
   covered: boolean;
   /** What stands above the posts is there, so that they have their room. */
   ready: boolean;
-  /** The post to go to and to mark, which may be older than those on the page. */
-  wanted: { post: number } | null;
 }
 
 function PostList({
   page,
   covered = false,
   ready = true,
-  wanted = null,
 }: { page: PostsResponse } & Partial<Shown>) {
   const { conversation } = page;
   const [held, setHeld] = useState<Timeline>(() => withNewest(null, page));
@@ -116,31 +113,10 @@ function PostList({
     setHeld((now) => withOlder(now, before, more));
   });
 
-  // Page by page back to the post that is wanted. A page that could not be read ends it, and the reason stands on top.
-  const asked = useRef<Shown["wanted"]>(null);
-  const reached = useRef<Shown["wanted"]>(null);
-  const top = useRef<HTMLDivElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `older` is new on each draw
-  useEffect(() => {
-    if (!wanted || !opened || reached.current === wanted || older.sending) return;
-    if (older.failure && asked.current === wanted) {
-      reached.current = wanted;
-      top.current?.scrollIntoView({ block: "start" });
-      return;
-    }
-    if (held.older && (held.posts[0]?.id ?? 0) > wanted.post) {
-      asked.current = wanted;
-      void older.send();
-      return;
-    }
-    reached.current = wanted;
-    list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "center" });
-  }, [wanted, opened, held, older.sending]);
-
   return (
     <div class="posts">
       {held.older && (
-        <div ref={top} class="older">
+        <div class="older">
           <button
             type="button"
             class="button"
@@ -155,12 +131,7 @@ function PostList({
       {held.posts.length === 0 && <p class="quiet">Nobody has said anything here yet.</p>}
       <ol ref={list} class="post-list" aria-label="Posts">
         {lines(held.posts, readThrough).map((line) => (
-          <PostLine
-            key={line.post.id}
-            line={line}
-            worksite={conversation.worksite}
-            marked={line.post.id === wanted?.post}
-          />
+          <PostLine key={line.post.id} line={line} worksite={conversation.worksite} />
         ))}
       </ol>
       {conversation.kind === "channel" && atEnd === false && held.posts.length > 0 && (
@@ -175,21 +146,13 @@ function PostList({
   );
 }
 
-function PostLine({
-  line,
-  worksite,
-  marked,
-}: {
-  line: Line;
-  worksite: WorksiteKey;
-  marked: boolean;
-}) {
+function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
   const { post, startsDay, startsNew, joins } = line;
   const name = personName(post.author);
   const time = <Time at={post.at}>{clock(post.at)}</Time>;
   const looks = joins ? "post joins" : "post";
   return (
-    <li aria-current={marked || undefined}>
+    <li>
       {startsDay && (
         <p class="divider">
           <span>{dayName(post.at, Date.now())}</span>

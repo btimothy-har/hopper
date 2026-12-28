@@ -23,6 +23,9 @@ question if the newest posts ask one.
   characters. The last summary is not read either, so nothing old can come back.
 - **Given up knowingly:** a question that was asked long ago and never answered is not shown there any more, and no
   sentence leads to its post.
+- **It opens with one sentence on the last thing that was finished,** if that is recent and gives the person something to
+  use, such as a version that is out. Without it, nothing said that a version had gone live the day before. More than one
+  was weighed and is not allowed, since a list of what was finished is the past again, which is what failed.
 - **At most two paragraphs and 600 characters,** so that all of it fits on a phone. The instruction asks for less than
   500. A list, a heading or anything over the limit throws the answer away, and the last summary stays.
 - **It is shown as plain text,** so asterisks and backticks of Markdown are taken out. Refusing them was weighed: it
@@ -47,14 +50,16 @@ What stays from decision 116:
   then not until somebody posts. A restart of the server allows it again.
 - **An archived channel keeps its last one** and gets no other until it is back.
 
-Tried on 28 December 2026 with Claude Sonnet 5.6 at low effort on Claude Code, and with no other model: 20 runs on seven
-made-up channels, while the words of the instruction were changed twice. All 20 answers were kept. They had 172 to 502
-characters, and a run took 3 to 4 seconds. They were read and not scored.
+Tried on 28 December 2026 with Claude Sonnet 5.6 at low effort on Claude Code, and with no other model: 28 runs on eight
+made-up channels, while the words of the instruction were changed three times. All 28 answers were kept. They had 172 to
+502 characters, and a run took 3 to 6 seconds. They were read and not scored.
 
-- **Old questions:** three channels had some that nobody had answered, and none of the 9 summaries of them named one.
+- **Old questions:** four channels had some that nobody had answered, and none of the 16 summaries of them named one.
 - **A channel like a real one,** with posts of the Foreman of 1,700 to 4,500 characters, something optional in nearly
-  each, pasted release notes and two subjects by turns, was run four times with the present words. All four were about
-  the subject that the person had opened last, and no optional thing came back.
-- **A long channel** of 275 posts with 69,000 characters was run twice, with earlier words. Both were about its last four
-  posts.
+  each, pasted release notes and two subjects by turns, was run four times before the first sentence was allowed and
+  four times after. All eight were about the subject that the person had opened last, and no optional thing came back.
+- **The first sentence:** three of those last four opened with the version that was out. The fourth opened with something
+  that was ready and not out yet. The instruction now says that this does not count, and **that was not tried again.**
+  Four runs on channels with nothing recent of the kind opened with where the talk stood, and invented nothing.
+- **A long channel** of 275 posts with 69,000 characters was run three times. All were about its last four posts.
 - **Not seen:** whether the model wrote any asterisks or backticks, since they are gone from what is kept.
