@@ -387,14 +387,27 @@ function changedBy(
     };
   };
   if (tool === "write") return read(texts(writer.touchedFiles(input)), [String(input.path)]);
-  // With a model of Cursor's, omp runs edits in the mode `replace` whatever the settings say. A call is not marked as one.
-  const tools = [new omp.pi.EditTool(session), new omp.pi.EditTool(session, "replace")];
-  // In this mode omp also lists the paths of a call by itself, and reads several sections otherwise than its class does.
-  // In the others the list has every line of the new text that stands in brackets.
-  const listed = tools[0]?.mode === "hashline" ? [input.path ?? [], input.paths ?? []].flat() : [];
+  const own = new omp.pi.EditTool(session);
+  const named = texts(own.touchedFiles(input));
+  const isText = typeof input.input === "string";
+  // In this mode omp also lists the paths of a call by itself, and reads some otherwise than its class does. It makes no
+  // such list when the model wrote a `path` beside the text, which says nothing about the file. In the other modes the
+  // list has every line of the new text that stands in brackets.
+  const isListed = own.mode === "hashline" && Array.isArray(input.paths);
+  if (isText && named.length === 0 && !isListed) return { files: [], readings: [], written: [] };
+  // With a model of Cursor's, omp runs edits in the mode `replace` whatever the settings say. A call is not marked as
+  // one, but it is never text alone. In a text, that mode would take a line of the new text in brackets for the file.
+  const isTextAlone =
+    isText && Object.keys(input).every((key) => ["input", "path", "paths"].includes(key));
+  const other = isTextAlone ? undefined : new omp.pi.EditTool(session, "replace");
+  const listed = own.mode === "hashline" ? [input.path ?? [], input.paths ?? []].flat() : [];
   return read(
-    tools.flatMap((one) => texts(one.touchedFiles(input))),
-    [...tools.flatMap((one) => texts(one.approvalTargets(input))), ...texts(listed)],
+    [...named, ...texts(other?.touchedFiles(input))],
+    [
+      ...texts(own.approvalTargets(input)),
+      ...texts(other?.approvalTargets(input)),
+      ...texts(listed),
+    ],
   );
 }
 

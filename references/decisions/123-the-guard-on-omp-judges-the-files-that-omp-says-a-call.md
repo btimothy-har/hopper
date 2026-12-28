@@ -32,15 +32,18 @@ agent that means to get out needs no trick spelling.
   works.
 - **In the mode `hashline`, omp's own list of the paths in a call is judged too.** For a call with several files its class
   names `'../a.txt'` with the quotes on, and the edit takes them off. In the other modes that list also has every line
-  of the new text that stands in brackets, so it is not used there.
+  of the new text that stands in brackets, so it is not used there. For `[id]/page.tsx` the class names no file and only
+  this list does. omp makes none when the model wrote a `path` beside the text. That `path` says nothing about the file,
+  so such a call is refused when the class names none.
 - **An answer from omp with an address still in it names no file.** For `file://..%2fa.txt` omp names
   `<copy>/file:/..%2fa.txt`, and then edits the file that the address says. The adapter does not decode it, which would
   be omp's rules over again. **The price:** a file in a folder of the copy that is called like a scheme with its colon,
   such as `file:`, cannot be written, and neither can a file whose own name ends so, such as `b.ts:`.
 - **Doubt refuses.** Where omp's answer and what it does can differ and no simple sign tells, the call is refused and this
   file names the form. A rare spelling inside the copy may be refused. A file outside may not change.
-- **An edit is asked about in two modes,** the one of the settings and `replace`. With a model of Cursor's, omp runs
-  edits in `replace` whatever the settings say, and the call is not marked.
+- **An edit that is more than a text is asked about in two modes,** the one of the settings and `replace`. With a model of
+  Cursor's, omp runs edits in `replace` whatever the settings say, and the call is not marked. Such an edit is never a
+  text alone, and in a text that mode takes a line of the new text such as `["/usr/bin"]` for the file.
 - **`local://`, `proc://` and `agent://` go through.** They are notes, jobs and messages, and no files of anybody's.
 - **`ssh://`, `cfg://` and `vault://` are refused** as any file outside: another machine, omp's settings, the person's
   vault.
@@ -83,9 +86,17 @@ Known limits:
 
 - The shell gets around the guard, as decision 47 says. So does code in `eval`, with its own `write()` too. A tool of
   omp's that is called from there is held as any other.
+- **In the mode `hashline`, two forms with arguments that omp does not ask for still change a file outside.** One is an
+  edit of several files with a `path` beside the text, where a file after the first is written `[[../a.txt]#ABCD]` or has
+  a carriage return after its path. The other is `[[../a.txt]#ABCD]` alone, with both a `path` and a list `paths` beside
+  it that name a file in the copy. omp's class does not name the file in them. Each takes a mode that is not the
+  default, an argument that nobody asked for and a spelling that nobody writes for a path.
+- In `hashline`, a row of new text without its `+` that begins with `¶` and a path outside, such as `¶/etc/hosts`, is
+  refused although the file is in the copy. With the `+`, as omp asks, it works.
 - That omp opens no file by yet another reading of a path is not proven. With omp 19.8.11, about 90 spellings of a path
   outside were tried alone in all five edit modes, in `magic` and with `write`, and about 105 as the second file of a
-  call in `sloppy`, `hashline` and `apply_patch`. Whoever checked the change tried about 10,800 calls with one file.
+  call in `sloppy`, `hashline` and `apply_patch`. Whoever checked the change tried about 10,800 calls with one file,
+  and later more than 200,000 in six modes. All that got out in the last ones were of the family in `hashline` above.
   A spelling found later that nobody writes by accident is added here as a limit. One with a plain, quoted or bracketed
   path, or in the default mode, is a fault to repair.
 - A second name of a file outside (a hard link) looks like a file of the copy.

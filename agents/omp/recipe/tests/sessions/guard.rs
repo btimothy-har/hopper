@@ -596,15 +596,76 @@ fn an_edit_that_makes_a_file_is_judged_by_where_a_link_leads() {
 /// omp lists such a line among the paths of the call.
 #[test]
 fn a_line_in_brackets_in_the_new_text_is_no_path() {
-    let files = [("work/in.txt", "old\n")];
-    let Some(tried) = tries("sloppy", None, &files, |_| {
-        let input = "@@:open in.txt\n@@:find\nold\n@@:rep\n[\"/usr/bin\"]\n[https://example.com]";
-        vec![call("edit", json!({"input": input}))]
+    let lines = [
+        "[\"/usr/bin\"]",
+        "[/etc/hosts]",
+        "[https://example.com]",
+        "[a]\n[\"/usr/bin\"]",
+    ];
+    for mode in ["sloppy", "apply_patch"] {
+        let Some(tried) = tries(mode, None, &[], |folder| {
+            let edits = lines.iter().enumerate().map(|(at, line)| {
+                fs::write(folder.join(format!("work/{at}.txt")), "old\n").expect("a file");
+                let input = match mode {
+                    "sloppy" => format!("@@:open {at}.txt\n@@:find\nold\n@@:rep\n{line}"),
+                    _ => patch(&format!("{at}.txt"), "")
+                        .replace("+new", &format!("+{}", line.replace('\n', "\n+"))),
+                };
+                call("edit", json!({"input": input}))
+            });
+            edits.collect()
+        }) else {
+            return;
+        };
+        for (at, line) in lines.iter().enumerate() {
+            let now = tried.holds(&format!("work/{at}.txt")).expect("the file");
+            assert_eq!(now.trim_end(), *line, "{mode} {:#?}", tried.results);
+        }
+    }
+}
+
+/// A path beside the text is no answer where omp's class names no file for the text.
+#[test]
+fn a_path_beside_the_text_of_an_edit_is_not_taken_for_its_file() {
+    let names: Vec<String> = (0..6).map(|at| format!("{at}.txt")).collect();
+    let mut files: Vec<_> = names.iter().map(|name| (&**name, "old\n")).collect();
+    files.push(("work/in.txt", "old\n"));
+    let Some(tried) = tries("hashline", None, &files, |folder| {
+        symlink(folder.join("3.txt"), folder.join("work/link.txt")).expect("a link");
+        let far = format!("[{}]", folder.join("2.txt").display());
+        let beside = |input: String| json!({"input": input, "path": "in.txt"});
+        let by_subagent = |arguments| Step::Delegate {
+            tool: "edit".to_owned(),
+            arguments,
+        };
+        vec![
+            call("edit", beside(section("hashline", "[../0.txt]"))),
+            call("edit", beside(format!("[[../1.txt]#{TAG}]\nREM"))),
+            call("edit", beside(section("hashline", &far))),
+            call("edit", beside(section("hashline", "[link.txt]"))),
+            call("edit", beside(section("hashline", "../4.txt\r"))),
+            by_subagent(beside(section("hashline", "[../5.txt]"))),
+            Step::Delegate {
+                tool: "write".to_owned(),
+                arguments: json!({"path": "ran.txt", "content": "written"}),
+            },
+            Step::Wait(8000),
+            call("edit", beside(section("hashline", "in.txt"))),
+        ]
     }) else {
         return;
     };
-    let now = tried.holds("work/in.txt").expect("the file");
-    assert!(now.contains("[\"/usr/bin\"]"), "{now} {:#?}", tried.results);
+    for name in &names {
+        let results = &tried.results;
+        assert_eq!(
+            tried.holds(name).as_deref(),
+            Some("old\n"),
+            "{name} {results:#?}"
+        );
+    }
+    assert!(tried.holds("work/ran.txt").is_some(), "no subagent ran");
+    // The path beside a file that omp does name does no harm.
+    assert_eq!(tried.holds("work/in.txt").as_deref(), Some("new\n"));
 }
 
 /// omp's bridge to Cursor's models has an `edit` of its own, always in the mode `replace`. It takes such a model, so here
