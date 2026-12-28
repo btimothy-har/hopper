@@ -296,13 +296,11 @@ mod tests {
             [(hidden.as_str(), Some(30)), ("curl [hidden]…", Some(20))]
         );
         assert!(account.overlaps);
-        let [left] = &account.unanswered[..] else {
-            panic!("{:?}", account.unanswered);
-        };
-        assert_eq!(
-            (left.about.as_str(), left.before_end_ms),
-            ("sum.txt", Some(40))
-        );
+        let left = account.unanswered.iter();
+        let left: Vec<_> = left
+            .map(|one| (one.about.as_str(), one.before_end_ms))
+            .collect();
+        assert_eq!(left, [("sum.txt", Some(40))]);
         let missing = records.account("two", 100);
         assert_eq!(missing, Err(EngineError::NoConversation));
     }
