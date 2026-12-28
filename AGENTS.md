@@ -6,32 +6,27 @@ and how the code is kept apart, and `references/` has the detail.
 
 ## Direction
 
-The product's words come from the factory:
+Hopper's words come from a factory, and each one says something about what to build:
 
-- **The person** owns it. They decide what is built, and a tag, a release and anything else that cannot be taken back
-  wait for their yes.
-- **The hopper** is the bin that work goes into, and the name stands for the whole line it feeds: the person talks, and
-  what they want becomes **tickets** in a queue.
-- **A worksite** is a repository where work is done. Its **Foreman** runs the floor: it thinks with the person about
-  what to build, orders the tickets and hands them out, and builds nothing itself.
-- **An Operator** works one **Job** at a bench of its own, a working copy that nobody else touches. Its **blueprint**
-  has the steps, and what has to hold after each.
-- **A Checker** is the inspector: fresh eyes on what was built, before the next step begins.
-
-What follows from that when you have a choice to make:
-
-- **Hopper is moving away from the terminal as the place where the person and the Foreman talk.** So build for the web
-  app first. The person reaches it from the device in their hand, so a screen has to work on a phone. Channels
-  are where the person organises their thoughts. They open and archive them, since the channels follow their mental
-  model and not Hopper's.
-- **Hopper is for any repository, not just this one.** Its prompts, tools and messages name no command of a repository,
-  and a repository's own rules win over Hopper's.
+- **The person owns the factory, and is not on its floor.** They decide what is built, and a tag, a release and anything
+  else that cannot be taken back wait for their yes. Hopper is moving away from the terminal as the place where the
+  person and the Foreman talk. So build for the web app first. The person reaches it from the device in their hand, so a
+  screen has to work on a phone. Channels are where the person organises their thoughts. They open and archive them,
+  since the channels follow their mental model and not Hopper's.
+- **The hopper is the bin that work goes into, and the name stands for the whole line it feeds.** The person talks, and
+  what they want becomes **tickets** in a queue. The line takes work for any repository, not just this one. Its prompts,
+  tools and messages name no command of a repository, and a repository's own rules win over Hopper's.
+- **A Foreman runs the floor of a worksite,** a repository where work is done. It thinks with the person about what to
+  build, orders the tickets and hands them out, and builds nothing itself. It is trusted with more than an Operator, so
+  its role is carried by its words and not by a gate. When a Foreman should not do something, say so in its prompt. Do
+  not make Hopper refuse the tool.
+- **An Operator works one Job at a bench of its own,** a working copy that nobody else touches. Its **blueprint** has
+  the steps, and what has to hold after each. The guard that keeps an Operator's edits in its own copy is there to catch
+  mistakes. A **Checker** is the inspector: fresh eyes on what was built, before the next step begins.
 - **An agent speaks for itself.** Nothing it says is posted for it. What agents are told says what to do, and does not
   explain how Hopper works inside.
-- **A role is carried by its words.** When a Foreman should not do something, say so in its prompt. Do not make Hopper
-  refuse the tool. The guard that keeps an Operator's edits in its own copy is there to catch mistakes.
-- **Engines are treated alike.** Claude Code and omp, the programs that run the agents, sit behind one seam. What you
-  build for one has to work for the other.
+- **The engines are the machines on the line, and are treated alike.** Claude Code and omp, the programs that run the
+  agents, sit behind one seam. What you build for one has to work for the other.
 - **Hopper is developed with Hopper, on the machine that runs it.** The agents at work now, you perhaps among them,
   depend on the real store, the real terminals and the real service. A test never reaches those.
 
