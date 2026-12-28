@@ -5,10 +5,12 @@
 
 use crate::attachments::{remove, written_at};
 use crate::folders::{make_folder, write_private};
+use hopper_domain::blueprints::{Account, Call, Ran, account};
 use hopper_domain::hiding::{HIDDEN, hide, is_a_key};
 use hopper_domain::leftovers::is_left_over;
 use hopper_engine::{EngineError, Entry, EntryKind, Page, Position, lines};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -56,6 +58,54 @@ impl Records {
         })
     }
 
+    /// What the time of a run went on that ended at `ended_at`. It says no more than the record does, so what is hidden
+    /// there is hidden here.
+    pub fn account(&self, name: &str, ended_at: i64) -> Result<Account, EngineError> {
+        let mut calls: Vec<Call> = Vec::new();
+        // Where in `calls` one stands that has no answer yet.
+        let mut open: HashMap<String, usize> = HashMap::new();
+        let mut from = Position::default();
+        loop {
+            let page = self.read(name, from)?;
+            for Entry { at, kind } in page.entries {
+                match kind {
+                    EntryKind::Called {
+                        call,
+                        tool,
+                        arguments,
+                    } => {
+                        open.insert(call, calls.len());
+                        calls.push(Call {
+                            tool,
+                            about: about(&arguments),
+                            ran: Ran::Unanswered { from: at },
+                        });
+                    }
+                    EntryKind::Returned { call, .. } => {
+                        if let Some(answered) = open.remove(&call) {
+                            let ran = &mut calls[answered].ran;
+                            *ran = match (*ran, at) {
+                                (Ran::Unanswered { from: Some(from) }, Some(to)) => {
+                                    Ran::Took { from, to }
+                                }
+                                _ => Ran::NotKept,
+                            };
+                        }
+                    }
+                    EntryKind::Told { .. }
+                    | EntryKind::Said { .. }
+                    | EntryKind::Thought { .. }
+                    | EntryKind::Shortened { .. }
+                    | EntryKind::Failed { .. } => {}
+                }
+            }
+            if page.next == from {
+                return Ok(account(&calls, ended_at));
+            }
+            from = page.next;
+        }
+    }
+
     /// Clears away what was written `days` ago or earlier.
     pub fn clear(&self, days: u32, at: i64) -> Result<(), String> {
         let entries = match fs::read_dir(&self.folder) {
@@ -75,6 +125,17 @@ impl Records {
         }
         Ok(())
     }
+}
+
+/// What tells a call from others of its tool: its command, or the first text that it was given.
+fn about(arguments: &Value) -> String {
+    let command = arguments["command"].as_str();
+    let mut fields = arguments
+        .as_object()
+        .into_iter()
+        .flat_map(|all| all.values());
+    let about = command.or_else(|| fields.find_map(Value::as_str));
+    about.unwrap_or_default().to_owned()
 }
 
 fn without_keys(entry: Entry, known: &[String]) -> Entry {
@@ -183,6 +244,61 @@ mod tests {
         assert_eq!(page.entries.len(), 7);
         let rest = records.read("one", page.next).expect("a page");
         assert_eq!(rest.entries, []);
+    }
+
+    #[test]
+    fn an_account_is_made_from_the_record_and_hides_what_it_hides() {
+        let temporary = PrivateFolder::new().expect("make a folder");
+        let records = Records::new(temporary.path().to_owned());
+        let [known, named, formed] = KEYS;
+        let env = [("MY_SECRET".to_owned(), known.to_owned())];
+        let called = |at, call: &str, arguments| Entry {
+            at: Some(at),
+            kind: EntryKind::Called {
+                call: call.into(),
+                tool: "shell".into(),
+                arguments,
+            },
+        };
+        let returned = |at, call: &str, text: String| Entry {
+            at: Some(at),
+            kind: EntryKind::Returned {
+                call: call.into(),
+                text,
+                failed: false,
+            },
+        };
+        // The key of a known form begins before the place where the command is cut, and ends after it.
+        let cut = format!("{} {formed} --password={named}", "x".repeat(110));
+        let entries = vec![
+            called(
+                10,
+                "a",
+                json!({"cwd": "/", "command": format!("curl {known}\nmore")}),
+            ),
+            called(20, "b", json!({"command": cut})),
+            // Longer than a page of a record, so the answers are read later than the calls.
+            returned(30, "a", "long ".repeat(1_000_000)),
+            returned(50, "b", String::new()),
+            called(60, "c", json!({"n": 1, "path": "sum.txt"})),
+        ];
+        records.keep("one", entries, &env).expect("kept");
+
+        let account = records.account("one", 100).expect("an account");
+        let rows = account.longest.iter();
+        let rows: Vec<_> = rows.map(|row| (row.about.as_str(), row.ms)).collect();
+        let hidden = format!("{} [hidden]…", "x".repeat(110));
+        assert_eq!(rows, [(hidden.as_str(), 30), ("curl [hidden]…", 20)]);
+        assert!(account.overlaps);
+        let [left] = &account.unanswered[..] else {
+            panic!("{:?}", account.unanswered);
+        };
+        assert_eq!(
+            (left.about.as_str(), left.before_end_ms),
+            ("sum.txt", Some(40))
+        );
+        let missing = records.account("two", 100);
+        assert_eq!(missing, Err(EngineError::NoConversation));
     }
 
     #[test]
