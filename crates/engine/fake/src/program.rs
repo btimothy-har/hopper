@@ -16,7 +16,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::os::unix::process::CommandExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -284,21 +284,6 @@ fn report(state: &str) {
     let _ = out.flush();
 }
 
-/// Where a path leads, so that `..` cannot make it look as if it were inside a folder.
-fn without_dots(path: &Path) -> PathBuf {
-    let mut plain = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::ParentDir => {
-                plain.pop();
-            }
-            Component::CurDir => {}
-            part => plain.push(part),
-        }
-    }
-    plain
-}
-
 #[allow(unsafe_code)]
 fn leave() {
     let mut command = Command::new("sleep");
@@ -485,7 +470,6 @@ impl Agent {
     }
 
     fn write(&mut self, path: &Path) {
-        let path = &without_dots(path);
         let call = self.record_call("write", json!({"path": path}));
         let result = std::fs::write(path, "written\n").map_err(|error| error.to_string());
         let failed = result.is_err();

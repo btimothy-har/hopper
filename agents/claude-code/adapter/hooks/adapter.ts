@@ -128,7 +128,7 @@ interface Claude {
   agent: { list(): Promise<{ id: string; cwd: string; status: string; parentId?: string }[]> };
   fs: {
     read(path: string, range: { offset: number; length: number }): Promise<string>;
-    stat(path: string, how?: { resolve: true }): Promise<{ size: number; realPath?: string }>;
+    stat(path: string): Promise<{ size: number }>;
     write(path: string, text: string): Promise<unknown>;
   };
   process: {
