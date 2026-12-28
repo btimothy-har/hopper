@@ -36,10 +36,10 @@ until somebody typed at its terminal.
   - Without the note, the next server said that something other than Hopper had ended the program, which are the words
     that a Foreman reopens on. What the agent had started ran on, and a Job whose server died while its working copy was
     put away was started again. Tried with a real core on 28 December 2026.
-- **The note is a table of its own, `asked`,** with a row for as long as something is under way. At first it was a column
-  of the session, for Stop alone. A Close can also begin when no program runs and there is no session to note it on, and
-  a second column for what was asked for would have allowed a note without a wish. The table refuses that, a Stop of
-  nothing, and anything asked of a closed agent.
+- **The note is a table of its own, `asked`,** with a row for as long as something is under way. At first it was a
+  column of the session, for Stop alone. A Close can also begin when no program runs and there is no session to note it
+  on, and a second column for what was asked for would have allowed a note without a wish. The table refuses that, a
+  Stop of nothing, and anything asked of a closed agent.
 - **One rule says what may come in meanwhile,** in `crates/domain/src/asked.rs`. Another press takes the place of the
   one before and keeps its note. Once nothing runs any more of an agent that is being closed, its folder may be gone, so
   it can only be closed. `reopen_job` is refused with what is going on, no post starts anything, and no Job is opened
@@ -49,10 +49,11 @@ until somebody typed at its terminal.
   the closed agent says why.
 - **A Foreman is told that the person did it,** once, and is not reminded of that Job. `list_jobs` says "stopped by the
   person", and "ended" stays for a program that ended without them. It is asked to leave the Job and its tickets alone.
-- **No tool refuses a Foreman here.** `reopen_job` would start the agent, and `close_job` closes its Job. A Foreman's
-  rules are carried by its words, and the try below shows that these do.
+- **No tool refuses a Foreman once the agent is stopped.** `reopen_job` would start it, and `close_job` closes its
+  Job. A Foreman's rules are carried by its words, and the try below shows that these do.
 - **A check that runs goes on.** It is the server's and not the agent's. Its result waits for the agent like any post.
-  The result for a Job that was closed is told to nobody (decision 118).
+  It is told once (decision 118), but for a Job that was closed it is told to nobody: no call waits for it any more, and
+  nobody would read a post.
 - **Among what waits for the person it is not.** They know, since they did it.
 
 **Known limits**
@@ -61,9 +62,9 @@ until somebody typed at its terminal.
   so and does not name the branch of a subagent's unfinished work. The branch is there.
 - A server that dies while an agent is being started leaves it ended, with the words to restart it, also just after a
   Restart had its last word. Starting it by itself could repeat what ended the server.
-- When Herdr's core goes away after the program has ended and before the rest is done, nobody can tell, so what was asked
-  for is taken back. The agent is started again once there are terminals, also after a Stop or a Close. Whoever asked was
-  told that the core does not answer. Seen with a stand-in for the terminals only.
+- When Herdr's core goes away after the program has ended and before the rest is done, nobody can tell, so what was
+  asked for is taken back. The agent is started again once there are terminals, also after a Stop or a Close. Whoever
+  asked was told that the core does not answer. Seen with a stand-in for the terminals only.
 
 ### The words, tried
 
