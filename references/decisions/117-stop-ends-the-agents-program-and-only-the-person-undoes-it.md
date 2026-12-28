@@ -61,10 +61,13 @@ until somebody typed at its terminal.
 - A Close that the next server finishes can leave a shorter note. When the working copy was gone already, the note says
   so and does not name the branch of a subagent's unfinished work. The branch is there.
 - A server that dies while an agent is being started leaves it ended, with the words to restart it, also just after a
-  Restart had its last word. Starting it by itself could repeat what ended the server.
+  Restart had its last word. Starting it by itself could repeat what ended the server. It is the longer part of a
+  Restart: with a real core and the scripted engine, one was answered after about 0.2 seconds, and the agent was
+  starting until 0.6 to 0.8 seconds.
 - When Herdr's core goes away after the program has ended and before the rest is done, nobody can tell, so what was
   asked for is taken back. The agent is started again once there are terminals, also after a Stop or a Close. Whoever
-  asked was told that the core does not answer. Seen with a stand-in for the terminals only.
+  asked was told that the core does not answer. So after that error the person looks at the agent and presses Stop
+  again. Seen with a stand-in for the terminals only.
 
 ### The words, tried
 
