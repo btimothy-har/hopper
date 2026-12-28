@@ -88,7 +88,7 @@ export function AreaFields({
   const picker = (
     role: Role,
     field: keyof ModelChoice,
-    { part, label, level }: { part?: Part | undefined; label?: string; level?: boolean },
+    { part, label }: { part?: Part | undefined; label?: string },
   ) => {
     const value = mine[role][field];
     const { word, from, under } = inherited(role, field, part);
@@ -99,6 +99,16 @@ export function AreaFields({
     const isListed =
       field === "model" ? known.some((one) => one.name === value) : efforts.includes(value ?? "");
     const missing = field === "model" ? "not in the list" : "not for this model";
+    // The line under a picker is in sight on a phone, which cuts the words in the picker, and on every screen for a
+    // level that takes Default's. A screen reader has them from the picker. A model is named there whole, since two can
+    // share their first word.
+    const usual = !value && under !== undefined;
+    let line: string | null = null;
+    if (value) {
+      if (field === "model") line = inWords(engine, { ...UNSET, model: value });
+    } else if (worksite || word) {
+      line = under ?? (field === "model" && word ? `${from}: ${word}` : from);
+    }
     return (
       <>
         <select
@@ -124,17 +134,9 @@ export function AreaFields({
             ))
           )}
         </select>
-        {/* In sight on a phone, which cuts the words in the picker, and on every screen for a level that takes Default's.
-            A screen reader has them from the picker. */}
-        {!value && (worksite || word) && (
-          <span class={`field-hint area-from${under ? " area-usual" : ""}`} aria-hidden="true">
-            {under ?? from}
-          </span>
-        )}
-        {/* A level's own model, whole, since the picker cuts it on a phone. Two models can share their first word. */}
-        {level && field === "model" && value && (
-          <span class="field-hint area-from" aria-hidden="true">
-            {inWords(engine, { ...UNSET, model: value })}
+        {line && (
+          <span class={`field-hint area-from${usual ? " area-usual" : ""}`} aria-hidden="true">
+            {line}
           </span>
         )}
       </>
@@ -184,9 +186,7 @@ export function AreaFields({
           {area.rows.map(({ role, name: level }) => (
             <Fragment key={role}>
               <span class="levels-name">{level}</span>
-              <span class="field">
-                {picker(role, "model", { label: `${level} model`, level: true })}
-              </span>
+              <span class="field">{picker(role, "model", { label: `${level} model` })}</span>
               <span class="field">
                 {picker(role, "effort", { label: `${level} effort` }) ?? none}
               </span>
