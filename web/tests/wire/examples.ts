@@ -4936,6 +4936,7 @@ export const checkAccount = {
     {
       "tool": "shell",
       "about": "cargo test --workspace",
+      "is_command": true,
       "calls": 2,
       "ms": 1800000,
       "beside_others": true
@@ -4943,6 +4944,7 @@ export const checkAccount = {
     {
       "tool": "read",
       "about": "src/sum.rs",
+      "is_command": false,
       "calls": 1,
       "ms": 400,
       "beside_others": true
@@ -4964,11 +4966,13 @@ export const checkAccount = {
     {
       "tool": "shell",
       "about": "make lint",
+      "is_command": true,
       "before_end_ms": 720000
     },
     {
       "tool": "shell",
       "about": "ls",
+      "is_command": true,
       "before_end_ms": null
     }
   ],

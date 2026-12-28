@@ -190,7 +190,7 @@ const WRITES: &[Work] = &[
     }),
     ("a check fails", |s| {
         let failed = Outcome::Failed("x".into());
-        s.blueprint_checked(2, 1, (&failed, &[]), "tree", Told::ByPost, 50)
+        s.blueprint_checked(2, 1, (&failed, &[], None), "tree", Told::ByPost, 50)
             .map(drop)
     }),
     ("use a link", |s| {

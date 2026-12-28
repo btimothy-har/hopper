@@ -270,6 +270,7 @@ fn check_account() -> CheckAccount {
     let calls = calls.map(|(tool, about, ran)| Call {
         tool: tool.into(),
         about: about.into(),
+        is_command: tool == "shell",
         ran,
     });
     CheckAccount {

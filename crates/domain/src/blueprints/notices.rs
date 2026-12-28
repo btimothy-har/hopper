@@ -1,15 +1,16 @@
 //! What Hopper tells the two agents of a blueprint when it goes on, is held or stops.
 
-use super::{Blueprint, Judge, Reason, Stage, Verdict, runs};
+use super::{Account, Blueprint, Judge, Reason, Stage, Verdict, runs};
 
 /// How much of a criterion is in a notice. The blueprint has all of it.
 const MOST_SHOWN: usize = 200;
 
 /// Who made a blueprint go on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mover {
+pub enum Mover<'a> {
     Operator,
-    Checker,
+    /// With what the time of the check went on, where that is known.
+    Checker(Option<&'a Account>),
     Judge(Judge, Verdict),
 }
 
@@ -21,7 +22,13 @@ pub struct Notices {
 }
 
 /// `job` is the name of the blueprint's job, and `text` what a judge said.
-pub fn notices(before: &Blueprint, after: &Blueprint, by: Mover, job: &str, text: &str) -> Notices {
+pub fn notices(
+    before: &Blueprint,
+    after: &Blueprint,
+    by: Mover<'_>,
+    job: &str,
+    text: &str,
+) -> Notices {
     let number = before.open_step().map_or(0, |open| open + 1);
     let ended = after.open_step() != before.open_step();
     let next = match &after.stage {
@@ -40,8 +47,8 @@ pub fn notices(before: &Blueprint, after: &Blueprint, by: Mover, job: &str, text
     };
     let operator = match (by, &after.stage) {
         (Mover::Operator, _) | (_, Stage::Held { .. } | Stage::Stopped { .. }) => None,
-        (Mover::Checker, _) if ended => Some(format!("Step {number} passed its check. {next}")),
-        (Mover::Checker, _) => Some(format!(
+        (Mover::Checker(_), _) if ended => Some(format!("Step {number} passed its check. {next}")),
+        (Mover::Checker(_), _) => Some(format!(
             "The check of step {number} found something. {next}"
         )),
         (Mover::Judge(judge, verdict), _) => {
@@ -68,9 +75,17 @@ pub fn notices(before: &Blueprint, after: &Blueprint, by: Mover, job: &str, text
                 }
                 Reason::NotSettled => "the Checker still finds something wrong. ".to_owned(),
                 Reason::CheckFailed { .. } => {
-                    let checks = after.open_step().map(|at| &after.steps[at].checks);
-                    match checks.and_then(|checks| runs::lasted(checks.last()?)) {
-                        Some(lasted) => format!("its check gave no result: {lasted}. "),
+                    let open = after.open_step().map(|at| &after.steps[at]);
+                    let run = open.and_then(|step| step.checks.last());
+                    match run.and_then(|run| Some((runs::lasted(run)?, run.ran()?))) {
+                        Some((lasted, ran)) => {
+                            // Another agent's work, so only the foreman reads it, and the blueprint does not say it.
+                            let went_on = match by {
+                                Mover::Checker(Some(account)) => account.sentences(ran),
+                                _ => String::new(),
+                            };
+                            format!("its check gave no result: {lasted}. {went_on}")
+                        }
                         None => "its check gave no result. ".to_owned(),
                     }
                 }

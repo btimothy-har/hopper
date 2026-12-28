@@ -3,6 +3,7 @@
 //! An engine may run calls at the same time, so lengths are never simply added up. A call without an answer has no
 //! length: an engine that is stopped may still write one down for the call that it cut off, and may leave out another.
 
+use super::runs::minutes;
 use crate::printable_line;
 
 /// How many rows of the longest calls there are at most.
@@ -10,12 +11,20 @@ const MOST: usize = 10;
 /// How much of a command is shown.
 const LONGEST_ABOUT: usize = 120;
 
+/// How much of a call is shown in a sentence.
+const LONGEST_NAMED: usize = 80;
+/// How many calls stand beside a look.
+const MOST_NAMED: usize = 3;
+const MINUTE: i64 = 60_000;
+
 /// One call of a tool, as the record has it. Times are milliseconds since the epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Call {
     pub tool: String,
     /// What tells it from others of its tool, such as the command. May be long.
     pub about: String,
+    /// `about` is a command. Without that, only the tool says what kind of call it was.
+    pub is_command: bool,
     pub ran: Ran,
 }
 
@@ -55,6 +64,7 @@ pub struct Row {
     pub tool: String,
     /// As far as it is shown.
     pub about: String,
+    pub is_command: bool,
     pub calls: usize,
     /// Time in which two of them ran counts once.
     pub ms: i64,
@@ -76,6 +86,7 @@ pub struct ToolTime {
 pub struct Unanswered {
     pub tool: String,
     pub about: String,
+    pub is_command: bool,
     /// How long before the end of the check it began, if the engine said when.
     pub before_end_ms: Option<i64>,
 }
@@ -121,6 +132,7 @@ pub fn account(calls: &[Call], ended_at: i64) -> Account {
                 unanswered.push(Unanswered {
                     tool: call.tool.clone(),
                     about: shortened(&call.about),
+                    is_command: call.is_command,
                     before_end_ms: from.map(|from| (ended_at - from).max(0)),
                 });
                 continue;
@@ -152,6 +164,10 @@ pub fn account(calls: &[Call], ended_at: i64) -> Account {
         .map(|row| Row {
             tool: row.tool.to_owned(),
             about: shortened(row.about),
+            is_command: calls.iter().any(|call| {
+                call.is_command
+                    && (call.tool.as_str(), call.about.as_str()) == (row.tool, row.about)
+            }),
             calls: row.calls,
             ms: covered(&row.spans),
             beside_others: beside.iter().any(|call| {
@@ -178,6 +194,75 @@ pub fn account(calls: &[Call], ended_at: i64) -> Account {
         unanswered,
         overlaps,
     }
+}
+
+impl Account {
+    /// What a foreman reads after how long a check ran that gave no result, which was `ran`. Empty when nothing took a
+    /// minute.
+    pub(super) fn sentences(&self, ran: i64) -> String {
+        let mut said = String::new();
+        if let Some(row) = self.longest.first().filter(|row| row.ms.min(ran) >= MINUTE) {
+            let beside = if row.beside_others {
+                ", partly at the same time as other calls"
+            } else {
+                ""
+            };
+            said += &format!(
+                "{} of those minutes went on `{}`{}{beside}. ",
+                row.ms.min(ran) / MINUTE,
+                named(&row.tool, &row.about, row.is_command),
+                times(row.calls)
+            );
+        }
+        // The one that began first.
+        let began = |call: &Unanswered| Some((call.before_end_ms?.min(ran), named_open(call)));
+        let open = self.unanswered.iter().filter_map(began);
+        if let Some((before, call)) = open
+            .filter(|(before, _)| *before >= MINUTE)
+            .reduce(|first, next| if next.0 > first.0 { next } else { first })
+        {
+            said += &format!(
+                "The record has no answer to `{call}`, which began {} before the end. ",
+                minutes(before)
+            );
+        }
+        said
+    }
+
+    /// The longest calls of a check that ran for `ran`, each in a few words, without those under a minute.
+    pub fn longest_calls(&self, ran: i64) -> Vec<String> {
+        let long = self.longest.iter().filter(|row| row.ms.min(ran) >= MINUTE);
+        let words = |row: &Row| {
+            let call = named(&row.tool, &row.about, row.is_command);
+            format!("{}: {call}{}", minutes(row.ms.min(ran)), times(row.calls))
+        };
+        long.take(MOST_NAMED).map(words).collect()
+    }
+}
+
+fn times(calls: usize) -> String {
+    match calls {
+        1 => String::new(),
+        n => format!(", run {n} times"),
+    }
+}
+
+fn named_open(call: &Unanswered) -> String {
+    named(&call.tool, &call.about, call.is_command)
+}
+
+/// A call as it stands between backticks in Hopper's own words. What an agent wrote cannot end them, so its own become
+/// plain quotes.
+fn named(tool: &str, about: &str, is_command: bool) -> String {
+    let whole = if is_command {
+        about.to_owned()
+    } else {
+        format!("{tool} {about}")
+    };
+    cut(
+        &printable_line(whole.trim()).replace('`', "'"),
+        LONGEST_NAMED,
+    )
 }
 
 /// Whether two calls are known to have run at the same time. One without an answer ran at least when it began, and an
@@ -213,10 +298,21 @@ fn covered<'a>(spans: impl IntoIterator<Item = &'a Span>) -> i64 {
 fn shortened(about: &str) -> String {
     let about = about.trim();
     let line = about.lines().next().unwrap_or("").trim_end();
-    let end = line.char_indices().nth(LONGEST_ABOUT);
-    let shown = end.map_or(line, |(end, _)| line[..end].trim_end());
-    let sign = if shown.len() < about.len() { "…" } else { "" };
-    printable_line(shown) + sign
+    let shown = cut(line, LONGEST_ABOUT);
+    let sign = if shown == line && line.len() < about.len() {
+        "…"
+    } else {
+        ""
+    };
+    printable_line(&shown) + sign
+}
+
+/// At most `most` characters of a line, with a sign when that is not all.
+fn cut(line: &str, most: usize) -> String {
+    match line.char_indices().nth(most) {
+        Some((end, _)) => format!("{}…", line[..end].trim_end()),
+        None => line.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -227,6 +323,7 @@ mod tests {
         Call {
             tool: tool.into(),
             about: about.into(),
+            is_command: tool == "shell",
             ran,
         }
     }
@@ -388,5 +485,102 @@ mod tests {
             (&cut, 1000)
         );
         assert_eq!(account.longest[1].about, "call 29");
+    }
+
+    const M: i64 = 60_000;
+
+    #[test]
+    fn a_sentence_says_what_the_time_went_on() {
+        let suite = "cargo test --workspace";
+        let mut calls = vec![
+            took("shell", suite, 0, 20 * M),
+            // Twice at once for five of these minutes.
+            took("shell", suite, 15 * M, 26 * M),
+            took("shell", suite, 30 * M, 30 * M + 1),
+            took("shell", "make lint", 40 * M, 49 * M),
+            took("read", "a.rs", 50 * M, 50 * M + 9),
+            call(
+                "shell",
+                "cargo test -p b",
+                Ran::Unanswered { from: Some(48 * M) },
+            ),
+            call(
+                "shell",
+                "ls",
+                Ran::Unanswered {
+                    from: Some(60 * M - 1),
+                },
+            ),
+        ];
+        let ran = 60 * M;
+        // The call without an answer began while the lint ran, and not beside the suite.
+        assert_eq!(
+            account(&calls, ran).sentences(ran),
+            "26 of those minutes went on `cargo test --workspace`, run 3 times. The record has no answer to \
+             `cargo test -p b`, which began 12 minutes before the end. "
+        );
+        assert_eq!(
+            account(&calls, ran).longest_calls(ran),
+            [
+                "26 minutes: cargo test --workspace, run 3 times",
+                "9 minutes: make lint"
+            ]
+        );
+        calls.push(took("read", "b.rs", 10 * M, 11 * M));
+        let beside = "26 of those minutes went on `cargo test --workspace`, run 3 times, partly at the same time as \
+                      other calls. ";
+        assert!(account(&calls, ran).sentences(ran).starts_with(beside));
+
+        // Never more than the check ran, whatever the engine's clock says.
+        let all = [took("shell", "x", 0, 70 * M)];
+        let said = "60 of those minutes went on `x`. ";
+        assert_eq!(account(&all, ran).sentences(ran), said);
+        // Nothing took a minute.
+        let short = [
+            took("shell", "x", 0, M - 1),
+            call("shell", "y", Ran::Unanswered { from: Some(1) }),
+        ];
+        let short = account(&short, M);
+        assert_eq!(
+            (short.sentences(M), short.longest_calls(M).len()),
+            (String::new(), 0)
+        );
+    }
+
+    #[test]
+    fn a_sentence_says_what_the_time_went_on_in_words_that_a_command_cannot_leave() {
+        let ran = 60 * M;
+        let long = "x".repeat(LONGEST_NAMED);
+        let cases = [
+            (
+                "shell",
+                "echo `date`\nrm it".to_owned(),
+                "echo 'date'…".to_owned(),
+            ),
+            (
+                "shell",
+                "a\u{1b}[31m\tb".to_owned(),
+                "a\u{fffd}[31m b".to_owned(),
+            ),
+            ("shell", long.clone(), long.clone()),
+            ("shell", format!("{long}y"), format!("{long}…")),
+            (
+                "read",
+                "src/`a`.rs".to_owned(),
+                "read src/'a'.rs".to_owned(),
+            ),
+            ("wait", String::new(), "wait".to_owned()),
+        ];
+        for (tool, about, named) in cases {
+            let one = [took(tool, &about, 0, 2 * M)];
+            let said = account(&one, ran).sentences(ran);
+            assert_eq!(said, format!("2 of those minutes went on `{named}`. "));
+            let one = [call(tool, &about, Ran::Unanswered { from: Some(58 * M) })];
+            let said = account(&one, ran).sentences(ran);
+            let wanted = format!(
+                "The record has no answer to `{named}`, which began 2 minutes before the end. "
+            );
+            assert_eq!(said, wanted);
+        }
     }
 }

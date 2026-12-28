@@ -2,10 +2,12 @@
 
 use super::Crew;
 use crate::answer::ApiError;
+use crate::now;
 use hopper_domain::{AgentId, Caller, Refusal};
 use hopper_engine::wire::Reference;
 use hopper_engine::{EngineError, Entry, EntryKind, Position};
-use hopper_protocol::{CheckAccount, Said, TranscriptEntry, TranscriptResponse};
+use hopper_protocol::{Blueprint, CheckAccount, Said, TranscriptEntry, TranscriptResponse};
+use serde_json::{Value, json};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl Crew {
@@ -97,6 +99,36 @@ impl Crew {
         let (name, ended_at) = self.run_of_check(who, run)?;
         let account = self.records.account(&name, ended_at).map_err(no_record)?;
         Ok(CheckAccount { account })
+    }
+
+    /// Every run of a check as an agent reads it: how long it took, or has taken.
+    pub(crate) fn looks(&self, who: &Caller, blueprint: &Blueprint) -> Vec<Value> {
+        let looks = blueprint.blueprint.looks(now()).into_iter();
+        let steps = blueprint.blueprint.steps.iter();
+        let runs = steps.flat_map(|step| &step.checks);
+        let words = looks.zip(runs).map(|(look, run)| {
+            let time = look.spent.words();
+            let mut said = json!({"step": look.step, "look": look.look, "time": time});
+            // What a checker did is not for the one whose work it checked.
+            let name = match who {
+                Caller::Foreman { .. } => run.record_name(blueprint.id),
+                Caller::Operator { .. } | Caller::Human => None,
+            };
+            if let Some(name) = name
+                && let Some(record) = self.records.find(&name)
+            {
+                said["record"] = json!(record);
+                let account = |at| self.records.account(&name, at).ok();
+                if let Some((account, ran)) = run.ended_at.and_then(account).zip(run.ran()) {
+                    let longest = account.longest_calls(ran);
+                    if !longest.is_empty() {
+                        said["longest_calls"] = json!(longest);
+                    }
+                }
+            }
+            said
+        });
+        words.collect()
     }
 
     /// What the record of a run is called, and when the run ended. Before that it has no record.

@@ -44,6 +44,17 @@ nothing behind. The owner: "i think we should still keep checker transcripts tho
   when the check is over.
 - **The person reads it on the Job's page,** and a Foreman gets the file's path in `read_blueprint`. An Operator does
   not: it is told what was found, and not how it was looked for.
+- **What its time went on is worked out from the record** whenever somebody asks: the longest calls, the time of each
+  tool, and the calls without an answer. Nothing more is stored, so it hides what the record hides and goes with it.
+  - The person has all of it. A Foreman has the longest calls of each look in `read_blueprint`, and two sentences in the
+    notice that a check gave no result. That notice is a post, so it stays. An Operator has none of it, for the same
+    reason as above, so the reason of a hold, which it can read, does not say it either.
+  - A call without an answer is called that and gets no length. Engines were seen writing an answer for the call that
+    they cut off while they shut down, so a missing answer does not say which one was cut off.
+  - Calls can run at the same time. The time of one command or one tool counts once, and where others ran beside it, the
+    account says so.
+  - In the notice another agent's command stands in Hopper's own words. So it is one printable line of at most 80
+    characters, in backticks that it cannot end.
 - **Measured on 27 December 2026** with three checks by DeepSeek Flash in omp: 0.12 MB for one of 1 minute, 0.41 MB for
   one of 4 minutes, and 0.54 MB for one that was stopped after 9.
 - **A check that the server's end cut off has none.** The check runs again, and that run has one.

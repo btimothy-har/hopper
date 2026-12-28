@@ -290,33 +290,14 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 (None, Caller::Operator { agent, .. }) => store.blueprint_of(caller, agent)?,
                 (None, _) => return Err(ApiError::internal("a blueprint of nobody")),
             };
-            let looks = blueprint.blueprint.looks(now());
-            let runs = blueprint
-                .blueprint
-                .steps
-                .iter()
-                .flat_map(|step| &step.checks);
-            // What a checker did is not for the one whose work it checked.
-            let records = runs.map(|run| match caller {
-                Caller::Foreman { .. } => crew.records.find(&run.record_name(blueprint.id)?),
-                Caller::Operator { .. } | Caller::Human => None,
-            });
-            let looks: Vec<_> = looks.into_iter().zip(records.collect::<Vec<_>>()).collect();
+            let looks = crew.looks(caller, &blueprint);
             // The runs in the blueprint itself say what tokens they took, which is for the person.
             for step in &mut blueprint.blueprint.steps {
                 step.checks.clear();
             }
-            let looks = looks.into_iter().map(|(look, record)| {
-                let time = look.spent.words();
-                let mut look = json!({"step": look.step, "look": look.look, "time": time});
-                if let Some(record) = record {
-                    look["record"] = json!(record);
-                }
-                look
-            });
             Ok(text(&ReadBlueprint {
                 blueprint: &blueprint,
-                looks: looks.collect(),
+                looks,
             }))
         }
         Call::FileBlueprint(wanted) => {
@@ -368,7 +349,8 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
 struct ReadBlueprint<'a> {
     #[serde(flatten)]
     blueprint: &'a Blueprint,
-    /// How long each run of a check took, or has taken. For a foreman also the file that says what was done in it.
+    /// How long each run of a check took, or has taken. For a foreman also the longest calls, and
+    /// the file that says what was done in it.
     looks: Vec<serde_json::Value>,
 }
 

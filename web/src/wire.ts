@@ -592,6 +592,8 @@ export interface CheckAccount {
     tool: string;
     /** Its command, or the first text that it was given. */
     about: string;
+    /** `about` is a command. Without that, only the tool says what kind of call it was. */
+    is_command: boolean;
     calls: number;
     ms: number;
     /** A call of another row ran in some of that time. */
@@ -600,7 +602,7 @@ export interface CheckAccount {
   /** The time of each tool, the longest first. */
   tools: { tool: string; calls: number; ms: number }[];
   /** Those that the record has no answer to. That does not say which one was cut off. */
-  unanswered: { tool: string; about: string; before_end_ms: number | null }[];
+  unanswered: { tool: string; about: string; is_command: boolean; before_end_ms: number | null }[];
   /** Some calls ran at the same time, so the times can add up to more than the check took. */
   overlaps: boolean;
 }

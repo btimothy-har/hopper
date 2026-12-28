@@ -75,9 +75,11 @@ impl Records {
                         arguments,
                     } => {
                         open.insert(call, calls.len());
+                        let (about, is_command) = about(&arguments);
                         calls.push(Call {
                             tool,
-                            about: about(&arguments),
+                            about,
+                            is_command,
                             ran: Ran::Unanswered { from: at },
                         });
                     }
@@ -127,15 +129,16 @@ impl Records {
     }
 }
 
-/// What tells a call from others of its tool: its command, or the first text that it was given.
-fn about(arguments: &Value) -> String {
+/// What tells a call from others of its tool: its command, or the first text that it was given. Also says whether it is
+/// a command.
+fn about(arguments: &Value) -> (String, bool) {
     let command = arguments["command"].as_str();
     let mut fields = arguments
         .as_object()
         .into_iter()
         .flat_map(|all| all.values());
     let about = command.or_else(|| fields.find_map(Value::as_str));
-    about.unwrap_or_default().to_owned()
+    (about.unwrap_or_default().to_owned(), command.is_some())
 }
 
 fn without_keys(entry: Entry, known: &[String]) -> Entry {
