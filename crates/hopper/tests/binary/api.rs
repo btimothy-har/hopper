@@ -1,7 +1,7 @@
 //! Every route, and the shape of its refusals. What the rules allow is tested in the domain and the store.
 
 use crate::machine::{Home, Server, empty_repository, in_address, send};
-use hopper_domain::channel_summaries::{Parts, Point, QUIET_MS};
+use hopper_domain::channel_summaries::QUIET_MS;
 use hopper_domain::{AgentId, FloorId, JobId, WorksiteKey};
 use hopper_store::{Store, Summing};
 use serde_json::{Value, json};
@@ -184,22 +184,11 @@ fn the_summary_of_a_channel() {
     let Ok(Summing::Now(due)) = due else {
         panic!("nothing is due: {due:?}");
     };
-    let says = Parts {
-        context: "Tea.".into(),
-        waiting: vec![Point {
-            text: "Which tea?".into(),
-            post: ids[3].as_i64().expect("an id"),
-        }],
-        recap: vec![],
-        decided: vec![],
-    };
+    let says = "Tea.\n\nWhich one?";
     store.keep_summary(&due, says, later).expect("kept");
     server.post(&posts, &json!({"text": "Green."}));
     let summary = json!({"summary": {
-        "context": "Tea.",
-        "waiting": [{"text": "Which tea?", "post": ids[3]}],
-        "recap": [],
-        "decided": [],
+        "text": "Tea.\n\nWhich one?",
         "through": ids[14],
         "as_of": later,
         "posts_since": 1,

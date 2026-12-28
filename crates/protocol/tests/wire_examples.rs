@@ -8,7 +8,6 @@ use hopper_domain::blueprints::{
     self, Call, Check, Ended, Evidence, Held, Item, ItemId, ItemState, Judge, LastLook, NewStep,
     Ran, Reason, Seen, Stage, Step, StepKind, Unchecked, Used, account,
 };
-use hopper_domain::channel_summaries::{Parts, Point};
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::sign_in::SignInCode;
 use hopper_domain::tickets::{
@@ -875,20 +874,11 @@ fn examples() -> String {
             conversations: conversations(),
         },
     );
-    let point = |text: &str, post| Point {
-        text: text.into(),
-        post,
-    };
     let summary = out.one(
         "channelSummary",
         "ChannelSummary",
         ChannelSummary {
-            says: Parts {
-                context: "The next release is being put together.".into(),
-                waiting: vec![point("Shall the release wait for the banner?", 12)],
-                recap: vec![point("The build is green on both systems.", 19)],
-                decided: vec![point("Releases are made on Mondays.", 7)],
-            },
+            text: "The next release is being put together.\n\nShall it wait for the banner?".into(),
             through: 20,
             as_of: 1_800_000_000_000,
             posts_since: 2,

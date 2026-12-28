@@ -124,13 +124,9 @@ export class Workspace {
   }
 
   /** Writes a channel's summary anew, with all of its posts read. */
-  summarise(
-    channel: number,
-    parts: Pick<ChannelSummary, "context" | "waiting" | "recap" | "decided">,
-    as_of = Date.now(),
-  ): void {
+  summarise(channel: number, text: string, as_of = Date.now()): void {
     const { posts, worksite } = this.conversation(channel);
-    this.summaries.set(channel, { ...parts, through: posts.at(-1)?.id ?? 0, as_of });
+    this.summaries.set(channel, { text, through: posts.at(-1)?.id ?? 0, as_of });
     this.tell({ type: "summary_changed", conversation_id: channel, worksite });
   }
 

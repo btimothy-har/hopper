@@ -1,4 +1,4 @@
-import type { Person, Post, SummaryPoint } from "../../src/wire";
+import type { Person, Post } from "../../src/wire";
 import type { Workspace } from "../browser/workspace";
 
 /** `[days before the newest day, time, who, text]` */
@@ -145,37 +145,9 @@ const STORY: Said[] = [
   ],
 ];
 
-/** What a point says, and what the post behind it contains. */
-type Rests = [text: string, on: string];
+const SUMMARY = `Guests can now fill in a short address form, and ordering without an account is ready in pull request 41. A fault that could charge a card twice is fixed.
 
-const WAITING: Rests[] = [
-  ["Which sender address for receipts? #16 cannot start without it.", "#16 needs a sender address"],
-  [
-    "Merge the guest order (pull request 41) today, or tomorrow morning?",
-    "finch's guest order passed",
-  ],
-  ["Free shipping from what amount? The Foreman would take 40.", "One more for you"],
-];
-const RECAP: Rests[] = [
-  ["The address form with four fields is merged.", "tern's address form passed"],
-  ["The guest order passed its check, in pull request 41.", "finch's guest order passed"],
-  [
-    "The old checkout stays behind a switch for a week after launch, unless you object.",
-    "I asked plover to keep the old checkout",
-  ],
-  [
-    "Pressing Pay twice could charge a card twice. That is fixed and passed its check.",
-    "plover's double-charge fix passed",
-  ],
-];
-const DECIDED: Rests[] = [
-  ["No vouchers for guests in the first version.", "Leave them out."],
-  ["The address form has four fields and no paid postcode lookup.", "No lookup. Four fields."],
-  ["A declined card keeps the basket: two more tries, then bank transfer.", "Yes, like that."],
-  ["Stock is held for 15 minutes once somebody starts to pay.", "I slept on the stock hold"],
-  ["Cards and bank transfer at launch. Wallets wait until after the sale.", "2: cards and bank"],
-  ["No account is needed to order. One is offered after payment.", "1: no account needed"],
-];
+The Foreman would like to merge the guest order while you can watch the first orders. It also needs the amount for free shipping and suggests 40, and a sender address for the receipts (#16).`;
 
 /** What the story's tickets are called, from #13 on. */
 export const CHECKOUT_TICKETS = [
@@ -203,21 +175,8 @@ export function tellOfCheckout(workspace: Workspace, worksite: string, foreman: 
     post.receipts = post.receipts.map(({ agent }) => ({ agent, progress: "taken", at: post.at }));
     said.push(post);
   };
-  const points = (rests: Rests[]): SummaryPoint[] =>
-    rests.map(([text, on]) => {
-      const post = said.find((one) => one.text.includes(on));
-      if (!post) throw new Error(`no post says "${on}"`);
-      return { text, post: post.id };
-    });
-
   STORY.slice(0, -1).forEach(say);
-  const parts = {
-    context: "Guest checkout and new card payments, both live before the spring sale.",
-    waiting: points(WAITING),
-    recap: points(RECAP),
-    decided: points(DECIDED),
-  };
-  workspace.summarise(channel, parts, (said.at(-1)?.at ?? 0) + 3 * 60_000);
+  workspace.summarise(channel, SUMMARY, (said.at(-1)?.at ?? 0) + 3 * 60_000);
   STORY.slice(-1).forEach(say);
   // The person has read up to the evening before.
   const conversation = workspace.conversations.find(({ id }) => id === channel);

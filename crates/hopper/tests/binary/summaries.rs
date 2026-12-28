@@ -95,15 +95,8 @@ fn the_server_writes_the_summary_for_the_person_once_a_channel_is_quiet() {
     };
     // It becomes due by the time alone, two seconds from now, and nothing changes then.
     let at = hopper_server::now() - QUIET_MS + 2000;
-    let first = write("Which tea?", at);
-    let answer = json!({
-        "context": "Tea.",
-        "waiting": [{"text": "Which tea?", "post": first}],
-        "recap": [],
-        "decided": [],
-    });
-    let script = Script::say(&answer.to_string());
-    for _ in 0..13 {
+    let script = Script::say(&json!({"summary": "Which tea?"}).to_string());
+    for _ in 0..14 {
         write("more", at);
     }
     let before = store.changes_after(None).expect("reads").cursor;
@@ -117,7 +110,7 @@ fn the_server_writes_the_summary_for_the_person_once_a_channel_is_quiet() {
         let summary = server.get(&path)["summary"].clone();
         (!summary.is_null()).then_some(summary)
     });
-    assert_eq!(summary["waiting"], answer["waiting"]);
+    assert_eq!(summary["text"], "Which tea?");
     assert_eq!(summary["posts_since"], 0);
     assert!(summary["as_of"].as_i64() >= Some(at + QUIET_MS));
     let changes = store.changes_after(Some(before)).expect("reads").changes;

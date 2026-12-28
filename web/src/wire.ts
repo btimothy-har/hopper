@@ -441,26 +441,13 @@ export interface PostsResponse {
   older: boolean;
 }
 
-/** One line of a summary, of at most 120 characters. */
-export interface SummaryPoint {
-  text: string;
-  /** The one post in the same channel that it rests on. In `waiting` that is the post that asked. */
-  post: number;
-}
-
-/** What the person sees on top of a channel when they come back to it. Each part is in the order to show it in. */
+/** What the person sees on top of a channel when they come back to it. */
 export interface ChannelSummary {
-  /** One line on what the channel is about now, of at most 120 characters. */
-  context: string;
-  /** What waits on the person, oldest first. It has no limit. */
-  waiting: SummaryPoint[];
-  /** What happened in the newest stretch, oldest first. At most 6. */
-  recap: SummaryPoint[];
-  /** What was decided and still holds, newest first. At most 12. */
-  decided: SummaryPoint[];
-  /** The newest post that is in it. */
+  /** One or two paragraphs of plain prose with an empty line between them, at most 600 characters in all. */
+  text: string;
+  /** The newest post that was read for it. */
   through: number;
-  /** When the posts were read for it. Every post until then is in it. */
+  /** When the posts were read for it. No post until then came after `through`. */
   as_of: Millis;
   /** How many posts there are after `through`, whoever wrote them. */
   posts_since: number;

@@ -6,9 +6,10 @@ use crate::crew::Crew;
 use crate::engines::{Runs, Work};
 use crate::log::Log;
 use crate::summaries::told;
-use hopper_domain::channel_summaries::{Failed, MAX_DECIDED, MAX_LINE, MAX_RECAP, Parts, REST_MS};
+use hopper_domain::channel_summaries::{Failed, MAX_TEXT, REST_MS};
 use hopper_engine::{Models, Once, Used};
 use hopper_store::{DueSummary, Summing};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -92,13 +93,13 @@ pub(crate) fn sum_all(crew: &Weak<Crew>, failed: &mut Failures, clock: impl Fn()
         let written = asked.and_then(|ask| {
             let (answer, used) = ask();
             round.used.extend(used);
-            parts(answer?)
+            said(answer?)
         });
         let Some(running) = crew.upgrade() else {
             return round;
         };
         let kept = written.and_then(|says| {
-            let kept = running.store.keep_summary(&due, says, clock());
+            let kept = running.store.keep_summary(&due, &says, clock());
             kept.map_err(|why| why.to_string())
         });
         let id = due.conversation;
@@ -134,7 +135,7 @@ impl Crew {
 }
 
 /// What the engine is asked for a summary.
-pub(crate) fn question(due: &DueSummary, models: Models) -> Once {
+fn question(due: &DueSummary, models: Models) -> Once {
     Once {
         prompt: prompt(due),
         schema: schema(),
@@ -145,53 +146,27 @@ pub(crate) fn question(due: &DueSummary, models: Models) -> Once {
 }
 
 /// Reads an answer. Whether what it says is any good is checked where it is kept.
-pub(crate) fn parts(answer: Value) -> Result<Parts, String> {
+fn said(answer: Value) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Said {
+        summary: String,
+    }
     serde_json::from_value(answer)
+        .map(|said: Said| said.summary)
         .map_err(|_| "the answer does not have the form that was asked for".to_owned())
 }
 
 fn schema() -> Value {
-    let points = |what: &str, most: Option<usize>| {
-        let mut list = json!({
-            "type": "array",
-            "description": what,
-            "items": {
-                "type": "object",
-                "properties": {
-                    "text": {"type": "string", "maxLength": MAX_LINE},
-                    "post": {"type": "integer", "description": "The number of the one post it rests on"},
-                },
-                "required": ["text", "post"],
-                "additionalProperties": false,
-            },
-        });
-        if let Some(most) = most {
-            list["maxItems"] = most.into();
-        }
-        list
-    };
     json!({
         "type": "object",
-        "properties": {
-            "context": {"type": "string", "maxLength": MAX_LINE},
-            "waiting": points("What waits on the person, oldest first", None),
-            "recap": points("What happened in the newest stretch, oldest first", Some(MAX_RECAP)),
-            "decided": points("What was decided and still holds, newest first", Some(MAX_DECIDED)),
-        },
-        "required": ["context", "waiting", "recap", "decided"],
+        "properties": {"summary": {"type": "string", "maxLength": MAX_TEXT}},
+        "required": ["summary"],
         "additionalProperties": false,
     })
 }
 
 fn prompt(due: &DueSummary) -> String {
-    let last = due.last.as_ref().map(|says| {
-        serde_json::to_string_pretty(says).expect("the parts of a summary write as JSON")
-    });
-    let mut text = format!(
-        "{RULES}\n# The summary of #{} so far\n\n{}\n\n# The posts after it\n",
-        due.channel,
-        last.as_deref().unwrap_or("There is none yet.")
-    );
+    let mut text = format!("{RULES}\n# The newest posts of #{}\n", due.channel);
     for post in &due.posts {
         write!(text, "\n{}\n", told(post)).expect("a string");
     }

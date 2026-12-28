@@ -26,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0016_stop_asked.sql"),
     include_str!("../migrations/0017_owed_answers.sql"),
     include_str!("../migrations/0018_asked.sql"),
+    include_str!("../migrations/0019_plain_summaries.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -319,6 +320,45 @@ mod tests {
             "DELETE FROM asked; UPDATE jobs SET closed_at = 3; UPDATE floors SET ended_at = 3;",
         )
         .expect("closed once nothing is asked");
+    }
+
+    #[test]
+    fn a_summary_in_parts_goes_and_its_channel_is_due_for_a_new_one() {
+        let folder = std::env::temp_dir().join(format!("hopper-summaries-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let path = folder.join("hopper.db");
+        let mut db = connect(&path).expect("open");
+        migrate_with(&mut db, &MIGRATIONS[..18]).expect("the older store");
+        db.execute_batch(
+            "INSERT INTO worksites (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+             INSERT INTO conversations (id, worksite, channel, created_at)
+             VALUES (1, '/work/repo', 'general', 1), (2, '/work/repo', 'release', 1);
+             WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30)
+             INSERT INTO posts (id, conversation_id, author_kind, at, text)
+             SELECT i, 1 + i % 2, 'human', 1, 'hello' FROM n;
+             INSERT INTO channel_summaries (conversation_id, through, as_of, context)
+             VALUES (1, 30, 1, 'Tea.'), (2, 29, 1, 'Ship it.');
+             INSERT INTO channel_summary_points (conversation_id, part, position, text, post_id)
+             VALUES (1, 'waiting', 0, 'Which tea?', 2);",
+        )
+        .expect("what it had");
+        drop(db);
+
+        let store = crate::Store::open(&path).expect("upgrade");
+        let mut written = Vec::new();
+        while let crate::Summing::Now(due) = store
+            .due_summary(&std::collections::HashMap::new(), i64::MAX)
+            .expect("reads")
+        {
+            let id = due.conversation;
+            let read = || store.channel_summary(&hopper_domain::Caller::Human, id);
+            assert_eq!(read().expect("reads").summary, None);
+            store.keep_summary(&due, "Tea.", 2).expect("kept");
+            written.push(id);
+        }
+        assert_eq!(written, [1, 2]);
+        drop(store);
+        std::fs::remove_dir_all(&folder).expect("clean up");
     }
 
     #[test]

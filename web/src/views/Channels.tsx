@@ -319,8 +319,6 @@ function Channel({
   });
 
   const summary = useQuery(queries.summary(id));
-  // A new object for each click, so that the same point leads there again.
-  const [wanted, setWanted] = useState<{ post: number } | null>(null);
 
   const foreman = useForeman(conversation.worksite);
   const starting = useSending(async () => {
@@ -376,14 +374,13 @@ function Channel({
       }
     >
       <div class="channel-body">
-        <SummaryBanner id={id} answer={summary} onShow={(post) => setWanted({ post })} />
+        <SummaryBanner id={id} answer={summary} />
         <FromTheEnd>
           <Posts
             id={id}
             covered={covered}
             // Its banner takes room from the posts, which would move them after they were opened.
             ready={summary.data !== undefined || summary.error !== null}
-            wanted={wanted}
           />
         </FromTheEnd>
       </div>

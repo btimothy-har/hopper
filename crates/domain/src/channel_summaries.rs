@@ -1,7 +1,6 @@
-//! The summary of a channel for the person who comes back to it: what it is about, what waits on them, what happened
-//! and what holds. What a foreman reads in place of older posts is another one, in [`crate::summaries`].
+//! The summary of a channel for the person who comes back to it: where it stands now, in a paragraph or two. What a
+//! foreman reads in place of older posts is another one, in [`crate::summaries`].
 
-use crate::text::breaks_a_line;
 use crate::{Caller, Refusal};
 
 /// A channel with fewer posts is read faster than a summary of it.
@@ -12,15 +11,14 @@ pub const QUIET_MS: i64 = 3 * 60 * 1000;
 pub const REST_MS: i64 = 10 * 60 * 1000;
 /// How often a run is asked for the same newest post before it is given up. The next post starts anew.
 pub const MOST_TRIES: u32 = 2;
-/// How long the posts are that one run reads, at most, in characters. A channel with a long past takes several.
-const MOST_AT_ONCE: usize = 60_000;
+/// How long the posts are that a run reads, at most, in characters. What is older is not in the summary.
+const MOST_READ: usize = 30_000;
 /// What stands around a post, such as who wrote it and when.
 const AROUND: usize = 200;
 
-/// How many characters a line has at most.
-pub const MAX_LINE: usize = 120;
-pub const MAX_RECAP: usize = 6;
-pub const MAX_DECIDED: usize = 12;
+/// How many characters a summary has at most. All of it is to fit on a phone.
+pub const MAX_TEXT: usize = 600;
+pub const MAX_PARAGRAPHS: usize = 2;
 
 /// Runs that failed for one state of a channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,15 +67,15 @@ pub fn due_from(channel: &Channel) -> Option<i64> {
     }
 }
 
-/// How many posts one run reads. `posts` has the characters of each one that is in no summary yet, oldest first.
+/// How many of the newest posts a run reads. `posts` has the characters of each one in the channel, newest first.
 pub fn to_read(posts: &[usize]) -> usize {
-    let mut room = MOST_AT_ONCE;
+    let mut room = MOST_READ;
     let fits = posts.iter().take_while(|chars| {
         let left = room.checked_sub(*chars + AROUND);
         room = left.unwrap_or(0);
         left.is_some()
     });
-    fits.count().max(1).min(posts.len())
+    fits.count()
 }
 
 /// Nobody else reads it: a foreman has a summary of its own.
@@ -90,89 +88,56 @@ pub fn may_read(caller: &Caller) -> Result<(), Refusal> {
     }
 }
 
-/// One line of a summary.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(deny_unknown_fields)
-)]
-pub struct Point {
-    pub text: String,
-    /// The one post that it rests on. In `waiting` that is the post that asked.
-    pub post: i64,
-}
-
-/// What a summary says.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Parts {
-    /// One sentence on what the channel is about now.
-    pub context: String,
-    /// What waits on the person, oldest first. It has no limit, since a cut would hide something that waits.
-    pub waiting: Vec<Point>,
-    /// What happened in the newest stretch, oldest first.
-    pub recap: Vec<Point>,
-    /// What was decided and still holds, newest first.
-    pub decided: Vec<Point>,
-}
-
-/// Takes what a run wrote, and puts each part in its order. `is_in_it` says whether a post is one that the summary can
-/// rest on. One fault throws all of it away: without the point that has it, something that waits could go unseen.
-/// The error says why, and repeats nothing that was written.
-pub fn checked(parts: Parts, is_in_it: impl Fn(i64) -> bool) -> Result<Parts, String> {
-    let Parts {
-        context,
-        mut waiting,
-        mut recap,
-        mut decided,
-    } = parts;
-    let context = line("context", &context)?;
-    for (part, points, most) in [
-        ("waiting", &mut waiting, usize::MAX),
-        ("recap", &mut recap, MAX_RECAP),
-        ("decided", &mut decided, MAX_DECIDED),
-    ] {
-        if points.len() > most {
-            let count = points.len();
-            return Err(format!(
-                "\"{part}\" has {count} points, and may have {most}"
-            ));
+/// Takes what a run wrote: paragraphs of plain prose, with an empty line between two. It is shown as it stands, so the
+/// asterisks and backticks of Markdown are left out. The error says why it is no summary, and repeats nothing that was
+/// written.
+pub fn summary(raw: &str) -> Result<String, String> {
+    if raw.lines().any(is_marked) {
+        return Err("the summary has a list or a heading".to_owned());
+    }
+    let raw = raw.replace(['*', '`'], "");
+    let mut paragraphs = vec![String::new()];
+    for line in raw.lines() {
+        let last = paragraphs.last_mut().expect("never empty");
+        let mut words = line.split_whitespace().peekable();
+        if words.peek().is_none() && !last.is_empty() {
+            paragraphs.push(String::new());
+            continue;
         }
-        for point in points.iter_mut() {
-            point.text = line(part, &point.text)?;
-            if !is_in_it(point.post) {
-                let post = point.post;
-                return Err(format!(
-                    "\"{part}\" names post {post}, which it cannot rest on"
-                ));
+        for word in words {
+            if !last.is_empty() {
+                last.push(' ');
             }
+            last.push_str(word);
         }
-        points.sort_by_key(|point| point.post);
     }
-    decided.reverse();
-    Ok(Parts {
-        context,
-        waiting,
-        recap,
-        decided,
-    })
+    paragraphs.retain(|paragraph| !paragraph.is_empty());
+    let text = paragraphs.join("\n\n");
+    let (count, chars) = (paragraphs.len(), text.chars().count());
+    if count == 0 {
+        Err("the summary is empty".to_owned())
+    } else if count > MAX_PARAGRAPHS {
+        Err(format!(
+            "the summary has {count} paragraphs, and may have {MAX_PARAGRAPHS}"
+        ))
+    } else if chars > MAX_TEXT {
+        Err(format!(
+            "the summary has {chars} characters, and may have {MAX_TEXT}"
+        ))
+    } else {
+        Ok(text)
+    }
 }
 
-fn line(part: &str, raw: &str) -> Result<String, String> {
-    let text = raw.trim();
-    let chars = text.chars().count();
-    if chars == 0 {
-        Err(format!("\"{part}\" has an empty line"))
-    } else if chars > MAX_LINE {
-        Err(format!(
-            "\"{part}\" has a line of {chars} characters, and one may have {MAX_LINE}"
-        ))
-    } else if text.chars().any(breaks_a_line) {
-        Err(format!("\"{part}\" has a line that is broken"))
-    } else {
-        Ok(text.to_owned())
-    }
+/// Whether a line is a point of a list or a heading. `#12` begins neither, and nor does `0.4.0`.
+fn is_marked(line: &str) -> bool {
+    let Some((first, _)) = line.trim_start().split_once(char::is_whitespace) else {
+        return false;
+    };
+    let number = first.strip_suffix(['.', ')']);
+    matches!(first, "-" | "*" | "+" | "•" | "–")
+        || first.chars().all(|c| c == '#')
+        || number.is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 #[cfg(test)]
@@ -225,141 +190,65 @@ mod tests {
     }
 
     #[test]
-    fn one_run_reads_the_oldest_posts_that_fit() {
+    fn a_run_reads_the_newest_posts_that_fit() {
         for (case, posts, read) in [
             ("nothing", vec![], 0),
             ("all of a few", vec![800; 5], 5),
             (
-                "60,000 characters with what is around them",
-                vec![800; 61],
-                60,
+                "30,000 characters with what is around them",
+                vec![800; 31],
+                30,
             ),
-            ("one that is longer than that", vec![70_000, 10], 1),
+            // One behind it would fit, but then the run would not know that something is missing between.
+            (
+                "none behind one that does not",
+                vec![8000, 8000, 8000, 8000, 1],
+                3,
+            ),
         ] {
             assert_eq!(to_read(&posts), read, "{case}");
         }
     }
 
-    fn points(posts: &[i64]) -> Vec<Point> {
-        let point = |post: &i64| Point {
-            text: format!("about {post}"),
-            post: *post,
-        };
-        posts.iter().map(point).collect()
-    }
-
-    /// The channel has the posts 1 to 20.
-    fn check(parts: Parts) -> Result<Parts, String> {
-        checked(parts, |post| (1..=20).contains(&post))
-    }
-
-    fn good() -> Parts {
-        Parts {
-            context: "Tea.".into(),
-            waiting: points(&[1]),
-            recap: points(&[1]),
-            decided: points(&[1]),
+    #[test]
+    fn a_summary_is_one_or_two_paragraphs_of_plain_prose() {
+        let longest = "é".repeat(MAX_TEXT);
+        for (raw, taken) in [
+            (" Tea is out. \n", "Tea is out."),
+            (
+                "Tea is out.\n \n\nWhich next?",
+                "Tea is out.\n\nWhich next?",
+            ),
+            ("Tea\nis  out.", "Tea is out."),
+            (
+                "#12 is merged.\n\n0.4.0 is out.",
+                "#12 is merged.\n\n0.4.0 is out.",
+            ),
+            (
+                "**Tea** is *out*, see `tea_list.md`.",
+                "Tea is out, see tea_list.md.",
+            ),
+            (&longest, &longest),
+        ] {
+            assert_eq!(summary(raw).as_deref(), Ok(taken));
         }
     }
 
     #[test]
-    fn what_waits_and_what_happened_stand_oldest_first_and_what_holds_newest_first() {
-        let taken = check(Parts {
-            context: " Tea. ".into(),
-            waiting: points(&[7, 3]),
-            recap: points(&[12, 9, 20]),
-            decided: points(&[5, 18, 6]),
-        });
-        let sorted = Parts {
-            context: "Tea.".into(),
-            waiting: points(&[3, 7]),
-            recap: points(&[9, 12, 20]),
-            decided: points(&[18, 6, 5]),
-        };
-        assert_eq!(taken, Ok(sorted));
-    }
-
-    #[test]
-    fn a_summary_at_every_limit_is_taken_and_so_is_one_with_no_points() {
-        let longest = Parts {
-            context: "é".repeat(120),
-            waiting: vec![
-                Point {
-                    text: "é".repeat(120),
-                    post: 20
-                };
-                40
-            ],
-            recap: points(&[1, 2, 3, 4, 5, 6]),
-            decided: points(&[12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]),
-        };
-        let bare = Parts {
-            waiting: vec![],
-            recap: vec![],
-            decided: vec![],
-            ..good()
-        };
-        for parts in [longest, bare] {
-            assert_eq!(check(parts.clone()), Ok(parts));
-        }
-    }
-
-    #[test]
-    fn one_fault_throws_a_whole_summary_away() {
-        let says = |text: &str| {
-            let text = text.to_owned();
-            vec![Point { text, post: 1 }]
-        };
-        let long = "é".repeat(121);
-        type Spoil<'a> = Box<dyn Fn(&mut Parts) + 'a>;
-        let cases: Vec<(&str, Spoil<'_>)> = vec![
-            (
-                "\"context\" has an empty",
-                Box::new(|p| p.context = " ".into()),
-            ),
-            (
-                "\"context\" has a line of 121",
-                Box::new(|p| p.context = long.clone()),
-            ),
-            (
-                "\"context\" has a line that is broken",
-                Box::new(|p| p.context = "a\nb".into()),
-            ),
-            (
-                "\"waiting\" has an empty",
-                Box::new(|p| p.waiting = says("")),
-            ),
-            (
-                "\"waiting\" has a line of 121",
-                Box::new(|p| p.waiting = says(&long)),
-            ),
-            (
-                "\"recap\" has a line that is broken",
-                Box::new(|p| p.recap = says("a\u{2028}b")),
-            ),
-            ("\"recap\" has 7", Box::new(|p| p.recap = points(&[1; 7]))),
-            (
-                "\"decided\" has 13",
-                Box::new(|p| p.decided = points(&[1; 13])),
-            ),
-            (
-                "\"waiting\" names post 21",
-                Box::new(|p| p.waiting = points(&[1, 21])),
-            ),
-            (
-                "\"recap\" names post 0",
-                Box::new(|p| p.recap = points(&[0])),
-            ),
-            (
-                "\"decided\" names post 21",
-                Box::new(|p| p.decided = points(&[21])),
-            ),
-        ];
-        for (why, spoil) in cases {
-            let mut parts = good();
-            spoil(&mut parts);
-            let refused = check(parts).expect_err(why);
-            assert!(refused.starts_with(why), "{refused}");
+    fn what_is_empty_or_too_long_or_has_a_form_of_its_own_is_no_summary() {
+        let long = "é".repeat(MAX_TEXT + 1);
+        for (raw, why) in [
+            (" \n\n", "is empty"),
+            ("** `` **", "is empty"),
+            (long.as_str(), "601 characters"),
+            ("One.\n\nTwo.\n\nThree.", "3 paragraphs"),
+            ("Now:\n- tea", "a list or a heading"),
+            ("Now:\n  * tea", "a list or a heading"),
+            ("1. Tea is out.", "a list or a heading"),
+            ("## Now\nTea is out.", "a list or a heading"),
+        ] {
+            let refused = summary(raw).expect_err(raw);
+            assert!(refused.contains(why), "{refused}");
         }
     }
 }
