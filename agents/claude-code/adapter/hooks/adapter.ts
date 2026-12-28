@@ -212,11 +212,12 @@ let prompt: string | undefined;
 /** A turn began before the server had answered, so this conversation's system prompt lacks the rules for good. */
 let lacksRules = false;
 /**
- * Tools that came late and that Claude Code has not asked about yet. It would not list a new one with the first request
- * of a turn, only after a tool call. One that was held back it does list there. So each is held back at that request,
- * and Claude Code is made to ask twice.
+ * Tools that came late and that Claude Code has not asked about yet. It would not list a new one with the next turn that
+ * a post starts, only after a tool call. One that was held back it lists once it has asked again.
  */
 let late = new Set<string>();
+/** Late tools that were held back. The model never gets one that Claude Code does not ask about again. */
+const heldBack = new Set<string>();
 /** Where the main session works. */
 let folder = "";
 let conversation = "";
@@ -317,6 +318,11 @@ function handAgain($: Claude): void {
 const LATE_RULES =
   "Hopper could not be reached when you started. These are its rules, and they hold from now on:";
 
+/** Claude Code may ask before a turn or in it, and may take this in a request late. So it is said until it has asked. */
+function askAgain($: Claude): void {
+  if (heldBack.size > 0) $.ui.invalidate("tool.offer");
+}
+
 /** Says which conversation this is, and takes on what the server answers. */
 async function open($: Claude): Promise<void> {
   conversation = (await $.session.info()).transcriptPath;
@@ -330,7 +336,6 @@ async function open($: Claude): Promise<void> {
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
   await Promise.all(brief.tools.map(offer));
-  if (lacksRules) $.ui.invalidate("tool.offer");
   // Before a post can start a turn that would miss it.
   if (lacksRules && brief.rules) await write($, `${LATE_RULES}\n\n${brief.rules}`);
   lacksRules = false;
@@ -776,8 +781,9 @@ export function register(on: On): void {
     return next({ ...event, context: [...(event.context ?? []), ...words] });
   });
 
-  on("turn.start", (_, event, next) => {
+  on("turn.start", ($, event, next) => {
     if (event.agentId === undefined) {
+      askAgain($);
       turn = { id: event.turnId, posts: [], hasAsked: false };
       lacksRules ||= brief === undefined;
     }
@@ -840,8 +846,11 @@ export function register(on: On): void {
     return { ...report, text: `${report.text}\n\n${where}` };
   });
 
-  on("turn.step", async function* (_, event, next) {
-    if (event.agentId === undefined && turn) turn.hasAsked = true;
+  on("turn.step", async function* ($, event, next) {
+    if (event.agentId === undefined) {
+      askAgain($);
+      if (turn) turn.hasAsked = true;
+    }
     const { effort } = subagents;
     const isSet = event.agentId !== undefined && effort !== undefined;
     return yield* next(isSet ? { ...event, effort } : event);
@@ -852,9 +861,13 @@ export function register(on: On): void {
     if (event.provider.plugin.startsWith("cc-plugin-")) return { isOffered: false };
     const tool = brief?.tools.find((each) => PREFIX + each.name === event.tool);
     if (event.agentId !== undefined && tool && !tool.for_subagents) return { isOffered: false };
-    const isListed = event.agentId === undefined && event.for === "list";
-    const isLate = isListed && late.delete(event.tool);
-    if (isLate && !turn?.hasAsked) return { isOffered: false };
+    if (event.agentId === undefined && event.for === "list") {
+      heldBack.delete(event.tool);
+      if (late.delete(event.tool) && !turn?.hasAsked) {
+        heldBack.add(event.tool);
+        return { isOffered: false };
+      }
+    }
     const offer = await next(event);
     return tool ? { ...offer, breakPromptCache: true } : offer;
   });

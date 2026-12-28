@@ -1525,8 +1525,9 @@ fn an_operator_works_before_the_server_has_answered_and_gets_its_rules_late() {
 }
 
 /// Starts Claude Code while the server is away, for longer than it waits, and types this. The server is back this long
-/// after the model was asked, with a post. Whether the first request that has the post has Hopper's tools.
-fn reads_a_late_post_with_our_tools(typed: &Script, after: Duration) -> Option<bool> {
+/// after the model was asked, with a post, or first with a line that is typed once it has answered. For each of these
+/// that came, whether the first request that has it has Hopper's tools.
+fn reads_with_our_tools(typed: &Script, after: Duration, line: Option<&str>) -> Option<Vec<bool>> {
     let (mut rig, model) = support::set_up(&json!({}))?;
     rig.patience = Duration::from_secs(90);
     let server = StandIn::start();
@@ -1543,12 +1544,26 @@ fn reads_a_late_post_with_our_tools(typed: &Script, after: Duration) -> Option<b
     }
     std::thread::sleep(after);
     run.server.set_down(false);
+    // The request for a title has the words too, and no tools at all.
+    let first_with = |words: &str| {
+        let reads = |request: &Value| {
+            !tools(request).is_empty() && request["messages"].to_string().contains(words)
+        };
+        model.requests().into_iter().find(reads)
+    };
+    if let Some(line) = line {
+        until(&run, "the late answer", || !run.server.heard().is_empty());
+        std::thread::sleep(Duration::from_secs(2));
+        run.terminal.press(&Script::say(line).words());
+        std::thread::sleep(Duration::from_secs(1));
+        run.terminal.press("\r");
+        until(&run, "a turn of the line", || first_with(line).is_some());
+    }
     let post = run.server.post(&Script::say("Read it.").words());
     assert_eq!(run.end_of(&post).answer.as_deref(), Some("Read it."));
-    let requests = model.requests();
-    let reads = |request: &&Value| request["messages"].to_string().contains("Read it.");
-    let first = requests.iter().find(reads).expect("a request with it");
-    Some(has_our_tools(first))
+    let read = line.into_iter().chain(["Read it."]);
+    let has = |words| has_our_tools(&first_with(words).expect("a request with it"));
+    Some(read.map(has).collect())
 }
 
 /// A tool that Claude Code adds during a turn is listed as one still to be loaded, and a message loads it.
@@ -1564,15 +1579,25 @@ fn has_our_tools(request: &Value) -> bool {
 #[test]
 fn a_post_that_starts_a_turn_after_a_late_answer_is_read_with_the_tools() {
     let typed = Script::say("Typed.");
-    let has = reads_a_late_post_with_our_tools(&typed, Duration::from_secs(3));
-    assert_ne!(has, Some(false));
+    if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(3), None) {
+        assert_eq!(has, [true]);
+    }
+}
+
+#[test]
+fn a_line_typed_after_a_late_answer_and_the_post_after_it_are_read_with_the_tools() {
+    let typed = Script::say("Typed.");
+    if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(3), Some("Line two.")) {
+        assert_eq!(has, [true; 2], "the line, the post");
+    }
 }
 
 #[test]
 fn a_post_that_joins_the_turn_of_a_late_answer_is_read_with_the_tools() {
     let typed = Script::then_say([Step::Wait(8000)], "Typed.");
-    let has = reads_a_late_post_with_our_tools(&typed, Duration::from_secs(1));
-    assert_ne!(has, Some(false));
+    if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(1), None) {
+        assert_eq!(has, [true]);
+    }
 }
 
 #[test]
