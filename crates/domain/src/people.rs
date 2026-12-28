@@ -119,7 +119,7 @@ impl Holder {
         match self {
             Self::Human => "the person".to_owned(),
             Self::Foreman { .. } => "the Foreman".to_owned(),
-            Self::Operator { .. } => "a Job: read_ticket says which".to_owned(),
+            Self::Operator { .. } => "a Job".to_owned(),
         }
     }
 }
