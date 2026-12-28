@@ -11,4 +11,3 @@ rules.
 - **Why:** both can open a dialog that waits for ever, and no setting limits it. Nobody is at an agent's terminal.
 - **How:** omp starts with `--no-extensions`, which leaves Hopper's adapter alone to load, and with
   `mcp.allowedServers` set to a name that no server has. Claude Code starts with `--strict-mcp-config` (decision 77).
-- **Not settled:** they are meant to be allowed later, and how is open.

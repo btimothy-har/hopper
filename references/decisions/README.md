@@ -214,7 +214,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 17. [A session is found by its own id, in the core, every time](017-a-session-is-found-by-its-own-id-in-the-core-every-time.md)
 - 21. [A new key locks everybody out](021-a-new-key-locks-everybody-out.md)
 - 24. [The server listens on this machine alone](024-the-server-listens-on-this-machine-alone.md)
-- 25. [Where files are](025-where-files-are.md)
+- 25. [A setting nobody knows stops the start](025-a-setting-nobody-knows-stops-the-start.md)
 - 26. [The request log holds no query, header or body](026-the-request-log-holds-no-query-header-or-body.md)
 - 27. [Backups are made at the start and looked at every hour](027-backups-are-made-at-the-start-and-looked-at-every-hour.md)
 - 28. [An adapter asks, and is never called](028-an-adapter-asks-and-is-never-called.md)
