@@ -18,6 +18,10 @@ and `conflict://1` for a conflict in a file outside.
   `data.sqlite:table`, where omp writes inside of a file, that file is judged too. A path that goes back up over a part
   that it names, such as `dir/../a.txt`, is refused as one that names no file: when `dir` is a link, omp names another
   file than it writes.
+- **A path is judged in every way that it can be read:** as omp names it, as it is written, without the marks around it,
+  and as each file whose name differs only by spaces around it. omp's edits open the file in `[../a.txt]` after
+  naming one that is called so, and a path with a space before `local://` is a file on disk to them. All readings have
+  to be inside. One too many costs nothing, since a name such as `[id].txt` stays in the copy without its marks too.
 - **An edit is asked about in two modes,** the one of the settings and `replace`. With a model of Cursor's, omp runs
   edits in `replace` whatever the settings say, and the call is not marked.
 - **`local://`, `proc://` and `agent://` go through.** They are notes, jobs and messages, and no files of anybody's.
@@ -62,6 +66,8 @@ Known limits:
 
 - The shell gets around the guard, as decision 47 says. So does code in `eval`, with its own `write()` too. A tool of
   omp's that is called from there is held as any other.
+- That omp opens no file by yet another reading of a path is not proven. About 50 ways to write one were tried in each
+  edit mode and with `write`, with omp 19.8.11.
 - A second name of a file outside (a hard link) looks like a file of the copy.
 - With a model of Cursor's, omp deletes files by a way of its own, which tells no adapter. That is only read from the
   code, as is its bridge for edits. No such model was tried, and the test holds omp's `edit` to `replace` instead.

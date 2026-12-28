@@ -5,7 +5,7 @@
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readlinkSync, writeSync } from "node:fs";
+import { readdirSync, readlinkSync, writeSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 // ---- What the server says and hears ----
@@ -372,18 +372,55 @@ function changedBy(
   tool: "write" | "edit",
   input: Record<string, unknown>,
   ctx: Context,
-): { files: string[]; written: string[] } {
+): { files: string[]; readings: string[]; written: string[] } {
   const session = askedFor(omp, ctx);
-  if (tool === "write") {
-    const files = texts(new omp.pi.WriteTool(session).touchedFiles(input));
-    return { files, written: [String(input.path)] };
-  }
+  const writer = new omp.pi.WriteTool(session);
+  /** With the other ways to read the same paths. omp does not name every path as it then opens it. */
+  const read = (files: string[], paths: string[]) => {
+    const written = [...new Set(paths.flatMap((path) => [path, bare(path)]))].filter(Boolean);
+    const named = written.flatMap((path) => texts(writer.touchedFiles({ path })));
+    return {
+      files,
+      readings: [...named, ...written.flatMap((path) => spellings(ctx.cwd, path))],
+      written,
+    };
+  };
+  if (tool === "write") return read(texts(writer.touchedFiles(input)), [String(input.path)]);
   // With a model of Cursor's, omp runs edits in the mode `replace` whatever the settings say. A call is not marked as one.
   const tools = [new omp.pi.EditTool(session), new omp.pi.EditTool(session, "replace")];
-  return {
-    files: tools.flatMap((one) => texts(one.touchedFiles(input))),
-    written: tools.flatMap((one) => texts(one.approvalTargets(input))),
-  };
+  return read(
+    tools.flatMap((one) => texts(one.touchedFiles(input))),
+    tools.flatMap((one) => texts(one.approvalTargets(input))),
+  );
+}
+
+/**
+ * A path without the marks around it: `[a.txt]`, `* a.txt`, `[a.txt#1A2B]`. Some of omp's tools drop them after they have
+ * named the file. This takes off more than omp does, since a reading too many only has one more file judged.
+ */
+const bare = (path: string): string =>
+  path.replace(/^[^\p{L}\p{N}_./~]+/u, "").replace(/(#[0-9a-f]*)?[^\p{L}\p{N}_./~]*$/iu, "");
+
+/**
+ * A path as it is written, from this folder, and every file there that differs from it only by spaces around it. omp may
+ * have dropped such spaces from the name that it tells, and still open the file with them.
+ */
+function spellings(folder: string, path: string): string[] {
+  const steps = path.split("/");
+  let found = [folder];
+  steps.forEach((step, at) => {
+    const isEnd = at === 0 || at === steps.length - 1;
+    found = found.flatMap((parent) => {
+      let names: string[] = [];
+      try {
+        if (isEnd) names = readdirSync(parent).filter((name) => name.trim() === step.trim());
+      } catch {
+        // No folder, so nothing in it.
+      }
+      return [...new Set([step, ...names])].map((name) => join(parent, name));
+    });
+  });
+  return [resolve(folder, path), ...found];
 }
 
 /** Whether a path goes back up over a part that it names. When that part is a link, omp names another file than it writes. */
@@ -430,9 +467,10 @@ function refusal(
   // Whatever the address: omp's own can lead to files, and omp may read one otherwise than it is written here.
   if (known.brief === undefined) return UNANSWERED;
   let files: string[];
+  let readings: string[];
   let written: string[];
   try {
-    ({ files, written } = changedBy(omp, tool, input, ctx));
+    ({ files, readings, written } = changedBy(omp, tool, input, ctx));
   } catch {
     return UNASKED;
   }
@@ -443,7 +481,7 @@ function refusal(
   const own = isIsolated(ctx) ? [ctx.cwd] : [];
   for (const guard of guards) {
     const folders = [...guard.folders, ...own].map((folder) => realPath(resolve(folder)));
-    for (const file of files) {
+    for (const file of [...files, ...readings]) {
       const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(file)?.[1]?.toLowerCase();
       if (scheme !== undefined && HARMLESS.includes(scheme)) continue;
       if (scheme !== undefined && OUTSIDE.includes(scheme)) return guard.reason;

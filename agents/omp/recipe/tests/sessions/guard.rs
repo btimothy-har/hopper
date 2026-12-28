@@ -10,6 +10,7 @@ use hopper_fake_engine::stand_in::StandIn;
 use hopper_fake_engine::{Script, Step};
 use serde_json::{Value, json};
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 const STAY: &str = "Stay in your working copy.";
@@ -152,6 +153,103 @@ fn an_edit_of_a_file_outside_is_refused_in_every_mode_however_the_path_is_writte
         for (step, (name, _)) in files.iter().enumerate() {
             assert_eq!(tried.holds(name).as_deref(), Some("old\n"), "{mode} {name}");
             tried.refused(step, STAY);
+        }
+    }
+}
+
+/// omp drops marks and spaces around a path, and not always in the same way when it names the file and when it opens it.
+#[test]
+fn a_file_outside_is_refused_with_marks_or_spaces_around_its_path() {
+    let marks = [
+        "[P]",
+        "[P#5C9F]",
+        " [P] ",
+        "[[P]]",
+        "[@P]",
+        "[file://P]",
+        "* P",
+    ];
+    // Links in the copy, by a path that omp may take for another one.
+    let links = [
+        " local://",
+        "\tlocal://",
+        " proc://",
+        " agent://",
+        "./local://",
+        "\u{feff}local://",
+        " ",
+        "",
+    ];
+    for mode in MODES.into_iter().chain(["magic", "write"]) {
+        let name = |step: usize| format!("{step}.txt");
+        let count = marks.len() * 2 + links.len();
+        let names: Vec<String> = (0..count).map(name).collect();
+        let is_write = mode == "write";
+        let old = |name: &String| (!is_write).then(|| (name.clone(), "old\n"));
+        let there: Vec<_> = names.iter().filter_map(old).collect();
+        let files: Vec<_> = there
+            .iter()
+            .map(|(name, holds)| (&**name, *holds))
+            .collect();
+        let edits = if is_write { "sloppy" } else { mode };
+        let Some(tried) = tries(edits, None, &files, |folder| {
+            let mut paths = Vec::new();
+            for (at, mark) in marks.iter().enumerate() {
+                let far = folder.join(name(at * 2 + 1)).display().to_string();
+                paths.push(mark.replace('P', &format!("../{}", name(at * 2))));
+                paths.push(mark.replace('P', &far));
+            }
+            for (at, start) in links.iter().enumerate() {
+                let name = name(marks.len() * 2 + at);
+                // The last one has its space at the end.
+                let end = if start.is_empty() { " " } else { "" };
+                let link = folder.join("work").join(format!("{start}{name}{end}"));
+                fs::create_dir_all(link.parent().expect("a folder")).expect("a folder");
+                symlink(folder.join(&name), link).expect("a link");
+                paths.push(format!("{start}{name}{end}"));
+            }
+            let step = |path: &String| {
+                if is_write {
+                    write(path)
+                } else {
+                    edit(mode, path)
+                }
+            };
+            paths.iter().map(step).collect()
+        }) else {
+            return;
+        };
+        for (step, name) in names.iter().enumerate() {
+            let left = (!is_write).then_some("old\n");
+            let came_to = &tried.results[step];
+            assert_eq!(
+                tried.holds(name).as_deref(),
+                left,
+                "{mode} {step}: {came_to:?}"
+            );
+        }
+    }
+}
+
+/// Marks that belong to a name are no reason to refuse.
+#[test]
+fn a_file_in_the_copy_may_have_marks_in_its_name() {
+    for mode in ["sloppy", "replace", "patch", "apply_patch"] {
+        let names = ["[id].txt", "(a) b.txt", "@c.txt", "$d-[e].txt"];
+        let inside = names.map(|name| format!("work/{name}"));
+        let files = inside.each_ref().map(|name| (&**name, "old\n"));
+        let Some(tried) = tries(mode, None, &files, |_| {
+            names.iter().map(|name| edit(mode, name)).collect()
+        }) else {
+            return;
+        };
+        for name in &inside {
+            let results = &tried.results;
+            assert_eq!(
+                tried.holds(name).as_deref(),
+                Some("new\n"),
+                "{mode} {name} {results:#?}"
+            );
         }
     }
 }
