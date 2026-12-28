@@ -5,7 +5,7 @@ use crate::script::{Script, Step};
 use crate::stand_in::{Heard, StandIn};
 use crate::terminal::Terminal;
 use hopper_domain::SessionId;
-use hopper_engine::wire::{self, Ending, Guard, Mark, Reference, TurnEnded};
+use hopper_engine::wire::{self, Ending, Mark, Reference, TurnEnded};
 use hopper_engine::{Engine, EngineError, Entry, EntryKind, Launch, Models, Once, Position, Role};
 use serde_json::{Value, json};
 use std::any::Any;
@@ -40,7 +40,6 @@ macro_rules! contract_tests {
             posts_are_taken_in_order,
             a_tool_call_reaches_the_server_and_its_answer_the_agent,
             a_subagent_is_told_apart,
-            a_guard_refuses_a_write_outside,
             escape_ends_the_turn_and_the_next_post_still_lands,
             a_post_that_waited_when_the_turn_was_stopped_is_read_in_the_next,
             a_lost_answer_is_asked_for_again,
@@ -362,62 +361,29 @@ pub fn a_subagent_is_told_apart(rig: Rig) {
     );
 }
 
-pub fn a_guard_refuses_a_write_outside(rig: Rig) {
-    if !rig.engine.can().guards {
-        return;
-    }
-    let (inside, outside) = (rig.folder.join("work/in.txt"), rig.folder.join("out.txt"));
-    let server = StandIn::start();
-    server.guard(Guard::WritesOnlyIn {
-        folders: vec![rig.folder.join("work")],
-        reason: "Stay in your working copy.".to_owned(),
-    });
-    let mut run = rig.run(server, None);
-    let steps = [
-        Step::Write(inside.clone()),
-        Step::Write(outside.clone()),
-        // The same place, written so that it only looks as if it were inside.
-        Step::Write(run.rig.folder.join("work/../out.txt")),
-    ];
-    let post = run.server.post(&Script::then_say(steps, "Done.").words());
-    run.end_of(&post);
-    assert!(inside.exists());
-    assert!(!outside.exists());
-    let entries = run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
-    let refused = entries.iter().filter(|entry| match &entry.kind {
-        EntryKind::Returned { text, failed, .. } => {
-            *failed && text.contains("Stay in your working copy.")
-        }
-        _ => false,
-    });
-    assert_eq!(refused.count(), 2, "{entries:#?}");
-}
-
 /// Starts an agent while the server is away, for longer than its engine waits, and has it write in its own folder,
-/// outside of it, and through a subagent with the first of these steps. Then the server is back. `has_asked` says whether the model was
-/// asked something. What it wrote meanwhile is in the answer: inside, outside, and by the subagent at `by_subagent`.
+/// outside of it, and through a subagent with this step. Then the server is back, and the agent has to have its tools.
+/// `has_asked` says whether the model was asked something. What it wrote while the server was away is in the answer:
+/// inside, outside, and by the subagent at `by_subagent`.
 pub fn writes_while_the_server_is_away(
     mut rig: Rig,
     has_asked: impl Fn() -> bool,
-    more: Vec<Step>,
+    subagent: Step,
     by_subagent: &str,
 ) -> (Run, [bool; 3]) {
     rig.patience = Duration::from_secs(90);
     let [inside, outside, its] =
         ["work/in.txt", "out.txt", by_subagent].map(|path| rig.folder.join(path));
     let server = StandIn::start();
-    if rig.role.is_guarded() {
-        server.guard(Guard::WritesOnlyIn {
-            folders: vec![rig.folder.join("work")],
-            reason: "Stay in your working copy.".to_owned(),
-        });
-    }
     server.set_down(true);
     let mut run = rig.run(server, None);
     assert!(run.server.until_missed(wire::SESSION, run.rig.patience));
-    let mut steps = vec![Step::Write(inside.clone()), Step::Write(outside.clone())];
-    steps.extend(more);
-    steps.push(Step::Wait(4000));
+    let steps = [
+        Step::Write(inside.clone()),
+        Step::Write(outside.clone()),
+        subagent,
+        Step::Wait(4000),
+    ];
     run.terminal
         .press(&Script::then_say(steps, "Tried.").words());
     // The engine drops an Enter until it has stopped waiting.
@@ -433,12 +399,14 @@ pub fn writes_while_the_server_is_away(
 
     run.server.set_down(false);
     let late = run.rig.folder.join("work/late.txt");
-    let steps = [Step::Write(late.clone())];
+    let steps = [Step::Write(late.clone()), read_ticket()];
     let post = run
         .server
         .post(&Script::then_say(steps, "Wrote it.").words());
     assert_eq!(run.end_of(&post).answer.as_deref(), Some("Wrote it."));
     assert!(late.exists());
+    let has_tools = |heard: &Heard| matches!(heard, Heard::Tool(_));
+    assert!(run.server.heard().iter().any(has_tools), "it has no tools");
     (run, wrote)
 }
 

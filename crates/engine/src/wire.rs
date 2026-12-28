@@ -10,15 +10,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
-use std::path::PathBuf;
 
 /// Where the server listens, in the adapter's environment.
 pub const SERVER_VARIABLE: &str = "HOPPER_SERVER";
 /// The session's key, in the adapter's environment.
 pub const KEY_VARIABLE: &str = "HOPPER_KEY";
-/// `1` in the adapter's environment where the agent gets a [`Guard`]. An engine goes on without the server's answer
-/// after a while, and the adapter knows by this that it must refuse to write until the answer is there.
-pub const GUARDED_VARIABLE: &str = "HOPPER_GUARDED";
 
 /// Takes [`Opened`] and answers with [`Brief`].
 pub const SESSION: &str = "/agent/v1/session";
@@ -73,7 +69,6 @@ pub struct Brief {
     /// What the server adds to the system prompt. Absent when there is nothing, and then the adapter adds nothing.
     pub rules: Option<String>,
     pub tools: Vec<Tool>,
-    pub guards: Vec<Guard>,
     /// Where the agent stands, when it goes on from an earlier session. It is put before the next turn and starts none.
     pub state: Option<String>,
 }
@@ -86,18 +81,6 @@ pub struct Tool {
     pub parameters: Value,
     /// A subagent may call it too.
     pub for_subagents: bool,
-}
-
-/// Catches a mistake early. What must hold is enforced elsewhere, because a shell command can get around a guard.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Guard {
-    /// The engine's own tools for changing files are refused outside these folders.
-    WritesOnlyIn {
-        folders: Vec<PathBuf>,
-        /// What the agent is told instead.
-        reason: String,
-    },
 }
 
 /// Asks for the next post.

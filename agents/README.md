@@ -8,8 +8,8 @@ The contract between the server and an engine is in [references/engines.md](../r
 - An engine is started headless. Nobody has to attach to its terminal, and nothing waits for an answer there.
 - Tool definitions and their handlers live once, in the server. An adapter only exposes them the way its engine likes.
 - The server learns whether an agent is working or idle from the host, never from a call the adapter makes.
-- The adapter keeps what only it can do: the agent's identity, picking up messages, handing in the final answer,
-  exposing tools, and guarding what the agent may touch.
+- The adapter keeps what only it can do: the agent's identity, picking up messages, handing in the final answer
+  and exposing tools.
 - A fake engine stands in for a real one in tests, so the seam is tested without any engine installed.
 
 Each engine's folder has two halves, and neither names or uses anything in another engine's folder:

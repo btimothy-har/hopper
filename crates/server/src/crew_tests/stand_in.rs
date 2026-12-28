@@ -48,7 +48,6 @@ impl Engine for Scripted {
     fn can(&self) -> Can {
         Can {
             deliver_while_busy: true,
-            guards: true,
             tell_subagents_apart: true,
             efforts: &["little", "much"],
             subagent_model: true,

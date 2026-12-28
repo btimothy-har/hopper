@@ -43,15 +43,12 @@ asking. The address and the key are in `HOPPER_SERVER` and `HOPPER_KEY`. An adap
 commands the agent runs, so that `env` does not print it into the conversation. That is tidiness and no protection: the
 agent runs as the same user and could find it, so the server lets a key do only what its agent may.
 
-An engine waits for its adapter's start for 30 to 40 seconds and then takes turns without the server's answer. With
-`HOPPER_GUARDED=1` the adapter refuses to write files until the answer is there (decision 122).
-
-An adapter holds a guard against the file that a call changes, and not against how the call names it. On omp only omp
-itself knows that file, so the adapter asks omp's own tools (decision 123).
+An engine waits for its adapter's start for 30 to 40 seconds and then takes turns without the server's answer. The
+agent works on meanwhile, and gets its rules and tools once the server has answered (decision 125).
 
 | Path under `/agent/v1/` | Takes | Answers with |
 | --- | --- | --- |
-| `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: what the server adds to the system prompt, if anything, its tools and guards, and where the agent stands if it goes on |
+| `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: what the server adds to the system prompt, if anything, its tools, and where the agent stands if it goes on |
 | `next` | `Ask`, with the posts it holds that have not entered a turn | `Next`, after at most 25 seconds |
 | `taken` | `Taken` | `{}` |
 | `turn-ended` | `TurnEnded` | `{}` |
@@ -194,8 +191,8 @@ its own crate.
 `phase_2` starts five agents at once, kills one, then kills and restarts the server, and keeps unsaved work.
 `phase_3` posts to an idle, a busy and a restarted agent, stops a long turn, and reads an answer in a ticket.
 `upgrade` works on a ticket while its server is upgraded, `comes_back` starts a core again, `own_folders` has a
-worksite with its own `copies` setting, `guards` tries to write where an agent may not, and `by_hand` and
-`in_a_workspace` are a person at a terminal. `two_engines` is not in the list. It has two of them in one server.
+worksite with its own `copies` setting, and `by_hand` and `in_a_workspace` are a person at a terminal.
+`two_engines` is not in the list. It has two of them in one server.
 
 The fake speaks to a real server too, and `crates/hopper/examples/fake-hopper.rs` is the whole binary with it. It
 has omp as well, and the settings say which does what. Give the server `Fake::new(program, folder)` as an engine and

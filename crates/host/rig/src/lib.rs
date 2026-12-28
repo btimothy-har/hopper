@@ -12,7 +12,6 @@ mod by_hand;
 mod checked;
 mod comes_back;
 mod dies_in;
-mod guards;
 mod keeper;
 #[cfg(test)]
 mod killed;
@@ -36,7 +35,6 @@ pub use by_hand::{by_hand, in_a_workspace, leaves_the_mode};
 pub use checked::a_step_is_checked;
 pub use comes_back::comes_back;
 pub use dies_in::{dies_in, dies_while_a_copy_is_put_away};
-pub use guards::guards;
 pub use keeper::Keeper;
 pub use off_the_disk::off_the_disk;
 pub use own_folders::own_folders;
@@ -82,7 +80,6 @@ macro_rules! server_tests {
             an_upgrade_leaves_the_agents_working: $crate::upgrade,
             a_person_works_from_a_terminal: $crate::by_hand,
             a_workspace_shows_a_foreman_with_its_operators: $crate::in_a_workspace,
-            agents_write_only_where_they_may: $crate::guards,
             checkouts_go_where_the_person_wants_them_with_what_they_named: $crate::own_folders,
         );
     };
@@ -179,16 +176,9 @@ impl Rig {
         let port = Port::claim();
         let engines = json!({"foreman": engine, "operator": engine, "checker": engine});
         let settings = json!({"port": port.number(), "engines": engines}).to_string();
-        // Not in a temporary folder, where every agent may write.
-        let lasting = built::profile_folder()
-            .with_file_name("tmp")
-            .join(folder.file_name().expect("a name"));
-        let [home, repository] = ["home", "repository"].map(|name| {
-            let path = lasting.join(name);
-            std::fs::create_dir_all(&path).expect("a folder");
-            path.canonicalize().expect("a real path")
-        });
+        let [home, repository] = ["home", "repository"].map(|name| folder.join(name));
         std::fs::create_dir_all(home.join("config")).expect("a folder");
+        std::fs::create_dir(&repository).expect("a folder");
         std::fs::write(home.join("config/settings.json"), settings).expect("settings");
         // An engine's home is in a folder of its own.
         let engines: Vec<_> = env
@@ -196,15 +186,14 @@ impl Rig {
             .filter(|(name, _)| name == "HOME")
             .map(|(_, home)| temporary_folder_of(Path::new(home)))
             .collect();
-        let both = home.parent().expect("the folder of both");
-        let mut folders = vec![folder.as_path(), both];
+        let mut folders = vec![folder.as_path()];
         folders.extend(engines.iter().map(PathBuf::as_path));
         let env = Apart::new(&folders, &home, env).with_services();
         // The files of a login shell may set `PATH` afresh, and the server starts the core with what that shell knows.
         let login = Path::new(&env.vars()["HOME"]);
         let profile = login.join(".profile");
         std::fs::write(profile, format!("PATH='{}'\n", env.vars()["PATH"])).expect("a file");
-        let keeper = Keeper::start(&env, &folders[..2], &folders[2..]);
+        let keeper = Keeper::start(&env, &folders[..1], &folders[1..]);
         let rig = Self {
             folder,
             home,

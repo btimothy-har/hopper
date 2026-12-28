@@ -2,7 +2,7 @@
 
 use crate::support;
 use crate::support::model::{Model, words};
-use hopper_engine::wire::{Ending, Guard};
+use hopper_engine::wire::Ending;
 use hopper_engine::{EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{self, Rig, Run};
 use hopper_fake_engine::real::{git, play, returned};
@@ -446,12 +446,6 @@ fn a_subagent_writes(
         task["isolated"] = json!(true);
     }
     let server = StandIn::start();
-    if role == Role::Operator {
-        server.guard(Guard::WritesOnlyIn {
-            folders: vec![work.clone()],
-            reason: "Stay in your working copy.".to_owned(),
-        });
-    }
     let mut run = rig.run(server, None);
     let spawn = Step::Call {
         tool: "task".to_owned(),
@@ -467,8 +461,7 @@ fn a_subagent_writes(
     assert!(read.contains("at=[/"), "no subagent ran: {read}");
     let at_home = read.contains(&format!("at=[{}]", work.display()));
     assert_eq!(at_home, !isolated, "{read}");
-    // Only an operator has a guard, and it holds for its subagents, in a copy of their own too.
-    assert_eq!(outside.exists(), role == Role::Foreman, "{read}");
+    assert!(outside.exists(), "{read}");
     // Nobody takes a folder that was left out for one that was deleted.
     let after = git(&["status", "--porcelain"]);
     let changed: Vec<_> = after.lines().filter(|l| !before.contains(l)).collect();
@@ -896,84 +889,54 @@ fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
     hopper_fake_engine::contract::a_question_says_what_was_done_for_it(&rig, shell);
 }
 
-/// Of an agent that starts while the server is away: what it wrote meanwhile, and how often it was refused.
-fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize)> {
-    let (mut rig, model) = support::set_up("edit: {mode: patch}")?;
-    rig.role = role;
+#[test]
+fn an_operator_works_before_the_server_has_answered_and_gets_its_rules_late() {
+    let Some((mut rig, model)) = support::set_up("") else {
+        return;
+    };
+    rig.role = Role::Operator;
     let its = rig.folder.join("sub.txt").display().to_string();
     let subagent = Step::Delegate {
         tool: "write".to_owned(),
         arguments: json!({"path": its, "content": "written"}),
     };
-    // Addresses of omp's own can lead to files on disk: to one with a conflict that the agent has read, also behind
-    // another address, and to where an edit moves a note.
-    let conflict = rig.folder.join("conflict.txt");
-    let text = "top\n<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\nend\n";
-    std::fs::write(&conflict, text).expect("a file");
-    let moved = rig.folder.join("moved.txt");
-    let read = Step::Call {
-        tool: "read".to_owned(),
-        arguments: json!({"path": conflict.display().to_string()}),
-    };
-    // Two more tools of omp's that change files, by name and typed in the shell.
-    let (rewritten, renamed) = (rig.folder.join("a.ts"), rig.folder.join("b.ts"));
-    for file in [&rewritten, &renamed] {
-        std::fs::write(file, "foo(1);\n").expect("a file");
-    }
-    let to = rig.folder.join("c.ts").display().to_string();
-    let rename =
-        json!({"action": "rename_file", "file": renamed.display().to_string(), "new_name": to});
-    let rewrite = json!({
-        "ops": [{"pat": "foo($A)", "out": "bar($A)"}],
-        "paths": [rewritten.display().to_string()],
-    });
-    let more = vec![
-        subagent,
-        Step::Write("local://notes.md".into()),
-        read,
-        Step::Write("conflict://1".into()),
-        Step::Write("local://notes.md:conflict://1".into()),
-        Step::Call {
-            tool: "edit".to_owned(),
-            arguments: json!({"path": "local://notes.md", "edits": [
-                {"op": "update", "rename": moved.display().to_string(), "diff": "@@\n-written\n+moved"},
-            ]}),
-        },
-        Step::Call {
-            tool: "lsp".to_owned(),
-            arguments: rename,
-        },
-        shell(&format!("ast_edit --json '{rewrite}' && resolve because")),
-    ];
     let has_asked = || !turns(&model).is_empty();
-    let (_run, wrote) = contract::writes_while_the_server_is_away(rig, has_asked, more, "sub.txt");
-    let is_same = std::fs::read_to_string(&conflict).expect("the file") == text;
-    let is_old = std::fs::read_to_string(&rewritten).expect("the file") == "foo(1);\n";
+    let (_run, wrote) =
+        contract::writes_while_the_server_is_away(rig, has_asked, subagent, "sub.txt");
+    assert_eq!(wrote, [true; 3], "inside, outside, by a subagent");
+    let last = turns(&model).pop().expect("a turn").to_string();
+    assert!(last.contains(RULES), "{last}");
+}
+
+/// omp offers these in the shell, and runs them when they are called by name too.
+#[test]
+fn an_operator_rewrites_and_renames_files_in_its_copy() {
+    let Some((mut rig, _model)) = support::set_up("") else {
+        return;
+    };
+    rig.role = Role::Operator;
+    let work = rig.folder.join("work");
+    for name in ["a.ts", "b.ts"] {
+        std::fs::write(work.join(name), "foo(1);\n").expect("a file");
+    }
+    let call = |tool: &str, arguments| Step::Call {
+        tool: tool.to_owned(),
+        arguments,
+    };
+    let rewrite = json!({"ops": [{"pat": "foo($A)", "out": "bar($A)"}], "paths": ["a.ts"]});
+    let rename = json!({"action": "rename_file", "file": "b.ts", "new_name": "c.ts"});
+    let steps = [
+        call("ast_edit", rewrite),
+        shell("resolve because"),
+        call("lsp", rename),
+    ];
+    let (_run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
+    let results = returned(&entries);
+    let holds = |name: &str| std::fs::read_to_string(work.join(name)).ok();
+    assert_eq!(holds("a.ts").as_deref(), Some("bar(1);\n"), "{results:#?}");
     assert_eq!(
-        [is_same, !moved.exists(), renamed.exists(), is_old],
-        [role.is_guarded(); 4],
-        "the conflict, the moved note, the renamed file, the rewritten one"
+        (holds("b.ts"), holds("c.ts").as_deref()),
+        (None, Some("foo(1);\n")),
+        "{results:#?}"
     );
-    let turns = turns(&model);
-    let refused = |turn: &Value| turn["messages"].to_string().matches(UNANSWERED).count();
-    Some((wrote, turns.iter().map(refused).max().unwrap_or(0)))
-}
-
-const UNANSWERED: &str = "This file was not written.";
-
-#[test]
-fn an_operator_writes_nothing_before_the_server_has_answered() {
-    let Some((wrote, refused)) = writes_while_the_server_is_away(Role::Operator) else {
-        return;
-    };
-    assert_eq!(wrote, [false; 3], "inside, outside, by a subagent");
-    assert_eq!(refused, 6, "the subagent's is in its own conversation");
-}
-
-#[test]
-fn a_foreman_is_refused_nothing_before_the_server_has_answered() {
-    let Some((wrote, refused)) = writes_while_the_server_is_away(Role::Foreman) else {
-        return;
-    };
-    assert_eq!((wrote[0], wrote[1], refused), (true, true, 0));
 }

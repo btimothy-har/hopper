@@ -4,8 +4,8 @@ use crate::http;
 use crate::script::{Script, Step};
 use crate::terminal::make_raw;
 use hopper_engine::wire::{
-    self, Ask, Brief, Delivery, Ending, Guard, Mark, Next, Opened, Reference, Reminder, Taken,
-    ToolCall, ToolResult, TurnEnded,
+    self, Ask, Brief, Delivery, Ending, Mark, Next, Opened, Reference, Reminder, Taken, ToolCall,
+    ToolResult, TurnEnded,
 };
 use hopper_engine::{Entry, EntryKind};
 use serde::Serialize;
@@ -16,7 +16,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::os::unix::process::CommandExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -284,21 +284,6 @@ fn report(state: &str) {
     let _ = out.flush();
 }
 
-/// Where a path leads, so that `..` cannot make it look as if it were inside a folder.
-fn without_dots(path: &Path) -> PathBuf {
-    let mut plain = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::ParentDir => {
-                plain.pop();
-            }
-            Component::CurDir => {}
-            part => plain.push(part),
-        }
-    }
-    plain
-}
-
 #[allow(unsafe_code)]
 fn leave() {
     let mut command = Command::new("sleep");
@@ -485,18 +470,8 @@ impl Agent {
     }
 
     fn write(&mut self, path: &Path) {
-        let path = &without_dots(path);
         let call = self.record_call("write", json!({"path": path}));
-        let refusal = self.brief.guards.iter().find_map(|guard| match guard {
-            Guard::WritesOnlyIn { folders, reason } => {
-                let inside = folders.iter().any(|folder| path.starts_with(folder));
-                (!inside).then(|| reason.clone())
-            }
-        });
-        let result = match refusal {
-            Some(reason) => Err(reason),
-            None => std::fs::write(path, "written\n").map_err(|error| error.to_string()),
-        };
+        let result = std::fs::write(path, "written\n").map_err(|error| error.to_string());
         let failed = result.is_err();
         let text = result.err().unwrap_or_else(|| "written".to_owned());
         self.record(EntryKind::Returned { call, text, failed });
