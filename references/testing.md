@@ -8,9 +8,9 @@ do. What is marked "seen once" was observed and has no line of code that makes i
 The tests need Chrome or another browser of its family.
 
 The check on a pull request and on main has Herdr's core on Linux and on macOS. The jobs that run Rust's tests require
-it, and a login service. There is no omp and no Claude Code, so the tests that need one skip themselves, unless a pull
-request moved a pin. Run those by hand. So do the tests on your own machine that need something it lacks. These settings
-turn a skip into a failure, or run what is skipped without them:
+it, and a login service. They have no omp and no Claude Code, so the tests that need one skip themselves there. [What CI
+runs](#what-ci-runs) says when CI runs those with the real programs. Run them by hand too. So do the tests on your own
+machine that need something it lacks. These settings turn a skip into a failure, or run what is skipped without them:
 
 | Needs | Run |
 | --- | --- |
@@ -32,11 +32,15 @@ turn a skip into a failure, or run what is skipped without them:
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
 | `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
 
+`.github/workflows/engines.yml` runs the engines' tests on a pull request that changes the engines' code. It never
+blocks, so look at it before you merge. The tests also run the built server: after a change there, run `ci.yml` by hand.
+
 `macos` is not part of `check`, so it shows red and does not block. Making it a required check is the owner's step, once
 it has stayed green for a while. To see how a branch does on a platform that you do
 not have, open a pull request, or run `gh workflow run ci.yml --ref <branch>`, which runs the engines' tests too.
 
-`make engines` runs the tests of every engine, where all of the programs have to be there. CI does that with exact
+`make engines` runs the tests of every engine, or of one with `ENGINE=<folder in agents>`, where all of the programs
+have to be there. CI does that with exact
 versions, the pins in `agents/*/pinned` and `crates/host/pinned`. On your own machine it runs with whatever is
 installed.
 
@@ -106,6 +110,13 @@ that are there already are left alone, also on the machine that runs the Hopper 
   also when such a test is killed, it uninstalls what was installed and removes the folder.
 - **An engine's folder.** An engine may leave a helper that writes there after its session. The end of a test ends
   whatever still uses the folder, and then removes it. The rig holds on to it until the core has stopped.
+
+## A try on a real model
+
+No test needs one. To see how Hopper does on a real model, ask the developer before the first try which model, which
+sign-in and what may be spent, and keep the answer as a standing rule for the worksite.
+
+This is about what is spent while Hopper is worked on. What the person's own agents run on is in their settings.
 
 ## Writing a test
 
