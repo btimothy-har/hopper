@@ -1,6 +1,7 @@
 ---
 status: active
 areas: [agents/claude-code]
+amended_by: [125]
 ---
 
 ## 77. How Claude Code runs as an engine
@@ -15,8 +16,8 @@ decision 82 says.
   around it.
 - **Something counts as said when it is on disk.** Claude Code writes its conversation a moment late. The adapter waits
   for that before it reports a post as taken or a turn as ended, or a crash could lose what the server counts on.
-- **A subagent changes files only in a copy of its own,** a git worktree from its agent's last commit. The adapter
-  refuses it otherwise, a Foreman's too, since two that change the same files would undo each other's work.
+- **A subagent's copy of its own is a git worktree from its agent's last commit,** which the adapter makes when one is
+  asked for. One without a copy works in its agent's folder, and nothing refuses it a file (decision 125).
 - **What a subagent commits is recorded, and what the adapter commits for it is not** (decision 73). Claude Code lets no
   git hook run for a plugin, and the adapter does not get around that. So the agent is told to have a subagent commit. A
   branch that has only what the adapter saved stays until somebody deletes it.

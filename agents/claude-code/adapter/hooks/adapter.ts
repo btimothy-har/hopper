@@ -365,32 +365,13 @@ const ABOUT_RULES =
   "here, leave the code and go on.";
 
 const HOW_TO_DELEGATE =
-  'A subagent that changes files needs isolation "worktree". Its copy starts from your last commit, so commit first ' +
-  "what it has to know of, and have it commit its work. You are told which branch has its changes, and they reach yours " +
-  "only when you merge it.";
-
-const WRITES = ["Edit", "Write", "NotebookEdit"];
+  'Give a subagent that changes files of the repository isolation "worktree": without it, it works in your own folder, ' +
+  "and two that change the same files at once undo each other's work. A copy starts from your last commit, so commit " +
+  "first what it has to know of, and have it commit its work. You are told which branch has its changes, and they reach " +
+  "yours only when you merge it.";
 
 /** The copies that subagents work in, by their ids. */
 const copies = new Map<string, string>();
-
-/** The folder that a subagent is in. It may have changed to another one since its start. */
-async function standsIn($: Claude, agentId: string): Promise<string | undefined> {
-  return (await $.agent.list()).find((each) => each.id === agentId)?.cwd;
-}
-
-/** Says why a call may not run, or nothing. */
-async function refusal($: Claude, event: Events["tool.call"][0]): Promise<string | undefined> {
-  if (event.agentId === undefined || !WRITES.includes(event.tool)) return undefined;
-  const at = await standsIn($, event.agentId);
-  const isInACopy = at !== undefined && [...copies.values()].some((each) => isInside(at, each));
-  // Two that change the same files at once would undo each other's work.
-  return isInACopy ? undefined : ONLY_IN_A_COPY;
-}
-
-const ONLY_IN_A_COPY =
-  "A subagent changes files only in a copy of its own. Answer that you need one: whoever started you has to do it " +
-  'again with isolation "worktree".';
 
 // ---- What subagents leave ----
 
@@ -856,8 +837,6 @@ export function register(on: On): void {
 
   on("tool.call", async ($, event, next) => {
     if (event.tool.startsWith(PREFIX)) return callTool($, event, next.signal);
-    const reason = await refusal($, event);
-    if (reason !== undefined) return { deny: reason };
     const done = await next(event);
     const { backgroundTaskId, agentId, isAsync } = (done.result ?? {}) as {
       backgroundTaskId?: string;
