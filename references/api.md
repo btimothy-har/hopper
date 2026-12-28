@@ -243,12 +243,12 @@ Operator that the person stopped (decision 117). Read it again on every change t
   does. One that does not run is refused with `409`. A program that the agent set loose from itself, such as with
   `nohup`, can go on.
 - `stop`, `restart` and `close` can answer with a `503` that begins with "Its Stop is not finished", or Restart or
-  Close. The program is gone then, and something that it had started may still run. That is no refusal: the agent is
-  `failed` with the same line, and what was asked for is tried again every few seconds until it is done, also by the
-  next server. Another of the three can be asked for between two tries and takes its place. During a try all three are
-  refused with `409`, and what was asked for before goes on. During one of Hopper's own tries the refusal says that,
-  names which of the three is not finished, and says to wait or to end the program that survives. During a try that
-  somebody asked for it says "try again shortly".
+  Close. The program is gone then and something that it had started may still run, or the terminals stopped answering on
+  the way and nobody can tell whether it runs. That is no refusal: the agent is `failed` with the same line, and what
+  was asked for is tried again every few seconds until it is done, also by the next server. Another of the three can be
+  asked for between two tries and takes its place. During a try all three are refused with `409`, and what was asked for
+  before goes on. During one of Hopper's own tries the refusal says that, names which of the three is not finished, and
+  says to wait or to end the program that survives. During a try that somebody asked for it says "try again shortly".
 - Of an agent that is being closed and has nothing running any more, `stop` and `restart` are refused with `409`, since
   its folder may be gone. While a Foreman is being closed, a Job in its worksite is refused with `409`.
 - `checking` is the step of an Operator's blueprint that is being checked, counted from 1, and `null` otherwise. The
@@ -258,9 +258,10 @@ Operator that the person stopped (decision 117). Read it again on every change t
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its
   branch goes too when its work has landed on the default branch, and stays otherwise. This can take a while.
 - Without an answer from the terminals, `stop`, `keys`, `screen`, `restart` and `close` are refused with `503` and
-  change nothing. While an agent is just being started, stopped or closed, `stop`, `restart` and `close` are refused
-  with `409`. While Hopper looks whether the agent's session is gone, they wait for that for up to 10 seconds. After
-  that they are refused with `503` and change nothing.
+  change nothing. Where one of the three is already not finished, another takes its place all the same. While an agent
+  is just being started, stopped or closed, `stop`, `restart` and `close` are refused with `409`. While Hopper looks
+  whether the agent's session is gone, they wait for that for up to 10 seconds. After that they are refused with `503`
+  and change nothing.
 - An agent whose terminal was lost, for example with a restart of the machine, starts again by itself. One whose program
   ended does not. One whose engine has not called yet is `starting` for as long as its program runs, and `since` says
   from when.
