@@ -1,5 +1,6 @@
 ---
-status: active
+status: superseded
+superseded_by: 124
 ---
 
 ## 114. Runs on a real model use DeepSeek through OpenRouter

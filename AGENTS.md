@@ -1,65 +1,142 @@
-# Working in this repository
+# Hopper, for an agent that works on it
 
-For people and agents alike. What you need to change Hopper is in `references/`; `docs/` is for people who use it.
+You start with no memory of this repository. This file says what Hopper is for, where things are and why they are kept
+apart. What you only look up is in `references/`.
 
-- Before you change how something behaves, read the decisions of that area: [the index](references/decisions/README.md).
-- Writing or running tests, trying the web app by hand, or a test fails: [references/testing.md](references/testing.md).
-- Changing how the parts fit, or a word you do not know: [references/architecture.md](references/architecture.md).
-- Anything to do with a release: [references/releasing.md](references/releasing.md).
+## Direction
 
-## Where things go
+Hopper is one person working with a **Foreman**, an agent that thinks with them about what to build and sends
+**Operators** to build it. Each Operator works in a **Job**, with a working copy of its own, and a **Checker** checks
+the steps of its work. The person decides. A tag, a release and anything else that cannot be taken back wait for
+their yes.
 
-- **A rule** goes in `crates/domain`, as a pure function. Pass in the time, the random bits and the facts.
-- **A query or a table** goes in `crates/store`, and only there. A table change is a new numbered migration.
-- **A request or response** goes in `crates/protocol`. Use the domain's types for ids and states.
-- **Anything that touches the machine** goes in `crates/host`: git, processes and Herdr. It never sees the database.
-- **What every engine shares** goes in `crates/engine`: the contract with the server, the agents' tools, the code rules
-  and skills, and the scripted engine for tests.
-- **Anything about one engine** goes in `agents/<engine>/`.
-- **The HTTP API, sign-in, the live feed and running the agents** go in `crates/server`.
-- **The command line, install and upgrade** go in `crates/hopper`, the one binary.
-- **A screen** goes in `web`.
-- **A size or distance in a style file** hangs on a named value of `web/src/styles/look.css`, which the settings of a
-  browser turn. A test says which one does not.
+What follows from that when you have a choice to make:
 
-## Boundaries that `make layout` checks
+- **The web app comes first, and the terminal is no longer the way in.** The person reaches it from the device in their
+  hand, so a screen has to work on a phone. Channels are where the person organises their thoughts. They open and
+  archive them, since the channels follow their mental model and not Hopper's.
+- **Hopper is for any repository, not just this one.** Its prompts, tools and messages name no command of a repository,
+  and a repository's own rules win over Hopper's.
+- **An agent speaks for itself.** Nothing it says is posted for it. What agents are told says what to do, and does not
+  explain how Hopper works inside.
+- **A role is carried by its words.** When a Foreman should not do something, say so in its prompt. Do not make Hopper
+  refuse the tool. The guard that keeps an Operator's edits in its own copy is there to catch mistakes.
+- **Engines are treated alike.** Claude Code and omp, the programs that run the agents, sit behind one seam. What you
+  build for one has to work for the other.
+- **Hopper is developed with Hopper, on the machine that runs it.** The agents at work now, you perhaps among them,
+  depend on the real store, the real terminals and the real service. A test never reaches those.
 
-- Only an engine's own folder in `agents` names it, its flags, file paths or session ids. The binary links the engines,
-  and says no more than the names of their crates. If the server needs to know something about an engine, the seam is
-  missing a word: add the word, not the engine. No engine's folder uses another's.
-- Only `crates/host` names Herdr, and it speaks to Herdr's core alone. Nothing may need the Herdr app.
-- Only `crates/store` uses SQLite.
-- `crates/domain` builds with no dependency.
-- `crates/store` and `crates/host` never depend on each other. The server joins them.
-- A test starts Hopper, the core and the system's services only through `Apart`, `Rig` or `Home`
-  (`crates/host/rig/src/apart.rs`, and `web/tests/real/apart.ts` for the web app), so that it never reaches those of
-  whoever runs it.
+## Map
 
-## How we write code here
+One binary, `hopper`, holds a server, the web app, the command line and a recipe for each engine. The server runs each
+agent in a terminal of Herdr's core, a separate program that keeps terminals alive while the server restarts.
+
+| Folder | What lives there | Which of Hopper's crates it may depend on |
+| --- | --- | --- |
+| `crates/domain` | Every rule, as a pure function: the time, the random bits and the facts are passed in | None, and no outside crate either |
+| `crates/protocol` | The shapes of requests and responses. Ids and states are the domain's types | `domain` |
+| `crates/store` | Every query and table, in SQLite. A table change is a new numbered file in `migrations/` | `domain`, `protocol` |
+| `crates/host` | What touches the machine: git, processes, Herdr. The tests' own machine is in `rig/` | `domain` |
+| `crates/engine` | What all engines share: the contract, the agents' tools, prompts, skills and code rules. `fake/` is the scripted engine for tests | `domain`, `protocol` |
+| `agents/<engine>` | All about one engine. `recipe/` is linked into the binary and starts it, `adapter/` runs inside its session | `domain`, `protocol`, `engine`, `host` |
+| `crates/server` | The HTTP API, sign-in, the live feed, running agents and checks. It joins the parts and decides nothing | All of `crates/` above |
+| `crates/hopper` | The binary: command line, install, upgrade, and the list of engines | `server` and the recipes |
+| `web` | The screens, in TypeScript. `src/views` has the pages, `src/data` talks to the server, `src/wire.ts` has the shapes | None: it speaks HTTP |
+| `scripts`, `.github` | Checks, the installer, builds and releases | |
+
+**How a post gets from the person to an agent and back.** Most changes touch a part of this path:
+
+```text
+web/src/views/Conversation.tsx → web/src/data/api.ts
+  │ POST /api/v1/conversations/{id}/posts
+crates/server/src/routes.rs            finds out who asks, hands it on
+  │
+crates/store  write_post               one transaction: the post, who it is for, the change record
+  │     └─ asks crates/domain/src/deliveries.rs who hears of it
+  │ the store says "something changed", which wakes two waiting requests:
+  ├─► /api/v1/changes      the live feed: the web app reads again what changed
+  └─► /agent/v1/next       the adapter in the agent's session (crates/server/src/agents.rs)
+        agents/<engine>/adapter puts the post into a turn, then says /agent/v1/taken
+        the agent answers with its `post` tool: /agent/v1/tool → write_post, as above
+```
+
+The adapter always asks and the server never calls it, so a session opens no port and outlives a restart of the server.
+
+**How a ticket gets from filed to merged.** The person or the Foreman files it and the Foreman gives it to a Job
+(`crates/server/src/crew/`: a working copy, a terminal, an Operator). The Operator claims it and may file a blueprint,
+whose steps a Checker checks (`crates/server/src/checks.rs`). It finishes the ticket with a pull request, and the
+Foreman or the person merges, never the Operator. What a ticket may do next is in `crates/domain/src/tickets`.
+
+**Where a change goes, by example:**
+
+- **A route for the web app:** its shape in `crates/protocol`, the handler in `crates/server/src/routes.rs`, the query
+  in `crates/store`, the types in `web/src/wire.ts`, and a line in `references/api.md`.
+- **A tool for agents:** its name and words in `crates/engine/src/tools`, what it does in
+  `crates/server/src/agents/tools.rs`. Both engines then have it.
+
+## Structure
+
+`make layout` checks these boundaries, in comments and prompts too:
+
+- **Only `agents/<engine>/` names its engine,** its flags, files or session ids, and no engine uses another's folder.
+  The binary names only their crates. This is what keeps engines alike and lets the person choose. If the server needs
+  to know something about an engine, the contract in `crates/engine` lacks something: add it there, for every engine.
+- **Only `crates/host` names Herdr,** and it speaks to the core alone, since nothing may need the Herdr app. Agents and
+  adapters never know that it is there.
+- **Only `crates/store` uses SQLite,** so each fact has one write path.
+- **`crates/domain` has no dependency,** so every rule is tested without a server, a clock or a database.
+- **`crates/store` and `crates/host` never depend on each other.** What touches the machine stays behind one small
+  boundary, and the server joins the two.
+- **Tests start Hopper, the core and the system's services only through `Apart`, `Rig` or `Home`**
+  (`crates/host/rig/src/apart.rs`, and `web/tests/real/apart.ts` for the web app). These give a program an
+  environment of the test's own, so it cannot find the real ones.
+
+How we write code:
 
 - Make a wrong state impossible to write down before you write a check for it.
-- Callers name an action. They never send the state they believe something is in.
-- One write path for each fact, in one transaction, with its change record.
-- Refuse in words that say what to do next, and never repeat back text that someone else wrote.
-- A bug fix starts with a test that fails.
-- A release is out. The store and `settings.json` that the last release wrote still open after an upgrade. Beyond that,
-  no shim for an old version unless a decision says so.
-- British spelling in prose. Lines up to 120 characters in prose, 100 in Rust.
-- TypeScript uses pnpm.
-- `Floor` is said only in the code: people read "Foreman".
+- Callers name an action, such as `claim`, and never the state they believe a thing is in: it may have moved since.
+- Each fact is written in one place, in one transaction, with its change record. The live feed is read from those.
+- A refusal says what to do next. It never repeats text that someone else wrote.
+- A release is out, so the store and `settings.json` that the last one wrote must still open after an upgrade. Beyond
+  that, write no shim for an old version unless a decision says so.
+- Sizes and distances in a style file hang on a named value of `web/src/styles/look.css`, because the person can change
+  text size and spacing.
+- British spelling in prose. Lines up to 120 characters in prose, 100 in Rust. TypeScript uses pnpm.
+- `Floor`, one run of a Foreman, is a word for the code only. People read "Foreman".
 
-## Trying it
+## Working here
 
-- Run the narrowest test for what you changed, such as `cargo test -p hopper-store <name>`, or
-  `pnpm exec vitest run <file>` in `web`. The pull request's build runs everything, and `make check` runs the same here.
-- After changing `crates/protocol`, `make wire` writes the examples that the web app's types are checked against.
-- **Without touching a real store:** `export HOPPER_HOME=$(mktemp -d)`, and the same folder in every terminal that runs
-  `hopper`.
+1. **Read the decisions of the area first,** before you change how something behaves. They say why it is so, and what
+   was tried and dropped: [the index](references/decisions/README.md) lists them by folder.
+2. **A bug fix starts with a test that fails.**
+3. **Run the narrowest test for what you changed:** `cargo test -p hopper-store <name>`, or
+   `pnpm exec vitest run <file>` in `web`. The pull request's build runs everything, and `make check`, which
+   includes `make layout`, runs the same here.
+4. **After changing `crates/protocol`, run `make wire`.** It writes the examples that the web app's types are checked
+   against.
+5. **To try Hopper by hand,** first `export HOPPER_HOME=$(mktemp -d)`, the same folder in every terminal that runs
+   `hopper`. That keeps you out of the real store and settings, but not off the real port or out of the real terminals.
+   So put a free `port` into `config/settings.json` there, and set `HC_SESSION` to a name of your own in those terminals
+   too. `make build` makes `target/release/hopper`, and `hopper serve` runs the server.
+6. **The tests call no real model, and a try on one is never assumed.** Before the first, ask the developer you
+   work for which model, which sign-in and what may be spent. An Operator asks its Foreman, who asks them. The answer
+   is kept as a standing rule for the worksite.
+7. **Work on a branch,** never on main. One coherent piece for each pull request, with the tests that cover it. It is
+   squash-merged once its check is green. Never weaken a test, skip a check or change the branch rules to get there.
+8. **This repository is public.** Keep the names of machines, people and private projects out of it.
+9. **The yes of this repository's owner comes before every release and package.** Pushing a tag makes a
+   release, so push none without it.
 
-## Pull requests
+## Where more is
 
-- Work on a branch. Nothing is pushed to main directly, and a PR is squash-merged once its check is green.
-- One coherent piece per PR, with the tests that cover it.
-- Never weaken a test, skip a check or change the branch rules to get one through.
-- Releases and packages wait for the owner's yes: a tag makes a release.
-- This repository is public. Keep names of machines, people and private projects out of it.
+| Your question | Read |
+| --- | --- |
+| Why is it like this, and was something else tried? | [references/decisions](references/decisions/README.md) |
+| How do the parts work together? What does this word mean? | [references/architecture.md](references/architecture.md) |
+| How do I write or run a test, or try the web app? Why did one fail? | [references/testing.md](references/testing.md) |
+| What does a route take and answer? | [references/api.md](references/api.md) |
+| What do an engine and the server say to each other? | [references/engines.md](references/engines.md) |
+| What can stop an agent when nobody is at its terminal? | [references/headless-proof.md](references/headless-proof.md) |
+| How is a release made? | [references/releasing.md](references/releasing.md) |
+
+`references/` is for agents. `docs/` is for people who use Hopper.

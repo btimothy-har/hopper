@@ -316,7 +316,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 87. [A place is called a worksite](087-a-place-is-called-a-worksite.md)
 - 92. [What an Operator works through is a blueprint](092-what-an-operator-works-through-is-a-blueprint.md)
 - 113. [A release waits for the owner's yes](113-a-release-waits-for-the-owners-yes.md)
-- 114. [Runs on a real model use DeepSeek through OpenRouter](114-runs-on-a-real-model-use-deepseek-through-openrouter.md)
+- 124. [A try on a real model is agreed with the developer first](124-a-try-on-a-real-model-is-agreed-with-the-developer.md)
 
 ## Superseded
 
@@ -324,5 +324,6 @@ date. When a choice is reversed, the old file keeps its words:
 - 44. [The next words of whoever is asked answer a question](044-the-next-words-of-whoever-is-asked-answer-a-question.md)
 - 48. [Questions are answered where they are listed, one card for each conversation](048-questions-are-answered-where-they-are-listed-one-card.md)
 - 52. [A Float plan has a page of its own, and an agent's page leads to it](052-a-float-plan-has-a-page-of-its-own-and-an-agents-page-leads.md)
+- 114. [Runs on a real model use DeepSeek through OpenRouter](114-runs-on-a-real-model-use-deepseek-through-openrouter.md)
 
 <!-- index:end -->

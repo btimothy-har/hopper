@@ -107,6 +107,11 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **An engine's folder.** An engine may leave a helper that writes there after its session. The end of a test ends
   whatever still uses the folder, and then removes it. The rig holds on to it until the core has stopped.
 
+## A try on a real model
+
+No test needs one. To see how Hopper does on a real model, ask the developer before the first try which model, which
+sign-in and what may be spent, and keep the answer as a standing rule for the worksite (decision 124).
+
 ## Writing a test
 
 - **Take a port from the claim,** never a number that you chose: `Port::claim` in `crates/host/rig/src/port.rs`, and
