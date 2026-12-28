@@ -21,7 +21,7 @@ their folder and point `HOPPER_RELEASES` at it.
 
 ## The notes
 
-The notes of a release are in `docs/releases/<version>.md`, from 0.2.0 on. Write them in the pull request that the
+The notes of a release are in `docs/releases/<version>.md`. Write them in the pull request that the
 owner says yes to: the file, as it is, is the notes of the draft. They open with what the release does and whether
 anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
 `[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check it.
@@ -66,6 +66,3 @@ On a clean Mac and a clean x86-64 Linux machine, with only the binary, Herdr's c
 2. Run a ticket.
 3. Upgrade to a test version while an agent works, and lose nothing.
 4. Uninstall, and leave only the data.
-
-No record in the repository says that this was done on such machines. 0.1.0 was installed in a clean Linux container on
-arm64, and an upgrade from release files while a ticket was worked on was tried there and on a Mac that was not clean.

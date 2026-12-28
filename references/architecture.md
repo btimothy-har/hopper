@@ -194,4 +194,4 @@ keys.
 - A proxy such as `tailscale serve` can bring the app to a private network, under a name that the list of allowed host
   names has (`crates/server/src/hosts.rs`).
 - The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.
-- How the design came about, and what the app leaves out on purpose, is in decision 85.
+- What the app leaves out on purpose is in decision 85.
