@@ -358,7 +358,7 @@ async function remind($: Claude): Promise<void> {
 // ---- Changing files ----
 
 const isInside = (path: string, parent: string): boolean =>
-  path === parent || path.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
+  path === parent || path.startsWith(`${parent}/`);
 
 const ABOUT_RULES =
   "The code rules have something to say about this edit. It stands. Put it right if you agree. If a rule does not fit " +
@@ -374,18 +374,18 @@ const WRITES = ["Edit", "Write", "NotebookEdit"];
 /** The copies that subagents work in, by their ids. */
 const copies = new Map<string, string>();
 
-/** Where whoever calls a tool stands. Anybody may have changed to another folder since the start. */
-async function standsIn($: Claude, agentId: string | undefined): Promise<string> {
-  const agent = agentId && (await $.agent.list()).find((each) => each.id === agentId);
-  return agent ? agent.cwd : $.session.cwd();
+/** The folder that a subagent is in. It may have changed to another one since its start. */
+async function standsIn($: Claude, agentId: string): Promise<string | undefined> {
+  return (await $.agent.list()).find((each) => each.id === agentId)?.cwd;
 }
 
 /** Says why a call may not run, or nothing. */
 async function refusal($: Claude, event: Events["tool.call"][0]): Promise<string | undefined> {
   if (event.agentId === undefined || !WRITES.includes(event.tool)) return undefined;
   const at = await standsIn($, event.agentId);
+  const isInACopy = at !== undefined && [...copies.values()].some((each) => isInside(at, each));
   // Two that change the same files at once would undo each other's work.
-  return [...copies.values()].some((each) => isInside(at, each)) ? undefined : ONLY_IN_A_COPY;
+  return isInACopy ? undefined : ONLY_IN_A_COPY;
 }
 
 const ONLY_IN_A_COPY =
