@@ -30,9 +30,14 @@ until somebody typed at its terminal.
   nothing else. After another boot nothing in the note counts as running.
   - Until that is done, the page says "Unknown", and once a try did not succeed "Its Close is not finished, and Hopper
     tries again every few seconds", with the reason. The same holds while the server lives, when the program is gone and
-    something below it may still run. Whoever asked reads the same line then, since it is no refusal.
-  - What is refused while the program still runs is taken back, so no later server goes on with it. When nobody can tell
-    whether it runs, it is taken back as well.
+    something below it may still run, or nobody can tell whether it runs. Whoever asked reads the same line then, since it
+    is no refusal.
+  - What was asked for is taken back only when the list of terminals answers and shows the program running. Then whoever
+    asked is refused, and no later server goes on with it.
+  - When nobody can tell, as when Herdr's core goes away in the middle, it stays, and is finished once the core answers.
+    What the person asked for holds until they undo it, and a core that does not answer is no sign that they did. Who
+    wants the agent after all presses Restart. This is one rule for all three: a Restart, or a Foreman's `reopen_job`,
+    that the core cut off is carried out later and not dropped. Tried with a stand-in for the terminals only.
   - Without the note, the next server said that something other than Hopper had ended the program, which are the words
     that a Foreman reopens on. What the agent had started ran on, and a Job whose server died while its working copy was
     put away was started again. Tried with a real core on 28 December 2026.
@@ -67,10 +72,6 @@ until somebody typed at its terminal.
   Restart had its last word. Starting it by itself could repeat what ended the server. It is the longer part of a
   Restart: with a real core and the scripted engine, one was answered after about 0.2 seconds, and the agent was
   starting until 0.6 to 0.8 seconds.
-- When Herdr's core goes away after the program has ended and before the rest is done, nobody can tell, so what was
-  asked for is taken back. The agent is started again once there are terminals, also after a Stop or a Close. Whoever
-  asked was told that the core does not answer. So after that error the person looks at the agent and presses Stop
-  again. Seen with a stand-in for the terminals only.
 - When something survives being killed, a try can take longer than the pause between tries, so most presses are refused
   until that program ends. Read from the code and not timed.
 
