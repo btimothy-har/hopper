@@ -35,8 +35,7 @@ machine that need something it lacks. These settings turn a skip into a failure,
 `.github/workflows/engines.yml` runs the engines' tests on a pull request that changes the engines' code. It never
 blocks, so look at it before you merge. The tests also run the built server: after a change there, run `ci.yml` by hand.
 
-`macos` is not part of `check`, so it shows red and does not block. Making it a required check is the owner's step, once
-it has stayed green for a while. To see how a branch does on a platform that you do
+`macos` is not part of `check`, so it shows red and does not block. To see how a branch does on a platform that you do
 not have, open a pull request, or run `gh workflow run ci.yml --ref <branch>`, which runs the engines' tests too.
 
 `make engines` runs the tests of every engine, or of one with `ENGINE=<folder in agents>`, where all of the programs
@@ -68,8 +67,8 @@ login service under systemd, which a Mac cannot run. It needs podman, with its m
 
 - **Memory, seen once:** a run takes up to about 4 GB, and two side by side nearly all of a machine with 8 GB. On one
   with less, or for more at once, give it more: `podman machine set --memory`, while it is stopped.
-- **Time, seen once:** on the Mac it was tried on, about two minutes, and two side by side two and a half each. The
-  first run takes about three, since it builds the image.
+- **Time, seen once:** about two minutes, and two side by side two and a half each. The first run takes about three,
+  since it builds the image.
 - **Not covered:** x86-64, unless the machine is one, and macOS. The engines' tests with the real programs skip: the
   container has no omp and no Claude Code. Those are `make engines`.
 
