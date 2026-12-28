@@ -162,6 +162,8 @@ pub(super) struct Memory {
     pub(super) not_ended: Option<String>,
     /// Why the next end of a session is refused, with its program still there.
     pub(super) will_not_end: Option<String>,
+    /// Whether nobody hears which sessions there are.
+    pub(super) no_list: bool,
     /// How often somebody looked at what runs of a session, and what each end was told of such a look.
     pub(super) looks: usize,
     pub(super) recalled: Vec<String>,
@@ -205,6 +207,8 @@ pub(super) struct Memory {
     pub(super) hold_start: Option<Receiver<()>>,
     /// Keeps the next end of a session from answering, once its terminal is gone.
     pub(super) hold_end: Option<Receiver<()>>,
+    /// Keeps the next checkout of a job that closes from being put away.
+    pub(super) hold_close: Option<Receiver<()>>,
     /// Has the next checkout that is made run a set-up command, which goes on until the other end is dropped.
     pub(super) hold_setup: Option<Receiver<()>>,
     /// How long a look is waited for, where a test wants less than what `until` waits.
@@ -368,6 +372,7 @@ impl Machine for Shared {
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String> {
         assert!(is_ours(&copy.branch), "it was noted when it was made");
+        self.0.wait_at(|memory| &mut memory.hold_close);
         let line = self.remove_copy(worksite, copy);
         let landed = lock(&self.0.0).landed;
         let deleted = landed.then(|| (copy.branch.clone(), "refs/kept/x".to_owned()));
@@ -553,7 +558,11 @@ impl Machine for Shared {
 
     fn list(&self) -> Result<Vec<Session>, TerminalError> {
         self.0.wait_at(|memory| &mut memory.hold_list);
-        Ok(self.0.reach()?.sessions.values().cloned().collect())
+        let memory = self.0.reach()?;
+        if memory.no_list {
+            return Err(TerminalError::CoreUnreachable("no answer".into()));
+        }
+        Ok(memory.sessions.values().cloned().collect())
     }
 
     fn press(&self, _: &SessionId, key: Key) -> Result<(), TerminalError> {
@@ -683,6 +692,13 @@ impl World {
     pub(super) fn hold_end(&self) -> Sender<()> {
         let (go_on, hold) = channel();
         self.memory().hold_end = Some(hold);
+        go_on
+    }
+
+    /// Holds a job that closes where its checkout is put away.
+    pub(super) fn hold_close(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_close = Some(hold);
         go_on
     }
 
