@@ -23,6 +23,9 @@ the only refusal of a file tool, and it was wrong: a Foreman's subagent that was
 scratch folder was refused, and its seven result files were lost. Words carry it now: what an agent on Claude Code reads
 about starting a subagent says to give one that changes files of the repository a copy, and why.
 
+The reason is told only there. The Foreman's prompt says to give a subagent a copy and not why, since it does not explain
+how Hopper works inside, and omp's agents get no words of Hopper's about a subagent's copy beyond that.
+
 What was weighed, for an Operator:
 
 - **Refusing.** To judge a call for certain, the adapter had to know how each engine reads a path. On omp that took a
