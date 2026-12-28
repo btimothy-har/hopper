@@ -101,7 +101,7 @@ impl Crew {
         Ok(())
     }
 
-    fn hear(self: &Arc<Self>, news: News) -> Result<(), StoreError> {
+    pub(super) fn hear(self: &Arc<Self>, news: News) -> Result<(), StoreError> {
         match news {
             News::Lost => {
                 *lock(&self.sight) = Sight::Lost(None);
