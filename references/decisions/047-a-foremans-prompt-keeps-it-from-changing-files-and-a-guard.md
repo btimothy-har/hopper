@@ -1,6 +1,7 @@
 ---
 status: active
 areas: [crates/engine/prompts, agents]
+amended_by: [125]
 ---
 
 ## 47. A Foreman's prompt keeps it from changing files, and a guard keeps an Operator in its copy

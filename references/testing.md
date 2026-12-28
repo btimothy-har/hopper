@@ -177,7 +177,7 @@ This is about what is spent while Hopper is worked on. What the person's own age
 - **omp loses an Enter that comes right after it says it is idle.** The text stays in its input, and nothing says so. A
   test that types presses Enter again until the turn begins. A post is not typed and does not get lost.
 - **omp gives an extension 30 seconds for each event, and then goes on without it.** Only a `tool_call` that takes longer
-  is blocked. So an adapter that waits for the server at the start holds nothing back after that (decision 122).
+  is blocked. So an adapter that waits for the server at the start holds nothing back after that (decision 125).
 - **Notify after the commit, and read the feed from the table.** Events sent from memory could arrive the wrong way
   round.
 - **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into a

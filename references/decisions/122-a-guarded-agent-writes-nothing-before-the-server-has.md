@@ -1,5 +1,6 @@
 ---
-status: active
+status: superseded
+superseded_by: 125
 areas: [agents, crates/engine, crates/server]
 ---
 

@@ -46,8 +46,7 @@ decision 82 says.
     where. A copy inside it, of a subagent's own subagent, keeps the one around it too. When Escape cuts off the
     saving itself, the adapter asks git which copies are still there, and tells of them. Where the agent's own folder
     is outside git, it finds none that way, and tells only of those whose subagent had not reported.
-  - **Four limits after Escape** lose no work and are left to #125, which wants one rule by what git has in place of
-    tracking who read what:
+  - **Four limits after Escape** lose no work:
     - A subagent's own subagent may have finished before. Its work is on its branch, but only the subagent that Escape
       ended had read of it, so the agent is not told. The same holds for Stop.
     - Where the person has set that an agent waits for its subagents, one that ended on an API error is told of once

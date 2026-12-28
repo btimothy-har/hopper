@@ -21,8 +21,9 @@ Hopper's words come from a factory, and each one says something about what to bu
   its role is carried by its words and not by a gate. When a Foreman should not do something, say so in its prompt. Do
   not make Hopper refuse the tool.
 - **An Operator works one Job at a bench of its own,** a working copy that nobody else touches. Its **blueprint** has
-  the steps, and what has to hold after each. The guard that keeps an Operator's edits in its own copy is there to catch
-  mistakes. A **Checker** is the inspector: fresh eyes on what was built, before the next step begins.
+  the steps, and what has to hold after each. Nothing checks where an Operator changes files: what it is told
+  at its start keeps it in its copy. A **Checker** is the inspector: fresh eyes on what was built, before the next step
+  begins.
 - **An agent speaks for itself.** Nothing it says is posted for it. What agents are told says what to do, and does not
   explain how Hopper works inside.
 - **The engines are the machines on the line, and are treated alike.** Claude Code and omp, the programs that run the

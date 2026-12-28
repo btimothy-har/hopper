@@ -48,7 +48,7 @@ it runs in one (decision 62).
 | Start a session and keep it alive | Say which conversation this is |
 | Report state: working, blocked, done, idle, error, gone | Confirm that a post was picked up |
 | End a session with all that can be traced to it (decision 117) | Say that a turn ended and which posts it read |
-| Show the terminal's screen, and press keys | Offer the tools and enforce the guards |
+| Show the terminal's screen, and press keys | Offer the tools |
 | | Put before the agent where it stands after compaction |
 
 Sessions outlive the server. When it restarts, it lists the core's terminals and takes back those with its labels. A
@@ -81,7 +81,7 @@ the engine's own folder, and outside that folder only the crate's name says whic
 
 | Call | What it is for |
 | --- | --- |
-| `can` | What the engine offers: delivery while busy, tool guards, telling subagents apart, its words for efforts, and whether subagents can have a model or an effort of their own |
+| `can` | What the engine offers: delivery while busy, telling subagents apart, its words for efforts, and whether subagents can have a model or an effort of their own |
 | `installed` | The version on this machine, or why it cannot be used |
 | `models` | The models the person can use, for the settings page |
 | `files` | The files its sessions read |
@@ -91,7 +91,7 @@ the engine's own folder, and outside that folder only the crate's name says whic
 | `run_once` | A prompt and a JSON schema, for a check or either summary of a channel. Answers with a result that fits, or an error |
 
 The adapter runs inside the session and asks the server. The server never calls it, so a session opens no port. It
-sends `session` at the start and whenever the conversation changes, and gets the role's tools, guards and prompt text.
+sends `session` at the start and whenever the conversation changes, and gets the role's tools and prompt text.
 It asks `next` for posts, says `taken` for each that entered a turn, `turn-ended` with what the agent read, `compacted`
 when the conversation was shortened, and `tool` for a tool call.
 
@@ -101,8 +101,8 @@ when the conversation was shortened, and `tool` for a tool call.
   the server first. None is built, since both engines offer all that is needed.
 - Tool names, schemas and texts live once, in `crates/engine/src/tools`, and what they do in the server
   (`crates/server/src/agents/tools.rs`). An adapter registers that list the native way of its engine.
-- The server enforces what goes through its tools. What an agent does with files and its shell is guarded in the
-  session, if at all: that an Operator writes only in its copy is the adapter's to hold.
+- The server enforces what goes through its tools. Nothing checks where an agent changes files or what it runs
+  in its shell: its first message tells an Operator to stay in its copy (decision 125).
 - What the server has to know is sent to it. An adapter also keeps state of its own, such as the Claude Code adapter's
   copies for subagents, which is lost with the session. What must outlive it is on the disk: the next start finds copies
   that were left (decision 77).

@@ -78,7 +78,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 115. [Hopper's agents load no MCP servers and no omp extensions](115-hoppers-agents-load-no-mcp-servers-and-no-omp-extensions.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
-- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
+- 125. [Nothing refuses or remarks on where an Operator changes a file](125-nothing-refuses-or-remarks-on-where-an-operator-changes.md)
 
 ### agents/claude-code
 
@@ -89,7 +89,6 @@ date. When a choice is reversed, the old file keeps its words:
 
 - 30. [The adapter answers approvals, and the person's refusals stand](030-the-adapter-answers-approvals-and-the-persons-refusals-stand.md)
 - 64. [After a compaction the server says where an agent stands](064-after-a-compaction-the-server-says-where-an-agent-stands.md)
-- 123. [The guard on omp judges the files that omp says a call changes](123-the-guard-on-omp-judges-the-files-that-omp-says-a-call.md)
 
 ### crates/domain
 
@@ -126,6 +125,10 @@ date. When a choice is reversed, the old file keeps its words:
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 
+### crates/domain/src/tickets
+
+- 125. [Nothing refuses or remarks on where an Operator changes a file](125-nothing-refuses-or-remarks-on-where-an-operator-changes.md)
+
 ### crates/engine
 
 - 28. [An adapter asks, and is never called](028-an-adapter-asks-and-is-never-called.md)
@@ -144,7 +147,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 107. [What agents are told says where to put something, and explains no plumbing](107-what-agents-are-told-says-where-to-put-something.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
-- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
+- 125. [Nothing refuses or remarks on where an Operator changes a file](125-nothing-refuses-or-remarks-on-where-an-operator-changes.md)
 
 ### crates/engine/prompts
 
@@ -274,7 +277,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
-- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
+- 125. [Nothing refuses or remarks on where an Operator changes a file](125-nothing-refuses-or-remarks-on-where-an-operator-changes.md)
 
 ### crates/store
 
@@ -338,5 +341,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 44. [The next words of whoever is asked answer a question](044-the-next-words-of-whoever-is-asked-answer-a-question.md)
 - 48. [Questions are answered where they are listed, one card for each conversation](048-questions-are-answered-where-they-are-listed-one-card.md)
 - 52. [A Float plan has a page of its own, and an agent's page leads to it](052-a-float-plan-has-a-page-of-its-own-and-an-agents-page-leads.md)
+- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
+- 123. [The guard on omp judges the files that omp says a call changes](123-the-guard-on-omp-judges-the-files-that-omp-says-a-call.md)
 
 <!-- index:end -->
