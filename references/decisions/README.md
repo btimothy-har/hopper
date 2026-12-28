@@ -9,7 +9,7 @@ Not a decision, and where it goes instead:
 - **A rule for working here:** in `AGENTS.md`.
 - **How something works:** the code says it first, with a comment where it is hard to see, and `references/` has its
   core elements.
-- **What a word or a name means:** in the glossary of [architecture.md](../architecture.md#the-words).
+- **What a word or a name means:** in the [glossary](../glossary.md).
 - **The record of a trial:** with what it supports, which can be a decision.
 - **What is not settled:** in no file here. The decision says what holds now.
 
