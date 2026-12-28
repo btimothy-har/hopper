@@ -24,7 +24,7 @@ their folder and point `HOPPER_RELEASES` at it.
 The notes of a release are in `docs/releases/<version>.md`. Write them in the pull request that the
 owner says yes to: the file, as it is, is the notes of the draft. They open with what the release does and whether
 anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
-`[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check it.
+`[removed]` or `[fixed]` with its pull request, and end with how to install and check it.
 
 What went wrong, or still does, is one of three:
 
@@ -38,7 +38,8 @@ What went wrong, or still does, is one of three:
   - A release file was not what was built.
 - **A bug** is everything else that was wrong: it stayed on the machine and can be put right. It is a `[fixed]` line in
   its area, in plain words.
-- **A known gap** is what is not right yet, and the notes say that it is.
+- **A known gap** is what is not right yet. It stays out of the notes: it is in the decision of its area as a known
+  limit, or in a ticket.
 
 A release that is published under a person's name ends with a line that says who has seen its notes, and that line is
 not in the file. After the workflow has made the draft and before the owner publishes it, the Foreman adds the line to
