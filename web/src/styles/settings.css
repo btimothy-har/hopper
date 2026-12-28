@@ -56,6 +56,27 @@
   margin: 0 0 calc(0.375rem * var(--room));
 }
 
+.settings-names {
+  margin: 0 0 calc(0.875rem * var(--room));
+  padding: 0;
+  list-style: none;
+}
+
+/* A long name breaks beside its button and does not widen the page. */
+.settings-names li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(0.5rem * var(--room));
+  margin-bottom: calc(0.375rem * var(--room));
+}
+
+.settings-names span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .engines {
   margin: 0 0 calc(0.5rem * var(--room));
   padding: 0;

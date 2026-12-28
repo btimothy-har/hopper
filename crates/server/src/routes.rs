@@ -4,11 +4,11 @@ use crate::answer::{ApiError, Asked, Body, Number, Reason, Which};
 use crate::crew::Crew;
 use crate::log::Line;
 use crate::sign_in::{self, Human, Who};
-use crate::{App, agents, attachments, blocking, feed, now, random, web};
+use crate::{App, agents, attachments, blocking, feed, hosts, now, random, web};
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::{MethodRouter, get, patch, post};
 use axum::{Json, Router};
 use hopper_domain::attachments::MAX_SIZE;
@@ -114,9 +114,11 @@ async fn around(State(app): State<App>, mut request: Request, next: Next) -> Res
     let who = Who::default();
     request.extensions_mut().insert(who.clone());
 
-    let mut response = match app.hosts.check(request.headers()) {
+    // Read each time, so that a name that was just added or taken away counts.
+    let listed = app.settings.now().hosts;
+    let mut response = match hosts::check(request.headers(), &listed) {
         Ok(()) => next.run(request).await,
-        Err(refused) => refused.into_response(),
+        Err(refused) => hosts::refusal(request.headers(), refused),
     };
 
     let headers = response.headers_mut();

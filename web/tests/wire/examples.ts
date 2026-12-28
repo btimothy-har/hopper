@@ -390,7 +390,10 @@ export const editSettings = {
   "check_minutes": 90,
   "leftover_days": 0,
   "backups": 3,
-  "log_days": null
+  "log_days": null,
+  "hosts": [
+    "box.example.net"
+  ]
 } satisfies EditSettings;
 
 export const engines = {

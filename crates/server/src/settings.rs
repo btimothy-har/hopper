@@ -152,7 +152,7 @@ fn raw(path: &Path) -> Result<Option<String>, String> {
 }
 
 /// The person's file, which is the one place where settings are. It is read whenever one is needed, so a change counts
-/// from then on, whoever made it. Only the port and the names of the server are what they were at its start.
+/// from then on, whoever made it. Only the port of the server is what it was at its start.
 pub(crate) struct SettingsFile {
     path: PathBuf,
     started: Settings,
@@ -201,10 +201,7 @@ impl SettingsFile {
             Err(why) => Some(why),
         };
         let now = last.clone();
-        let waits = [
-            ("port", now.port != self.started.port),
-            ("hosts", now.hosts != self.started.hosts),
-        ];
+        let waits = [("port", now.port != self.started.port)];
         let waits = waits.into_iter().filter(|(_, differs)| *differs);
         SettingsResponse {
             file: self.path.display().to_string(),
@@ -282,6 +279,7 @@ impl SettingsFile {
             json!(before.copies),
         );
         put("setup", edit.setup.map(|v| json!(v)), json!(before.setup));
+        put("hosts", edit.hosts.map(|v| json!(v)), json!(before.hosts));
         put(
             "check_minutes",
             edit.check_minutes.map(|v| json!(v)),

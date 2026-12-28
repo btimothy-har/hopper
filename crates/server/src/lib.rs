@@ -30,6 +30,7 @@ pub use backups::{Kept, kept};
 pub use clock::now;
 pub use engines::{Engines, MakeEngine};
 pub use folders::{Folders, Running};
+pub use hosts::name_to_allow;
 pub use settings::Settings;
 
 use answer::ApiError;
@@ -55,7 +56,6 @@ pub const RECORD: &str = "record-git";
 struct App {
     store: Arc<Store>,
     log: Arc<log::Log>,
-    hosts: Arc<hosts::Hosts>,
     crew: Arc<crew::Crew>,
     settings: Arc<settings::SettingsFile>,
     calls: Arc<agents::Calls>,
@@ -189,7 +189,6 @@ pub async fn serve(
         calls: Arc::default(),
         store: Arc::clone(&store),
         log: Arc::clone(&log),
-        hosts: Arc::new(hosts::Hosts::new(&settings.hosts)),
         changed,
         signed_out,
         stopping: stopped.clone(),

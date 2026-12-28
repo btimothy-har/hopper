@@ -118,6 +118,8 @@ export interface OpenSettings {
   leftover_days: number;
   backups: number;
   log_days: number;
+  /** The names besides this machine's own that the server answers to. */
+  hosts: string[];
 }
 
 export interface SettingsResponse extends OpenSettings {
@@ -127,7 +129,6 @@ export interface SettingsResponse extends OpenSettings {
   /** Why the file cannot be read. The values are then the last ones that could be, and nothing can be changed. */
   problem: string | null;
   port: number;
-  hosts: string[];
   /** What the file says and the running server does not do yet. */
   waits_for_restart: string[];
   /** The names of the engines here, which need not be asked for that. The first does what nobody set. */

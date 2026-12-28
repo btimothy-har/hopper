@@ -6,8 +6,8 @@ mod terminal;
 
 pub use install::{UpgradeStore, upgrade_store};
 
-use hopper_protocol::{CodeResponse, LinkResponse};
-use hopper_server::{Engines, Folders, HOLD, RECORD, Settings, kept, now, serve};
+use hopper_protocol::{CodeResponse, EditSettings, LinkResponse, SettingsResponse};
+use hopper_server::{Engines, Folders, HOLD, RECORD, Settings, kept, name_to_allow, now, serve};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
@@ -30,7 +30,8 @@ Hopper runs a crew of coding agents on your repositories.
   hopper code              Print a code to type on the sign-in page of any other browser, for
                            example on a phone. It works once, for five minutes
   hopper link [ADDRESS]    Print a sign-in link, for example for a phone. ADDRESS is what the
-                           other device calls this server, such as https://box.example.net
+                           other device calls this server, such as https://box.example.net,
+                           and its name is allowed from then on
   hopper status            Say whether the server runs, and where
   hopper restore           List the backups
   hopper restore DAY|FILE  Put a backup in place of the store. The server has to be stopped
@@ -127,11 +128,37 @@ fn link(address: Option<&str>) -> Result<String, String> {
     let folders = Folders::from_env()?;
     let own = folders.address()?;
     let key = folders.read_key()?;
+    if let Some(address) = address {
+        allow(&own, &key, address)?;
+    }
     let body = client::request(&own, "POST", "/api/v1/sign-in-links", Some(&key), "")?;
     let link: LinkResponse =
         serde_json::from_slice(&body).map_err(|e| format!("read the server's answer: {e}"))?;
     let address = address.unwrap_or(&own).trim_end_matches('/');
     Ok(format!("{address}{}", link.path))
+}
+
+/// Has the server answer to the name in `address`, so that the link works there. Said on standard error, since the
+/// link is alone on standard output.
+fn allow(own: &str, key: &str, address: &str) -> Result<(), String> {
+    const SETTINGS: &str = "/api/v1/settings";
+    let body = client::request(own, "GET", SETTINGS, Some(key), "")?;
+    let held: SettingsResponse =
+        serde_json::from_slice(&body).map_err(|e| format!("read the server's answer: {e}"))?;
+    let Some(name) = name_to_allow(address, &held.hosts)? else {
+        return Ok(());
+    };
+    let mut hosts = held.hosts;
+    hosts.push(name.clone());
+    let change = EditSettings {
+        version: held.version,
+        hosts: Some(hosts),
+        ..EditSettings::default()
+    };
+    let change = serde_json::to_string(&change).map_err(|e| format!("write the change: {e}"))?;
+    client::request(own, "PATCH", SETTINGS, Some(key), &change)?;
+    eprintln!("Hopper now answers to {name}.");
+    Ok(())
 }
 
 /// The digits are alone on standard output, so that they can be piped to what copies them.

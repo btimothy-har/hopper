@@ -98,8 +98,8 @@ function OnlyInTheFile({ settings }: { settings: SettingsResponse }) {
     <section class="settings-group" aria-labelledby="settings-file">
       <h2 id="settings-file">Only in the file</h2>
       <p>
-        These are changed in <code>{settings.file}</code> on the machine that Hopper runs on. A
-        wrong port or name would lock you out of this page.
+        The port is changed in <code>{settings.file}</code> on the machine that Hopper runs on. A
+        wrong one would lock you out of this page.
       </p>
       <dl class="facts">
         <div>
@@ -107,12 +107,6 @@ function OnlyInTheFile({ settings }: { settings: SettingsResponse }) {
             Port (<code>port</code>)
           </dt>
           <dd>{settings.port}. A change needs a restart</dd>
-        </div>
-        <div>
-          <dt>
-            Other names it is reached under (<code>hosts</code>)
-          </dt>
-          <dd>{settings.hosts.join(", ") || "None"}. A change needs a restart</dd>
         </div>
       </dl>
     </section>

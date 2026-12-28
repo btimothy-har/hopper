@@ -64,8 +64,9 @@ pub struct SettingsResponse {
     pub leftover_days: u32,
     pub backups: u32,
     pub log_days: u32,
-    /// Changed only in the file, like the one after it.
+    /// Changed only in the file.
     pub port: u16,
+    /// The names besides this machine's own that the server answers to.
     pub hosts: Vec<String>,
     pub setup: BTreeMap<WorksiteKey, String>,
     /// The names of what the file says and the running server does not do yet, because it reads that when it starts.
@@ -104,6 +105,8 @@ pub struct EditSettings {
     pub backups: Option<u32>,
     #[serde(default)]
     pub log_days: Option<u32>,
+    #[serde(default)]
+    pub hosts: Option<Vec<String>>,
 }
 
 /// An engine that this Hopper has.

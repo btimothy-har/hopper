@@ -2,9 +2,28 @@
 //! name, so a name nobody allowed is refused before anything else happens.
 
 use crate::answer::ApiError;
-use axum::http::{HeaderMap, header};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{Html, IntoResponse, Response};
 
-pub(crate) struct Hosts(Vec<String>);
+/// What a browser is shown under a name that is not allowed. The web app is refused too, so this page stands alone.
+const REFUSED: &str = "<!doctype html>
+<html lang=\"en\">
+<meta charset=\"utf-8\">
+<meta name=\"viewport\" content=\"width=device-width\">
+<title>Hopper does not answer to this name</title>
+<h1>Hopper does not answer to this name</h1>
+<p>Allow the name in this page's address first, in one of two ways:</p>
+<ul>
+<li>On the machine that Hopper runs on, run <code>hopper link ADDRESS</code>, with this page's address as ADDRESS,
+such as <code>https://box.example.net</code>. It allows the name and prints a link that signs this browser in.</li>
+<li>In a browser that Hopper already answers, open Settings, then Upkeep, and add the name there.</li>
+</ul>
+<p>Then load this page again.</p>
+</html>
+";
+
+/// The names that count without anybody allowing them.
+const OWN: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
 
 /// Whether a text is a bare host name or address.
 pub(crate) fn is_name(raw: &str) -> bool {
@@ -33,26 +52,55 @@ fn name(authority: &str) -> Option<String> {
     port_is_fine.then(|| name.trim_end_matches('.').to_ascii_lowercase())
 }
 
-impl Hosts {
-    pub fn new(allowed: &[String]) -> Self {
-        let own = ["localhost", "127.0.0.1", "::1"].map(str::to_owned);
-        let allowed = allowed
+fn counts(name: &str, listed: &[String]) -> bool {
+    OWN.contains(&name)
+        || listed
             .iter()
-            .map(|h| h.trim_end_matches('.').to_ascii_lowercase());
-        Self(own.into_iter().chain(allowed).collect())
-    }
+            .any(|h| h.trim_end_matches('.').eq_ignore_ascii_case(name))
+}
 
-    pub fn check(&self, headers: &HeaderMap) -> Result<(), ApiError> {
-        let mut hosts = headers.get_all(header::HOST).iter();
-        let (Some(host), None) = (hosts.next(), hosts.next()) else {
-            return Err(ApiError::invalid("a request names one host"));
-        };
-        match host.to_str().ok().and_then(name) {
-            Some(name) if self.0.contains(&name) => Ok(()),
-            _ => Err(ApiError::forbidden(
-                "this server does not answer to that host name: add it to \"hosts\" in settings.json and restart",
-            )),
-        }
+/// Refuses a request under a name that is neither this machine's own nor listed.
+pub(crate) fn check(headers: &HeaderMap, listed: &[String]) -> Result<(), ApiError> {
+    let mut hosts = headers.get_all(header::HOST).iter();
+    let (Some(host), None) = (hosts.next(), hosts.next()) else {
+        return Err(ApiError::invalid("a request names one host"));
+    };
+    match host.to_str().ok().and_then(name) {
+        Some(name) if counts(&name, listed) => Ok(()),
+        _ => Err(ApiError::forbidden(
+            "this server does not answer to that host name: add it on Hopper's settings page, or run \
+             `hopper link ADDRESS` on the machine",
+        )),
+    }
+}
+
+/// The refusal as whoever asked can read it: a page for a browser that asks for one, and otherwise the error.
+pub(crate) fn refusal(headers: &HeaderMap, refused: ApiError) -> Response {
+    let wants_page = headers
+        .get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("text/html"));
+    if wants_page && refused.status() == StatusCode::FORBIDDEN {
+        return (StatusCode::FORBIDDEN, Html(REFUSED)).into_response();
+    }
+    refused.into_response()
+}
+
+/// The name to add to `listed`, so that requests for `address` are answered. `None` when they are already.
+pub fn name_to_allow(address: &str, listed: &[String]) -> Result<Option<String>, String> {
+    let authority = address
+        .split_once("://")
+        .map_or(address, |(_, rest)| rest)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    match name(authority) {
+        Some(name) if counts(&name, listed) => Ok(None),
+        Some(name) if is_name(&name) => Ok(Some(name)),
+        _ => Err(format!(
+            "Hopper cannot be reached under {address}: give the address with a host name, such as \
+             https://box.example.net"
+        )),
     }
 }
 
@@ -96,8 +144,8 @@ mod tests {
 
     #[test]
     fn only_local_and_allowed_names_are_answered() {
-        let hosts = Hosts::new(&["Box.Example.net".into()]);
-        let ok = |host: &str| hosts.check(&headers(&[("host", host)])).is_ok();
+        let listed = ["Box.Example.net".to_owned()];
+        let ok = |host: &str| check(&headers(&[("host", host)]), &listed).is_ok();
         for host in [
             "localhost",
             "LOCALHOST:7430",
@@ -121,9 +169,9 @@ mod tests {
         ] {
             assert!(!ok(host), "{host}");
         }
-        assert!(hosts.check(&headers(&[])).is_err());
+        assert!(check(&headers(&[]), &listed).is_err());
         let two = headers(&[("host", "localhost"), ("host", "example.net")]);
-        assert!(hosts.check(&two).is_err());
+        assert!(check(&two, &listed).is_err());
     }
 
     #[test]

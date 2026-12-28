@@ -643,9 +643,7 @@ for (const [how, stop] of [
     await picker(checker, "Engine").selectOption({ label: "Not set: one" });
     await expect(picker(checker, "Engine")).toHaveValue("one");
     await tab(page, "Upkeep").click();
-    await expect(page.getByRole("region", { name: "Only in the file" })).toContainText(
-      "job.example.net",
-    );
+    await expect(names(page)).toContainText("job.example.net");
     await page.getByLabel("Daily backups to keep").fill("3");
     await page.getByLabel("Daily backups to keep").press("Enter");
     await expect(page.getByText("Saved.")).toBeVisible();
@@ -839,11 +837,70 @@ test("what only the file can change is shown, with where it is", async ({ page, 
   const file = page.getByRole("region", { name: "Only in the file" });
   await expect(file).toContainText("/home/me/.config/hopper/settings.json");
   await expect(file).toContainText("7000");
-  await expect(file).toContainText("job.example.net");
+  await expect(names(page)).toContainText("job.example.net");
   await expect(file.getByRole("textbox")).toHaveCount(0);
   await expect(page.getByText("Restart Hopper for the new port to count.")).toBeVisible();
   await tab(page, "Worksites").click();
   await expect(card(page, "repo")).toContainText("pnpm install");
+});
+
+const names = (page: Page) => page.getByRole("region", { name: "Names" });
+const takeAway = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Take away ${name}`, exact: true });
+
+test("a name is added and taken away, and counts at once", async ({ page, server }) => {
+  const { workspace } = server;
+  await page.goto("/#/settings/upkeep");
+  await expect(names(page)).toContainText("No other names yet.");
+  // What waits to be saved stays waiting, and can still be saved after.
+  await page.getByLabel("Daily backups to keep").fill("3");
+
+  const long = `${"long".repeat(30)}.example.net`;
+  for (const name of ["box.example.net", long]) {
+    await page.getByLabel("Another name").fill(name);
+    await page.getByLabel("Another name").press("Enter");
+    await expect(takeAway(page, name)).toBeVisible();
+    await expect(page.getByLabel("Another name")).toHaveValue("");
+  }
+  expect(workspace.settings.hosts).toEqual(["box.example.net", long]);
+  expect(workspace.settings.backups).toBe(7);
+  await expectToFit(page, "names");
+
+  await takeAway(page, long).click();
+  await expect(takeAway(page, long)).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(workspace.settings.hosts).toEqual(["box.example.net"]);
+
+  await save(page).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect([workspace.settings.backups, workspace.settings.hosts]).toEqual([3, ["box.example.net"]]);
+});
+
+test("taking away the name that the browser is on asks first", async ({
+  page,
+  context,
+  server,
+}) => {
+  const { workspace } = server;
+  // A browser reaches this machine under any name that ends in `.localhost`.
+  const url = server.url.replace("127.0.0.1", "box.localhost");
+  await context.addCookies([{ name: "hopper_session", value: server.newSession(), url }]);
+  workspace.setSettings({ hosts: ["box.localhost"] });
+  await page.goto(`${url}/#/settings/upkeep`);
+
+  await takeAway(page, "box.localhost").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("locked out");
+  await expect(dialog).toContainText(`hopper link ${url}`);
+  await expectToFit(page, "the question");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(workspace.settings.hosts).toEqual(["box.localhost"]);
+
+  await takeAway(page, "box.localhost").click();
+  await dialog.getByRole("button", { name: "Take it away" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(workspace.settings.hosts).toEqual([]);
 });
 
 test("a file that is broken is said, and nothing can be changed", async ({ page, server }) => {
