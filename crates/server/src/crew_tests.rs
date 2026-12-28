@@ -246,6 +246,29 @@ fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     assert_eq!(memory.started[started].0[1], "b", "the same conversation");
 }
 
+#[test]
+fn news_after_a_restart_reaches_the_new_server_alone() {
+    let mut world = World::new();
+    world.follow();
+    world.all();
+    world.floor();
+    let job = world.job("kestrel");
+    let session = world.opened(&job, "talk");
+    world.becomes(&session, State::Idle);
+    world.reaches(&job, &AgentState::Idle);
+    let old = Arc::downgrade(&world.crew);
+    world.restart_server();
+    world.all();
+    // The new one does not follow yet. The old one gets the first look, if anything of it still does.
+    let has_news = until("the end of the old server, or its look at the news", || {
+        let has_news = !world.memory().news.is_empty();
+        (!has_news || old.upgrade().is_none()).then_some(has_news)
+    });
+    assert!(has_news, "the old server took it");
+    world.follow();
+    world.reaches(&job, &AgentState::Idle);
+}
+
 /// A job whose server gets no further in its Stop than the end of the terminal. The next one is there and has not heard
 /// of any session.
 fn died_in_a_stop() -> (World, AgentId, SessionId) {
