@@ -135,19 +135,29 @@ pub fn account(calls: &[Call], ended_at: i64) -> Account {
             group.spans.extend(span);
         }
     }
-    let all: i64 = covered(rows.iter().flat_map(|row| &row.spans));
+    let same = |one: &Call, other: &Call| (&one.tool, &one.about) == (&other.tool, &other.about);
+    let mut overlaps = false;
+    // Calls that ran beside one of another row.
+    let mut beside: Vec<&Call> = Vec::new();
+    for (at, one) in calls.iter().enumerate() {
+        for other in calls[at + 1..].iter().filter(|other| together(one, other)) {
+            overlaps = true;
+            if !same(one, other) {
+                beside.extend([one, other]);
+            }
+        }
+    }
     let mut longest: Vec<Row> = rows
         .iter()
-        .map(|row| {
-            let ms = covered(&row.spans);
-            let others = rows.iter().filter(|other| !std::ptr::eq(*other, row));
-            Row {
-                tool: row.tool.to_owned(),
-                about: shortened(row.about),
-                calls: row.calls,
-                ms,
-                beside_others: all < ms + covered(others.flat_map(|other| &other.spans)),
-            }
+        .map(|row| Row {
+            tool: row.tool.to_owned(),
+            about: shortened(row.about),
+            calls: row.calls,
+            ms: covered(&row.spans),
+            beside_others: beside.iter().any(|call| {
+                let answered = !matches!(call.ran, Ran::Unanswered { .. });
+                answered && (call.tool.as_str(), call.about.as_str()) == (row.tool, row.about)
+            }),
         })
         .collect();
     let mut tools: Vec<ToolTime> = tools
@@ -166,23 +176,23 @@ pub fn account(calls: &[Call], ended_at: i64) -> Account {
         longest,
         tools,
         unanswered,
-        overlaps: overlap(calls),
+        overlaps,
     }
 }
 
-/// Whether any two ran at the same time. One without an answer ran at least when it began.
-fn overlap(calls: &[Call]) -> bool {
-    let spans = calls.iter().filter_map(|call| match call.ran {
-        Ran::Took { from, to } => Some((from, to.max(from))),
-        Ran::Unanswered { .. } | Ran::NotKept => None,
-    });
-    let spans: Vec<Span> = spans.collect();
-    let all: i64 = spans.iter().map(|(from, to)| to - from).sum();
-    let began = |call: &Call| match call.ran {
-        Ran::Unanswered { from: Some(at) } => spans.iter().any(|(from, to)| *from < at && at < *to),
-        _ => false,
+/// Whether two calls are known to have run at the same time. One without an answer ran at least when it began, and an
+/// engine that begins several at once may write the same time for each.
+fn together(one: &Call, other: &Call) -> bool {
+    let known = |call: &Call| match call.ran {
+        Ran::Took { from, to } => Some((from, to.max(from), to <= from)),
+        Ran::Unanswered { from } => from.map(|from| (from, from, false)),
+        Ran::NotKept => None,
     };
-    covered(&spans) < all || calls.iter().any(began)
+    let (Some((from, to, over)), Some((began, ended, done))) = (known(one), known(other)) else {
+        return false;
+    };
+    // One that was over at once may have been followed by the other in the same millisecond.
+    (from < ended && began < to) || (from == began && !over && !done)
 }
 
 /// How much time is in at least one of them.
@@ -273,13 +283,44 @@ mod tests {
         // The same command twice at once: nothing else ran beside it.
         let alone = super::account(&calls[..2], 200);
         assert!(alone.overlaps && !alone.longest[0].beside_others);
-        // Nobody knows when one without an answer ended, but it began while another ran.
-        for (began, overlaps) in [(99, true), (100, false)] {
-            let left = call("shell", "ls", Ran::Unanswered { from: Some(began) });
-            let account = super::account(&[calls[0].clone(), left], 200);
-            assert_eq!(account.overlaps, overlaps, "{began}");
-            assert!(!account.longest[0].beside_others);
+    }
+
+    #[test]
+    fn what_the_time_went_on_says_every_overlap_that_is_known() {
+        let left = |from| Ran::Unanswered { from };
+        let long = Ran::Took { from: 10, to: 100 };
+        let cases = [
+            (Ran::Took { from: 20, to: 80 }, true),
+            // Several calls of one message have the same start.
+            (Ran::Took { from: 10, to: 20 }, true),
+            (left(Some(10)), true),
+            (left(Some(99)), true),
+            (Ran::Took { from: 50, to: 50 }, true),
+            // One after the other, also within a millisecond.
+            (Ran::Took { from: 100, to: 120 }, false),
+            (Ran::Took { from: 10, to: 10 }, false),
+            (left(Some(100)), false),
+            // It may have ended before the other began.
+            (left(Some(5)), false),
+            (left(None), false),
+            (Ran::NotKept, false),
+        ];
+        for (ran, overlaps) in cases {
+            for (about, beside) in [("ls", overlaps), ("test", false)] {
+                let mut calls = [call("shell", "test", long), call("shell", about, ran)];
+                for _ in 0..2 {
+                    let account = account(&calls, 200);
+                    assert_eq!(account.overlaps, overlaps, "{about}: {ran:?}");
+                    let found = account.longest[0].beside_others;
+                    assert_eq!(found, beside, "{about}: {ran:?}");
+                    calls.reverse();
+                }
+            }
         }
+        let both = [Some(7), Some(7)].map(|from| call("shell", "ls", left(from)));
+        assert!(account(&both, 200).overlaps);
+        let apart = [Some(7), Some(8)].map(|from| call("shell", "ls", left(from)));
+        assert!(!account(&apart, 200).overlaps);
     }
 
     #[test]
