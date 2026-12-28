@@ -94,9 +94,6 @@ date. When a choice is reversed, the old file keeps its words:
 - 3. [The queue is one list](003-the-queue-is-one-list.md)
 - 4. [Undoing an assignment checks the assignment, nothing else](004-undoing-an-assignment-checks-the-assignment-nothing-else.md)
 - 5. [Notes are not ticket updates](005-notes-are-not-ticket-updates.md)
-- 7. [Tickets, labels and waits belong to a worksite](007-tickets-labels-and-waits-belong-to-a-worksite.md)
-- 12. [The person and a Foreman may correct a ticket's words](012-the-person-and-a-foreman-may-correct-a-tickets-words.md)
-- 22. [What a Job is told with an assignment is a post](022-what-a-job-is-told-with-an-assignment-is-a-post.md)
 - 32. [Two agents cannot remind each other for ever](032-two-agents-cannot-remind-each-other-for-ever.md)
 - 38. [A worksite has one open Floor](038-a-worksite-has-one-open-floor.md)
 - 40. [An agent that stops keeps its tickets until it is closed](040-an-agent-that-stops-keeps-its-tickets-until-it-is-closed.md)
@@ -117,7 +114,6 @@ date. When a choice is reversed, the old file keeps its words:
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 110. [Claiming a ticket that is assigned to another Job](110-claiming-a-ticket-that-is-assigned-to-another-job.md)
 - 111. [A person releasing what an agent holds](111-a-person-releasing-what-an-agent-holds.md)
-- 112. [Which machine a worksite is on](112-which-machine-a-worksite-is-on.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
@@ -144,7 +140,6 @@ date. When a choice is reversed, the old file keeps its words:
 
 ### crates/engine/prompts
 
-- 37. [The Foreman's prompt is one file for every engine](037-the-foremans-prompt-is-one-file-for-every-engine.md)
 - 47. [A Foreman's prompt keeps it from changing files, and a guard keeps an Operator in its copy](047-a-foremans-prompt-keeps-it-from-changing-files-and-a-guard.md)
 - 71. [The Foreman or the person merges, and the Foreman needs no yes](071-the-foreman-or-the-person-merges-and-the-foreman-needs.md)
 - 84. [The Foreman carries what the web app does not show](084-the-foreman-carries-what-the-web-app-does-not-show.md)
@@ -166,7 +161,6 @@ date. When a choice is reversed, the old file keeps its words:
 
 ### crates/hopper
 
-- 8. [One binary](008-one-binary.md)
 - 55. [The new version installs itself, and an install over an old one is the upgrade](055-the-new-version-installs-itself-and-an-install-over-an-old.md)
 - 56. [Uninstalling asks the terminals about agents, not the server](056-uninstalling-asks-the-terminals-about-agents-not-the-server.md)
 - 62. [`hopper open` is the one way in, and what it shows is a view](062-hopper-open-is-the-one-way-in-and-what-it-shows-is-a-view.md)
@@ -228,7 +222,6 @@ date. When a choice is reversed, the old file keeps its words:
 - 32. [Two agents cannot remind each other for ever](032-two-agents-cannot-remind-each-other-for-ever.md)
 - 33. [A mark that nobody knows is passed over](033-a-mark-that-nobody-knows-is-passed-over.md)
 - 35. [A tool call has the session and its own id as its key](035-a-tool-call-has-the-session-and-its-own-id-as-its-key.md)
-- 36. [The last words of a turn are kept in the session alone](036-the-last-words-of-a-turn-are-kept-in-the-session-alone.md)
 - 39. [An agent is there before it runs](039-an-agent-is-there-before-it-runs.md)
 - 40. [An agent that stops keeps its tickets until it is closed](040-an-agent-that-stops-keeps-its-tickets-until-it-is-closed.md)
 - 42. [An agent whose terminal was lost goes on by itself](042-an-agent-whose-terminal-was-lost-goes-on-by-itself.md)
@@ -277,12 +270,9 @@ date. When a choice is reversed, the old file keeps its words:
 - 3. [The queue is one list](003-the-queue-is-one-list.md)
 - 4. [Undoing an assignment checks the assignment, nothing else](004-undoing-an-assignment-checks-the-assignment-nothing-else.md)
 - 5. [Notes are not ticket updates](005-notes-are-not-ticket-updates.md)
-- 7. [Tickets, labels and waits belong to a worksite](007-tickets-labels-and-waits-belong-to-a-worksite.md)
-- 8. [One binary](008-one-binary.md)
 - 9. [A write can be sent twice](009-a-write-can-be-sent-twice.md)
 - 20. [A restore starts the change feed at the time of day](020-a-restore-starts-the-change-feed-at-the-time-of-day.md)
 - 21. [A new key locks everybody out](021-a-new-key-locks-everybody-out.md)
-- 22. [What a Job is told with an assignment is a post](022-what-a-job-is-told-with-an-assignment-is-a-post.md)
 - 27. [Backups are made at the start and looked at every hour](027-backups-are-made-at-the-start-and-looked-at-every-hour.md)
 - 33. [A mark that nobody knows is passed over](033-a-mark-that-nobody-knows-is-passed-over.md)
 - 35. [A tool call has the session and its own id as its key](035-a-tool-call-has-the-session-and-its-own-id-as-its-key.md)
@@ -307,7 +297,6 @@ date. When a choice is reversed, the old file keeps its words:
 - 13. [The web app's addresses live after the `#`](013-the-web-apps-addresses-live-after-the-hash.md)
 - 14. [Markdown is taken apart by `marked` and put together by us](014-markdown-is-taken-apart-by-marked-and-put-together-by-us.md)
 - 15. [A draft keeps the key it was sent with](015-a-draft-keeps-the-key-it-was-sent-with.md)
-- 16. [The browser tests use the browser that is there](016-the-browser-tests-use-the-browser-that-is-there.md)
 - 19. [One tab holds the live feed for all, and a new connection reads everything again](019-one-tab-holds-the-live-feed-for-all-and-a-new-connection.md)
 - 23. [An action whose answer got lost is not sent again by the app](023-an-action-whose-answer-got-lost-is-not-sent-again-by-the-app.md)
 - 43. [Set-up commands for working copies are in `settings.json`](043-set-up-commands-for-working-copies-are-in-settings-json.md)
@@ -323,10 +312,7 @@ date. When a choice is reversed, the old file keeps its words:
 
 ### No one area
 
-- 79. [Boathouse is called Hopper, and its parts have the names of a workshop](079-boathouse-is-called-hopper-and-its-parts-have-the-names.md)
-- 87. [A place is called a worksite](087-a-place-is-called-a-worksite.md)
 - 92. [What an Operator works through is a blueprint](092-what-an-operator-works-through-is-a-blueprint.md)
-- 113. [A release waits for the owner's yes](113-a-release-waits-for-the-owners-yes.md)
 
 ## Superseded
 

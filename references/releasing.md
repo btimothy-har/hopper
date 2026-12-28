@@ -1,7 +1,8 @@
 # Releasing
 
-A release and a package must be authorised by the repository owner
-([decision 113](decisions/113-a-release-waits-for-the-owners-yes.md)).
+A release and a package must be authorised by the repository owner, each one anew: a yes to one is none to the next. That
+holds for agents and for people. What is published under a tag is installed by `hopper upgrade` on machines that are not
+ours to change back.
 
 ## What a tag starts
 
