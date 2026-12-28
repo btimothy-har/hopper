@@ -65,7 +65,7 @@ impl Spent {
     }
 }
 
-fn minutes(ms: i64) -> String {
+pub(super) fn minutes(ms: i64) -> String {
     match ms / 60_000 {
         0 => "under a minute".to_owned(),
         1 => "1 minute".to_owned(),
@@ -80,6 +80,11 @@ pub fn record_name(blueprint: i64, check: u32, started_at: i64) -> String {
 }
 
 impl Check {
+    /// How long it ran, once it has ended.
+    pub fn ran(&self) -> Option<i64> {
+        Some((self.ended_at? - self.started_at?).max(0))
+    }
+
     /// None for a run from before times were kept, which has no record.
     pub fn record_name(&self, blueprint: i64) -> Option<String> {
         let started_at = self.started_at?;
@@ -130,7 +135,7 @@ pub(super) fn end(step: &mut Step, check: u32, used: &[Used], now: i64) -> Optio
 
 /// How long a run that has ended took, against its limit.
 pub(super) fn lasted(run: &Check) -> Option<String> {
-    let ran = (run.ended_at? - run.started_at?).max(0);
+    let ran = run.ran()?;
     let limit = run.limit_ms?;
     Some(format!(
         "it ran for {}, and the limit is {}",

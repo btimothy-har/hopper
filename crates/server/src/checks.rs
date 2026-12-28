@@ -214,12 +214,17 @@ impl Crew {
                 _ => None,
             };
             let waiting = operator.and_then(|operator| crew.waits.waiting(operator));
+            let at = now();
+            // Only who has to judge a check without a result hears of it.
+            let account = match &outcome {
+                Outcome::Failed(_) => crew.records.account(&run, at).ok(),
+                Outcome::Reported(_) => None,
+            };
             let take = || {
-                let at = now();
                 crew.store.blueprint_checked(
                     blueprint,
                     due.check,
-                    (&outcome, &used),
+                    (&outcome, &used, account.as_ref()),
                     &due.end_tree,
                     told(waiting.as_ref()),
                     at,

@@ -6,6 +6,7 @@ use hopper_domain::TokenId;
 use hopper_domain::blueprints::{
     Change, Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind, Unchecked,
 };
+use hopper_engine::{Entry, EntryKind};
 use hopper_protocol::{ActOnBlueprint, Blueprint, Said};
 use serde_json::{Value, json};
 
@@ -481,7 +482,12 @@ fn what_a_checker_did_can_be_read_afterwards_also_when_it_was_given_up() {
             crew.record_of_check(&Caller::Human, (id, 1, run), from)
         };
         work.asked(0);
+        let account = |run| {
+            let crew = &work.world.crew;
+            crew.account_of_check(&Caller::Human, (id, 1, run))
+        };
         assert!(read(1, None).is_err(), "it still runs");
+        assert!(account(1).is_err(), "it still runs");
         work.answer(play);
         work.after_check();
         let page = read(1, None).expect("a record");
@@ -490,10 +496,180 @@ fn what_a_checker_did_can_be_read_afterwards_also_when_it_was_given_up() {
         assert_eq!(page.entries[0].said, Said::Said { text });
         let rest = read(1, Some(&page.next)).expect("a page");
         assert!(rest.entries.is_empty() && !rest.fresh);
+        assert_eq!(account(1).expect("an account").account.calls, 0);
         for missing in [0, 2] {
             assert!(read(missing, None).is_err());
+            assert!(account(missing).is_err());
         }
     }
+}
+
+const MINUTE: i64 = 60_000;
+
+/// A blueprint whose check began an hour ago, and what its checker did in that hour. Its last call has no answer.
+fn after_an_hour(play: fn(&mut Memory) -> Result<Value, EngineError>) -> Work {
+    let work = Work::new(&[StepKind::Build]);
+    let id = work.end("built").id;
+    work.asked(0);
+    let start = crate::now() - 60 * MINUTE;
+    let entry = |minute: i64, kind| Entry {
+        at: Some(start + minute * MINUTE),
+        kind,
+    };
+    let called = |minute, call: &str, command: &str| {
+        let kind = EntryKind::Called {
+            call: call.into(),
+            tool: "shell".into(),
+            arguments: json!({"command": command}),
+        };
+        entry(minute, kind)
+    };
+    let returned = |minute, call: &str| {
+        let kind = EntryKind::Returned {
+            call: call.into(),
+            text: "done".into(),
+            failed: false,
+        };
+        entry(minute, kind)
+    };
+    let suite = "TOKEN=hunter2hunter2 cargo `test`\nrm it";
+    let record = vec![
+        called(0, "a", suite),
+        returned(20, "a"),
+        called(21, "b", suite),
+        returned(27, "b"),
+        called(30, "c", "make lint"),
+        returned(39, "c"),
+        called(48, "d", "cargo test -p hopper"),
+    ];
+    // The same check, as if the server had begun it an hour ago.
+    let store = &work.world.store;
+    let began = store.blueprint_check_begins(id, 1, 60 * MINUTE, start);
+    assert!(began.expect("begins"));
+    let name = hopper_domain::blueprints::record_name(id, 1, start);
+    let records = &work.world.crew.records;
+    records.keep(&name, record.clone(), &[]).expect("kept");
+    work.answer(move |memory| {
+        memory.record = Some(record);
+        play(memory)
+    });
+    work.after_check();
+    work
+}
+
+/// What the foreman of a job was told last.
+fn told_foreman(work: &Work) -> String {
+    let floor = work.world.floor();
+    let store = &work.world.store;
+    let line = store.agent(&floor).expect("a foreman").conversation_id;
+    let page = store.posts(&Caller::Human, line, None, None);
+    let last = page.expect("posts").posts.pop();
+    last.map_or_else(String::new, |post| post.text)
+}
+
+#[test]
+fn a_hold_says_what_the_time_of_its_check_went_on() {
+    let work = after_an_hour(|_| Err(EngineError::TimedOut));
+    let ran = "it ran for 60 minutes, and the limit is 60 minutes";
+    assert_eq!(
+        told_foreman(&work),
+        format!(
+            "The blueprint of kestrel is held at step 1: its check gave no result: {ran}. 26 of those minutes went \
+             on `TOKEN=[hidden] cargo 'test'…`, run 2 times. The record has no answer to `cargo test -p hopper`, \
+             which began 12 minutes before the end. See read_blueprint, look at the work, and answer with \
+             answer_hold. It waits for you and for nobody else."
+        )
+    );
+    // Its operator can read this one.
+    let why = format!("the engine did not answer in time ({ran})");
+    assert_eq!(work.held().1, Reason::CheckFailed { why });
+
+    // One that has no record, since Hopper itself failed.
+    let work = after_an_hour(|_| panic!("planted"));
+    let told = told_foreman(&work);
+    let without = format!("its check gave no result: {ran}. See read_blueprint");
+    assert!(told.contains(&without), "{told}");
+}
+
+#[test]
+fn a_foreman_reads_the_longest_calls_of_a_look_and_an_operator_does_not() {
+    type Plays = fn(&mut Memory) -> Result<Value, EngineError>;
+    let plays: [Plays; 2] = [|_| Ok(nothing()), |_| Err(EngineError::TimedOut)];
+    for play in plays {
+        let work = after_an_hour(play);
+        let crew = &work.world.crew;
+        let floor = work.world.store.caller_for_agent(&work.world.floor());
+        let blueprint = work.blueprint();
+        let looks = crew.looks(&floor.expect("a caller"), &blueprint);
+        // The first run is the one that the server really began.
+        let look = &looks[1];
+        assert_eq!(look["time"], "took 60 minutes");
+        assert_eq!(
+            look["longest_calls"],
+            json!([
+                "26 minutes: TOKEN=[hidden] cargo 'test'…, run 2 times",
+                "9 minutes: make lint"
+            ])
+        );
+        assert!(look["record"].is_string());
+        assert_eq!(
+            crew.looks(&work.operator, &blueprint)[1],
+            json!({"step": 1, "look": 1, "time": "took 60 minutes"})
+        );
+        let answer = hopper_domain::blueprints::came_of(&blueprint.blueprint, 1);
+        let answer = answer.expect("an answer");
+        assert!(
+            !answer.contains("minutes went on") && !answer.contains("make lint"),
+            "{answer}"
+        );
+    }
+}
+
+#[test]
+fn what_a_checker_did_after_its_check_was_stopped_is_not_in_the_account() {
+    let work = Work::new(&[StepKind::Build]);
+    let id = work.end("built").id;
+    work.asked(0);
+    let crew = &work.world.crew;
+    let stop = ActOnBlueprint::Stop { text: "no".into() };
+    let stopped = crew.act_on_blueprint(&Caller::Human, id, &stop);
+    let run = &stopped.expect("stops").blueprint.steps[0].checks[0];
+    let (start, end) = (run.started_at.expect("began"), run.ended_at.expect("ended"));
+    let called = |at, call: &str| Entry {
+        at: Some(at),
+        kind: EntryKind::Called {
+            call: call.into(),
+            tool: "shell".into(),
+            arguments: json!({"command": call}),
+        },
+    };
+    let returned = |at, call: &str| Entry {
+        at: Some(at),
+        kind: EntryKind::Returned {
+            call: call.into(),
+            text: "done".into(),
+            failed: false,
+        },
+    };
+    let record = vec![
+        called(start, "lint"),
+        returned(end + 9 * MINUTE, "lint"),
+        called(end + 10 * MINUTE, "suite"),
+        returned(end + 36 * MINUTE, "suite"),
+        called(end + 45 * MINUTE, "late"),
+    ];
+    work.answer(|memory| {
+        memory.record = Some(record);
+        Ok(nothing())
+    });
+    // The checker is not ended with its check, and its record comes when it is done.
+    let account = until("the account", || {
+        crew.account_of_check(&Caller::Human, (id, 1, 1)).ok()
+    });
+    let account = account.account;
+    assert_eq!((account.calls, account.longest.len()), (1, 1));
+    assert_eq!(account.longest[0].ms, Some(end - start));
+    assert!(account.unanswered.is_empty());
 }
 
 /// A last build step with two goals and three criteria, of which a first look found one of each to fail, and could not

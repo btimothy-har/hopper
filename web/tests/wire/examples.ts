@@ -16,6 +16,7 @@ import type {
   Change,
   ChannelSummary,
   ChannelSummaryResponse,
+  CheckAccount,
   CloseReason,
   CodeResponse,
   Conversation,
@@ -4928,6 +4929,55 @@ export const transcriptPage = {
   "next": "1a2b.4096",
   "fresh": true
 } satisfies TranscriptResponse;
+
+export const checkAccount = {
+  "calls": 5,
+  "longest": [
+    {
+      "tool": "shell",
+      "about": "cargo test --workspace",
+      "is_command": true,
+      "calls": 2,
+      "ms": 1800000,
+      "beside_others": true
+    },
+    {
+      "tool": "read",
+      "about": "src/sum.rs",
+      "is_command": false,
+      "calls": 1,
+      "ms": 400,
+      "beside_others": true
+    }
+  ],
+  "tools": [
+    {
+      "tool": "shell",
+      "calls": 2,
+      "ms": 1800000
+    },
+    {
+      "tool": "read",
+      "calls": 1,
+      "ms": 400
+    }
+  ],
+  "unanswered": [
+    {
+      "tool": "shell",
+      "about": "make lint",
+      "is_command": true,
+      "before_end_ms": 720000
+    },
+    {
+      "tool": "shell",
+      "about": "ls",
+      "is_command": true,
+      "before_end_ms": null
+    }
+  ],
+  "overlaps": true
+} satisfies CheckAccount;
 
 export const changes = [
   {

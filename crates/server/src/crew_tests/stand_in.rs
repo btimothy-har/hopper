@@ -127,15 +127,18 @@ impl Engine for Scripted {
             .worked
             .push(format!("{} checks", self.name));
         let play = until("an answer", || lock(&self.pretend.0).answers.pop_front());
+        let answer = play(&mut lock(&self.pretend.0));
+        let looked = Entry {
+            at: Some(5),
+            kind: EntryKind::Said {
+                text: "looked around with password: hunter2".into(),
+            },
+        };
+        let record = lock(&self.pretend.0).record.take();
         Answered {
-            answer: play(&mut lock(&self.pretend.0)),
+            answer,
             used: vec![used()],
-            record: vec![Entry {
-                at: Some(5),
-                kind: EntryKind::Said {
-                    text: "looked around with password: hunter2".into(),
-                },
-            }],
+            record: record.unwrap_or_else(|| vec![looked]),
         }
     }
 }
@@ -145,6 +148,8 @@ pub(super) type Play =
 
 #[derive(Default)]
 pub(super) struct Memory {
+    /// What the next check did, where that is not the same as always.
+    pub(super) record: Option<Vec<Entry>>,
     /// Only what it says about models counts.
     pub(super) settings: crate::Settings,
     /// What each session was to work with.

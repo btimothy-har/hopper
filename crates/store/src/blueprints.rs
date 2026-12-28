@@ -6,7 +6,8 @@ use crate::{
     unreadable, worksites,
 };
 use hopper_domain::blueprints::{
-    self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Used, Verdict,
+    self as rules, Account, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage,
+    Used, Verdict,
 };
 use hopper_domain::deliveries::News;
 use hopper_domain::tickets::TicketNumber;
@@ -239,7 +240,7 @@ fn go_on(
     tx: &Transaction<'_>,
     row: &Row,
     next: &rules::Blueprint,
-    (by, text): (Mover, &str),
+    (by, text): (Mover<'_>, &str),
     tree: &str,
     how: Told,
     now: i64,
@@ -446,12 +447,13 @@ impl Store {
         })
     }
 
-    /// Takes what came of a check that the server ran. `None` when the blueprint does not wait for it any more.
+    /// Takes what came of a check that the server ran. `None` when the blueprint does not wait for it any more. What
+    /// its time went on is told to a foreman that has to judge it, and is not kept.
     pub fn blueprint_checked(
         &self,
         id: i64,
         check: u32,
-        (outcome, used): (&Outcome, &[Used]),
+        (outcome, used, account): (&Outcome, &[Used], Option<&Account>),
         tree: &str,
         how: Told,
         now: i64,
@@ -466,7 +468,16 @@ impl Store {
                 tx.prepare_cached("UPDATE blueprints SET seen_tree = ?2 WHERE id = ?1")?
                     .execute(params![id, tree])?;
             }
-            go_on(tx, &row, &next, (Mover::Checker, ""), tree, how, now).map(Some)
+            go_on(
+                tx,
+                &row,
+                &next,
+                (Mover::Checker(account), ""),
+                tree,
+                how,
+                now,
+            )
+            .map(Some)
         })
     }
 

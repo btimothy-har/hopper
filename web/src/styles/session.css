@@ -63,7 +63,6 @@
 }
 
 .check-record {
-  flex: none;
   padding: calc(0.75rem * var(--room)) calc(1.25rem * var(--room));
   border-bottom: 1px solid var(--border);
 }
@@ -75,6 +74,31 @@
 
 .check-record h2 {
   font-size: inherit;
+}
+
+/* A phone has little room under the facts of a Job, so all of a record scrolls together. */
+.from-the-start {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.time-went-on {
+  padding: calc(0.5rem * var(--room)) calc(1.25rem * var(--room));
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.time-went-on h3 {
+  margin: calc(0.5rem * var(--room)) 0 calc(0.25rem * var(--room));
+  font-size: inherit;
+}
+
+.time-went-on :is(ol, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .session-body > .failure,
