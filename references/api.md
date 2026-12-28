@@ -40,15 +40,21 @@ as Tailscale's `serve`, and allow the name it is reached under: on the settings 
 in `hosts` in `settings.json`. A change counts at once. A request under any other name answers `403`, pages included.
 A browser that asks for a page gets one that says how to allow the name.
 
-The web app is served from everywhere outside `/api/` and `/sign-in`, under a content security policy that allows
+The web app is served from everywhere outside `/api/`, under a content security policy that allows
 scripts, styles and connections from this server alone. An inline `<script>`, an inline `<style>` or a `style`
 attribute in HTML does nothing. Setting a style from a script works.
 
 ## Signing in
 
 The person's own key is in a file that only they can read. The command line sends it as `Authorization: Bearer …` and
-gets a link that works once and for ten minutes. The browser follows the link and gets the cookie `hopper_session`,
-which scripts cannot read. With that cookie, a write must come from the same origin: the browser says so by itself.
+gets a link that works once and for ten minutes. The page that the link opens sends what stands behind its `#t=`, and the
+browser gets the cookie `hopper_session`, which scripts cannot read. It is `Secure` when `Origin` or
+`X-Forwarded-Proto` says HTTPS.
+
+With that cookie, a write must come from the same origin, and the browser says so by itself: with
+`Sec-Fetch-Site: same-origin`, whatever a proxy makes of the host, the port or the scheme. A browser leaves that header
+out over plain HTTP to another machine, and then `Origin` has to equal `Host`. So there, a proxy that changes the host
+or the port can show pages and pass on no write (decisions 24 and 98).
 
 Where a link cannot reach the browser, the command line gets a code of six digits instead, and the sign-in page sends
 it. A code works once and for five minutes. The fifth wrong try ends it, and so does a newer code.
@@ -56,7 +62,7 @@ it. A code works once and for five minutes. The fifth wrong try ends it, and so 
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `POST /api/v1/sign-in-links` | Nothing. Only with the person's key, never in a browser | `LinkResponse` |
-| `GET /sign-in?t=…` | | Uses the link up, sets the cookie and redirects to `/`. A bad link redirects to `/?sign-in=failed` |
+| `POST /api/v1/sign-in-by-link` | `SignInByLink`, with what the link has as `t`. Needs no sign-in | `204`, and sets the cookie. `403` for a link that was used, is too old or was never made |
 | `POST /api/v1/sign-in-codes` | Nothing. Only with the person's key, never in a browser | `CodeResponse` |
 | `POST /api/v1/sign-in` | `SignIn`. Needs no sign-in, and must come from the same origin | `204`, and sets the cookie. `403` for every code that does not work, with one message for all |
 | `GET /api/v1/me` | | `Me` |

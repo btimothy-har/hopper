@@ -478,10 +478,9 @@ fn a_link_for_a_new_address_allows_its_name() {
     assert_eq!(under(&server, "box.example.net"), 403);
 
     let link = home.say(&["link", "https://Box.Example.net:8443/"]);
-    let path = link.trim().strip_prefix("https://Box.Example.net:8443");
-    let path = path.expect("the address that was asked for");
-    let used = server.plain("GET", path, &["Host: box.example.net:8443"]);
-    assert_eq!((used.status, used.header("location")), (303, Some("/")));
+    assert!(link.starts_with("https://Box.Example.net:8443/sign-in#t="));
+    let used = server.follow(&link, &["Host: box.example.net:8443"]);
+    assert_eq!(used.status, 204, "{}", used.body);
     assert!(used.header("set-cookie").is_some());
 
     // What counts already leaves the file as it is.
@@ -507,7 +506,7 @@ fn a_browser_is_told_what_to_do_under_a_name_that_is_not_allowed() {
         "Host: evil.example",
         "Accept: text/html,application/xhtml+xml,*/*;q=0.8",
     ];
-    for path in ["/", "/sign-in?t=guess"] {
+    for path in ["/", "/sign-in"] {
         let page = server.plain("GET", path, &browser);
         assert_eq!(page.status, 403);
         assert_eq!(

@@ -10,6 +10,7 @@ mod files;
 mod install;
 mod lifetime;
 mod machine;
+mod nginx;
 mod older;
 mod questions;
 mod summaries;

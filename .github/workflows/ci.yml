@@ -26,6 +26,7 @@ jobs:
     env:
       HOPPER_REQUIRE_CORE: 1
       HOPPER_REQUIRE_SERVICE: 1
+      HOPPER_REQUIRE_NGINX: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +50,9 @@ jobs:
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
       - name: Install the core
         run: crates/host/use-core.sh
+      # One test runs Hopper behind it. The machine may have it already.
+      - name: Install nginx
+        run: command -v nginx || { sudo apt-get update && sudo apt-get install -y nginx; }
       - run: make check-rust
 
       # The engines' tests with the real programs, when a pull request moves a pin or somebody starts this by hand.

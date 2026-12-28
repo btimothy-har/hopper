@@ -27,7 +27,7 @@ pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
 }
 
 /// Where a program is that the person finds by its name.
-fn on_the_path(name: &str) -> Option<PathBuf> {
+pub fn on_the_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     let mut all = std::env::split_paths(&path).map(|folder| folder.join(name));
     all.find(|program| program.is_file())
@@ -405,7 +405,12 @@ pub struct Feed(BufReader<TcpStream>);
 
 impl Feed {
     pub fn open(server: &Server, path: &str, headers: &[&str]) -> Self {
-        let stream = open(&server.host, "GET", path, headers, None).expect("connect");
+        Self::at(&server.host, path, headers)
+    }
+
+    /// The same through whatever listens at `host`.
+    pub fn at(host: &str, path: &str, headers: &[&str]) -> Self {
+        let stream = open(host, "GET", path, headers, None).expect("connect");
         let mut feed = Self(BufReader::new(stream));
         let head = feed.line().expect("a status");
         assert!(head.contains(" 200 "), "{head}");

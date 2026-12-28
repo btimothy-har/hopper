@@ -109,7 +109,7 @@ pub fn name_to_allow(address: &str, listed: &[String]) -> Result<Option<String>,
 /// A browser that says how the page's address relates to the one it asks has seen both itself, and no page can set that
 /// header. So it decides alone, whatever a proxy made of the host. Browsers leave it out over plain HTTP to another
 /// machine. Then the page's address has to be the one that was asked, which a proxy that changes the host breaks. A page
-/// that points its own name here passes that, and is refused by its name, in [`Hosts::check`].
+/// that points its own name here passes that, and is refused by its name, in [`check`].
 pub(crate) fn check_same_origin(headers: &HeaderMap) -> Result<(), ApiError> {
     let mut sites = headers.get_all("sec-fetch-site").iter().peekable();
     let is_own = if sites.peek().is_some() {
