@@ -12,9 +12,10 @@ their yes.
 
 What follows from that when you have a choice to make:
 
-- **The web app comes first, and the terminal is no longer the way in.** The person reaches it from the device in their
-  hand, so a screen has to work on a phone. Channels are where the person organises their thoughts. They open and
-  archive them, since the channels follow their mental model and not Hopper's.
+- **Hopper is moving away from the terminal as the place where the person and the Foreman talk.** So build for the web
+  app first. The person reaches it from the device in their hand, so a screen has to work on a phone. Channels
+  are where the person organises their thoughts. They open and archive them, since the channels follow their mental model
+  and not Hopper's.
 - **Hopper is for any repository, not just this one.** Its prompts, tools and messages name no command of a repository,
   and a repository's own rules win over Hopper's.
 - **An agent speaks for itself.** Nothing it says is posted for it. What agents are told says what to do, and does not
@@ -108,24 +109,30 @@ How we write code:
 
 1. **Read the decisions of the area first,** before you change how something behaves. They say why it is so, and what
    was tried and dropped: [the index](references/decisions/README.md) lists them by folder.
+
+   A decision is a choice about how Hopper behaves or is built that had a real alternative, that the code does not
+   explain by itself, and that somebody would undo or propose again without knowing the reason. Its file says what was
+   chosen, what else was weighed, why, and what it costs. Not a decision: a rule for working here, which is in this
+   file; how something works, which is in `references/`; the record of a trial, which is with what it supports; and what
+   is not settled, which is a ticket.
 2. **A bug fix starts with a test that fails.**
 3. **Run the narrowest test for what you changed:** `cargo test -p hopper-store <name>`, or
    `pnpm exec vitest run <file>` in `web`. The pull request's build runs everything, and `make check`, which
    includes `make layout`, runs the same here.
 4. **After changing `crates/protocol`, run `make wire`.** It writes the examples that the web app's types are checked
    against.
-5. **To try Hopper by hand,** first `export HOPPER_HOME=$(mktemp -d)`, the same folder in every terminal that runs
-   `hopper`. That keeps you out of the real store and settings, but not off the real port or out of the real terminals.
-   So put a free `port` into `config/settings.json` there, and set `HC_SESSION` to a name of your own in those terminals
-   too. `make build` makes `target/release/hopper`, and `hopper serve` runs the server.
+5. **To try Hopper by hand,** give it what `Apart` gives a test's server: folders of its own for everything,
+   `HOPPER_HOME` among them, a port of its own and an `HC_SESSION` of its own. `HOPPER_HOME` alone leaves you with the
+   real port and the real terminals. The commands are in
+   [references/testing.md](references/testing.md#hopper-by-hand-apart-from-the-real-one).
 6. **The tests call no real model, and a try on one is never assumed.** Before the first, ask the developer you
    work for which model, which sign-in and what may be spent. An Operator asks its Foreman, who asks them. The answer
    is kept as a standing rule for the worksite.
 7. **Work on a branch,** never on main. One coherent piece for each pull request, with the tests that cover it. It is
    squash-merged once its check is green. Never weaken a test, skip a check or change the branch rules to get there.
 8. **This repository is public.** Keep the names of machines, people and private projects out of it.
-9. **The yes of this repository's owner comes before every release and package.** Pushing a tag makes a
-   release, so push none without it.
+9. **A release and a package must be authorised by the repository owner.** Pushing a tag makes a release, so push none
+   without it.
 
 ## Where more is
 
@@ -136,7 +143,7 @@ How we write code:
 | How do I write or run a test, or try the web app? Why did one fail? | [references/testing.md](references/testing.md) |
 | What does a route take and answer? | [references/api.md](references/api.md) |
 | What do an engine and the server say to each other? | [references/engines.md](references/engines.md) |
-| What can stop an agent when nobody is at its terminal? | [references/headless-proof.md](references/headless-proof.md) |
+| What can stop omp when nobody is at its terminal? | [agents/omp/stops-with-nobody-attached/README.md](agents/omp/stops-with-nobody-attached/README.md) |
 | How is a release made? | [references/releasing.md](references/releasing.md) |
 
 `references/` is for agents. `docs/` is for people who use Hopper.

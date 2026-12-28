@@ -1,6 +1,13 @@
 # Decisions
 
-What was settled about Hopper and why, one file for each. Read the ones for the folders you work in, in the index
+A decision is a choice about how Hopper behaves or is built that had a real alternative, that the code does not explain
+by itself, and that somebody would undo or propose again without knowing the reason. Its file says what was chosen, what
+else was weighed, why, and what it costs.
+
+Not a decision: a rule for working here, which is in `AGENTS.md`; how something works, which is in `references/`; the
+record of a trial, which is with what it supports; and what is not settled, which is a ticket.
+
+There is one file for each. Read the ones for the folders you work in, in the index
 below. A number is never used twice, and code and docs name a decision by it.
 
 ## What a status tells you
@@ -316,7 +323,6 @@ date. When a choice is reversed, the old file keeps its words:
 - 87. [A place is called a worksite](087-a-place-is-called-a-worksite.md)
 - 92. [What an Operator works through is a blueprint](092-what-an-operator-works-through-is-a-blueprint.md)
 - 113. [A release waits for the owner's yes](113-a-release-waits-for-the-owners-yes.md)
-- 124. [A try on a real model is agreed with the developer first](124-a-try-on-a-real-model-is-agreed-with-the-developer.md)
 
 ## Superseded
 
@@ -324,6 +330,9 @@ date. When a choice is reversed, the old file keeps its words:
 - 44. [The next words of whoever is asked answer a question](044-the-next-words-of-whoever-is-asked-answer-a-question.md)
 - 48. [Questions are answered where they are listed, one card for each conversation](048-questions-are-answered-where-they-are-listed-one-card.md)
 - 52. [A Float plan has a page of its own, and an agent's page leads to it](052-a-float-plan-has-a-page-of-its-own-and-an-agents-page-leads.md)
+
+## Retired
+
 - 114. [Runs on a real model use DeepSeek through OpenRouter](114-runs-on-a-real-model-use-deepseek-through-openrouter.md)
 
 <!-- index:end -->

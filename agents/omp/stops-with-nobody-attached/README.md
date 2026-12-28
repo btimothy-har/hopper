@@ -1,5 +1,7 @@
 # Can an agent run with nobody attached?
 
+This is the dated record of a trial: what can stop omp when nobody is at its terminal, and the setting against each.
+
 Yes. This is what happened when each stop was caused on purpose, and what has to be set so that none of them waits.
 
 **Tried on 25 December 2026,** on macOS on Apple silicon, with omp 19.8.11 under `herdr-core` 0.1.23. Nothing was

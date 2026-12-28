@@ -138,8 +138,8 @@ has, the person's plugins and a person who is signed out.
 | macOS pop-ups for folder or keychain access | Nothing in Hopper answers one. They could not be caused on purpose | Not tried with Claude Code |
 
 An empty cell means that nothing is written here about that stop for that engine, and not that there is none. In omp's
-column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS, and [the headless
-proof](headless-proof.md) has what happened.
+column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS, and [the
+record of that trial](../agents/omp/stops-with-nobody-attached/README.md) has what happened.
 
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow
 keys.

@@ -2,7 +2,7 @@
 # what an agent needs to run with nobody at its terminal, and to have one of each skill. Models, sign-ins, skills and
 # rules stay the person's.
 # What only one role needs is in a file of that role's: foreman.yml.
-# references/headless-proof.md has what happens without each of these.
+# agents/omp/stops-with-nobody-attached/README.md has what happens without each of these.
 
 # Nothing asks. A tool that the person's own settings ask about is allowed by the adapter.
 tools: { approvalMode: yolo, restrictedFolders: [] }
