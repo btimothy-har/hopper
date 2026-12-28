@@ -64,6 +64,11 @@ export interface SignIn {
   code: string;
 }
 
+export interface SignInByLink {
+  /** What the link has as `t`. */
+  token: string;
+}
+
 // Settings
 
 /** Which engine does what, by name. Whatever is null is decided elsewhere. */

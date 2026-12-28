@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useState } from "preact/hooks";
 import { newKey } from "../drafts";
 import type { AgentId, EditSettings, WorksiteKey } from "../wire";
-import { ApiError, createApi, createRequest, type Query, queries } from "./api";
+import { ApiError, createApi, createRequest, isUnreachable, type Query, queries } from "./api";
 import { Cache, type Held } from "./cache";
 import { Connection, type FeedStatus } from "./connection";
 import { SharedFeed, type TabChannel } from "./feed";
@@ -89,6 +89,52 @@ export async function checkSignIn(): Promise<void> {
   } catch (error) {
     if (signIn.get() !== "out") throw error;
   }
+}
+
+/** What the sign-in link that opened this page carries, until the server has answered to it. */
+let link: string | null = null;
+let hasFailedLink = false;
+let arriving: Promise<void> | null = null;
+
+/** Takes a sign-in link out of the address, and out of the browser's history with it. `arrive` hands it in. */
+export function takeLink(): void {
+  if (location.pathname !== "/sign-in") return;
+  link = new URLSearchParams(location.hash.slice(1)).get("t") ?? "";
+  history.replaceState(null, "", "/");
+}
+
+/** Whether the page was opened by a link that did not work. Says so once. */
+export function takeFailedLink(): boolean {
+  const has = hasFailedLink;
+  hasFailedLink = false;
+  return has;
+}
+
+/** Hands in the link that opened the page, if one did, and finds out whether this browser is signed in. */
+export function arrive(): Promise<void> {
+  arriving ??= handIn().finally(() => {
+    arriving = null;
+  });
+  return arriving;
+}
+
+async function handIn(): Promise<void> {
+  if (link !== null) {
+    try {
+      await api.signInByLink({ token: link });
+      link = null;
+      signIn.set("in");
+      return;
+    } catch (error) {
+      // Kept for another try.
+      if (isUnreachable(error)) throw error;
+      link = null;
+      hasFailedLink = true;
+    }
+  }
+  await checkSignIn();
+  // Whoever is in needs no link, and is not to hear of this one after signing out.
+  if (signIn.get() === "in") hasFailedLink = false;
 }
 
 /** Signs this browser in with a code from a terminal. */

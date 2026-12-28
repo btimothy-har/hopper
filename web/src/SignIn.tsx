@@ -1,16 +1,7 @@
-import { useEffect, useLayoutEffect, useState } from "preact/hooks";
-import { checkSignIn, signInWith } from "./data";
+import { useEffect, useState } from "preact/hooks";
+import { checkSignIn, signInWith, takeFailedLink } from "./data";
 import { Failure, Field, useSending } from "./ui/Dialog";
 import { useTitle } from "./ui/title";
-
-/** Whether the page was opened by a sign-in link that did not work. Read once, then taken out of the address. */
-function takeFailedLink(): boolean {
-  const url = new URL(location.href);
-  if (url.searchParams.get("sign-in") !== "failed") return false;
-  url.searchParams.delete("sign-in");
-  history.replaceState(history.state, "", url);
-  return true;
-}
 
 function CodeForm() {
   const [code, setCode] = useState("");
@@ -41,11 +32,10 @@ function CodeForm() {
 }
 
 export function SignInPage() {
-  const [failed, setFailed] = useState(false);
+  const [failed] = useState(takeFailedLink);
   const [trouble, setTrouble] = useState<string | null>(null);
 
   useTitle("Sign in");
-  useLayoutEffect(() => setFailed(takeFailedLink()), []);
   useEffect(() => {
     // The link may have been opened in another tab.
     const look = () => void checkSignIn().catch(() => {});

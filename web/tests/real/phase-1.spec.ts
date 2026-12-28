@@ -197,8 +197,13 @@ test("signing out ends the sign-in in every tab, and a link works once", async (
   hopper,
 }) => {
   const link = await hopper.run("link");
+  const token = new URL(link).hash.replace("#t=", "");
+  expect(token).toMatch(/^[0-9a-f]{64}$/);
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(request.url().replace(/#.*/, "")));
   await page.goto(link);
   await expect(heading(page)).toHaveText("Board");
+  await expect(page).toHaveURL(new URL("/", link).href);
   const other = await context.newPage();
   await other.goto("/");
   await expect(heading(other)).toHaveText("Board");
@@ -209,4 +214,13 @@ test("signing out ends the sign-in in every tab, and a link works once", async (
   }
   await page.goto(link);
   await expect(page.getByRole("alert")).toContainText("used already or is too old");
+  await expect(page).toHaveURL(new URL("/", link).href);
+  // Neither entry of the browser's history leads back to it.
+  await page.goBack();
+  expect(page.url()).not.toContain(token);
+  await page.goForward();
+  expect(page.url()).not.toContain(token);
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.join()).not.toContain(token);
+  expect(await hopper.log()).not.toContain(token);
 });

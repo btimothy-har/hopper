@@ -222,6 +222,13 @@ export class Hopper {
     return { folders: [this.home, this.apart.folder], pids };
   }
 
+  /** All that the server has written to its log. */
+  async log(): Promise<string> {
+    const folder = join(this.home, "state/logs");
+    const files = await readdir(folder);
+    return (await Promise.all(files.map((file) => readFile(join(folder, file), "utf8")))).join("");
+  }
+
   /** What the file of settings says. */
   async settings(): Promise<unknown> {
     return JSON.parse(await readFile(join(this.home, "config/settings.json"), "utf8"));

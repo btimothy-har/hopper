@@ -9,7 +9,7 @@ test.describe("a browser that is not signed in", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", heading)).toHaveText("Sign in to Hopper");
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await page.goto("/sign-in?t=good");
+    await page.goto("/sign-in#t=good");
     await expect(page.getByRole("heading", heading)).toHaveText("Board");
   });
 
@@ -47,7 +47,7 @@ test.describe("a browser that is not signed in", () => {
   });
 
   test("hears that a link did not work, once", async ({ page }) => {
-    await page.goto("/sign-in?t=used");
+    await page.goto("/sign-in#t=used");
     await expect(page.getByRole("alert")).toContainText("used already or is too old");
     await expect(page).not.toHaveURL(/sign-in/);
     await page.reload();
@@ -60,10 +60,22 @@ test.describe("a browser that is not signed in", () => {
     const check = page.getByRole("button", { name: "I have opened the link" });
     await check.click();
     await expect(page.getByRole("status")).toHaveText("This browser is not signed in yet.");
-    await (await context.newPage()).goto("/sign-in?t=good");
+    await (await context.newPage()).goto("/sign-in#t=good");
     await check.click();
     await expect(page.getByRole("heading", heading)).toHaveText("Board");
   });
+});
+
+test("a link that did not work says nothing to a browser that is signed in, also later", async ({
+  page,
+  server,
+}) => {
+  await page.goto("/sign-in#t=used");
+  await expect(page.getByRole("heading", heading)).toHaveText("Board");
+  await expect.poll(() => server.feeds.size).toBe(1);
+  server.endSessions();
+  await expect(page.getByRole("heading", heading)).toHaveText("Sign in to Hopper");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("when the sign-in ends, every tab asks for a new one", async ({ page, context, server }) => {

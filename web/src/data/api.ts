@@ -28,6 +28,7 @@ import type {
   Screen,
   SettingsResponse,
   SignIn,
+  SignInByLink,
   StartForeman,
   Ticket,
   TicketDetail,
@@ -239,6 +240,7 @@ export function createApi(request: ReturnType<typeof createRequest>) {
 
   return {
     signIn: (body: SignIn) => request<void>("POST", "/api/v1/sign-in", body),
+    signInByLink: (body: SignInByLink) => request<void>("POST", "/api/v1/sign-in-by-link", body),
     signOut: () => request<void>("POST", "/api/v1/sign-out"),
     addWorksite: (body: AddWorksite) => request<Worksite>("POST", "/api/v1/worksites", body),
     editSettings: (body: EditSettings) =>

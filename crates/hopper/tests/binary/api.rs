@@ -353,7 +353,9 @@ fn the_log_has_every_request_and_no_secret_or_words() {
     assert_eq!(added.expect("an answer").status, 200);
     server.ask("GET", "/api/v1/tickets?label=quiet-label", None);
     server.plain("GET", "/api/v1/me", &[]);
-    server.plain("GET", "/sign-in?t=quiet-guess", &[]);
+    server
+        .follow("/sign-in#t=quiet-guess", &[&own])
+        .refused(403, "forbidden");
     let code = home.say(&["code"]);
     let code = code.trim_end();
     let wrong = if code == "271828" { "314159" } else { "271828" };
@@ -376,16 +378,13 @@ fn the_log_has_every_request_and_no_secret_or_words() {
         " POST /api/v1/worksites 200 ",
         " GET /api/v1/tickets 200 ",
         " GET /api/v1/me 401 ",
-        " GET /sign-in 303 ",
+        " POST /api/v1/sign-in-by-link 204 ",
+        " POST /api/v1/sign-in-by-link 403 ",
         " POST /api/v1/sign-in-codes 200 ",
         " POST /api/v1/sign-in 403 ",
         " POST /api/v1/sign-in 204 ",
     ] {
-        assert_eq!(
-            log.matches(line).count(),
-            if line.contains("GET /sign-in") { 2 } else { 1 },
-            "{line}"
-        );
+        assert_eq!(log.matches(line).count(), 1, "{line}");
     }
     assert!(log.contains("ms human\n") && log.contains("ms anonymous\n"));
     assert!(log.contains(" start version=") && log.trim_end().ends_with(" stop"));

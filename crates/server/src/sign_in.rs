@@ -1,18 +1,17 @@
 //! Who is asking. The person's key makes links and codes, each signs one browser in, and the browser
 //! keeps a cookie.
 
-use crate::answer::{ApiError, Asked, Body};
+use crate::answer::{ApiError, Body};
 use crate::{App, hosts, now, random, secret};
 use axum::Json;
 use axum::extract::{FromRequestParts, State};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, Method, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use hopper_domain::sign_in::SignInCode;
 use hopper_domain::{Caller, TokenId};
-use hopper_protocol::{CodeResponse, LinkResponse, Me, Person, SignIn};
-use hopper_store::{BROWSER_LIFE, Credential, NewToken, StoreError, TokenKind};
-use serde::Deserialize;
+use hopper_protocol::{CodeResponse, LinkResponse, Me, Person, SignIn, SignInByLink};
+use hopper_store::{BROWSER_LIFE, Credential, NewToken, TokenKind};
 use std::sync::{Arc, OnceLock};
 
 const COOKIE: &str = "hopper_session";
@@ -122,7 +121,8 @@ pub(crate) async fn make_link(
     _: ByKey,
 ) -> Result<Json<LinkResponse>, ApiError> {
     let secret = secret();
-    let path = format!("/sign-in?t={secret}");
+    // Behind a `#`, which a browser sends to nobody, so no proxy has it in its log.
+    let path = format!("/sign-in#t={secret}");
     app.store(move |store| {
         let link = NewToken {
             id: TokenId::mint(random()),
@@ -174,51 +174,35 @@ pub(crate) async fn use_code(
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
-#[derive(Deserialize)]
-pub(crate) struct Link {
-    #[serde(default)]
-    t: String,
-}
-
-/// Uses a link up. Only GET reaches this: a program that looks at a link with HEAD must not use it up.
-pub(crate) async fn follow_link(
+/// Signs the browser in that Hopper's page runs in, once a link opened it. Opening the link alone uses nothing up, so a
+/// program that only looks at it does no harm. Nobody guesses a link, so it does not matter which page sends it.
+pub(crate) async fn use_link(
     State(app): State<App>,
     headers: HeaderMap,
-    Asked(link): Asked<Link>,
+    Body(link): Body<SignInByLink>,
 ) -> Result<Response, ApiError> {
     let browser = secret();
     let value = browser.clone();
-    let used = app
-        .store(move |store| {
-            let browser = NewToken {
-                id: TokenId::mint(random()),
-                secret: &browser,
-            };
-            match store.use_link(&link.t, &browser, now()) {
-                Err(StoreError::Refused(_)) => Ok(false),
-                other => other.map(|()| true),
-            }
-        })
-        .await?;
-    if !used {
-        let to = [(header::LOCATION, "/?sign-in=failed")];
-        return Ok((StatusCode::SEE_OTHER, to).into_response());
-    }
-    let is = [
-        (header::LOCATION, "/".to_owned()),
-        (
-            header::SET_COOKIE,
-            set_cookie(&headers, &value, BROWSER_LIFE / 1000),
-        ),
-    ];
-    Ok((StatusCode::SEE_OTHER, is).into_response())
+    app.store(move |store| {
+        let browser = NewToken {
+            id: TokenId::mint(random()),
+            secret: &browser,
+        };
+        store.use_link(&link.token, &browser, now())
+    })
+    .await?;
+    let cookie = set_cookie(&headers, &value, BROWSER_LIFE / 1000);
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
 fn set_cookie(headers: &HeaderMap, value: &str, seconds: i64) -> String {
-    // A proxy that speaks HTTPS to the browser says so. Then the cookie never travels without it.
-    let https = headers
-        .get("x-forwarded-proto")
-        .is_some_and(|v| v.as_bytes() == b"https");
+    // The page's own address says how the browser came, also when a proxy that speaks HTTPS to it says nothing. Then
+    // the cookie never travels without it.
+    let says = |name: &str, start: &[u8]| {
+        let value = headers.get(name).map(HeaderValue::as_bytes);
+        value.is_some_and(|value| value.starts_with(start))
+    };
+    let https = says("origin", b"https://") || says("x-forwarded-proto", b"https");
     let secure = if https { "; Secure" } else { "" };
     format!("{COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={seconds}{secure}")
 }
