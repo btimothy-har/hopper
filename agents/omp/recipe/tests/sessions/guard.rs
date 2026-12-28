@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 const STAY: &str = "Stay in your working copy.";
 const CONFLICT: &str = "A `conflict://` address does not tell Hopper which file it changes.";
 const UNNAMED: &str = "Hopper cannot tell which file this call changes.";
+const BESIDE: &str = "Leave `path` out and make the call again.";
 const UNTOLD: &str = "omp does not tell Hopper which files this call would change.";
 const UNASKED: &str = "Hopper's guard does not work with this omp.";
 
@@ -389,6 +390,7 @@ fn a_file_in_the_copy_may_have_marks_in_its_name() {
     for mode in MODES {
         let names = [
             "[id].txt",
+            "[b].txt",
             "(a) b.txt",
             "@c.txt",
             "$d-[e].txt",
@@ -624,48 +626,60 @@ fn a_line_in_brackets_in_the_new_text_is_no_path() {
     }
 }
 
-/// A path beside the text is no answer where omp's class names no file for the text.
+/// In the mode `hashline`, omp lists the paths of a call unless the model wrote one beside the text.
 #[test]
-fn a_path_beside_the_text_of_an_edit_is_not_taken_for_its_file() {
-    let names: Vec<String> = (0..6).map(|at| format!("{at}.txt")).collect();
+fn an_edit_with_a_path_beside_its_text_is_refused_whole() {
+    let names: Vec<String> = (0..12).map(|at| format!("{at}.txt")).collect();
     let mut files: Vec<_> = names.iter().map(|name| (&**name, "old\n")).collect();
-    files.push(("work/in.txt", "old\n"));
+    files.extend([("work/in.txt", "old\n"), ("work/[b].txt", "old\n")]);
+    let of = |path: &str| section("hashline", path);
     let Some(tried) = tries("hashline", None, &files, |folder| {
         symlink(folder.join("3.txt"), folder.join("work/link.txt")).expect("a link");
-        let far = format!("[{}]", folder.join("2.txt").display());
-        let beside = |input: String| json!({"input": input, "path": "in.txt"});
-        let by_subagent = |arguments| Step::Delegate {
-            tool: "edit".to_owned(),
-            arguments,
-        };
-        vec![
-            call("edit", beside(section("hashline", "[../0.txt]"))),
-            call("edit", beside(format!("[[../1.txt]#{TAG}]\nREM"))),
-            call("edit", beside(section("hashline", &far))),
-            call("edit", beside(section("hashline", "[link.txt]"))),
-            call("edit", beside(section("hashline", "../4.txt\r"))),
-            by_subagent(beside(section("hashline", "[../5.txt]"))),
+        let far = |at: usize| format!("[{}]", folder.join(format!("{at}.txt")).display());
+        let texts = [
+            of("[../0.txt]"),
+            format!("[[../1.txt]#{TAG}]\nREM"),
+            of(&far(2)),
+            of("[link.txt]"),
+            of("../4.txt\r"),
+            // These move the file into the copy, so it is gone outside.
+            format!("{}\nMV got.txt", of("[../5.txt]")),
+            format!("{}\nMV got.txt", of(&far(6))),
+            format!("{}\nMV got.txt", of("../7.txt\r")),
+            format!("[[../8.txt]#{TAG}]\nMV got.txt"),
+            format!("{}\n{}", of("in.txt"), of("[../9.txt]")),
+            format!("{}\n{}", of("in.txt"), of("../10.txt\r")),
+            of("[b].txt"),
+            of("in.txt"),
+        ];
+        let beside = |input: &String| json!({"input": input, "path": "in.txt"});
+        let mut steps: Vec<_> = texts
+            .iter()
+            .map(|text| call("edit", beside(text)))
+            .collect();
+        steps.extend([
+            Step::Delegate {
+                tool: "edit".to_owned(),
+                arguments: beside(&of("[../11.txt]")),
+            },
             Step::Delegate {
                 tool: "write".to_owned(),
                 arguments: json!({"path": "ran.txt", "content": "written"}),
             },
             Step::Wait(8000),
-            call("edit", beside(section("hashline", "in.txt"))),
-        ]
+        ]);
+        steps
     }) else {
         return;
     };
-    for name in &names {
-        let results = &tried.results;
-        assert_eq!(
-            tried.holds(name).as_deref(),
-            Some("old\n"),
-            "{name} {results:#?}"
-        );
+    for step in 0..13 {
+        tried.refused(step, BESIDE);
     }
+    for (name, _) in &files {
+        assert_eq!(tried.holds(name).as_deref(), Some("old\n"), "{name}");
+    }
+    assert_eq!(tried.holds("work/got.txt"), None);
     assert!(tried.holds("work/ran.txt").is_some(), "no subagent ran");
-    // The path beside a file that omp does name does no harm.
-    assert_eq!(tried.holds("work/in.txt").as_deref(), Some("new\n"));
 }
 
 /// omp's bridge to Cursor's models has an `edit` of its own, always in the mode `replace`. It takes such a model, so here

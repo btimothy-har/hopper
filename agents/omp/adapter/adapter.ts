@@ -335,6 +335,10 @@ const CONFLICT =
   "working copy, use `edit` on its path and replace the whole block, from `<<<<<<<` to `>>>>>>>`, with the text that " +
   "should stay.";
 
+const BESIDE =
+  "Nothing was changed. In this edit mode the text names the file, and this call names one beside it in `path`. Leave " +
+  "`path` out and make the call again.";
+
 const UNTOLD =
   "Nothing was changed. omp does not tell Hopper which files this call would change. Make the change with `edit` or " +
   "`write`, and name each file by its path in your working copy.";
@@ -366,14 +370,14 @@ function texts(answer: unknown): string[] {
 /**
  * Which files a call would change, by omp's own reading of it, so that no rule of omp's about paths is repeated here, and
  * how the call writes them. omp's settings and the session's model decide how an edit is written. Throws when omp cannot
- * be asked.
+ * be asked, and answers with the words of a refusal when the call does not say it clearly.
  */
 function changedBy(
   omp: Omp,
   tool: "write" | "edit",
   input: Record<string, unknown>,
   ctx: Context,
-): { files: string[]; readings: string[]; written: string[] } {
+): { files: string[]; readings: string[]; written: string[] } | string {
   const session = askedFor(omp, ctx);
   const writer = new omp.pi.WriteTool(session);
   /** With the other ways to read the same paths. omp does not name every path as it then opens it. */
@@ -391,16 +395,19 @@ function changedBy(
   const named = texts(own.touchedFiles(input));
   const isText = typeof input.input === "string";
   // In this mode omp also lists the paths of a call by itself, and reads some otherwise than its class does. It makes no
-  // such list when the model wrote a `path` beside the text, which says nothing about the file. In the other modes the
-  // list has every line of the new text that stands in brackets.
-  const isListed = own.mode === "hashline" && Array.isArray(input.paths);
-  if (isText && named.length === 0 && !isListed) return { files: [], readings: [], written: [] };
+  // such list when the model wrote a `path` beside the text. In the other modes the list has every line of the new text
+  // that stands in brackets.
+  const isHashline = own.mode === "hashline";
+  if (isHashline && isText && input.path !== undefined && !Array.isArray(input.paths))
+    return BESIDE;
+  const listed = isHashline ? [input.path ?? [], input.paths ?? []].flat() : [];
+  // In a text, the list aside, only omp's class says which file it is about.
+  if (isText && named.length === 0 && listed.length === 0) return UNNAMED;
   // With a model of Cursor's, omp runs edits in the mode `replace` whatever the settings say. A call is not marked as
   // one, but it is never text alone. In a text, that mode would take a line of the new text in brackets for the file.
   const isTextAlone =
     isText && Object.keys(input).every((key) => ["input", "path", "paths"].includes(key));
   const other = isTextAlone ? undefined : new omp.pi.EditTool(session, "replace");
-  const listed = own.mode === "hashline" ? [input.path ?? [], input.paths ?? []].flat() : [];
   return read(
     [...named, ...texts(other?.touchedFiles(input))],
     [
@@ -502,7 +509,9 @@ function refusal(
   let readings: string[];
   let written: string[];
   try {
-    ({ files, readings, written } = changedBy(omp, tool, input, ctx));
+    const changed = changedBy(omp, tool, input, ctx);
+    if (typeof changed === "string") return changed;
+    ({ files, readings, written } = changed);
   } catch {
     return UNASKED;
   }

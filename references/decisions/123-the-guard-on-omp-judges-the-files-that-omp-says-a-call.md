@@ -33,8 +33,10 @@ agent that means to get out needs no trick spelling.
 - **In the mode `hashline`, omp's own list of the paths in a call is judged too.** For a call with several files its class
   names `'../a.txt'` with the quotes on, and the edit takes them off. In the other modes that list also has every line
   of the new text that stands in brackets, so it is not used there. For `[id]/page.tsx` the class names no file and only
-  this list does. omp makes none when the model wrote a `path` beside the text. That `path` says nothing about the file,
-  so such a call is refused when the class names none.
+  this list does.
+- **In `hashline`, a call with a `path` beside its text is refused whole.** The text names the file there, and omp makes no
+  list of its own when the model wrote a `path`, so nothing says for certain which file changes. The words tell the agent
+  to leave `path` out. **The price:** nothing, once it is left out. A file in the copy is then edited as before.
 - **An answer from omp with an address still in it names no file.** For `file://..%2fa.txt` omp names
   `<copy>/file:/..%2fa.txt`, and then edits the file that the address says. The adapter does not decode it, which would
   be omp's rules over again. **The price:** a file in a folder of the copy that is called like a scheme with its colon,
@@ -86,17 +88,16 @@ Known limits:
 
 - The shell gets around the guard, as decision 47 says. So does code in `eval`, with its own `write()` too. A tool of
   omp's that is called from there is held as any other.
-- **In the mode `hashline`, two forms with arguments that omp does not ask for still change a file outside.** One is an
-  edit of several files with a `path` beside the text, where a file after the first is written `[[../a.txt]#ABCD]` or has
-  a carriage return after its path. The other is `[[../a.txt]#ABCD]` alone, with both a `path` and a list `paths` beside
-  it that name a file in the copy. omp's class does not name the file in them. Each takes a mode that is not the
-  default, an argument that nobody asked for and a spelling that nobody writes for a path.
+- **In the mode `hashline`, one form still changes a file outside:** a text about `[[../a.txt]#ABCD]`, with both a `path`
+  and a list `paths` beside it that the model made up and that name a file in the copy. That looks like omp's own list.
+  It takes a mode that is not the default, two arguments that omp does not ask for and a spelling that nobody writes for
+  a path. What else is found in `hashline` with arguments of the model's own beside the text belongs here too.
 - In `hashline`, a row of new text without its `+` that begins with `¶` and a path outside, such as `¶/etc/hosts`, is
   refused although the file is in the copy. With the `+`, as omp asks, it works.
 - That omp opens no file by yet another reading of a path is not proven. With omp 19.8.11, about 90 spellings of a path
   outside were tried alone in all five edit modes, in `magic` and with `write`, and about 105 as the second file of a
   call in `sloppy`, `hashline` and `apply_patch`. Whoever checked the change tried about 10,800 calls with one file,
-  and later more than 200,000 in six modes. All that got out in the last ones were of the family in `hashline` above.
+  and later more than 200,000 in six modes. All that got out in the last ones were in `hashline`, with a `path` beside the text.
   A spelling found later that nobody writes by accident is added here as a limit. One with a plain, quoted or bracketed
   path, or in the default mode, is a fault to repair.
 - A second name of a file outside (a hard link) looks like a file of the copy.
