@@ -3,7 +3,7 @@
 use crate::support;
 use crate::support::model::{BROKEN, Model, THE_LAST, is_judge, words};
 use hopper_claude_code::Recipe;
-use hopper_engine::wire::{Ending, Mark, Reference};
+use hopper_engine::wire::{self, Ending, Mark, Reference};
 use hopper_engine::{Engine, EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{self, Rig, Run};
 use hopper_fake_engine::real::{git, play, returned};
@@ -1522,6 +1522,57 @@ fn an_operator_works_before_the_server_has_answered_and_gets_its_rules_late() {
     let each = requests.iter().filter(|request| !is_judge(request));
     let each = each.map(|request| request["messages"].to_string().matches(RULES).count());
     assert_eq!(each.max(), Some(1));
+}
+
+/// Starts Claude Code while the server is away, for longer than it waits, and types this. The server is back this long
+/// after the model was asked, with a post. Whether the first request that has the post has Hopper's tools.
+fn reads_a_late_post_with_our_tools(typed: &Script, after: Duration) -> Option<bool> {
+    let (mut rig, model) = support::set_up(&json!({}))?;
+    rig.patience = Duration::from_secs(90);
+    let server = StandIn::start();
+    server.set_down(true);
+    let mut run = rig.run(server, None);
+    assert!(run.server.until_missed(wire::SESSION, run.rig.patience));
+    run.terminal.press(&typed.words());
+    // Claude Code drops an Enter until it has stopped waiting for the server.
+    let end = Instant::now() + run.rig.patience;
+    while model.requests().is_empty() {
+        assert!(Instant::now() < end, "Claude Code waits for ever");
+        std::thread::sleep(Duration::from_secs(1));
+        run.terminal.press("\r");
+    }
+    std::thread::sleep(after);
+    run.server.set_down(false);
+    let post = run.server.post(&Script::say("Read it.").words());
+    assert_eq!(run.end_of(&post).answer.as_deref(), Some("Read it."));
+    let requests = model.requests();
+    let reads = |request: &&Value| request["messages"].to_string().contains("Read it.");
+    let first = requests.iter().find(reads).expect("a request with it");
+    Some(has_our_tools(first))
+}
+
+/// A tool that Claude Code adds during a turn is listed as one still to be loaded, and a message loads it.
+fn has_our_tools(request: &Value) -> bool {
+    let name = "mcp__hopper__read_ticket";
+    let messages = request["messages"].as_array().into_iter().flatten();
+    let mut blocks = messages.flat_map(|one| one["content"].as_array().into_iter().flatten());
+    let is_added =
+        |block: &Value| block["type"] == "tool_addition" && block["tool"]["name"] == name;
+    tools(request).contains(name) || blocks.any(is_added)
+}
+
+#[test]
+fn a_post_that_starts_a_turn_after_a_late_answer_is_read_with_the_tools() {
+    let typed = Script::say("Typed.");
+    let has = reads_a_late_post_with_our_tools(&typed, Duration::from_secs(3));
+    assert_ne!(has, Some(false));
+}
+
+#[test]
+fn a_post_that_joins_the_turn_of_a_late_answer_is_read_with_the_tools() {
+    let typed = Script::then_say([Step::Wait(8000)], "Typed.");
+    let has = reads_a_late_post_with_our_tools(&typed, Duration::from_secs(1));
+    assert_ne!(has, Some(false));
 }
 
 #[test]
