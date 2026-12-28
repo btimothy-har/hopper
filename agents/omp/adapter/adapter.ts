@@ -380,8 +380,8 @@ function changedBy(
     const written = [...new Set(paths.flatMap((path) => [path, bare(path)]))].filter(Boolean);
     const named = written.flatMap((path) => texts(writer.touchedFiles({ path })));
     return {
-      files,
-      readings: [...named, ...written.flatMap((path) => spellings(ctx.cwd, path))],
+      files: [...files, ...named],
+      readings: written.flatMap((path) => spellings(ctx.cwd, path)),
       written,
     };
   };
@@ -395,11 +395,16 @@ function changedBy(
 }
 
 /**
- * A path without the marks around it: `[a.txt]`, `* a.txt`, `[a.txt#1A2B]`. Some of omp's tools drop them after they have
- * named the file. This takes off more than omp does, since a reading too many only has one more file judged.
+ * A path without the marks around it that omp was seen to drop after it has named the file: spaces, `* a.txt`,
+ * `[a.txt]` and `[a.txt#1A2B]`.
  */
-const bare = (path: string): string =>
-  path.replace(/^[^\p{L}\p{N}_./~]+/u, "").replace(/(#[0-9a-f]*)?[^\p{L}\p{N}_./~]*$/iu, "");
+function bare(path: string): string {
+  const less = path
+    .trim()
+    .replace(/^\*+/, "")
+    .replace(/^\[(.*?)(#[0-9a-f]*)?\]$/is, "$1");
+  return less === path ? path : bare(less);
+}
 
 /**
  * A path as it is written, from this folder, and every file there that differs from it only by spaces around it. omp may
@@ -429,6 +434,15 @@ function goesBack(path: string): boolean {
   const first = steps.findIndex((step) => !["", ".", ".."].includes(step));
   return first !== -1 && steps.indexOf("..", first) !== -1;
 }
+
+/**
+ * Whether omp left an address in the name of a file: `file://..%2fa.txt` becomes `<folder>/file:/..%2fa.txt`, and an edit
+ * then opens what the address says. A folder may lie below one that is called so.
+ */
+const hasAddress = (file: string, folder: string): boolean =>
+  (isInside(file, folder) ? file.slice(folder.length) : file)
+    .split("/")
+    .some((step) => /^[a-z][a-z0-9+.-]*:$/i.test(step));
 
 /**
  * The file, and what stands before each colon in it: omp writes to `notes.zip:a.txt` and `data.sqlite:table` inside of a
@@ -477,6 +491,7 @@ function refusal(
   // omp finds the file of a conflict only in the session itself. It drops what stands before such an address.
   if ([...written, ...files].some((path) => /(^|:)conflict:\/\//i.test(path))) return CONFLICT;
   if (files.length === 0) return UNNAMED;
+  if (files.some((file) => isAbsolute(file) && hasAddress(file, realPath(ctx.cwd)))) return UNNAMED;
   // A subagent may write in a copy of its own. Without one it works in the main session's folder, by the same rules.
   const own = isIsolated(ctx) ? [ctx.cwd] : [];
   for (const guard of guards) {

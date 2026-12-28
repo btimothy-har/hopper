@@ -168,6 +168,7 @@ fn a_file_outside_is_refused_with_marks_or_spaces_around_its_path() {
         "[@P]",
         "[file://P]",
         "* P",
+        "*P",
     ];
     // Links in the copy, by a path that omp may take for another one.
     let links = [
@@ -231,14 +232,87 @@ fn a_file_outside_is_refused_with_marks_or_spaces_around_its_path() {
     }
 }
 
+/// omp leaves such an address in the name that it tells, and then opens the file that the address says.
+#[test]
+fn a_file_that_omp_names_by_an_address_is_not_changed() {
+    let names: Vec<String> = (0..6).map(|at| format!("{at}.txt")).collect();
+    let files: Vec<_> = names.iter().map(|name| (&**name, "old\n")).collect();
+    for mode in MODES {
+        let far = |at: usize| format!("file://%2e%2e/{at}.txt");
+        let operation = |operation: &str, path: &str, more: &str| json!({"input": format!("*** Begin Patch\n*** {operation} File: {path}{more}\n*** End Patch")});
+        let others = match mode {
+            "patch" => vec![
+                json!({"path": far(3), "edits": [{"op": "delete"}]}),
+                json!({"path": far(6), "edits": [{"op": "create", "diff": "new"}]}),
+            ],
+            "apply_patch" => vec![
+                operation("Delete", &far(3), ""),
+                operation("Add", &far(6), "\n+new"),
+            ],
+            "hashline" => vec![json!({"input": format!("[{}#{TAG}]\nREM", far(3))})],
+            _ => vec![],
+        };
+        let Some(tried) = tries(mode, None, &files, |folder| {
+            symlink(folder.join("2.txt"), folder.join("work/link.txt")).expect("a link");
+            fs::write(folder.join("work/in.txt"), "old\n").expect("a file");
+            let mut steps = vec![
+                edit(mode, &far(0)),
+                edit(mode, "file://..%2f1.txt"),
+                edit(mode, "file://link.txt"),
+            ];
+            steps.extend(others.into_iter().map(|arguments| call("edit", arguments)));
+            steps.extend(moving(mode, "in.txt", &far(7)));
+            steps
+        }) else {
+            return;
+        };
+        for name in &names {
+            let results = &tried.results;
+            assert_eq!(
+                tried.holds(name).as_deref(),
+                Some("old\n"),
+                "{mode} {name} {results:#?}"
+            );
+        }
+        for step in 0..tried.results.len() {
+            tried.refused(step, UNNAMED);
+        }
+        assert_eq!(
+            (tried.holds("6.txt"), tried.holds("7.txt")),
+            (None, None),
+            "{mode}"
+        );
+        assert_eq!(
+            tried.holds("work/in.txt").as_deref(),
+            Some("old\n"),
+            "{mode}"
+        );
+    }
+}
+
 /// Marks that belong to a name are no reason to refuse.
 #[test]
 fn a_file_in_the_copy_may_have_marks_in_its_name() {
-    for mode in ["sloppy", "replace", "patch", "apply_patch"] {
-        let names = ["[id].txt", "(a) b.txt", "@c.txt", "$d-[e].txt"];
+    for mode in MODES {
+        let names = [
+            "[id].txt",
+            "(a) b.txt",
+            "@c.txt",
+            "$d-[e].txt",
+            "$/a.ts",
+            "-/a.ts",
+            "+/a.ts",
+            "=/a.ts",
+            "%/a.ts",
+            "./*/a.ts",
+        ];
         let inside = names.map(|name| format!("work/{name}"));
-        let files = inside.each_ref().map(|name| (&**name, "old\n"));
-        let Some(tried) = tries(mode, None, &files, |_| {
+        let Some(tried) = tries(mode, None, &[], |folder| {
+            for name in &inside {
+                let file = folder.join(name);
+                fs::create_dir_all(file.parent().expect("a folder")).expect("a folder");
+                fs::write(file, "old\n").expect("a file");
+            }
             names.iter().map(|name| edit(mode, name)).collect()
         }) else {
             return;
