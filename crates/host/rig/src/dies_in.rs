@@ -93,8 +93,9 @@ pub fn dies_while_a_copy_is_put_away(rig: &Rig) {
     let closed = job.reaches(&["closed"]);
     job.stays(&folder);
     let note = closed["note"].as_str().expect("a note");
-    println!("{note}");
-    assert!(note.starts_with("Its working copy "), "{note}");
+    assert!(!folder.exists(), "{note}");
+    let patch = std::fs::read_to_string(folder.with_extension("patch"));
+    assert!(patch.expect("the patch").contains("+half"), "{note}");
 }
 
 impl Agent<'_> {

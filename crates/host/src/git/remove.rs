@@ -381,6 +381,7 @@ pub(super) fn try_remove(
             new_branch = Some(branch.clone());
         }
     }
+    inside.wait_for_index();
     if let Err(why) = step(&["add", "--sparse", "-A"]).and_then(|()| work_inside(ctx, &copy.path)) {
         return stays(why);
     }
