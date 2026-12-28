@@ -8,9 +8,9 @@ do. What is marked "seen once" was observed and has no line of code that makes i
 The tests need Chrome or another browser of its family.
 
 The check on a pull request and on main has Herdr's core on Linux and on macOS. The jobs that run Rust's tests require
-it, and a login service. They have no omp and no Claude Code, so the tests that need one skip themselves there.
-[What CI runs](#what-ci-runs) says when CI runs those with the real programs. Run them by hand too. So do the tests on your own machine that need something it lacks. These settings
-turn a skip into a failure, or run what is skipped without them:
+it, and a login service. They have no omp and no Claude Code, so the tests that need one skip themselves there. [What CI
+runs](#what-ci-runs) says when CI runs those with the real programs. Run them by hand too. So do the tests on your own
+machine that need something it lacks. These settings turn a skip into a failure, or run what is skipped without them:
 
 | Needs | Run |
 | --- | --- |
@@ -32,11 +32,8 @@ turn a skip into a failure, or run what is skipped without them:
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
 | `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
 
-`.github/workflows/engines.yml` runs the engines' tests on a pull request that changes what they test, in a job for each
-engine, `engine tests (<folder in agents>)`. It never blocks: `check` does not wait for it, so look at it before you
-merge. Its paths are `agents/**` but for the pins, `crates/engine/**`, `crates/host/rig/**`, `crates/host/use-core.sh`,
-the `Makefile` and itself (decision 124). The tests also run the built server, so a change elsewhere can break them
-without this run: run the workflow `ci.yml` by hand for such a change.
+`.github/workflows/engines.yml` runs the engines' tests on a pull request that changes the engines' code. It never
+blocks, so look at it before you merge. The tests also run the built server: after a change there, run `ci.yml` by hand.
 
 `macos` is not part of `check`, so it shows red and does not block. Making it a required check is the owner's step, once
 it has stayed green for a while. To see how a branch does on a platform that you do
