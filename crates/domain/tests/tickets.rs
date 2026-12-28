@@ -27,7 +27,8 @@ fn the_second_claim_of_a_ready_ticket_loses() {
     assert_eq!(refusal.kind, Conflict);
     assert_eq!(
         refusal.message,
-        "ticket #1 is held by a Job: read_ticket says which"
+        "ticket #1 is held by a Job: read_ticket says which. Ask it to release it, in a post on the \
+         ticket"
     );
     assert_eq!(board.kinds(ticket).last(), Some(&UpdateKind::Claim));
 }
@@ -51,23 +52,37 @@ fn nobody_else_moves_a_held_ticket() {
     let mut board = Board::new();
     let ticket = board.held_by_job_one("held");
     let other_floor = foreman(2);
-    for (caller, action, kind) in [
-        (&foreman(1), RELEASE, Conflict),
-        (&operator(2), Action::Claim, Conflict),
-        (&operator(2), Action::Block, Conflict),
-        (&operator(2), Action::Finish, Conflict),
-        (&human(), RELEASE, Conflict),
-        (&other_floor, CLOSE, Forbidden),
-        (&operator(1), CLOSE, Forbidden),
-        (&foreman(1), PROMOTE, Conflict),
-        (&foreman(1), Action::Rerank { rank: 1 }, Conflict),
-        (&foreman(1), RETURN, Conflict),
+    let to_person = "ticket #1 is held by a Job: ask it to release it, assign the ticket to another Job, or close that \
+                     Job, which releases all that it holds";
+    let to_foreman = "ticket #1 is held by a Job: read_ticket says which. Ask it to release it, assign the ticket to \
+                      another Job, or close that Job, which releases all that it holds";
+    let to_operator = "ticket #1 is held by a Job: read_ticket says which. Ask it to release it, in a post on the \
+                       ticket";
+    let to_other_floor = "ticket #1 is held by another Foreman or one of its Jobs: ask for it in a post on the ticket";
+    let new_only = "ticket #1 is claimed: only a new ticket can be promoted";
+    let ready_only = "ticket #1 is claimed: only a ready ticket is in the queue";
+    let done_only = "ticket #1 is claimed: only a done ticket can be returned";
+    let no_close = "only a Foreman or the person may close a ticket";
+    for (caller, action, kind, words) in [
+        (&foreman(1), RELEASE, Conflict, to_foreman),
+        (&operator(2), Action::Claim, Conflict, to_operator),
+        (&operator(2), Action::Block, Conflict, to_operator),
+        (&operator(2), Action::Finish, Conflict, to_operator),
+        (&human(), RELEASE, Conflict, to_person),
+        (&other_floor, CLOSE, Forbidden, to_other_floor),
+        (&operator(1), CLOSE, Forbidden, no_close),
+        (&foreman(1), PROMOTE, Conflict, new_only),
+        (
+            &foreman(1),
+            Action::Rerank { rank: 1 },
+            Conflict,
+            ready_only,
+        ),
+        (&foreman(1), RETURN, Conflict, done_only),
     ] {
-        assert_eq!(
-            board.refused(caller, ticket, action, "why").kind,
-            kind,
-            "{action:?} by {caller:?}"
-        );
+        let refusal = board.refused(caller, ticket, action, "why");
+        assert_eq!(refusal.kind, kind, "{action:?} by {caller:?}");
+        assert_eq!(refusal.message, words, "{action:?} by {caller:?}");
     }
 }
 
@@ -79,12 +94,32 @@ fn a_refusal_names_a_foreman_that_holds_a_ticket_and_no_id() {
         .act(&foreman(1), ticket, Action::Claim, "")
         .expect("claim");
     let own = board.refused(&operator(1), ticket, Action::Claim, "");
-    assert_eq!(own.message, "ticket #1 is held by the Foreman");
-    let other = board.refused(&foreman(2), ticket, CLOSE, "why");
     assert_eq!(
-        other.message,
-        "ticket #1 is held by another Foreman or one of its Jobs"
+        own.message,
+        "ticket #1 is held by the Foreman: ask the Foreman to release it, in a post on the ticket"
     );
+    let persons = board.refused(&human(), ticket, RELEASE, "why");
+    assert_eq!(
+        persons.message,
+        "ticket #1 is held by the Foreman: ask the Foreman to release it, or assign the ticket to a Job"
+    );
+}
+
+#[test]
+fn an_agent_is_told_to_ask_the_person_for_what_they_hold() {
+    let mut board = Board::new();
+    let ticket = board.ready("the person's");
+    board
+        .act(&human(), ticket, Action::Claim, "")
+        .expect("claim");
+    for (caller, action) in [(&foreman(1), CLOSE), (&operator(1), Action::Claim)] {
+        let refusal = board.refused(caller, ticket, action, "why");
+        assert_eq!(
+            refusal.message,
+            "ticket #1 is held by the person: ask them to release it, in a post on the ticket",
+            "{action:?} by {caller:?}"
+        );
+    }
 }
 
 #[test]
