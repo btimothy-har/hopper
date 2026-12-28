@@ -114,7 +114,7 @@ How we write code:
    explain by itself, and that somebody would undo or propose again without knowing the reason. Its file says what was
    chosen, what else was weighed, why, and what it costs. Not a decision: a rule for working here, which is in this
    file; how something works, which the code says first and `references/` in its core elements; the record of a trial,
-   which is with what it supports; and what is not settled, which is a ticket.
+   which is with what it supports; and what is not settled.
 2. **A bug fix starts with a test that fails.**
 3. **Run the narrowest test for what you changed:** `cargo test -p hopper-store <name>`, or
    `pnpm exec vitest run <file>` in `web`. The pull request's build runs everything, and `make check`, which
