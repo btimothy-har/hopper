@@ -28,10 +28,6 @@ starts after a reboot. Where you may not do that yourself, it ends with the comm
 `hopper uninstall` leaves lingering on, since other services of yours may need it: `loginctl disable-linger` turns it
 off.
 
-On a machine without a screen, put something in front that passes an HTTPS address on to Hopper's local one, such as
-`tailscale serve`. Then run `hopper link ADDRESS` with that address: Hopper answers to it from then on, and the link it
-prints signs the other device in. Or open the address there and type the code that `hopper code` prints.
-
 Hopper starts with omp. To use Claude Code, choose it under Settings in the web app. It asks once whether you trust a
 repository, and its agents wait at their terminals until you answer. To answer beforehand, open the repository in Claude
 Code yourself.
@@ -59,6 +55,7 @@ hopper open    # or work with it in the terminal
 
 ## Documentation
 
+- [Reaching Hopper from another device](docs/other-devices.md): a phone, another computer, a machine without a screen
 - [Architecture](references/architecture.md): the design
 - [Decisions](references/decisions/README.md): why it works the way it does
 - [Working on Hopper](AGENTS.md): layout, boundaries and how the code is written
