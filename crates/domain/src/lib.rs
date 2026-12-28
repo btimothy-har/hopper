@@ -4,6 +4,7 @@
 //! the facts and writes the result. That is what lets the same rule serve SQLite today and a remote store later, and
 //! what lets every rule be tested without a server.
 
+pub mod asked;
 pub mod attachments;
 pub mod blueprints;
 pub mod channel_summaries;

@@ -25,6 +25,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0015_stopped_by_person.sql"),
     include_str!("../migrations/0016_stop_asked.sql"),
     include_str!("../migrations/0017_owed_answers.sql"),
+    include_str!("../migrations/0018_asked.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -254,6 +255,70 @@ mod tests {
         ] {
             assert!(db.execute(wrong, []).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_stop_that_an_older_server_left_is_under_way_still() {
+        for shipped in [15, 16] {
+            let mut db = Connection::open_in_memory().expect("open");
+            db.pragma_update(None, "foreign_keys", true).expect("set");
+            migrate_with(&mut db, &MIGRATIONS[..shipped]).expect("the older store");
+            db.execute_batch(
+                "INSERT INTO worksites (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+                 INSERT INTO floors (id, worksite, created_at) VALUES ('fl_1', '/work/repo', 1);
+                 INSERT INTO agents (id, kind, floor_id, created_at) VALUES ('ag_1', 'foreman', 'fl_1', 1);
+                 INSERT INTO sessions (id, agent_id, engine, started_at, ended_at)
+                 VALUES ('ss_1', 'ag_1', 'one', 1, 2), ('ss_2', 'ag_1', 'one', 3, NULL);",
+            )
+            .expect("what it had");
+            if shipped == 16 {
+                db.execute("UPDATE sessions SET stopping = 'runs ' || id", [])
+                    .expect("a Stop");
+            }
+            migrate(&mut db).expect("upgrade");
+            let asked = "SELECT group_concat(concat_ws(' ', agent_id, wish, runs)) FROM asked";
+            let asked: Option<String> = db.query_row(asked, [], |r| r.get(0)).expect("asked");
+            let expected = (shipped == 16).then_some("ag_1 stop runs ss_2");
+            assert_eq!(asked.as_deref(), expected);
+            let kept: i64 = db
+                .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))
+                .expect("a count");
+            assert_eq!(kept, 2);
+        }
+    }
+
+    #[test]
+    fn what_is_asked_of_an_agent_cannot_be_written_down_wrongly() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", true).expect("set");
+        migrate(&mut db).expect("a store");
+        db.execute_batch(
+            "INSERT INTO worksites (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+             INSERT INTO floors (id, worksite, created_at) VALUES ('fl_1', '/work/repo', 1);
+             INSERT INTO jobs (id, floor_id, name, level, created_at, closed_at)
+             VALUES ('jb_1', 'fl_1', 'open', 'default', 1, NULL), ('jb_2', 'fl_1', 'closed', 'default', 1, 2);
+             INSERT INTO agents (id, kind, floor_id, job_id, created_at)
+             VALUES ('ag_1', 'operator', 'fl_1', 'jb_1', 1), ('ag_2', 'operator', 'fl_1', 'jb_2', 1);
+             INSERT INTO asked (agent_id, wish) VALUES ('ag_1', 'close');",
+        )
+        .expect("what it has");
+        for wrong in [
+            // Two at once, of a closed agent, of nobody, what nobody can ask for, and a Stop of nothing.
+            "INSERT INTO asked (agent_id, wish) VALUES ('ag_1', 'restart')",
+            "INSERT INTO asked (agent_id, wish) VALUES ('ag_2', 'close')",
+            "INSERT INTO asked (agent_id, wish) VALUES ('ag_3', 'close')",
+            "UPDATE asked SET wish = 'pause'",
+            "UPDATE asked SET wish = 'stop'",
+            // Closed while something is asked.
+            "UPDATE jobs SET closed_at = 3 WHERE id = 'jb_1'",
+            "UPDATE floors SET ended_at = 3",
+        ] {
+            assert!(db.execute(wrong, []).is_err(), "{wrong}");
+        }
+        db.execute_batch(
+            "DELETE FROM asked; UPDATE jobs SET closed_at = 3; UPDATE floors SET ended_at = 3;",
+        )
+        .expect("closed once nothing is asked");
     }
 
     #[test]

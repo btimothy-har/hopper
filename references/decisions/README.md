@@ -183,6 +183,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 70. [The server keeps a Foreman's checkout current between turns](070-the-server-keeps-a-foremans-checkout-current-between-turns.md)
 - 73. [What agents leave in a repository goes 30 days after somebody last used it](073-what-agents-leave-in-a-repository-goes-30-days-after.md)
 - 76. [A worksite can say where its checkouts go, and which folders are in them](076-a-worksite-can-say-where-its-checkouts-go-and-which-folders.md)
+- 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 
 ### crates/host/src/terminals
 

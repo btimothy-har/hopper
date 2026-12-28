@@ -121,6 +121,7 @@ fn has(ctx: &Context<'_>, repository: &Repository, dir: &Path, commit: &str, bra
 fn commit_rest(ctx: &Context<'_>, copy: &Path) -> Result<(), String> {
     let git = Git { ctx, dir: copy };
     let step = |args: &[&str]| ask(&git, args).map_err(|e| e.message);
+    git.wait_for_index();
     step(&["add", "--sparse", "-A"])?;
     if step(&["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
         return Ok(());

@@ -766,16 +766,6 @@ fn a_stop_that_the_terminals_do_not_answer_changes_nothing() {
 }
 
 #[test]
-fn an_agent_is_stopped_also_when_something_of_it_may_still_run() {
-    let work = Work::new(&[StepKind::Build]);
-    work.world.memory().not_ended = Some("7 still runs".into());
-    let refused = work.world.crew.stop(&Caller::Human, &work.job);
-    let refused = refused.expect_err("not all ended").into_words();
-    assert!(refused.expect("words").contains("7 still runs"));
-    assert_eq!(work.world.state(&work.job), AgentState::Stopped);
-}
-
-#[test]
 fn a_foreman_is_reminded_of_nothing_in_a_job_that_the_person_stopped() {
     let work = Work::new(&[StepKind::Build]);
     let crew = &work.world.crew;

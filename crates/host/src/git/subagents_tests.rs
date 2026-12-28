@@ -121,6 +121,46 @@ fn a_subagents_copy_that_cannot_be_saved_stays_with_the_one_around_it() {
     assert!(!fine.exists());
 }
 
+/// The git of a server that was killed goes on for a while, in the job's copy or in a subagent's.
+#[test]
+fn a_copy_whose_index_is_still_being_written_is_saved_once_that_is_over() {
+    let s = Scratch::new("subs-busy");
+    let ctx = s.ctx(&SandboxRunner);
+    let repository = s.repository("alpha");
+    let (copy, _) = make_copy(&ctx, &repository, &s.main_dir, None).unwrap();
+    let inner = sub(&copy.path, "inner");
+    let locks = [&copy.path, &inner].map(|path| {
+        fs::write(path.join("half.txt"), "half").unwrap();
+        let own = run_git(path, &["rev-parse", "--absolute-git-dir"]);
+        let lock = Path::new(own.trim()).join("index.lock");
+        fs::write(&lock, "").unwrap();
+        lock
+    });
+    // The subagent's comes first. Each is over after the second pause.
+    let looks = std::sync::Mutex::new(0);
+    let pause = |_| {
+        let mut looks = looks.lock().unwrap();
+        *looks += 1;
+        match *looks {
+            2 => fs::remove_file(&locks[1]).unwrap(),
+            4 => fs::remove_file(&locks[0]).unwrap(),
+            _ => {}
+        }
+    };
+    let ctx = Context {
+        pause: &pause,
+        ..ctx
+    };
+
+    let (done, _) = close_copy(&ctx, &repository, &copy, &|_| true, &of_subs);
+
+    assert!(!done.kept && !copy.path.exists(), "{}", done.line);
+    assert_eq!(file_on(&s, "sub-inner", "half.txt"), "half");
+    let patch = fs::read_to_string(done.patch_path.unwrap()).unwrap();
+    assert!(patch.contains("+half"), "{patch}");
+    assert_eq!(*looks.lock().unwrap(), 4);
+}
+
 /// The job's own history does not have it, and the default branch does.
 #[test]
 fn a_branch_that_goes_since_its_work_has_landed_is_not_named() {

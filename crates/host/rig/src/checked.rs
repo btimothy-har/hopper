@@ -14,17 +14,55 @@ fn ours(tool: &str, arguments: Value) -> Step {
     }
 }
 
-fn hand_in(step: usize) -> Step {
+pub(crate) fn hand_in(step: usize) -> Step {
     ours("end_step", json!({"step": step, "result": "Did it"}))
 }
 
 /// A blueprint whose checks end when the test says so.
-struct Work<'a> {
+pub(crate) struct Work<'a> {
     rig: &'a Rig,
     job: String,
 }
 
-impl Work<'_> {
+impl<'a> Work<'a> {
+    /// A ticket that waits, and what an operator does first: it claims that and files a blueprint of so many steps.
+    pub(crate) fn new(
+        rig: &'a Rig,
+        server: &Server,
+        job: String,
+        last: usize,
+    ) -> (Self, Vec<Step>) {
+        let worksite = rig.repository.display().to_string();
+        let wanted = json!({"worksite": worksite, "title": "T", "body": "Do it.", "key": "1"});
+        let number = &server.post("/api/v1/tickets", &wanted)["number"];
+        let site = worksite.replace('/', "%2F");
+        let act = format!("/api/v1/tickets/{number}/act?worksite={site}");
+        server.post(&act, &json!({"action": "promote"}));
+
+        let work = Work { rig, job };
+        let holds = json!([{"number": 1, "result": "holds", "how": "seen"}]);
+        let steps = (1..=last).map(|step| {
+            let mut report = json!({"criteria": holds, "breaks": [], "fixes": []});
+            let mut kind = "design";
+            if step == last {
+                // Only the last one is asked about the goals.
+                report["goals"] = holds.clone();
+                kind = "build";
+            }
+            let until = [Step::Until(work.go(step))];
+            let checker = Script::then_say(until, &report.to_string()).words();
+            json!({"kind": kind, "goal": "Do it", "criteria": [checker]})
+        });
+        let steps: Vec<_> = steps.collect();
+        let blueprint = json!({"goals": ["It works"], "tickets": [number], "steps": steps});
+        let claim = json!({"number": number, "action": "claim"});
+        let begins = vec![
+            ours("act_on_ticket", claim),
+            ours("file_blueprint", blueprint),
+        ];
+        (work, begins)
+    }
+
     fn go(&self, step: usize) -> PathBuf {
         self.rig.folder.join(format!("go-{step}"))
     }
@@ -34,7 +72,7 @@ impl Work<'_> {
     }
 
     /// Until a checker is at this step, which was handed in once and for which a call waits.
-    fn is_checked(&self, server: &Server, step: usize) {
+    pub(crate) fn is_checked(&self, server: &Server, step: usize) {
         let job = server.agent(&self.job);
         let look = || {
             let blueprint = self.blueprint(server);
@@ -44,9 +82,13 @@ impl Work<'_> {
         until_or(&format!("a check of step {step}"), look, || job.explain());
     }
 
-    /// Lets the check end, and waits until its step did.
-    fn passes(&self, server: &Server, step: usize) {
+    pub(crate) fn lets_go(&self, step: usize) {
         std::fs::write(self.go(step), "").expect("a file");
+    }
+
+    /// Lets the check end, and waits until its step did.
+    pub(crate) fn passes(&self, server: &Server, step: usize) {
+        self.lets_go(step);
         let ended = || {
             let blueprint = self.blueprint(server);
             (blueprint["steps"][step - 1]["ended"]["how"] == "passed").then_some(())
@@ -58,7 +100,7 @@ impl Work<'_> {
     }
 
     /// How often the operator heard that a step passed: by the answer of a call, and by a post.
-    fn told(&self, job: &Agent<'_>, step: usize) -> (usize, usize) {
+    pub(crate) fn told(&self, job: &Agent<'_>, step: usize) -> (usize, usize) {
         let words = format!("Step {step} passed its check.");
         let has = |entry: &&Value| {
             let text = entry["text"].as_str();
@@ -72,7 +114,19 @@ impl Work<'_> {
         )
     }
 
-    fn hears(&self, job: &Agent<'_>, step: usize, wanted: (usize, usize)) {
+    /// The post that says so.
+    pub(crate) fn posted(&self, job: &Agent<'_>, step: usize) -> i64 {
+        let words = format!("Step {step} passed its check.");
+        let posted = job.line().iter().find_map(|post| {
+            let is_it = post["text"]
+                .as_str()
+                .is_some_and(|text| text.contains(&words));
+            is_it.then(|| post["id"].as_i64().expect("an id"))
+        });
+        posted.expect("the result")
+    }
+
+    pub(crate) fn hears(&self, job: &Agent<'_>, step: usize, wanted: (usize, usize)) {
         let look = || (self.told(job, step) == wanted).then_some(());
         until_or(&format!("{wanted:?} for step {step}"), look, || {
             format!("{:?}\n{}", self.told(job, step), job.explain())
@@ -104,7 +158,7 @@ fn listed(floor: &Agent<'_>, words: &str) -> Value {
 const LAST: usize = 10;
 
 const BY_CALL: (usize, usize) = (1, 0);
-const BY_POST: (usize, usize) = (0, 1);
+pub(crate) const BY_POST: (usize, usize) = (0, 1);
 
 /// An operator hands in steps, and each call is cut off in another way while the step is checked. It hears of each
 /// check once.
@@ -115,35 +169,8 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     let floor_id = floor.id.clone();
     let id = server.open_job(&rig.repository, "avocet").id;
     server.agent(&id).reaches(READY);
-    let worksite = rig.repository.display().to_string();
-    let wanted = json!({"worksite": worksite, "title": "T", "body": "Do it.", "key": "1"});
-    let number = &server.post("/api/v1/tickets", &wanted)["number"];
-    let site = worksite.replace('/', "%2F");
-    let act = format!("/api/v1/tickets/{number}/act?worksite={site}");
-    server.post(&act, &json!({"action": "promote"}));
-
-    let work = Work { rig, job: id };
-    let holds = json!([{"number": 1, "result": "holds", "how": "seen"}]);
-    let steps = (1..=LAST).map(|step| {
-        let mut report = json!({"criteria": holds, "breaks": [], "fixes": []});
-        let mut kind = "design";
-        if step == LAST {
-            // Only the last one is asked about the goals.
-            report["goals"] = holds.clone();
-            kind = "build";
-        }
-        let until = [Step::Until(work.go(step))];
-        let checker = Script::then_say(until, &report.to_string()).words();
-        json!({"kind": kind, "goal": "Do it", "criteria": [checker]})
-    });
-    let steps: Vec<_> = steps.collect();
-    let blueprint = json!({"goals": ["It works"], "tickets": [number], "steps": steps});
-    let claim = json!({"number": number, "action": "claim"});
-    let begins = [
-        ours("act_on_ticket", claim),
-        ours("file_blueprint", blueprint),
-        hand_in(1),
-    ];
+    let (work, mut begins) = Work::new(rig, &server, id, LAST);
+    begins.push(hand_in(1));
 
     // Somebody types and somebody posts. Both are read after the answer.
     let job = server.agent(&work.job);
@@ -293,14 +320,7 @@ pub fn a_step_is_checked(rig: &Rig, after_stop: AfterStop) {
     assert_eq!(seen["operator"]["state"], "stopped by the person", "{seen}");
     work.passes(&server, LAST);
     work.hears(&job, LAST, BY_POST);
-    let words = format!("Step {LAST} passed its check.");
-    let posted = job.line().iter().find_map(|post| {
-        let is_it = post["text"]
-            .as_str()
-            .is_some_and(|text| text.contains(&words));
-        is_it.then(|| post["id"].as_i64().expect("an id"))
-    });
-    let posted = posted.expect("the result");
+    let posted = work.posted(&job, LAST);
     std::thread::sleep(Duration::from_secs(2));
     assert_eq!(job.now()["state"], "stopped");
     job.progress(posted, "posted");

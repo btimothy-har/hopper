@@ -42,17 +42,15 @@ impl Crew {
             (None, _) => AgentState::Unknown,
         };
         let unfinished = lock(&self.unfinished).get(&record.id).cloned();
+        let unfinished = record.asked.as_ref().zip(unfinished);
         let (state, since) = match record.run {
-            // Neither what its terminal said last nor that it is stopped is true yet.
-            Run::Running {
-                stopping: Some(_), ..
-            } if unfinished.is_some() => (
-                match unfinished.flatten() {
-                    Some(line) => AgentState::Failed { line },
-                    None => AgentState::Unknown,
-                },
-                None,
-            ),
+            // Neither what its terminal said last nor what was asked for is true yet.
+            _ if let Some((asked, why)) = unfinished => {
+                let state = why.map_or(AgentState::Unknown, |why| AgentState::Failed {
+                    line: asked.wish.unfinished(&why),
+                });
+                (state, None)
+            }
             Run::Preparing => {
                 let is_setting_up = lock(&self.setting_up).contains(&record.id);
                 let line = is_setting_up.then(|| SETTING_UP_LINE.to_owned());
@@ -112,13 +110,13 @@ impl Crew {
     }
 
     fn status(&self, record: &AgentRecord) -> Status {
+        if record.asked.is_some() && lock(&self.unfinished).contains_key(&record.id) {
+            return Status::Unseen;
+        }
         let (session, opened) = match &record.run {
             Run::Preparing => return Status::Starting,
             Run::Ended { .. } | Run::Closed { .. } => return Status::Ended,
             Run::Stopped { .. } => return Status::Stopped,
-            Run::Running {
-                stopping: Some(_), ..
-            } if lock(&self.unfinished).contains_key(&record.id) => return Status::Unseen,
             Run::Running {
                 session, opened, ..
             } => (session, *opened),
