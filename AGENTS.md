@@ -1,21 +1,29 @@
-# Hopper, for an agent that works on it
+# Hopper
 
-You start with no memory of this repository. This file says what Hopper is for, where things are and why they are kept
-apart. What you only look up is in `references/`.
+Hopper is an autonomous software factory for your own machine. It takes work from a conversation to a merged pull
+request, with a crew of coding agents that plan, build and check each change. This file gives the direction, the map
+and how the code is kept apart, and `references/` has the detail.
 
 ## Direction
 
-Hopper is one person working with a **Foreman**, an agent that thinks with them about what to build and sends
-**Operators** to build it. Each Operator works in a **Job**, with a working copy of its own, and a **Checker** checks
-the steps of its work. The person decides. A tag, a release and anything else that cannot be taken back wait for
-their yes.
+The product's words come from the factory:
+
+- **The person** owns it. They decide what is built, and a tag, a release and anything else that cannot be taken back
+  wait for their yes.
+- **The hopper** is the bin that work goes into, and the name stands for the whole line it feeds: the person talks, and
+  what they want becomes **tickets** in a queue.
+- **A worksite** is a repository where work is done. Its **Foreman** runs the floor: it thinks with the person about
+  what to build, orders the tickets and hands them out, and builds nothing itself.
+- **An Operator** works one **Job** at a bench of its own, a working copy that nobody else touches. Its **blueprint**
+  has the steps, and what has to hold after each.
+- **A Checker** is the inspector: fresh eyes on what was built, before the next step begins.
 
 What follows from that when you have a choice to make:
 
 - **Hopper is moving away from the terminal as the place where the person and the Foreman talk.** So build for the web
   app first. The person reaches it from the device in their hand, so a screen has to work on a phone. Channels
-  are where the person organises their thoughts. They open and archive them, since the channels follow their mental model
-  and not Hopper's.
+  are where the person organises their thoughts. They open and archive them, since the channels follow their mental
+  model and not Hopper's.
 - **Hopper is for any repository, not just this one.** Its prompts, tools and messages name no command of a repository,
   and a repository's own rules win over Hopper's.
 - **An agent speaks for itself.** Nothing it says is posted for it. What agents are told says what to do, and does not
@@ -113,18 +121,16 @@ How we write code:
    A decision is a choice about how Hopper behaves or is built that had a real alternative, that the code does not
    explain by itself, and that somebody would undo or propose again without knowing the reason. Its file says what was
    chosen, what else was weighed, why, and what it costs. Not a decision: a rule for working here, which is in this
-   file; how something works, which is in `references/`; the record of a trial, which is with what it supports; and what
-   is not settled, which is a ticket.
+   file; how something works, which the code says first and `references/` in its core elements; the record of a trial,
+   which is with what it supports; and what is not settled.
 2. **A bug fix starts with a test that fails.**
 3. **Run the narrowest test for what you changed:** `cargo test -p hopper-store <name>`, or
    `pnpm exec vitest run <file>` in `web`. The pull request's build runs everything, and `make check`, which
    includes `make layout`, runs the same here.
 4. **After changing `crates/protocol`, run `make wire`.** It writes the examples that the web app's types are checked
    against.
-5. **To try Hopper by hand,** give it what `Apart` gives a test's server: folders of its own for everything,
-   `HOPPER_HOME` among them, a port of its own and an `HC_SESSION` of its own. `HOPPER_HOME` alone leaves you with the
-   real port and the real terminals. The commands are in
-   [references/testing.md](references/testing.md#hopper-by-hand-apart-from-the-real-one).
+5. **`HOPPER_HOME` alone leaves you with the real port and the real terminals.** A try by hand needs all that `Apart`
+   sets for a test (`crates/host/rig/src/apart.rs`).
 6. **The tests call no real model, and a try on one is never assumed.** Before the first, ask the developer you
    work for which model, which sign-in and what may be spent. An Operator asks its Foreman, who asks them. The answer
    is kept as a standing rule for the worksite.

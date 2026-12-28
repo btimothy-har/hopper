@@ -4,8 +4,8 @@ A decision is a choice about how Hopper behaves or is built that had a real alte
 by itself, and that somebody would undo or propose again without knowing the reason. Its file says what was chosen, what
 else was weighed, why, and what it costs.
 
-Not a decision: a rule for working here, which is in `AGENTS.md`; how something works, which is in `references/`; the
-record of a trial, which is with what it supports; and what is not settled, which is a ticket.
+Not a decision: a rule for working here, which is in `AGENTS.md`; how something works, which the code says first
+and `references/` in its core elements; the record of a trial, which is with what it supports; and what is not settled.
 
 A file that turns out not to meet this is removed, and its words go where they belong first. `retired` stays for a real
 decision that was reversed.

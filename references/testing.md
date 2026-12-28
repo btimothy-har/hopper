@@ -50,26 +50,6 @@ machine, and refuses an engine that is older than the recipe's `OLDEST`.
 `pnpm dev` in `web` uses the server at port 7430. Sign in with the link from `hopper link http://localhost:5173`.
 `pnpm prototype` there shows the app on made-up data, with no server.
 
-## Hopper by hand, apart from the real one
-
-`HOPPER_HOME` alone moves the store, the key and the settings. The port and Herdr's core stay the real ones. So give a
-server that you start by hand what `Apart` gives one in a test (`crates/host/rig/src/apart.rs`): an environment with
-nothing inherited but `PATH`, folders of its own, a core of its own and another port. From the repository, after
-`make build`:
-
-```sh
-T=$(cd "$(mktemp -d)" && pwd -P)
-mkdir -p "$T"/{h,t,s,c,d,e,r} "$T/hopper/config"
-echo '{"port": 0}' > "$T/hopper/config/settings.json"
-env -i PATH="$PWD/target/release:$PATH" SHELL=/bin/sh HOME="$T/h" TMPDIR="$T/t" XDG_STATE_HOME="$T/s" \
-  XDG_CONFIG_HOME="$T/c" XDG_DATA_HOME="$T/d" XDG_CACHE_HOME="$T/e" XDG_RUNTIME_DIR="$T/r" \
-  HOPPER_HOME="$T/hopper" HC_SESSION=try /bin/sh
-```
-
-In the shell that this opens, `hopper serve` takes a free port and says which. A second terminal needs the same `T` and
-the same `env` line. An engine finds no sign-in there, since its home is empty. If an agent was started, end its core
-with `herdr-core server stop`, in that shell only: in any other it is the real core. Then remove the folder.
-
 ## Linux from a Mac
 
 `make linux` (`scripts/linux.sh`) runs in a container what the two Linux jobs run: `make check-rust` and
@@ -199,8 +179,6 @@ This is about what is spent while Hopper is worked on. What the person's own age
 - **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into a
   folder being removed. Seen once: in a container without an init process, dead children linger and the stop takes its
   full grace period. The tests in `crates/host/src/run.rs` give a grace of their own.
-- **On macOS the path of a socket may have 103 bytes,** and the usual temporary folder takes half of them. So a test's
-  folders have short names.
 - **macOS's temporary folder is behind a link,** so paths that git reports can differ from the ones a test made. It is
   also long, and a socket's path may have 103 bytes.
 - **A plain `cargo update` moves every version.** Update one package at a time.
