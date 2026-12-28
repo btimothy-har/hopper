@@ -13,16 +13,9 @@ interface Tool {
   for_subagents: boolean;
 }
 
-interface Guard {
-  kind: "writes_only_in";
-  folders: string[];
-  reason: string;
-}
-
 interface Brief {
   rules: string | null;
   tools: Tool[];
-  guards: Guard[];
   state: string | null;
 }
 
@@ -206,8 +199,6 @@ function tell<T>($: Claude, path: string, body: object, row?: string): Promise<T
 let brief: Brief | undefined;
 /** In the place of Claude Code's own prompt, for a role that has one. */
 let prompt: string | undefined;
-/** Whether the server will give this agent a guard. */
-let isGuarded = false;
 /** A turn began before the server had answered, so this conversation's system prompt lacks the rules for good. */
 let lacksRules = false;
 /** Where the main session works. */
@@ -348,7 +339,6 @@ async function start($: Claude): Promise<void> {
   await $.env.set("HOPPER_KEY", undefined);
   subagents.model = (await $.env.get("HOPPER_SUBAGENT_MODEL")) || undefined;
   subagents.effort = (await $.env.get("HOPPER_SUBAGENT_EFFORT")) || undefined;
-  isGuarded = (await $.env.get("HOPPER_GUARDED")) === "1";
   const path = await $.env.get("HOPPER_PROMPT");
   if (path) prompt = await $.fs.read(path, { offset: 0, length: (await $.fs.stat(path)).size });
   folder = await $.session.cwd();
@@ -365,31 +355,7 @@ async function remind($: Claude): Promise<void> {
   await Promise.race([reminded, pause($, 2000)]);
 }
 
-// ---- Guards ----
-
-const dirname = (path: string): string => path.slice(0, Math.max(path.lastIndexOf("/"), 1));
-
-/** An absolute path without `.` and `..`. */
-function resolve(from: string, path: string): string {
-  const parts: string[] = [];
-  for (const part of (path.startsWith("/") ? path : `${from}/${path}`).split("/")) {
-    if (part === "..") parts.pop();
-    else if (part !== "" && part !== ".") parts.push(part);
-  }
-  return `/${parts.join("/")}`;
-}
-
-/** Where a path really leads, although its last parts may not exist yet. */
-async function realPath($: Claude, path: string): Promise<string> {
-  try {
-    const { realPath: real } = await $.fs.stat(path, { resolve: true });
-    if (real !== undefined) return real;
-  } catch {
-    // Not there yet.
-  }
-  if (path === "/") return path;
-  return resolve(await realPath($, dirname(path)), path.slice(path.lastIndexOf("/") + 1));
-}
+// ---- Changing files ----
 
 const isInside = (path: string, parent: string): boolean =>
   path === parent || path.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
@@ -416,27 +382,11 @@ async function standsIn($: Claude, agentId: string | undefined): Promise<string>
 
 /** Says why a call may not run, or nothing. */
 async function refusal($: Claude, event: Events["tool.call"][0]): Promise<string | undefined> {
-  if (!WRITES.includes(event.tool)) return undefined;
-  const path = event.file_path ?? event.notebook_path;
-  if (typeof path !== "string") return undefined;
-  // Claude Code stops waiting for the server's answer after a while and goes on.
-  if (isGuarded && brief === undefined) return UNANSWERED;
+  if (event.agentId === undefined || !WRITES.includes(event.tool)) return undefined;
   const at = await standsIn($, event.agentId);
-  const real = await realPath($, resolve(at, path));
-  const copy = event.agentId && [...copies.values()].find((each) => isInside(at, each));
-  for (const guard of brief?.guards ?? []) {
-    const folders = [...guard.folders, ...(copy ? [copy] : [])];
-    const roots = await Promise.all(folders.map((each) => realPath($, resolve("/", each))));
-    if (!roots.some((root) => isInside(real, root))) return guard.reason;
-  }
   // Two that change the same files at once would undo each other's work.
-  return event.agentId !== undefined && !copy ? ONLY_IN_A_COPY : undefined;
+  return [...copies.values()].some((each) => isInside(at, each)) ? undefined : ONLY_IN_A_COPY;
 }
-
-const UNANSWERED =
-  "This file was not written. Hopper, the program that started you, says where you may change files, and it has not " +
-  "answered yet. You can go on reading. Run `sleep 30` and then make this same call again, up to three times. Do not " +
-  "write the file in another way. If it is still refused after that, end your turn and say that Hopper cannot be reached.";
 
 const ONLY_IN_A_COPY =
   "A subagent changes files only in a copy of its own. Answer that you need one: whoever started you has to do it " +

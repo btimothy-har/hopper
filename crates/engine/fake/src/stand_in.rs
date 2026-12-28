@@ -4,8 +4,8 @@ use crate::http;
 use hopper_engine::Role;
 use hopper_engine::tools;
 use hopper_engine::wire::{
-    self, Ask, Brief, Delivery, Guard, Key, Mark, Next, Opened, Reminder, Taken, ToolCall,
-    ToolResult, TurnEnded,
+    self, Ask, Brief, Delivery, Key, Mark, Next, Opened, Reminder, Taken, ToolCall, ToolResult,
+    TurnEnded,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -33,7 +33,6 @@ struct State {
     heard: Vec<Heard>,
     posts: Vec<Delivery>,
     taken: Vec<Mark>,
-    guards: Vec<Guard>,
     reminder: Reminder,
     standing: Option<String>,
     without_rules: bool,
@@ -104,10 +103,6 @@ impl StandIn {
     pub fn forget_taken(&self, mark: &Mark) {
         self.lock().taken.retain(|taken| taken != mark);
         self.shared.changed.notify_all();
-    }
-
-    pub fn guard(&self, guard: Guard) {
-        self.lock().guards.push(guard);
     }
 
     pub fn remind(&self, text: &str) {
@@ -262,7 +257,6 @@ impl StandIn {
                 write(&Brief {
                     rules: (!state.without_rules).then(|| RULES.to_owned()),
                     tools: tools::of(Role::Foreman),
-                    guards: state.guards.clone(),
                     state: state.standing.clone(),
                 })
             }

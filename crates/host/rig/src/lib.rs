@@ -12,7 +12,6 @@ mod by_hand;
 mod checked;
 mod comes_back;
 mod dies_in;
-mod guards;
 mod keeper;
 #[cfg(test)]
 mod killed;
@@ -36,7 +35,6 @@ pub use by_hand::{by_hand, in_a_workspace, leaves_the_mode};
 pub use checked::a_step_is_checked;
 pub use comes_back::comes_back;
 pub use dies_in::{dies_in, dies_while_a_copy_is_put_away};
-pub use guards::guards;
 pub use keeper::Keeper;
 pub use off_the_disk::off_the_disk;
 pub use own_folders::own_folders;
@@ -82,7 +80,6 @@ macro_rules! server_tests {
             an_upgrade_leaves_the_agents_working: $crate::upgrade,
             a_person_works_from_a_terminal: $crate::by_hand,
             a_workspace_shows_a_foreman_with_its_operators: $crate::in_a_workspace,
-            agents_write_only_where_they_may: $crate::guards,
             checkouts_go_where_the_person_wants_them_with_what_they_named: $crate::own_folders,
         );
     };

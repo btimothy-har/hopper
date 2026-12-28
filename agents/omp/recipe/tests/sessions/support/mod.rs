@@ -6,8 +6,7 @@ use hopper_fake_engine::contract::Rig;
 use hopper_fake_engine::real;
 use hopper_omp::Recipe;
 use model::Model;
-use std::fs::{self, Permissions};
-use std::os::unix::fs::PermissionsExt;
+use std::fs;
 use std::path::PathBuf;
 
 /// Where omp is, or `None` on a machine without it. `HOPPER_REQUIRE_OMP=1` turns that into a failure.
@@ -21,22 +20,8 @@ pub fn omp(_test: &str) -> Option<Rig> {
 
 /// `settings` are the person's own.
 pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
-    set_up_changed(settings, None)
-}
-
-/// The same with an omp that this extension changes. Hopper loads none of the person's, so it comes with the program.
-pub fn set_up_changed(settings: &str, extension: Option<&str>) -> Option<(Rig, Model)> {
-    let mut program = program()?;
+    let program = program()?;
     let folder = real::folder("ho");
-    if let Some(code) = extension {
-        let (file, changed) = (folder.join("changes.ts"), folder.join("omp"));
-        fs::write(&file, code).expect("an extension");
-        let (its, file) = (program.display(), file.display());
-        let script = format!("#!/bin/sh\nexec '{its}' --extension '{file}' \"$@\"\n");
-        fs::write(&changed, script).expect("a program");
-        fs::set_permissions(&changed, Permissions::from_mode(0o755)).expect("a program");
-        program = changed;
-    }
     fs::create_dir_all(folder.join("home/.omp/agent")).expect("a folder");
     let (model, port) = Model::start();
     let agent = folder.join("home/.omp/agent");
