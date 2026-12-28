@@ -14,8 +14,9 @@ ENV RUSTUP_HOME=/opt/rust/rustup CARGO_HOME=/opt/rust/cargo
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      build-essential ca-certificates chromium curl dbus-user-session fonts-liberation jq libpam-systemd lsof perl \
-      procps systemd systemd-sysv xz-utils zlib1g-dev \
+      build-essential ca-certificates chromium curl dbus-user-session fonts-liberation jq libpam-systemd lsof nginx \
+      perl procps systemd systemd-sysv xz-utils zlib1g-dev \
+ && systemctl disable nginx \
  && rm -rf /var/lib/apt/lists/*
 
 # Each download is checked against the sums that stand beside it.

@@ -40,7 +40,7 @@ pub use off_the_disk::off_the_disk;
 pub use own_folders::own_folders;
 pub use phase_2::phase_2;
 pub use phase_3::{AfterStop, phase_3};
-use port::Port;
+pub use port::Port;
 pub use server::{Agent, Answer, Server};
 pub use two_engines::two_engines;
 pub use upgrade::upgrade;

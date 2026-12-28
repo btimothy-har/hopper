@@ -8,9 +8,10 @@ do. What is marked "seen once" was observed and has no line of code that makes i
 The tests need Chrome or another browser of its family.
 
 The check on a pull request and on main has Herdr's core on Linux and on macOS. The jobs that run Rust's tests require
-it, and a login service. They have no omp and no Claude Code, so the tests that need one skip themselves there. [What CI
-runs](#what-ci-runs) says when CI runs those with the real programs. Run them by hand too. So do the tests on your own
-machine that need something it lacks. These settings turn a skip into a failure, or run what is skipped without them:
+it, and a login service. The one on Linux requires nginx too, for the test of Hopper behind a proxy. They have no omp
+and no Claude Code, so the tests that need one skip themselves there. [What CI runs](#what-ci-runs) says when CI runs
+those with the real programs. Run them by hand too. So do the tests on your own machine that need something it lacks.
+These settings turn a skip into a failure, or run what is skipped without them:
 
 | Needs | Run |
 | --- | --- |
@@ -18,6 +19,7 @@ machine that need something it lacks. These settings turn a skip into a failure,
 | Claude Code | `HOPPER_REQUIRE_CLAUDE_CODE=1 make test`, with the first one for the built server |
 | omp | `HOPPER_REQUIRE_OMP=1 make test`, with the first one for the built server |
 | launchd, or systemd that runs for the user | `HOPPER_REQUIRE_SERVICE=1 make test`. On Linux it needs `XDG_RUNTIME_DIR` |
+| nginx | `HOPPER_REQUIRE_NGINX=1 make test` |
 | Herdr's core, in a browser | `HOPPER_TEST_CORE=$(which herdr-core) pnpm check:real` in `web` |
 | A machine that nobody sits at: the tests of a rig's port that listen on all addresses | CI and `make linux`, which set `CI`. Do not set it on your own machine, where the firewall would ask the person |
 
@@ -57,7 +59,7 @@ machine, and refuses an engine that is older than the recipe's `OLDEST`.
 ## Linux from a Mac
 
 `make linux` (`scripts/linux.sh`) runs in a container what the two Linux jobs run: `make check-rust` and
-`make check-web`, one after the other, with their build settings. Herdr's core and a login service are there and
+`make check-web`, one after the other, with their build settings. Herdr's core, a login service and nginx are there and
 required, and the browser tests run with the core. It works from any working copy, a Job's too: what git does not ignore
 is copied in, with what is not committed yet. No folder of the Mac is shared into the container, so nothing in it
 reaches the real store, core or login service.
@@ -77,7 +79,7 @@ What stays on the disk is the same for every working copy, and `make linux-clean
 
 | Kept | Size | What it is |
 | --- | --- | --- |
-| The image `localhost/hopper-linux` | 2.1 GB | Rust, Node, git, a browser and the pinned core. Built anew when one of their versions changes, and the old one is removed |
+| The image `localhost/hopper-linux` | 2.1 GB | Rust, Node, git, nginx, a browser and the pinned core. Built anew when one of their versions changes, and the old one is removed |
 | The volume `hopper-linux-cache` | 0.25 GB | What cargo and pnpm downloaded. It grows as dependencies move on |
 
 Two working copies that build the image at once make two for a moment, and the spare one is removed when the last of

@@ -1,7 +1,8 @@
 //! The live feed.
 
-use crate::machine::{Feed, Home, Server};
+use crate::machine::{Feed, Home, Server, open};
 use serde_json::{Value, json};
+use std::io::{BufRead, BufReader};
 
 const CHANGES: &str = "/api/v1/changes";
 
@@ -35,6 +36,29 @@ fn a_change_is_told_as_it_happens_and_carries_no_words() {
         told.push(change.data["type"].as_str().expect("a type").to_owned());
     }
     assert_eq!(told.first().map(String::as_str), Some("worksite_added"));
+}
+
+/// The header by which nginx, which holds answers back as it comes, passes each event on at once.
+#[test]
+fn a_proxy_is_asked_not_to_hold_the_feed_back() {
+    let home = Home::new();
+    let server = home.serve();
+    let mut said = BufReader::new(
+        open(&server.host, "GET", CHANGES, &[&key(&server)], None).expect("connect"),
+    );
+    let mut head = Vec::new();
+    loop {
+        let mut line = String::new();
+        said.read_line(&mut line).expect("read the headers");
+        if line.trim().is_empty() {
+            break;
+        }
+        head.push(line.trim().to_ascii_lowercase());
+    }
+    assert!(
+        head.contains(&"x-accel-buffering: no".to_owned()),
+        "{head:?}"
+    );
 }
 
 #[test]

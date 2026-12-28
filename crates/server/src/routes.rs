@@ -40,6 +40,7 @@ pub(crate) fn router(app: App) -> Router {
         ("/sign-in-links", post(sign_in::make_link)),
         ("/sign-in-codes", post(sign_in::make_code)),
         ("/sign-in", post(sign_in::use_code)),
+        ("/sign-in-by-link", post(sign_in::use_link)),
         ("/sign-out", post(sign_in::sign_out)),
         ("/worksites", get(worksites).post(add_worksite)),
         ("/tickets", get(tickets).post(file_ticket)),
@@ -97,11 +98,6 @@ pub(crate) fn router(app: App) -> Router {
                 .fold(Router::new(), |router, (path, methods)| {
                     router.route(path, methods)
                 }),
-        )
-        // HEAD is answered here, or axum would let it use the link up.
-        .route(
-            "/sign-in",
-            get(sign_in::follow_link).head(|| async { ApiError::wrong_method() }),
         )
         .fallback(web::serve)
         .method_not_allowed_fallback(|| async { ApiError::wrong_method() })

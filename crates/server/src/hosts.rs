@@ -105,24 +105,28 @@ pub fn name_to_allow(address: &str, listed: &[String]) -> Result<Option<String>,
 }
 
 /// Refuses a write that a browser sends for another site. The cookie alone does not show which page asked.
+///
+/// A browser that says how the page's address relates to the one it asks has seen both itself, and no page can set that
+/// header. So it decides alone, whatever a proxy made of the host. Browsers leave it out over plain HTTP to another
+/// machine. Then the page's address has to be the one that was asked, which a proxy that changes the host breaks. A page
+/// that points its own name here passes that, and is refused by its name, in [`check`].
 pub(crate) fn check_same_origin(headers: &HeaderMap) -> Result<(), ApiError> {
-    let text = |name| headers.get(name).map(|v| v.to_str().unwrap_or("?"));
-    let host = text(header::HOST).unwrap_or_default();
-    let origin = text(header::ORIGIN).map(|origin| {
+    let mut sites = headers.get_all("sec-fetch-site").iter().peekable();
+    let is_own = if sites.peek().is_some() {
+        sites.all(|site| site.as_bytes() == b"same-origin")
+    } else {
+        let text = |name| headers.get(name).and_then(|v| v.to_str().ok());
         // The scheme may differ from ours, since a proxy in front may speak HTTPS.
-        origin
-            .split_once("://")
-            .is_some_and(|(_, authority)| authority.eq_ignore_ascii_case(host))
-    });
-    let site = headers
-        .get("sec-fetch-site")
-        .map(|v| v.as_bytes() == b"same-origin");
-    match (origin, site) {
-        (Some(true), Some(true) | None) | (None, Some(true)) => Ok(()),
-        _ => Err(ApiError::forbidden(
-            "a write from a browser has to come from Hopper's own page",
-        )),
+        let page = text(header::ORIGIN).and_then(|origin| origin.split_once("://"));
+        page.zip(text(header::HOST))
+            .is_some_and(|((_, page), host)| page.eq_ignore_ascii_case(host))
+    };
+    if is_own {
+        return Ok(());
     }
+    Err(ApiError::forbidden(
+        "a write from a browser has to come from Hopper's own page",
+    ))
 }
 
 #[cfg(test)]
@@ -193,6 +197,42 @@ mod tests {
             let answer = check_same_origin(&headers(&all)).is_ok();
             assert_eq!(answer, expected, "{sent:?}");
         }
+    }
+
+    #[test]
+    fn a_proxy_may_change_the_host_and_another_site_still_cannot_write() {
+        let page = "https://box.example.net:8443";
+        for (proxy, host) in [
+            ("keeps the host", "box.example.net:8443"),
+            ("rewrites the host", "127.0.0.1:7430"),
+            ("drops the port", "box.example.net"),
+            ("adds a port", "box.example.net:443"),
+        ] {
+            for (origin, site, expected) in [
+                (page, Some("same-origin"), true),
+                // The same site on another port or under another name, and a site of somebody else.
+                ("https://box.example.net:9000", Some("same-site"), false),
+                ("https://other.example.net", Some("same-site"), false),
+                ("https://evil.example", Some("cross-site"), false),
+                ("null", Some("cross-site"), false),
+                (page, Some("none"), false),
+                (page, Some("same-origin, cross-site"), false),
+                // A browser says no site over plain HTTP, also to a page that points its own name here.
+                ("http://evil.example", None, false),
+                ("https://box.example.net:9000", None, false),
+            ] {
+                let mut sent = vec![("host", host), ("origin", origin)];
+                sent.extend(site.map(|site| ("sec-fetch-site", site)));
+                let answer = check_same_origin(&headers(&sent)).is_ok();
+                assert_eq!(answer, expected, "a proxy that {proxy}: {sent:?}");
+            }
+        }
+        let twice = [
+            ("host", "127.0.0.1:7430"),
+            ("sec-fetch-site", "same-origin"),
+            ("sec-fetch-site", "cross-site"),
+        ];
+        assert!(check_same_origin(&headers(&twice)).is_err());
     }
 
     #[test]

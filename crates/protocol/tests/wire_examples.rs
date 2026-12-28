@@ -591,7 +591,7 @@ fn examples() -> String {
         "link",
         "LinkResponse",
         LinkResponse {
-            path: "/sign-in?t=0123456789abcdef".into(),
+            path: "/sign-in#t=0123456789abcdef".into(),
         },
     );
     out.one(
@@ -606,6 +606,13 @@ fn examples() -> String {
         "SignIn",
         SignIn {
             code: "012 345".into(),
+        },
+    );
+    out.one(
+        "signInByLink",
+        "SignInByLink",
+        SignInByLink {
+            token: "0123456789abcdef".into(),
         },
     );
 

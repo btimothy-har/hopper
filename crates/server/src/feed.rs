@@ -6,8 +6,8 @@ use crate::sign_in::Human;
 use crate::{App, log::FeedLine, now};
 use axum::extract::State;
 use axum::http::HeaderMap;
+use axum::response::IntoResponse;
 use axum::response::sse::{Event, Sse};
-use futures_util::Stream;
 use futures_util::stream::unfold;
 use hopper_domain::TokenId;
 use hopper_protocol::{Change, FeedPosition};
@@ -45,7 +45,7 @@ pub(crate) async fn changes(
     Human(credential): Human,
     headers: HeaderMap,
     Asked(from): Asked<From>,
-) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+) -> Result<impl IntoResponse, ApiError> {
     let sent = match headers.get("last-event-id") {
         Some(id) => Some(id.to_str().unwrap_or_default().to_owned()),
         None => from.after,
@@ -76,10 +76,12 @@ pub(crate) async fn changes(
         _line: app.log.feed(),
         app,
     };
-    Ok(Sse::new(unfold(feed, |mut feed| async move {
+    let events = unfold(feed, |mut feed| async move {
         let event = feed.next().await?;
-        Some((Ok(event), feed))
-    })))
+        Some((Ok::<_, Infallible>(event), feed))
+    });
+    // Some proxies hold an answer back until there is enough of it, unless it says this.
+    Ok(([("x-accel-buffering", "no")], Sse::new(events)))
 }
 
 fn event(name: &str, id: i64, data: &impl Serialize) -> Event {

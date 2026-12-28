@@ -46,6 +46,7 @@ import type {
   SeenHolder,
   SettingsResponse,
   SignIn,
+  SignInByLink,
   StartForeman,
   StepKind,
   TerminalKey,
@@ -156,7 +157,7 @@ export const me = {
 } satisfies Me;
 
 export const link = {
-  "path": "/sign-in?t=0123456789abcdef"
+  "path": "/sign-in#t=0123456789abcdef"
 } satisfies LinkResponse;
 
 export const code = {
@@ -166,6 +167,10 @@ export const code = {
 export const signIn = {
   "code": "012 345"
 } satisfies SignIn;
+
+export const signInByLink = {
+  "token": "0123456789abcdef"
+} satisfies SignInByLink;
 
 export const worksites = {
   "worksites": [

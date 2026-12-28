@@ -29,7 +29,7 @@ pub use settings::{
     CopiesChoice, EditSettings, EngineChoice, EngineState, EnginesResponse, ModelChoice,
     ModelsChoice, ModelsOffered, OfferedModel, SettingsResponse,
 };
-pub use sign_in::{CodeResponse, LinkResponse, Me, SignIn};
+pub use sign_in::{CodeResponse, LinkResponse, Me, SignIn, SignInByLink};
 pub use tickets::{
     ActOnTicket, AssignResponse, AssignTicket, ChildCount, EditTicket, FileTicket, LabelsResponse,
     Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel, TicketRef, TicketsResponse,

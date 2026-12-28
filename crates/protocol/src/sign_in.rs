@@ -36,3 +36,17 @@ impl fmt::Debug for SignIn {
         f.write_str("SignIn(…)")
     }
 }
+
+/// Signs the browser in that a link opened, with what the link carries.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignInByLink {
+    pub token: String,
+}
+
+/// Without the token, for the same reason.
+impl fmt::Debug for SignInByLink {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SignInByLink(…)")
+    }
+}

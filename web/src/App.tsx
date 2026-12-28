@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { checkSignIn, queries, useFeed, useFeedStatus, useQuery, useSignIn } from "./data";
+import { arrive, queries, useFeed, useFeedStatus, useQuery, useSignIn } from "./data";
 import { BOARD, hrefTo, type Route, sectionOf, useRoute } from "./route";
 import { SignInPage } from "./SignIn";
 import { Empty, Page, Shell } from "./ui/Shell";
@@ -22,7 +22,7 @@ export function App() {
 function Knock() {
   const [trouble, setTrouble] = useState<string | null>(null);
   const knock = useCallback(() => {
-    checkSignIn().catch((error: Error) => setTrouble(error.message));
+    arrive().catch((error: Error) => setTrouble(error.message));
   }, []);
   useEffect(() => {
     knock();

@@ -23,5 +23,12 @@ choice.
 - **A page from elsewhere** in a browser cannot try a code. The request has to come from Hopper's own page, like every
   write of a browser, and that is checked before a try is counted. So such a page cannot end a code either. A program on
   the machine can send what it likes, and has the same five tries.
+- **What that leaves out:** over plain HTTP under a name that is not this machine's, behind a proxy that also rewrites
+  `Host` or drops the port, writes and codes are refused. Nothing in such a request tells Hopper's page from a
+  neighbour's. Trusting `X-Forwarded-Host` there would let in a page that points its own name at the proxy. A link still
+  signs in, to read. Decision 24 has the check.
+- **A link's token stands behind a `#`,** as `/sign-in#t=…`, which a browser sends to nobody. So no proxy has it in its
+  log. The page that the link opens takes it out of the address and hands it in. Opening a link uses nothing up, so a
+  program that previews it does no harm. Handing one in needs no check of the page: nobody guesses its 256 random bits.
 - **A try that does not work always gets the same answer,** whether the code is wrong, used, too old or was never made.
   What cannot be a code, such as five digits, is said to be that and is no try.

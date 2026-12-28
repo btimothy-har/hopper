@@ -17,8 +17,9 @@ if [[ $state != running && $state != degraded ]]; then
   exit 1
 fi
 
-# A missing core or service is a failure and not a skip. `HOPPER_TEST_CORE`, from the image, does that in the browser.
-export HOPPER_REQUIRE_CORE=1 HOPPER_REQUIRE_SERVICE=1 CI=true
+# A missing core, service or nginx is a failure and not a skip. `HOPPER_TEST_CORE`, from the image, does that in the
+# browser.
+export HOPPER_REQUIRE_CORE=1 HOPPER_REQUIRE_SERVICE=1 HOPPER_REQUIRE_NGINX=1 CI=true
 # The downloads stay from one run to the next, the build output does not, so it is kept small.
 export CARGO_HOME=/cache/cargo pnpm_config_store_dir=/cache/pnpm
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0

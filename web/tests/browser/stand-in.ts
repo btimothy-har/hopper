@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, normalize } from "node:path";
-import type { ChangeBody, ErrorKind, SignIn } from "../../src/wire";
+import type { ChangeBody, ErrorKind, SignIn, SignInByLink } from "../../src/wire";
 import { Workspace } from "./workspace";
 
 const FILES = join(import.meta.dirname, "../../.test");
@@ -116,13 +116,16 @@ export class StandIn {
 
   private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? "/", this.url);
-    if (url.pathname === "/sign-in") return this.signIn(url, response);
+    if (url.pathname === "/sign-in") return this.file("/", response);
     if (!url.pathname.startsWith("/api/")) return this.file(url.pathname, response);
 
     const method = request.method ?? "GET";
     this.calls.push(`${method} ${url.pathname}`);
     if (method === "POST" && url.pathname === "/api/v1/sign-in") {
       return this.signInWithCode(request, response);
+    }
+    if (method === "POST" && url.pathname === "/api/v1/sign-in-by-link") {
+      return this.signInByLink(request, response);
     }
     const session = /hopper_session=([^;]+)/.exec(request.headers.cookie ?? "")?.[1];
     if (!session || !this.sessions.has(session)) {
@@ -183,14 +186,15 @@ export class StandIn {
     return `hopper_session=${this.newSession()}; HttpOnly; SameSite=Lax; Path=/`;
   }
 
-  private signIn(url: URL, response: ServerResponse): void {
-    const good = url.searchParams.get("t") === "good";
-    response
-      .writeHead(303, {
-        Location: good ? "/" : "/?sign-in=failed",
-        ...(good && { "Set-Cookie": this.cookie() }),
-      })
-      .end();
+  /** The link with `good` always works. */
+  private async signInByLink(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { token } = JSON.parse(Buffer.concat(chunks).toString()) as SignInByLink;
+    if (token !== "good") {
+      throw new Refused("forbidden", "that link was used already or is too old: make a new one");
+    }
+    response.writeHead(204, { "Set-Cookie": this.cookie() }).end();
   }
 
   private async file(path: string, response: ServerResponse): Promise<void> {

@@ -191,14 +191,8 @@ test("a code from a terminal is typed on the page and signs that browser in", as
   await expect(heading(page)).toHaveText("Board");
 });
 
-test("signing out ends the sign-in in every tab, and a link works once", async ({
-  page,
-  context,
-  hopper,
-}) => {
-  const link = await hopper.run("link");
-  await page.goto(link);
-  await expect(heading(page)).toHaveText("Board");
+test("signing out ends the sign-in in every tab", async ({ page, context, hopper }) => {
+  await signIn(page, hopper);
   const other = await context.newPage();
   await other.goto("/");
   await expect(heading(other)).toHaveText("Board");
@@ -207,6 +201,39 @@ test("signing out ends the sign-in in every tab, and a link works once", async (
   for (const tab of [page, other]) {
     await expect(heading(tab)).toHaveText("Sign in to Hopper");
   }
-  await page.goto(link);
-  await expect(page.getByRole("alert")).toContainText("used already or is too old");
+});
+
+test("a link works once and not when it is too old, and its token stays nowhere", async ({
+  page,
+  context,
+  hopper,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(request.url().replace(/#.*/, "")));
+  /** Opens the link, and answers once the page shows this heading. */
+  const open = async (link: string, shows: string) => {
+    const token = new URL(link).hash.replace("#t=", "");
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    await page.goto(link);
+    await expect(heading(page)).toHaveText(shows);
+    await expect(page).toHaveURL(new URL("/", link).href);
+    const devtools = await context.newCDPSession(page);
+    const { entries } = await devtools.send("Page.getNavigationHistory");
+    expect(entries.map(({ url }) => url).join()).not.toContain(token);
+    expect(asked).toContain(new URL("/sign-in", link).href);
+    expect(asked.join()).not.toContain(token);
+    expect(await hopper.log()).not.toContain(token);
+  };
+  const refused = page.getByRole("alert").filter({ hasText: "used already or is too old" });
+
+  const link = await hopper.run("link");
+  await open(link, "Board");
+  await context.clearCookies();
+  await open(link, "Sign in to Hopper");
+  await expect(refused).toBeVisible();
+
+  const old = await hopper.run("link");
+  await hopper.letLinksExpire();
+  await open(old, "Sign in to Hopper");
+  await expect(refused).toBeVisible();
 });

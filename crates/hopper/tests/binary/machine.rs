@@ -27,7 +27,7 @@ pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
 }
 
 /// Where a program is that the person finds by its name.
-fn on_the_path(name: &str) -> Option<PathBuf> {
+pub fn on_the_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     let mut all = std::env::split_paths(&path).map(|folder| folder.join(name));
     all.find(|program| program.is_file())
@@ -276,12 +276,19 @@ impl Server {
         send(&self.host, method, path, headers, None).expect("an answer")
     }
 
+    /// Hands in a sign-in link as Hopper's page does once the link opened it. `headers` say where it comes from.
+    pub fn follow(&self, link: &str, headers: &[&str]) -> Answer {
+        let (_, token) = link.trim().split_once("/sign-in#t=").expect("a link");
+        let body = serde_json::json!({"token": token});
+        let path = "/api/v1/sign-in-by-link";
+        send(&self.host, "POST", path, headers, Some(&body)).expect("an answer")
+    }
+
     /// Signs a new browser in and answers with its cookie, as `name=value`.
     pub fn browser(&self, home: &Home) -> String {
-        let link = home.say(&["link"]);
-        let path = link.trim().strip_prefix(&format!("http://{}", self.host));
-        let answer = self.plain("GET", path.expect("this server"), &[]);
-        assert_eq!(answer.status, 303);
+        let own = format!("Origin: http://{}", self.host);
+        let answer = self.follow(&home.say(&["link"]), &[&own]);
+        assert_eq!(answer.status, 204, "{}", answer.body);
         let cookie = answer.header("set-cookie").expect("a cookie");
         cookie.split(';').next().expect("a pair").to_owned()
     }
@@ -303,7 +310,12 @@ pub struct Answer {
 
 impl Answer {
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.head.lines().skip(1).find_map(|line| {
+        self.headers(name).next()
+    }
+
+    /// Every line of a header that may come more than once.
+    pub fn headers(&self, name: &str) -> impl Iterator<Item = &str> {
+        self.head.lines().skip(1).filter_map(move |line| {
             let (known, value) = line.split_once(':')?;
             known.eq_ignore_ascii_case(name).then(|| value.trim())
         })
@@ -393,7 +405,12 @@ pub struct Feed(BufReader<TcpStream>);
 
 impl Feed {
     pub fn open(server: &Server, path: &str, headers: &[&str]) -> Self {
-        let stream = open(&server.host, "GET", path, headers, None).expect("connect");
+        Self::at(&server.host, path, headers)
+    }
+
+    /// The same through whatever listens at `host`.
+    pub fn at(host: &str, path: &str, headers: &[&str]) -> Self {
+        let stream = open(host, "GET", path, headers, None).expect("connect");
         let mut feed = Self(BufReader::new(stream));
         let head = feed.line().expect("a status");
         assert!(head.contains(" 200 "), "{head}");

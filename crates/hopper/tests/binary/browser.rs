@@ -4,20 +4,25 @@ use crate::machine::{Answer, Feed, Home, Server, send};
 use hopper_domain::TokenId;
 use hopper_domain::sign_in::SignInCode;
 use hopper_store::{NewToken, Store};
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[test]
 fn a_link_signs_one_browser_in_once() {
     let home = Home::new();
     let server = home.serve();
+    let own = "Origin: https://box.example.net";
     let link = home.say(&["link", "https://box.example.net/"]);
-    let path = link.trim().strip_prefix("https://box.example.net");
-    let path = path.expect("the address that was asked for");
+    assert!(link.starts_with("https://box.example.net/sign-in#t="));
 
-    // A program that only looks does not use it up.
-    server.plain("HEAD", path, &[]);
-    let used = server.plain("GET", path, &["X-Forwarded-Proto: https"]);
-    assert_eq!((used.status, used.header("location")), (303, Some("/")));
+    // Opening it only shows the page, so a program that looks at links does not use one up. The page hands it in.
+    let index = server.plain("GET", "/", &[]).body;
+    for method in ["HEAD", "GET"] {
+        let page = server.plain(method, "/sign-in", &[]);
+        assert_eq!((page.status, page.header("set-cookie")), (200, None));
+        assert!(method == "HEAD" || page.body == index);
+    }
+    let used = server.follow(&link, &[own]);
+    assert_eq!(used.status, 204, "{}", used.body);
     let cookie = used.header("set-cookie").expect("a cookie").to_owned();
     for part in [
         "HttpOnly",
@@ -28,12 +33,16 @@ fn a_link_signs_one_browser_in_once() {
     ] {
         assert!(cookie.contains(part), "{cookie} has no {part}");
     }
-    let again = server.plain("GET", path, &[]);
-    assert_eq!(again.header("location"), Some("/?sign-in=failed"));
-    assert_eq!(again.header("set-cookie"), None);
-    for bad in ["/sign-in", "/sign-in?t=", "/sign-in?t=guess"] {
-        let answer = server.plain("GET", bad, &[]);
-        assert_eq!(answer.header("location"), Some("/?sign-in=failed"));
+    let store = Store::open(&home.path("state/hopper.db")).expect("open");
+    let old = NewToken {
+        id: TokenId::mint(1),
+        secret: "old",
+    };
+    store.add_link(&old, 0).expect("made in 1970");
+    for bad in [&link, "/sign-in#t=old", "/sign-in#t=", "/sign-in#t=guess"] {
+        let answer = server.follow(bad, &[own]);
+        answer.refused(403, "forbidden");
+        assert_eq!(answer.header("set-cookie"), None);
     }
 
     let pair = cookie.split(';').next().expect("a pair");
@@ -75,8 +84,7 @@ fn a_code_signs_one_browser_in_once() {
     let cookie = used.header("set-cookie").expect("a cookie");
     let (pair, rest) = cookie.split_once("; ").expect("attributes");
     let link = home.say(&["link", "https://box.example.net"]);
-    let path = link.trim().strip_prefix("https://box.example.net");
-    let by_link = server.plain("GET", path.expect("a path"), &own);
+    let by_link = server.follow(&link, &own);
     let by_link = by_link.header("set-cookie").expect("a cookie");
     assert_eq!(by_link.split_once("; ").expect("attributes").1, rest);
     let me = server.plain("GET", "/api/v1/me", &[&format!("Cookie: {pair}")]);
@@ -119,9 +127,7 @@ fn every_code_that_does_not_work_gets_the_same_answer_and_a_link_still_works() {
     let slip = try_code(&server, "01234x", &[&own]).refused(400, "invalid");
     assert!(slip.contains("six digits") && !slip.contains("01234"));
 
-    let path = link.trim().strip_prefix(&format!("http://{}", server.host));
-    let by_link = server.plain("GET", path.expect("its own address"), &[]);
-    assert_eq!(by_link.header("location"), Some("/"));
+    assert_eq!(server.follow(&link, &[&own]).status, 204);
 }
 
 #[test]
@@ -151,18 +157,33 @@ fn a_page_from_elsewhere_can_neither_use_a_code_nor_end_it() {
 }
 
 #[test]
-fn over_plain_http_the_cookie_still_works() {
+fn the_cookie_is_secure_when_the_page_or_the_proxy_says_https() {
     let home = Home::new();
     let server = home.serve();
-    let link = home.say(&["link"]);
-    let path = link.trim().strip_prefix(&format!("http://{}", server.host));
-    let used = server.plain("GET", path.expect("its own address"), &[]);
-    assert!(
-        !used
-            .header("set-cookie")
-            .expect("a cookie")
-            .contains("Secure")
-    );
+    let plain = format!("Origin: http://{}", server.host);
+    let https = "Origin: https://box.example.net";
+    let site = "Sec-Fetch-Site: same-origin";
+    for (from, is_secure) in [
+        // On this machine, with no proxy.
+        (&[plain.as_str()][..], false),
+        (&[https], true),
+        (&[https, "X-Forwarded-Proto: https"], true),
+        // The proxy nearest to Hopper was itself reached over HTTP.
+        (&[https, "X-Forwarded-Proto: http"], true),
+        (&[plain.as_str(), "X-Forwarded-Proto: https"], true),
+    ] {
+        let from = [from, &[site]].concat();
+        let code = home.say(&["code"]);
+        for used in [
+            try_code(&server, code.trim_end(), &from),
+            server.follow(&home.say(&["link"]), &from),
+        ] {
+            assert_eq!(used.status, 204, "{from:?}: {}", used.body);
+            let cookies: Vec<_> = used.headers("set-cookie").collect();
+            assert_eq!(cookies.len(), 1, "{from:?}: {cookies:?}");
+            assert_eq!(cookies[0].contains("; Secure"), is_secure, "{from:?}");
+        }
+    }
 }
 
 #[test]
@@ -270,6 +291,110 @@ fn a_browser_writes_only_from_our_own_page() {
     assert_eq!(worksites["worksites"].as_array().expect("a list").len(), 2);
 }
 
+/// The request that arrives when a proxy got one from a page of `origin`, which the browser says is `site` to Hopper.
+fn through(proxy: &[&str], origin: &str, site: &str) -> Vec<String> {
+    let mut headers: Vec<_> = proxy.iter().map(|&line| line.to_owned()).collect();
+    headers.push(format!("Origin: {origin}"));
+    headers.push(format!("Sec-Fetch-Site: {site}"));
+    headers
+}
+
+#[test]
+fn a_browser_signs_in_and_writes_behind_any_proxy_and_another_site_does_not() {
+    let home = Home::with(r#"{"port": 0, "hosts": ["box.example.net"]}"#);
+    let server = home.serve();
+    let rewritten = format!("Host: {}", server.host);
+    let hosts = [
+        "Host: box.example.net:8443",
+        &rewritten,
+        "Host: box.example.net",
+    ];
+    for (n, host) in hosts.into_iter().enumerate() {
+        for (m, scheme) in [None, Some("X-Forwarded-Proto: https")]
+            .into_iter()
+            .enumerate()
+        {
+            let proxy: Vec<_> = [host].into_iter().chain(scheme).collect();
+            let write = |path: &str, body: &Value, from: &[String], more: &[&str]| {
+                let mut all: Vec<_> = from.iter().map(String::as_str).collect();
+                all.extend(more);
+                send(&server.host, "POST", path, &all, Some(body)).expect("an answer")
+            };
+            let own = through(&proxy, "https://box.example.net:8443", "same-origin");
+            let others = [
+                through(&proxy, "https://box.example.net:9000", "same-site"),
+                through(&proxy, "https://evil.example", "cross-site"),
+            ];
+
+            let code = home.say(&["code"]);
+            let code = code.trim_end();
+            let (right, wrong) = (json!({"code": code}), json!({"code": other_than(code)}));
+            // More than the wrong tries that end a code.
+            for _ in 0..3 {
+                for other in &others {
+                    write("/api/v1/sign-in", &wrong, other, &[]).refused(403, "forbidden");
+                    write("/api/v1/sign-in", &right, other, &[]).refused(403, "forbidden");
+                }
+            }
+            let used = write("/api/v1/sign-in", &right, &own, &[]);
+            assert_eq!(used.status, 204, "{proxy:?}: {}", used.body);
+            let cookie = used.header("set-cookie").expect("a cookie");
+            let cookie = format!("Cookie: {}", cookie.split(';').next().expect("a pair"));
+
+            let site = json!({"key": format!("/work/{n}-{m}")});
+            for other in &others {
+                write("/api/v1/worksites", &site, other, &[&cookie]).refused(403, "forbidden");
+            }
+            let before = server.get("/api/v1/worksites")["worksites"].clone();
+            assert_eq!(before.as_array().expect("a list").len(), 2 * n + m);
+            let wrote = write("/api/v1/worksites", &site, &own, &[&cookie]);
+            assert_eq!(wrote.status, 200, "{proxy:?}: {}", wrote.body);
+        }
+    }
+}
+
+/// What Tailscale's `serve` passes on, read in its documentation and its source and not seen on a tailnet: who asks, as
+/// <https://tailscale.com/kb/1312/serve> says, and the forwarded address, which only `ipn/ipnlocal/serve.go` says. It
+/// keeps the host.
+#[test]
+fn a_browser_signs_in_and_writes_through_tailscale_serve() {
+    let home = Home::with(r#"{"port": 0, "hosts": ["box.tail1234.ts.net"]}"#);
+    let server = home.serve();
+    let serve = [
+        "Host: box.tail1234.ts.net",
+        "X-Forwarded-Host: box.tail1234.ts.net",
+        "X-Forwarded-Proto: https",
+        "X-Forwarded-For: 100.64.0.7",
+        "Tailscale-User-Login: alice@example.com",
+        "Tailscale-User-Name: =?utf-8?q?Ferris_B=C3=BCller?=",
+        "Tailscale-User-Profile-Pic: https://example.com/photo.jpg",
+        "Tailscale-Headers-Info: https://tailscale.com/s/serve-headers",
+    ];
+    // An older browser says no site.
+    for site in [Some("Sec-Fetch-Site: same-origin"), None] {
+        let mut own = serve.to_vec();
+        own.push("Origin: https://box.tail1234.ts.net");
+        own.extend(site);
+        let code = home.say(&["code"]);
+        let used = try_code(&server, code.trim_end(), &own);
+        assert_eq!(used.status, 204, "{}", used.body);
+        let cookies: Vec<_> = used.headers("set-cookie").collect();
+        assert!(cookies.len() == 1 && cookies[0].ends_with("; Secure"));
+        let cookie = format!("Cookie: {}", cookies[0].split(';').next().expect("a pair"));
+
+        own.push(&cookie);
+        let body = json!({"key": "/work/repo"});
+        let wrote = send(&server.host, "POST", "/api/v1/worksites", &own, Some(&body));
+        assert_eq!(wrote.expect("an answer").status, 200);
+        let read = [&serve[..], &[&cookie]].concat();
+        let read = server.plain("GET", "/api/v1/worksites", &read).json();
+        assert_eq!(read["worksites"].as_array().expect("a list").len(), 1);
+    }
+    let mut other = serve.to_vec();
+    other.extend(["Origin: https://evil.example", "Sec-Fetch-Site: cross-site"]);
+    try_code(&server, "012345", &other).refused(403, "forbidden");
+}
+
 #[test]
 fn only_known_names_are_answered() {
     let home = Home::with(r#"{"port": 0, "hosts": ["box.example.net"]}"#);
@@ -295,6 +420,15 @@ fn only_known_names_are_answered() {
     ] {
         assert_eq!(status(bad), 403, "{bad}");
     }
+    // A page that points its own name here is no other site to a browser, which says nothing more over plain HTTP. Only
+    // the list keeps it out.
+    let code = home.say(&["code"]);
+    let itself = [
+        "Host: evil.example:7430",
+        "Origin: http://evil.example:7430",
+    ];
+    let refused = try_code(&server, code.trim_end(), &itself).refused(403, "forbidden");
+    assert!(refused.contains("host name"), "{refused}");
     // The page itself too, not only the API.
     server
         .plain("GET", "/", &["Host: evil.example"])
@@ -344,10 +478,9 @@ fn a_link_for_a_new_address_allows_its_name() {
     assert_eq!(under(&server, "box.example.net"), 403);
 
     let link = home.say(&["link", "https://Box.Example.net:8443/"]);
-    let path = link.trim().strip_prefix("https://Box.Example.net:8443");
-    let path = path.expect("the address that was asked for");
-    let used = server.plain("GET", path, &["Host: box.example.net:8443"]);
-    assert_eq!((used.status, used.header("location")), (303, Some("/")));
+    assert!(link.starts_with("https://Box.Example.net:8443/sign-in#t="));
+    let used = server.follow(&link, &["Host: box.example.net:8443"]);
+    assert_eq!(used.status, 204, "{}", used.body);
     assert!(used.header("set-cookie").is_some());
 
     // What counts already leaves the file as it is.
@@ -373,7 +506,7 @@ fn a_browser_is_told_what_to_do_under_a_name_that_is_not_allowed() {
         "Host: evil.example",
         "Accept: text/html,application/xhtml+xml,*/*;q=0.8",
     ];
-    for path in ["/", "/sign-in?t=guess"] {
+    for path in ["/", "/sign-in"] {
         let page = server.plain("GET", path, &browser);
         assert_eq!(page.status, 403);
         assert_eq!(
