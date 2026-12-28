@@ -18,6 +18,9 @@ agent that means to get out needs no trick spelling.
 - **The adapter asks omp's own `WriteTool` and `EditTool` which files a call changes,** and judges each by its real
   path. Hopper repeats omp's rules about paths in one place only, the marks around a path (below), since a copy would
   soon be out of date.
+- **A link is followed as the system follows it,** also one to a file that is not there yet. A path that goes back up
+  over a part that it names, such as `dir/../a.txt`, is refused as one that names no file: when `dir` is a link, omp
+  names another file than it writes.
 - **A path is judged in every way that it can be read:** as omp names it, as it is written, without the marks around it,
   and as each file whose name differs only by spaces around it. omp's edits open the file in `[../a.txt]` after naming
   one that is called so, and a path with a space before `local://` is a file on disk to them. All readings have to be

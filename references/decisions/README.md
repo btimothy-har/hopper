@@ -4,14 +4,21 @@ A decision is a choice about how Hopper behaves or is built that had a real alte
 by itself, and that somebody would undo or propose again without knowing the reason. Its file says what was chosen, what
 else was weighed, why, and what it costs.
 
-Not a decision: a rule for working here, which is in `AGENTS.md`; how something works, which the code says first
-and `references/` in its core elements; the record of a trial, which is with what it supports; and what is not settled.
+Not a decision, and where it goes instead:
 
-A file that turns out not to meet this is removed, and its words go where they belong first. `retired` stays for a real
-decision that was reversed.
+- **A rule for working here:** in `AGENTS.md`.
+- **How something works:** the code says it first, with a comment where it is hard to see, and `references/` has its
+  core elements.
+- **What a word or a name means:** in the glossary of [architecture.md](../architecture.md#the-words).
+- **The record of a trial:** with what it supports, which can be a decision.
+- **What is not settled:** in no file here. The decision says what holds now.
 
-There is one file for each. Read the ones for the folders you work in, in the index
-below. A number is never used twice, and code and docs name a decision by it.
+There is one file for each. Read the ones for the folders you work in, in the index below. Code and docs name a decision
+by its number, and no number is used twice.
+
+**A number without a file** was never used, or its file did not meet this and was removed once its words were where they
+belong. Nothing is missing, and the history has the old text. A decision that was replaced or reversed is not removed:
+its file stays as `superseded` or `retired`, so that nobody proposes it again without a new reason.
 
 ## What a status tells you
 
