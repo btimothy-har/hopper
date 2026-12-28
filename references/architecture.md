@@ -1,7 +1,8 @@
 # Architecture
 
 One server, installed as one binary, `hopper`, that serves a web app and runs agents in terminals of Herdr's core.
-`AGENTS.md` says which folder holds what. The reasons are in [the decisions](decisions/README.md).
+`AGENTS.md` says which folder holds what. The reasons are in [the decisions](decisions/README.md),
+and what a word means is in [the glossary](glossary.md).
 
 ## What Hopper never guesses
 
@@ -48,7 +49,7 @@ it runs in one (decision 62).
 | Start a session and keep it alive | Say which conversation this is |
 | Report state: working, blocked, done, idle, error, gone | Confirm that a post was picked up |
 | End a session with all that can be traced to it (decision 117) | Say that a turn ended and which posts it read |
-| Show the terminal's screen, and press keys | Offer the tools and enforce the guards |
+| Show the terminal's screen, and press keys | Offer the tools |
 | | Put before the agent where it stands after compaction |
 
 Sessions outlive the server. When it restarts, it lists the core's terminals and takes back those with its labels. A
@@ -81,7 +82,7 @@ the engine's own folder, and outside that folder only the crate's name says whic
 
 | Call | What it is for |
 | --- | --- |
-| `can` | What the engine offers: delivery while busy, tool guards, telling subagents apart, its words for efforts, and whether subagents can have a model or an effort of their own |
+| `can` | What the engine offers: delivery while busy, telling subagents apart, its words for efforts, and whether subagents can have a model or an effort of their own |
 | `installed` | The version on this machine, or why it cannot be used |
 | `models` | The models the person can use, for the settings page |
 | `files` | The files its sessions read |
@@ -91,7 +92,7 @@ the engine's own folder, and outside that folder only the crate's name says whic
 | `run_once` | A prompt and a JSON schema, for a check or either summary of a channel. Answers with a result that fits, or an error |
 
 The adapter runs inside the session and asks the server. The server never calls it, so a session opens no port. It
-sends `session` at the start and whenever the conversation changes, and gets the role's tools, guards and prompt text.
+sends `session` at the start and whenever the conversation changes, and gets the role's tools and prompt text.
 It asks `next` for posts, says `taken` for each that entered a turn, `turn-ended` with what the agent read, `compacted`
 when the conversation was shortened, and `tool` for a tool call.
 
@@ -101,8 +102,8 @@ when the conversation was shortened, and `tool` for a tool call.
   the server first. None is built, since both engines offer all that is needed.
 - Tool names, schemas and texts live once, in `crates/engine/src/tools`, and what they do in the server
   (`crates/server/src/agents/tools.rs`). An adapter registers that list the native way of its engine.
-- The server enforces what goes through its tools. What an agent does with files and its shell is guarded in the
-  session, if at all: that an Operator writes only in its copy is the adapter's to hold.
+- The server enforces what goes through its tools. Nothing checks where an agent changes files or what it runs
+  in its shell: its first message tells an Operator to stay in its copy (decision 125).
 - What the server has to know is sent to it. An adapter also keeps state of its own, such as the Claude Code adapter's
   copies for subagents, which is lost with the session. What must outlive it is on the disk: the next start finds copies
   that were left (decision 77).
@@ -138,8 +139,8 @@ has, the person's plugins and a person who is signed out.
 | macOS pop-ups for folder or keychain access | Nothing in Hopper answers one. They could not be caused on purpose | Not tried with Claude Code |
 
 An empty cell means that nothing is written here about that stop for that engine, and not that there is none. In omp's
-column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS, and [the headless
-proof](headless-proof.md) has what happened.
+column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS.
+[omp-settings.md](omp-settings.md) has each setting and what happens without it.
 
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow
 keys.
@@ -193,18 +194,4 @@ keys.
 - A proxy such as `tailscale serve` can bring the app to a private network, under a name that the list of allowed host
   names has (`crates/server/src/hosts.rs`).
 - The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.
-- How the design came about, and what the app leaves out on purpose, is in decision 85.
-
-## The words
-
-| Word | Meaning |
-| --- | --- |
-| Worksite | A repository, or a folder in one, that tickets belong to |
-| Floor | One run of a Foreman over a worksite. Only the code says it: people read "Foreman" |
-| Foreman | The agent that files, orders and hands out tickets |
-| Job | One piece of work with its own copy of the repository |
-| Operator | The agent in a Job |
-| Blueprint | How an Operator does its work: the steps, and what has to hold after each. Not an engine's plan mode |
-| Checker | The agent that checks a Job's work |
-| Scratchpad | The notes of a worksite's Foremen, kept from one to the next |
-| Human | You, on the wire |
+- What the app leaves out on purpose is in decision 85.

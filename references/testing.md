@@ -8,9 +8,9 @@ do. What is marked "seen once" was observed and has no line of code that makes i
 The tests need Chrome or another browser of its family.
 
 The check on a pull request and on main has Herdr's core on Linux and on macOS. The jobs that run Rust's tests require
-it, and a login service. There is no omp and no Claude Code, so the tests that need one skip themselves, unless a pull
-request moved a pin. Run those by hand. So do the tests on your own machine that need something it lacks. These settings
-turn a skip into a failure, or run what is skipped without them:
+it, and a login service. They have no omp and no Claude Code, so the tests that need one skip themselves there. [What CI
+runs](#what-ci-runs) says when CI runs those with the real programs. Run them by hand too. So do the tests on your own
+machine that need something it lacks. These settings turn a skip into a failure, or run what is skipped without them:
 
 | Needs | Run |
 | --- | --- |
@@ -27,16 +27,19 @@ turn a skip into a failure, or run what is skipped without them:
 
 | Job | On | Runs |
 | --- | --- | --- |
-| `linux-rust` | Linux | `make check-rust`: layout, the decisions, the test of the script for macOS, format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
+| `linux-rust` | Linux | `make check-rust`: layout, the decisions, the tests of the script for macOS and of the release notes (`scripts/release-notes.test.mjs`), format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
 | `linux-web` | Linux | `make check-web`: the web app, with its browser tests also against the built server, and the adapters |
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
 | `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
 
-`macos` is not part of `check`, so it shows red and does not block. Making it a required check is the owner's step, once
-it has stayed green for a while. To see how a branch does on a platform that you do
+`.github/workflows/engines.yml` runs the engines' tests on a pull request that changes the engines' code. It never
+blocks, so look at it before you merge. The tests also run the built server: after a change there, run `ci.yml` by hand.
+
+`macos` is not part of `check`, so it shows red and does not block. To see how a branch does on a platform that you do
 not have, open a pull request, or run `gh workflow run ci.yml --ref <branch>`, which runs the engines' tests too.
 
-`make engines` runs the tests of every engine, where all of the programs have to be there. CI does that with exact
+`make engines` runs the tests of every engine, or of one with `ENGINE=<folder in agents>`, where all of the programs
+have to be there. CI does that with exact
 versions, the pins in `agents/*/pinned` and `crates/host/pinned`. On your own machine it runs with whatever is
 installed.
 
@@ -64,8 +67,8 @@ login service under systemd, which a Mac cannot run. It needs podman, with its m
 
 - **Memory, seen once:** a run takes up to about 4 GB, and two side by side nearly all of a machine with 8 GB. On one
   with less, or for more at once, give it more: `podman machine set --memory`, while it is stopped.
-- **Time, seen once:** on the Mac it was tried on, about two minutes, and two side by side two and a half each. The
-  first run takes about three, since it builds the image.
+- **Time, seen once:** about two minutes, and two side by side two and a half each. The first run takes about three,
+  since it builds the image.
 - **Not covered:** x86-64, unless the machine is one, and macOS. The engines' tests with the real programs skip: the
   container has no omp and no Claude Code. Those are `make engines`.
 
@@ -106,6 +109,13 @@ that are there already are left alone, also on the machine that runs the Hopper 
   also when such a test is killed, it uninstalls what was installed and removes the folder.
 - **An engine's folder.** An engine may leave a helper that writes there after its session. The end of a test ends
   whatever still uses the folder, and then removes it. The rig holds on to it until the core has stopped.
+
+## A try on a real model
+
+No test needs one. To see how Hopper does on a real model, ask the developer before the first try which model, which
+sign-in and what may be spent, and keep the answer as a standing rule for the worksite.
+
+This is about what is spent while Hopper is worked on. What the person's own agents run on is in their settings.
 
 ## Writing a test
 
@@ -166,7 +176,7 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **omp loses an Enter that comes right after it says it is idle.** The text stays in its input, and nothing says so. A
   test that types presses Enter again until the turn begins. A post is not typed and does not get lost.
 - **omp gives an extension 30 seconds for each event, and then goes on without it.** Only a `tool_call` that takes longer
-  is blocked. So an adapter that waits for the server at the start holds nothing back after that (decision 122).
+  is blocked. So an adapter that waits for the server at the start holds nothing back after that (decision 125).
 - **Notify after the commit, and read the feed from the table.** Events sent from memory could arrive the wrong way
   round.
 - **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into a

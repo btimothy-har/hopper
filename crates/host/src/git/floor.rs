@@ -111,7 +111,8 @@ fn floor_folder_within(
         let ran = set_up(ctx, &repository, folders, RunsFor::Foreman, setup, limit);
         setup_failed = ran.err().map(|failed| SetupFailed {
             why: failed.message,
-            // How it ended does not tell: a program that was told to stop ends with any code it likes.
+            // How it ended does not tell: a service's stop reaches the command too, and a program that was told to stop
+            // ends with any code it likes.
             runs_again: marker.is_some() && stopping(),
         });
         // What holds up a refresh, asked as the refresh asks it. One that runs again has not left anything yet.

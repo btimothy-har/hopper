@@ -647,7 +647,10 @@ fn a_job_gets_the_whole_message_once_and_then_only_the_note() {
         assert!(!first.sent_back);
         let said = newest_post(&store, &first);
         assert!(said.starts_with(&format!("Please take ticket {number}, \"more\".")));
-        assert!(said.contains("on branch job/1.\n\n## Where to start\nStart here.\n\n"));
+        let start = "on branch job/1. Change files only there and in the temporary folder: what is outside never \
+                     reaches your branch or your pull request, and may be the person's own files.\n\n\
+                     ## Where to start\nStart here.\n\n";
+        assert!(said.contains(start), "{said}");
         assert!(
             said.contains("- Tests first.\n- Leave the API alone.\n\n"),
             "{said}"

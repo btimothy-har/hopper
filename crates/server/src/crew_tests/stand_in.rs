@@ -48,7 +48,6 @@ impl Engine for Scripted {
     fn can(&self) -> Can {
         Can {
             deliver_while_busy: true,
-            guards: true,
             tell_subagents_apart: true,
             efforts: &["little", "much"],
             subagent_model: true,
@@ -713,6 +712,12 @@ impl World {
     pub(super) fn all(&self) {
         let all = self.memory().sessions.values().cloned().collect();
         self.news(News::All(all));
+    }
+
+    /// The same, heard at once by a server that does not follow. So its clock tries nothing again in between.
+    pub(super) fn hears_all(&self) {
+        let all = self.memory().sessions.values().cloned().collect();
+        self.crew.hear(News::All(all)).expect("a store");
     }
 
     /// The session of an agent, once the start is over. Until then the crew refuses to restart or close it.

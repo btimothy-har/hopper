@@ -1,8 +1,8 @@
-.PHONY: check check-rust check-web layout decisions scripts fmt lint test test-side-by-side web adapter engines wire build release linux linux-clean
+.PHONY: check check-rust check-web layout decisions release-notes scripts fmt lint test test-side-by-side web adapter engines wire build release linux linux-clean
 
 # What CI runs on Linux, in a job for each half.
 check: check-rust check-web
-check-rust: layout decisions scripts fmt lint test
+check-rust: layout decisions release-notes scripts fmt lint test
 check-web: web adapter
 
 # Only the boundaries between the folders.
@@ -13,6 +13,10 @@ layout:
 decisions:
 	node scripts/decisions.mjs check
 	node --test scripts/decisions.test.mjs
+
+# The test of what checks the notes of a release, and of the notes there are.
+release-notes:
+	node --test scripts/release-notes.test.mjs
 
 # The test of what runs the tests side by side, without a build.
 scripts:
@@ -40,9 +44,10 @@ web:
 adapter:
 	set -e; for each in agents/*/adapter; do (cd $$each && pnpm install --frozen-lockfile && pnpm check); done
 
-# The tests of every engine with the real programs, where a missing one is a failure. CI runs it when a pin moves.
+# The tests of every engine with the real programs, where a missing one is a failure. `ENGINE=<folder in agents>` takes
+# one. references/testing.md says when CI runs them.
 engines:
-	failed=0; for each in agents/*/recipe; do \
+	failed=0; for each in agents/$(or $(ENGINE),*)/recipe; do \
 		(cd $$each && HOPPER_REQUIRE_ALL=1 cargo test --locked --all-features --no-fail-fast) || failed=1; \
 	done; exit $$failed
 

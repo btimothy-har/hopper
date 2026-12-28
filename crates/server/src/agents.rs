@@ -21,15 +21,14 @@ use hopper_domain::scratchpad::MAX_STANDING;
 use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Caller, FloorId, SessionId, TokenId, deliveries, fleet};
 use hopper_engine::wire::{
-    self, Ask, Brief, Delivery, Ending, Guard, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder,
-    Taken, ToolCall, ToolResult, TurnEnded,
+    self, Ask, Brief, Delivery, Ending, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder, Taken,
+    ToolCall, ToolResult, TurnEnded,
 };
 use hopper_engine::{Role, tools as offered};
 use hopper_protocol::{ConversationKind, Person};
 use hopper_store::{Ended, EntrySearch, Handed, Next as Due, Store, StoreError, TokenKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::path::PathBuf;
 use std::time::Duration;
 
 /// A report has the last words of a turn whole, and refusing long ones would make the session send them
@@ -122,22 +121,21 @@ async fn session(
     let role = running.role();
     let (caller, session) = (running.caller.clone(), running.session.clone());
     let machine = std::sync::Arc::clone(&app.crew.machine);
-    let (copy, rules, goes_on) = app
+    let (rules, goes_on) = app
         .store(move |store| {
             let goes_on = store.open_session(&session, &opened.conversation.0, now())?;
             // The engine has the foreman's prompt itself. An operator is told by the first message and its tools.
-            let (copy, rules) = match &caller {
-                Caller::Operator { agent, .. } => (store.agent(agent)?.copy, None),
+            let rules = match &caller {
+                Caller::Operator { .. } | Caller::Human => None,
                 Caller::Foreman { agent, floor } => {
                     let some = machine.has_only_some_folders(&store.agent(agent)?.worksite);
                     let folders = some.then(|| format!("{ONLY_SOME_FOLDERS}\n"));
                     let standing = standing_rules(store, &caller, floor)?;
                     let rules: Vec<String> = folders.into_iter().chain(standing).collect();
-                    (None, (!rules.is_empty()).then(|| rules.join("\n")))
+                    (!rules.is_empty()).then(|| rules.join("\n"))
                 }
-                Caller::Human => (None, None),
             };
-            Ok((copy, rules, goes_on))
+            Ok((rules, goes_on))
         })
         .await?;
     let state = match goes_on {
@@ -147,24 +145,8 @@ async fn session(
     Ok(Json(Brief {
         rules,
         tools: offered::of(role),
-        guards: if role.is_guarded() {
-            vec![only_its_own(copy.map(|copy| copy.path.into()))]
-        } else {
-            vec![]
-        },
         state,
     }))
-}
-
-/// Keeps an operator's stray write out of the person's folder and the copies of other jobs. It may write what it throws
-/// away again.
-fn only_its_own(copy: Option<PathBuf>) -> Guard {
-    let temporary = [std::env::temp_dir(), PathBuf::from("/tmp")];
-    Guard::WritesOnlyIn {
-        folders: copy.into_iter().chain(temporary).collect(),
-        reason: "You change files only in your own working copy, or in the temporary folder."
-            .to_owned(),
-    }
 }
 
 async fn next(

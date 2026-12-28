@@ -14,6 +14,6 @@ itself still changes none (decision 47).
 - omp gives a subagent a copy only when it is asked to. One without a copy works in the Foreman's folder, and what it
   writes stays there, as a stray edit of the Foreman's would (decision 47).
 - omp loads the adapter afresh for a subagent in a copy, so what the main session was told is shared through the
-  process. Otherwise the guard does not hold there, and Hopper's tools are missing.
+  process. Otherwise Hopper's tools are missing there.
 - omp's copy of a worktree is a repository without a remote. The adapter includes the real repository's settings in it,
   so that a subagent can push what is worth keeping.

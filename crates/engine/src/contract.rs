@@ -49,8 +49,6 @@ pub trait Engine: Send + Sync {
 pub struct Can {
     /// A post can join a turn that is running. Otherwise it waits for the turn to end.
     pub deliver_while_busy: bool,
-    /// The adapter can refuse a tool call before it runs.
-    pub guards: bool,
     /// A tool call says whether a subagent made it.
     pub tell_subagents_apart: bool,
     /// The engine's words for how hard a model thinks, the least first.
@@ -72,25 +70,6 @@ pub struct Models {
 pub enum Role {
     Foreman,
     Operator,
-}
-
-impl Role {
-    /// Whether the server gives it a guard. What an adapter is told before the server answers hangs on this too.
-    #[must_use]
-    pub const fn is_guarded(self) -> bool {
-        match self {
-            Self::Operator => true,
-            // Its prompt says that it changes no files, and nothing refuses it.
-            Self::Foreman => false,
-        }
-    }
-
-    /// The value of [`GUARDED_VARIABLE`](crate::wire::GUARDED_VARIABLE). Never left out, since the server's own
-    /// environment may have one.
-    #[must_use]
-    pub fn guarded(self) -> String {
-        if self.is_guarded() { "1" } else { "" }.to_owned()
-    }
 }
 
 /// One of an engine's own files, by its path inside the folder that the server unpacks to.

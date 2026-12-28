@@ -16,7 +16,6 @@ mod contract {
         posts_are_taken_in_order,
         a_tool_call_reaches_the_server_and_its_answer_the_agent,
         a_subagent_is_told_apart,
-        a_guard_refuses_a_write_outside,
         a_lost_answer_is_asked_for_again,
         a_server_that_restarts_loses_nothing,
         a_resumed_session_takes_no_post_twice,
