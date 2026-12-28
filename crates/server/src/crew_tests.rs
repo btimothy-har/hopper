@@ -463,7 +463,11 @@ fn a_press_while_hopper_tries_again_is_refused_and_changes_nothing() {
         for pressed in WISHES {
             let refused = ask(&world.crew, pressed, &job);
             let refused = refused.expect_err("a try is under way").into_words();
-            let words = "that agent is just being started, stopped or closed: try again shortly";
+            let name = wish.name();
+            let words = format!(
+                "Its {name} is not finished, and Hopper is trying it again just now, so nothing was changed. Wait, or \
+                 end the program that survives: Hopper then finishes the {name} by itself"
+            );
             assert_eq!(refused.expect("words"), words, "{pressed:?} over {wish:?}");
         }
         let asked = world.store.agent(&job).expect("one").asked;
