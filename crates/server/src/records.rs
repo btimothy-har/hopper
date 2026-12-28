@@ -291,7 +291,10 @@ mod tests {
         let rows = account.longest.iter();
         let rows: Vec<_> = rows.map(|row| (row.about.as_str(), row.ms)).collect();
         let hidden = format!("{} [hidden]…", "x".repeat(110));
-        assert_eq!(rows, [(hidden.as_str(), 30), ("curl [hidden]…", 20)]);
+        assert_eq!(
+            rows,
+            [(hidden.as_str(), Some(30)), ("curl [hidden]…", Some(20))]
+        );
         assert!(account.overlaps);
         let [left] = &account.unanswered[..] else {
             panic!("{:?}", account.unanswered);

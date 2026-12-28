@@ -5,6 +5,7 @@
 
 use super::runs::minutes;
 use crate::printable_line;
+use std::cmp::Reverse;
 
 /// How many rows of the longest calls there are at most.
 const MOST: usize = 10;
@@ -66,8 +67,8 @@ pub struct Row {
     pub about: String,
     pub is_command: bool,
     pub calls: usize,
-    /// Time in which two of them ran counts once.
-    pub ms: i64,
+    /// Time in which two of them ran counts once. None when the engine did not say when any of them ran.
+    pub ms: Option<i64>,
     /// A call of another row ran in some of that time.
     pub beside_others: bool,
 }
@@ -77,8 +78,8 @@ pub struct Row {
 pub struct ToolTime {
     pub tool: String,
     pub calls: usize,
-    /// Time in which two of them ran counts once.
-    pub ms: i64,
+    /// Time in which two of them ran counts once. None when the engine did not say when any of them ran.
+    pub ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +100,12 @@ struct Group<'a> {
     about: &'a str,
     calls: usize,
     spans: Vec<Span>,
+}
+
+impl Group<'_> {
+    fn time(&self) -> Option<i64> {
+        (!self.spans.is_empty()).then(|| covered(&self.spans))
+    }
 }
 
 /// The group of calls of `tool` about `about`, which is there afterwards.
@@ -169,7 +176,7 @@ pub fn account(calls: &[Call], ended_at: i64) -> Account {
                     && (call.tool.as_str(), call.about.as_str()) == (row.tool, row.about)
             }),
             calls: row.calls,
-            ms: covered(&row.spans),
+            ms: row.time(),
             beside_others: beside.iter().any(|call| {
                 let answered = !matches!(call.ran, Ran::Unanswered { .. });
                 answered && (call.tool.as_str(), call.about.as_str()) == (row.tool, row.about)
@@ -181,11 +188,11 @@ pub fn account(calls: &[Call], ended_at: i64) -> Account {
         .map(|group| ToolTime {
             tool: group.tool.to_owned(),
             calls: group.calls,
-            ms: covered(&group.spans),
+            ms: group.time(),
         })
         .collect();
-    longest.sort_by_key(|row| -row.ms);
-    tools.sort_by_key(|tool| -tool.ms);
+    longest.sort_by_key(|row| Reverse(row.ms));
+    tools.sort_by_key(|tool| Reverse(tool.ms));
     longest.truncate(MOST);
     Account {
         calls: calls.len(),
@@ -201,7 +208,7 @@ impl Account {
     /// minute.
     pub(super) fn sentences(&self, ran: i64) -> String {
         let mut said = String::new();
-        if let Some(row) = self.longest.first().filter(|row| row.ms.min(ran) >= MINUTE) {
+        if let Some((row, ms)) = self.long(ran).next() {
             let beside = if row.beside_others {
                 ", partly at the same time as other calls"
             } else {
@@ -209,7 +216,7 @@ impl Account {
             };
             said += &format!(
                 "{} of those minutes went on `{}`{}{beside}. ",
-                row.ms.min(ran) / MINUTE,
+                ms / MINUTE,
                 named(&row.tool, &row.about, row.is_command),
                 times(row.calls)
             );
@@ -229,14 +236,20 @@ impl Account {
         said
     }
 
+    /// The rows that took a minute or more of a check that ran for `ran`, and how much of it.
+    fn long(&self, ran: i64) -> impl Iterator<Item = (&Row, i64)> {
+        let rows = self.longest.iter();
+        rows.filter_map(move |row| Some((row, row.ms?.min(ran))))
+            .filter(|(_, ms)| *ms >= MINUTE)
+    }
+
     /// The longest calls of a check that ran for `ran`, each in a few words, without those under a minute.
     pub fn longest_calls(&self, ran: i64) -> Vec<String> {
-        let long = self.longest.iter().filter(|row| row.ms.min(ran) >= MINUTE);
-        let words = |row: &Row| {
+        let words = |(row, ms): (&Row, i64)| {
             let call = named(&row.tool, &row.about, row.is_command);
-            format!("{}: {call}{}", minutes(row.ms.min(ran)), times(row.calls))
+            format!("{}: {call}{}", minutes(ms), times(row.calls))
         };
-        long.take(MOST_NAMED).map(words).collect()
+        self.long(ran).take(MOST_NAMED).map(words).collect()
     }
 }
 
@@ -334,7 +347,7 @@ mod tests {
 
     fn rows(account: &Account) -> Vec<(&str, usize, i64)> {
         let rows = account.longest.iter();
-        rows.map(|row| (row.about.as_str(), row.calls, row.ms))
+        rows.map(|row| (row.about.as_str(), row.calls, row.ms.unwrap_or(-1)))
             .collect()
     }
 
@@ -353,7 +366,9 @@ mod tests {
             [("cargo test", 2, 150), ("a.rs", 1, 5), ("ls", 1, 1)]
         );
         let tools = account.tools.iter();
-        let tools: Vec<_> = tools.map(|t| (t.tool.as_str(), t.calls, t.ms)).collect();
+        let tools: Vec<_> = tools
+            .map(|t| (t.tool.as_str(), t.calls, t.ms.unwrap_or(-1)))
+            .collect();
         assert_eq!(tools, [("shell", 3, 151), ("read", 1, 5)]);
         assert!(!account.overlaps && account.unanswered.is_empty());
     }
@@ -372,7 +387,7 @@ mod tests {
             rows(&account),
             [("test", 2, 100), ("lint", 1, 30), ("a.rs", 1, 4)]
         );
-        assert_eq!(account.tools[0].ms, 120);
+        assert_eq!(account.tools[0].ms, Some(120));
         let beside: Vec<_> = account.longest.iter().map(|r| r.beside_others).collect();
         assert_eq!(beside, [true, true, true]);
         assert!(account.overlaps);
@@ -451,11 +466,14 @@ mod tests {
             call("shell", "test", Ran::Unanswered { from: Some(40) }),
             call("shell", "lint", Ran::Unanswered { from: None }),
             call("shell", "test", Ran::NotKept),
+            call("shell", "ls", Ran::NotKept),
         ];
         let account = account(&calls, 100);
-        assert_eq!(account.calls, 4);
-        assert_eq!(rows(&account), [("test", 2, 10)]);
-        assert_eq!((account.tools[0].calls, account.tools[0].ms), (2, 10));
+        assert_eq!(account.calls, 5);
+        // Nobody knows how long the second one took.
+        assert_eq!(rows(&account), [("test", 2, 10), ("ls", 1, -1)]);
+        assert_eq!(account.longest[1].ms, None);
+        assert_eq!((account.tools[0].calls, account.tools[0].ms), (3, Some(10)));
         let left = account.unanswered.iter();
         let left: Vec<_> = left.map(|u| (u.about.as_str(), u.before_end_ms)).collect();
         assert_eq!(left, [("test", Some(60)), ("lint", None)]);
@@ -482,7 +500,7 @@ mod tests {
         let cut = format!("{}…", &long[1..]);
         assert_eq!(
             (&account.longest[0].about, account.longest[0].ms),
-            (&cut, 1000)
+            (&cut, Some(1000))
         );
         assert_eq!(account.longest[1].about, "call 29");
     }

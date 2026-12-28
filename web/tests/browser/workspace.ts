@@ -10,6 +10,7 @@ import type {
   Blueprint,
   ChangeBody,
   ChannelSummary,
+  CheckAccount,
   Conversation,
   EditSettings,
   EditTicket,
@@ -76,6 +77,8 @@ export class Workspace {
   readonly blueprints: Blueprint[] = [];
   /** What was done in a run of a check, by its address below the blueprints. */
   readonly records = new Map<string, TranscriptEntry[]>();
+  /** What the time of a run went on, by the same address. */
+  readonly accounts = new Map<string, CheckAccount>();
   /** The first does what nobody set. */
   engines: EngineState[] = [{ name: "one", version: "1.2", problem: null, offers: null }];
   settings: SettingsResponse = {
@@ -471,6 +474,12 @@ export class Workspace {
       if (!all) throw new Refused("not_found", "There is no record of this check.");
       const from = Number(query.get("from") ?? 0);
       const answer = { entries: all.slice(from), next: String(all.length), fresh: from === 0 };
+      return { answer };
+    }
+    const account = /^\/api\/v1\/blueprints\/(\d+\/steps\/\d+\/checks\/\d+)\/account$/.exec(path);
+    if (account?.[1]) {
+      const answer = this.accounts.get(account[1]);
+      if (!answer) throw new Refused("not_found", "There is no record of this check.");
       return { answer };
     }
     const [, noun = "", id = "", verb = ""] =

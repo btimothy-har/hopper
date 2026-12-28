@@ -10,6 +10,7 @@ import type {
   BlueprintsResponse,
   Change,
   ChannelSummaryResponse,
+  CheckAccount,
   Conversation,
   ConversationsResponse,
   EditChannel,
@@ -195,6 +196,12 @@ export const queries = {
   blueprints: (agent: AgentId): Query<BlueprintsResponse> => ({
     path: withQuery("/api/v1/blueprints", { agent, over: true }),
     touchedBy: (change) => change.type === "blueprint_changed",
+  }),
+
+  /** What the time of one run of a check went on. Its record does not change any more. */
+  checkAccount: (blueprint: number, step: number, run: number): Query<CheckAccount> => ({
+    path: `/api/v1/blueprints/${blueprint}/steps/${step}/checks/${run}/account`,
+    touchedBy: () => false,
   }),
 
   scratchpad: (id: AgentId, worksite: WorksiteKey): Query<EntriesResponse> => ({
