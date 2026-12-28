@@ -29,8 +29,8 @@ starts after a reboot. Where you may not do that yourself, it ends with the comm
 off.
 
 On a machine without a screen, put something in front that passes an HTTPS address on to Hopper's local one, such as
-`tailscale serve`. Add that host name to `hosts` in `settings.json`, run `hopper off && hopper on`, and sign in on the
-other device with the code that `hopper code` prints.
+`tailscale serve`. Then run `hopper link ADDRESS` with that address: Hopper answers to it from then on, and the link it
+prints signs the other device in. Or open the address there and type the code that `hopper code` prints.
 
 Hopper starts with omp. To use Claude Code, choose it under Settings in the web app. It asks once whether you trust a
 repository, and its agents wait at their terminals until you answer. To answer beforehand, open the repository in Claude

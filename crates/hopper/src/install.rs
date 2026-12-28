@@ -236,7 +236,7 @@ pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), Str
     if has_screen() {
         println!("Sign a browser in with `hopper web`.");
     } else {
-        print_way_in(&address, &place.folders.settings_file());
+        print_way_in(&address);
     }
     println!("Talk to a Foreman with `hopper open`, in the folder it is to work on.");
     let folder = place.program.parent().unwrap_or(Path::new("/"));
@@ -260,16 +260,18 @@ fn has_screen() -> bool {
     cfg!(target_os = "macos") || is_set("DISPLAY") || is_set("WAYLAND_DISPLAY")
 }
 
-fn print_way_in(address: &str, settings: &Path) {
+fn print_way_in(address: &str) {
     println!("This machine has no screen, and Hopper answers only here. From another device:");
     println!(
         "  1. Put something in front that passes an HTTPS address on to {address}, such as `tailscale serve`."
     );
     println!(
-        "  2. Add that address's host name to \"hosts\" in {}, then run `hopper off && hopper on`.",
-        settings.display()
+        "  2. Run `hopper link ADDRESS` here, with that HTTPS address. Hopper then answers to it, and prints a"
     );
-    println!("  3. Open the address there, and type the code that `hopper code` prints here.");
+    println!("     link that signs the other device in.");
+    println!(
+        "  3. Or open the address there, and type the code that `hopper code` prints here instead of the link."
+    );
 }
 
 /// Sees to it that the server goes on with nobody logged in, and says what is left to do where that was not possible.

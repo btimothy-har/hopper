@@ -187,7 +187,7 @@ fn an_install_that_may_not_turn_lingering_on_ends_with_the_one_command() {
     let last = said.lines().last().expect("words");
     assert!(last.starts_with("  sudo loginctl enable-linger "), "{said}");
     assert!(
-        said.contains("`hopper code`") && said.contains("\"hosts\""),
+        said.contains("`hopper code`") && said.contains("`hopper link ADDRESS`"),
         "{said}"
     );
     assert!(!said.contains("`hopper web`"), "{said}");
