@@ -17,8 +17,9 @@ Hopper's words come from a factory, and each one says something about what to bu
   what they want becomes **tickets** in a queue. The line takes work for any repository, not just this one. Its prompts,
   tools and messages name no command of a repository, and a repository's own rules win over Hopper's.
 - **A Foreman runs the floor of a worksite,** a repository where work is done. It thinks with the person about what to
-  build, orders the tickets and hands them out, and builds nothing itself. A role is carried by its words. When a
-  Foreman should not do something, say so in its prompt. Do not make Hopper refuse the tool.
+  build, orders the tickets and hands them out, and builds nothing itself. It is trusted with more than an Operator, so
+  its role is carried by its words and not by a gate. When a Foreman should not do something, say so in its prompt. Do
+  not make Hopper refuse the tool.
 - **An Operator works one Job at a bench of its own,** a working copy that nobody else touches. Its **blueprint** has
   the steps, and what has to hold after each. The guard that keeps an Operator's edits in its own copy is there to catch
   mistakes. A **Checker** is the inspector: fresh eyes on what was built, before the next step begins.
