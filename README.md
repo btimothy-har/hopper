@@ -23,6 +23,15 @@ in. Herdr's core is the program that keeps the agents' terminals, and has an ins
 curl -fsSL https://releases.herdr.dev/core/install.sh | sh
 ```
 
+On Linux, the install also turns on lingering (`loginctl enable-linger`), so that Hopper goes on when you log out and
+starts after a reboot. Where you may not do that yourself, it ends with the command for an administrator.
+`hopper uninstall` leaves lingering on, since other services of yours may need it: `loginctl disable-linger` turns it
+off.
+
+On a machine without a screen, put something in front that passes an HTTPS address on to Hopper's local one, such as
+`tailscale serve`. Add that host name to `hosts` in `settings.json`, run `hopper off && hopper on`, and sign in on the
+other device with the code that `hopper code` prints.
+
 Hopper starts with omp. To use Claude Code, choose it under Settings in the web app. It asks once whether you trust a
 repository, and its agents wait at their terminals until you answer. To answer beforehand, open the repository in Claude
 Code yourself.

@@ -175,6 +175,26 @@ fn installing_twice_keeps_everything_and_uninstalling_leaves_the_data() {
     assert_eq!((file.status, file.body.as_str()), (200, "{}"));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn an_install_that_may_not_turn_lingering_on_ends_with_the_one_command() {
+    if !has_service() {
+        return;
+    }
+    let home = Home::kept();
+    std::fs::write(home.path("linger-refused"), "").expect("write");
+    let said = home.say(&["install"]);
+    let last = said.lines().last().expect("words");
+    assert!(last.starts_with("  sudo loginctl enable-linger "), "{said}");
+    assert!(
+        said.contains("`hopper code`") && said.contains("\"hosts\""),
+        "{said}"
+    );
+    assert!(!said.contains("`hopper web`"), "{said}");
+    let said = home.say(&["uninstall"]);
+    assert!(!said.contains("Lingering"), "{said}");
+}
+
 #[test]
 fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
     if !has_service() {

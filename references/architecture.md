@@ -24,7 +24,8 @@ Three facts are never guessed. A change that would guess one is wrong.
 - **Files an engine must read** are unpacked into a folder named after what is in it (`crates/host/src/unpack.rs`). An
   upgrade never changes files under a running session, and a session keeps its version until it restarts.
 - **Install:** one command puts the binary in place, makes Hopper's folders and starts it at login, through launchd on
-  macOS and systemd on Linux (`crates/host/src/service.rs`).
+  macOS and systemd on Linux (`crates/host/src/service.rs`). On Linux it also turns lingering on, so that the server
+  runs with nobody logged in (decision 126).
 - **Upgrade:** stop the server, back up, upgrade the database, swap the binary and start the new server. If it does not
   answer, or a step before fails, the old binary and the store as it was are put back. The server that answers then
   takes the running sessions back (`crates/hopper/src/install.rs`, decision 55).
