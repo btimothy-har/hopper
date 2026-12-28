@@ -10,6 +10,7 @@ mod leftovers;
 mod locks;
 mod record;
 mod remove;
+mod subagents;
 #[cfg(test)]
 mod test_support;
 mod trees;
@@ -24,6 +25,7 @@ pub use leftovers::{
 };
 pub use record::{Recording, record, recording_env, take_records};
 pub use remove::{PATCH_DAYS, Removed, close_copy, remove_copy};
+pub use subagents::Subagents;
 pub use trees::{base_commit, capture_tree, changed_paths, put_back};
 
 use crate::Random;

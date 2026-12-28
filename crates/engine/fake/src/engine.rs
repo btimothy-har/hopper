@@ -88,6 +88,10 @@ impl Engine for Fake {
         })
     }
 
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         let mut file = fs::File::open(&conversation.0).map_err(failed)?;
         file.seek(SeekFrom::Start(from.0)).map_err(failed)?;

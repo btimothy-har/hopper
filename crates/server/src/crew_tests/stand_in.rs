@@ -19,6 +19,7 @@ use hopper_store::CopyRecord;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
 use std::time::Instant;
 use tokio::sync::watch;
 
@@ -91,6 +92,10 @@ impl Engine for Scripted {
             args: vec![resume.to_owned()],
             env: vec![("KEY".into(), launch.key.reveal().to_owned())],
         })
+    }
+
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
     }
 
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
@@ -270,6 +275,8 @@ pub(super) fn removed(line: String) -> Removed {
         patch_path: None,
         branch: None,
         new_branch: None,
+        subagents: Vec::new(),
+        ignored: 0,
     }
 }
 
@@ -574,6 +581,7 @@ pub(super) struct World {
     pub(super) store: Arc<Store>,
     pub(super) crew: Arc<Crew>,
     pub(super) stop: watch::Sender<bool>,
+    followers: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl World {
@@ -592,6 +600,7 @@ impl World {
             store,
             crew,
             stop,
+            followers: Mutex::default(),
         };
         let worksite = AddWorksite {
             key: world.worksite(),
@@ -608,14 +617,21 @@ impl World {
         Crew::new(Arc::clone(store), machine, "http://here".into(), records).expect("a crew")
     }
 
-    /// The server comes back over the same store and the same machine.
+    /// The server comes back over the same store and the same machine. The old one follows the sessions no more by then,
+    /// or it could take the news that is for the new one.
     pub(super) fn restart_server(&mut self) {
+        self.stop.send_replace(true);
+        for follower in lock(&self.followers).drain(..) {
+            follower.join().expect("the old server follows to its end");
+        }
+        self.stop = watch::channel(false).0;
         self.crew = Self::crew(&self.store, &self.machine, &self.folder);
     }
 
     pub(super) fn follow(&self) {
         let (crew, stopped) = (Arc::clone(&self.crew), self.stop.subscribe());
-        std::thread::spawn(move || crew.follow(&stopped));
+        let follower = std::thread::spawn(move || crew.follow(&stopped));
+        lock(&self.followers).push(follower);
     }
 
     pub(super) fn worksite(&self) -> WorksiteKey {
