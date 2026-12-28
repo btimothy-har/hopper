@@ -1,6 +1,7 @@
 # Releasing
 
-A release and a package wait for the owner's yes ([decision 113](decisions/113-a-release-waits-for-the-owners-yes.md)).
+A release and a package must be authorised by the repository owner
+([decision 113](decisions/113-a-release-waits-for-the-owners-yes.md)).
 
 ## What a tag starts
 

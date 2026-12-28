@@ -1,6 +1,16 @@
 # Decisions
 
-What was settled about Hopper and why, one file for each. Read the ones for the folders you work in, in the index
+A decision is a choice about how Hopper behaves or is built that had a real alternative, that the code does not explain
+by itself, and that somebody would undo or propose again without knowing the reason. Its file says what was chosen, what
+else was weighed, why, and what it costs.
+
+Not a decision: a rule for working here, which is in `AGENTS.md`; how something works, which the code says first
+and `references/` in its core elements; the record of a trial, which is with what it supports; and what is not settled.
+
+A file that turns out not to meet this is removed, and its words go where they belong first. `retired` stays for a real
+decision that was reversed.
+
+There is one file for each. Read the ones for the folders you work in, in the index
 below. A number is never used twice, and code and docs name a decision by it.
 
 ## What a status tells you
@@ -29,7 +39,8 @@ repository has no `areas`.
 
 ## Writing one
 
-1. Take the next free number. The file is `NNN-short-title.md`, the number padded to three digits.
+1. Take the number after the highest one, and fill no gap that a removed file left. The file is
+   `NNN-short-title.md`, the number padded to three digits.
 2. Start with the front matter, then `## N. Title`, then what was settled and why, in short.
 3. Run `node scripts/decisions.mjs`, which writes the index. `make decisions` says what is wrong.
 
@@ -320,7 +331,6 @@ date. When a choice is reversed, the old file keeps its words:
 - 87. [A place is called a worksite](087-a-place-is-called-a-worksite.md)
 - 92. [What an Operator works through is a blueprint](092-what-an-operator-works-through-is-a-blueprint.md)
 - 113. [A release waits for the owner's yes](113-a-release-waits-for-the-owners-yes.md)
-- 114. [Runs on a real model use DeepSeek through OpenRouter](114-runs-on-a-real-model-use-deepseek-through-openrouter.md)
 
 ## Superseded
 
