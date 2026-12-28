@@ -26,6 +26,20 @@ owner says yes to: the file, as it is, is the notes of the draft. They open with
 anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
 `[removed]` or `[fixed]` with its pull request, then the known gaps, and end with how to install and check it.
 
+What went wrong, or still does, is one of three:
+
+- **An incident** is harm that got out of the person's hands, in one of four ways. The owner is told at once, before any
+  notes are written, and in the notes it stands at the top, with what to do.
+  - Something of theirs left the machine for a place that they did not choose. It counts as having left when it could
+    leave without the person doing anything, as in a backup, a synced folder or a record that is passed on.
+  - Somebody else could get in: past the sign-in, or through a port that answered beyond the machine.
+  - The store, or something of theirs that Hopper does not manage, such as their files and repositories, was destroyed
+    or changed.
+  - A release file was not what was built.
+- **A bug** is everything else that was wrong: it stayed on the machine and can be put right. It is a `[fixed]` line in
+  its area, in plain words.
+- **A known gap** is what is not right yet, and the notes say that it is.
+
 A release that is published under a person's name ends with a line that says who has seen its notes, and that line is
 not in the file. After the workflow has made the draft and before the owner publishes it, the Foreman adds the line to
 the draft's notes and changes nothing else.
