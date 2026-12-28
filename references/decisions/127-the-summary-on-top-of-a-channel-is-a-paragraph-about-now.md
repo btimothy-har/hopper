@@ -25,7 +25,10 @@ question if the newest posts ask one.
   sentence leads to its post.
 - **At most two paragraphs and 600 characters,** so that all of it fits on a phone. The instruction asks for less than
   500. A list, a heading or anything over the limit throws the answer away, and the last summary stays.
-- **It names days, and never says today or tomorrow,** since it is read on another day than it is written.
+- **It is shown as plain text,** so asterisks and backticks of Markdown are taken out. Refusing them was weighed: it
+  would throw away a good answer for a mark that nobody needs.
+- **A day is named only where the person has to know it,** and never as today or tomorrow, since they read it on another
+  day than it is written.
 - **The summaries in the old form were thrown away** by the upgrade. Each open channel gets a new one in one run.
 
 What stays from decision 116:
@@ -44,8 +47,14 @@ What stays from decision 116:
   then not until somebody posts. A restart of the server allows it again.
 - **An archived channel keeps its last one** and gets no other until it is back.
 
-Tried on 28 December 2026 with Claude Sonnet 5.6 at low effort on Claude Code, and with no other model: six made-up
-channels, once with the first words of the instruction and once with the present ones, which added the line on days. All
-12 answers were kept. They had 172 to 502 characters, and a run took 3 to 4 seconds. Two channels had an old question that
-nobody had answered, and none of the 4 summaries of them named it. One of these had 275 posts with 69,000 characters,
-and its summaries were about the last four. Nobody counted anything else: the summaries were read.
+Tried on 28 December 2026 with Claude Sonnet 5.6 at low effort on Claude Code, and with no other model: 20 runs on seven
+made-up channels, while the words of the instruction were changed twice. All 20 answers were kept. They had 172 to 502
+characters, and a run took 3 to 4 seconds. They were read and not scored.
+
+- **Old questions:** three channels had some that nobody had answered, and none of the 9 summaries of them named one.
+- **A channel like a real one,** with posts of the Foreman of 1,700 to 4,500 characters, something optional in nearly
+  each, pasted release notes and two subjects by turns, was run four times with the present words. All four were about
+  the subject that the person had opened last, and no optional thing came back.
+- **A long channel** of 275 posts with 69,000 characters was run twice, with earlier words. Both were about its last four
+  posts.
+- **Not seen:** whether the model wrote any asterisks or backticks, since they are gone from what is kept.

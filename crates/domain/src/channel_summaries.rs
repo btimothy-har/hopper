@@ -88,12 +88,14 @@ pub fn may_read(caller: &Caller) -> Result<(), Refusal> {
     }
 }
 
-/// Takes what a run wrote: paragraphs of plain prose, with an empty line between two. The error says why it is no
-/// summary, and repeats nothing that was written.
+/// Takes what a run wrote: paragraphs of plain prose, with an empty line between two. It is shown as it stands, so the
+/// asterisks and backticks of Markdown are left out. The error says why it is no summary, and repeats nothing that was
+/// written.
 pub fn summary(raw: &str) -> Result<String, String> {
     if raw.lines().any(is_marked) {
         return Err("the summary has a list or a heading".to_owned());
     }
+    let raw = raw.replace(['*', '`'], "");
     let mut paragraphs = vec![String::new()];
     for line in raw.lines() {
         let last = paragraphs.last_mut().expect("never empty");
@@ -222,6 +224,10 @@ mod tests {
                 "#12 is merged.\n\n0.4.0 is out.",
                 "#12 is merged.\n\n0.4.0 is out.",
             ),
+            (
+                "**Tea** is *out*, see `tea_list.md`.",
+                "Tea is out, see tea_list.md.",
+            ),
             (&longest, &longest),
         ] {
             assert_eq!(summary(raw).as_deref(), Ok(taken));
@@ -233,6 +239,7 @@ mod tests {
         let long = "é".repeat(MAX_TEXT + 1);
         for (raw, why) in [
             (" \n\n", "is empty"),
+            ("** `` **", "is empty"),
             (long.as_str(), "601 characters"),
             ("One.\n\nTwo.\n\nThree.", "3 paragraphs"),
             ("Now:\n- tea", "a list or a heading"),

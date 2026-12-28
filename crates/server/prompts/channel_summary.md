@@ -21,13 +21,15 @@ out commits, branches, files, checks that passed, names of agents and who told w
 where they matter to the person. Say nothing that the posts do not say, and do not make a proposal into a decision.
 Do not tell the person what they felt, or that they are thinking about something.
 
-It is read on another day than it is written. So name the day, such as "on 14 May", and never say today, yesterday,
-tonight or tomorrow, also where a post does. The day of each post stands above it.
+Most things need no day, so leave it out: "you saw it, and it works". Name one only where the person has to know it, such
+as a deadline, an appointment or when something goes live. Then say the day itself, as in "on 14 May", and never today,
+yesterday, tonight or tomorrow, also where a post does: they read this on another day. The day of each post stands above
+it.
 
-No lists, headings, bold type, links or numbers of posts. An example of the tone, from another channel:
+No lists, headings, bold type, backticks, links or numbers of posts. An example of the tone, from another channel:
 
-> The new booking page is live, and the first guests used it on 14 May. Paying by card works, and refunds are
-> still done by hand.
+> The new booking page is live, and the first guests have used it. Paying by card works, and refunds are still
+> done by hand.
 >
 > You are now choosing how reminders go out. The Foreman suggests an email the day before and asks whether you want a
 > text message as well (#48).
