@@ -198,7 +198,7 @@ pub(super) fn check_same_floor(ticket: &Ticket, caller: &Caller) -> Result<(), R
     let held_from = ticket.standing.hold().and_then(|hold| hold.holder.floor());
     match (caller.floor(), held_from) {
         (Some(own), Some(other)) if own != other => Err(Refusal::forbidden(format!(
-            "ticket {} is held by another Foreman or one of its Jobs",
+            "ticket {} is held by another Foreman or one of its Jobs: ask for it in a post on the ticket",
             ticket.number
         ))),
         _ => Ok(()),
@@ -210,9 +210,28 @@ fn wrong_state(ticket: &Ticket, rule: &str) -> Refusal {
     Refusal::conflict(format!("ticket {number} is {state}: {rule}"))
 }
 
-fn held_by(ticket: &Ticket, holder: &Holder) -> Refusal {
+/// What the caller can do instead. A caller that holds the ticket is never refused with this.
+fn held_by(ticket: &Ticket, holder: &Holder, caller: &Caller) -> Refusal {
+    const OF_A_JOB: &str =
+        "assign the ticket to another Job, or close that Job, which releases all that it holds";
+    let next = match (holder, caller) {
+        (Holder::Operator { .. }, Caller::Human) => format!(": ask it to release it, {OF_A_JOB}"),
+        (Holder::Operator { .. }, Caller::Foreman { .. }) => {
+            format!(": read_ticket says which. Ask it to release it, {OF_A_JOB}")
+        }
+        (Holder::Operator { .. }, Caller::Operator { .. }) => {
+            ": read_ticket says which. Ask it to release it, in a post on the ticket".to_owned()
+        }
+        (Holder::Foreman { .. }, Caller::Human) => {
+            ": ask the Foreman to release it, or assign the ticket to a Job".to_owned()
+        }
+        (Holder::Foreman { .. }, _) => {
+            ": ask the Foreman to release it, in a post on the ticket".to_owned()
+        }
+        (Holder::Human, _) => ": ask them to release it, in a post on the ticket".to_owned(),
+    };
     let (number, who) = (ticket.number, holder.describe());
-    Refusal::conflict(format!("ticket {number} is held by {who}"))
+    Refusal::conflict(format!("ticket {number} is held by {who}{next}"))
 }
 
 pub(super) fn checked_rank(rank: Option<u32>) -> Result<Option<u32>, Refusal> {
@@ -226,7 +245,7 @@ fn own_hold<'t>(ticket: &'t Ticket, caller: &Caller) -> Result<&'t Hold, Refusal
     match ticket.standing.hold() {
         None => Err(wrong_state(ticket, "claim it first")),
         Some(hold) if hold.holder.is(caller) => Ok(hold),
-        Some(hold) => Err(held_by(ticket, &hold.holder)),
+        Some(hold) => Err(held_by(ticket, &hold.holder, caller)),
     }
 }
 
@@ -305,7 +324,7 @@ fn claim(
             (UpdateKind::Takeover, now, QueueMove::Stay)
         }
         Standing::Claimed(hold) | Standing::Blocked(hold) => {
-            return Err(held_by(ticket, &hold.holder));
+            return Err(held_by(ticket, &hold.holder, caller));
         }
         Standing::Done if assigned_to_caller => (UpdateKind::Claim, now, QueueMove::Stay),
         Standing::Done => return Err(wrong_state(ticket, "a Foreman must assign it first")),
@@ -343,7 +362,7 @@ fn close(
     if let (Caller::Foreman { .. }, Some(hold)) = (caller, ticket.standing.hold())
         && hold.holder == Holder::Human
     {
-        return Err(held_by(ticket, &hold.holder));
+        return Err(held_by(ticket, &hold.holder, caller));
     }
     if !facts.open_children.is_empty() {
         let list: Vec<String> = facts
