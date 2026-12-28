@@ -52,6 +52,8 @@ impl Sight {
 struct Locks {
     work: Mutex<()>,
     look: Look,
+    /// What Hopper's own try is finishing, for as long as that try holds `work`.
+    again: Mutex<Option<Wish>>,
 }
 
 /// A lock that can be waited for with a limit.
@@ -63,6 +65,15 @@ struct Look {
 
 /// Held by whoever looks. Dropping it lets the next one in.
 struct Looking<'a>(&'a Look);
+
+/// Takes back what `Locks::again` says, before `work` is let go of.
+struct Again<'a>(&'a Mutex<Option<Wish>>);
+
+impl Drop for Again<'_> {
+    fn drop(&mut self) {
+        *lock(self.0) = None;
+    }
+}
 
 /// Held by whoever starts or closes an agent.
 struct Held<'a> {
@@ -295,15 +306,38 @@ impl Crew {
         agent: &AgentId,
         work: impl FnOnce() -> Result<T, ApiError>,
     ) -> Result<T, ApiError> {
+        self.alone_as(agent, false, work)
+    }
+
+    /// `alone`, where `is_again` says that this is Hopper's own try to finish what was asked for.
+    fn alone_as<T>(
+        &self,
+        agent: &AgentId,
+        is_again: bool,
+        work: impl FnOnce() -> Result<T, ApiError>,
+    ) -> Result<T, ApiError> {
         let mine = self.locks_of(agent);
         let held = match mine.work.try_lock() {
             Ok(held) => held,
             Err(TryLockError::Poisoned(held)) => held.into_inner(),
             Err(TryLockError::WouldBlock) => {
-                let message =
-                    "that agent is just being started, stopped or closed: try again shortly";
+                let again = *lock(&mine.again);
+                let message = again.map_or_else(
+                    || {
+                        "that agent is just being started, stopped or closed: try again shortly"
+                            .to_owned()
+                    },
+                    Wish::trying_again,
+                );
                 return Err(Refusal::conflict(message).into());
             }
+        };
+        // Read with the agent to itself, so that no press changes it in between.
+        let _again = if is_again {
+            *lock(&mine.again) = self.store.agent(agent)?.asked.map(|asked| asked.wish);
+            Some(Again(&mine.again))
+        } else {
+            None
         };
         // Going on beside a look is not safe: one that ends late could write down the end of what was just started.
         let Some(look) = mine.look.take_within(self.machine.look_limit()) else {
