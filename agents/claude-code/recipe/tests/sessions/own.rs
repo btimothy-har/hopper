@@ -1501,8 +1501,6 @@ fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
     );
 }
 
-/// Of an agent that starts while the server is away: what it wrote meanwhile, how often it was refused, and how often
-/// the last request has the server's rules in the conversation.
 /// Claude Code keeps the system prompt that a conversation began with, so late rules have to come another way.
 #[test]
 fn an_operator_works_before_the_server_has_answered_and_gets_its_rules_late() {

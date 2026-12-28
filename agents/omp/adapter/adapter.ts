@@ -46,7 +46,7 @@ interface Context {
   };
   isIdle(): boolean;
   /** What `/model` chose last. */
-  model: { provider: string; id: string } | undefined;
+  model: object | undefined;
   ui: {
     notify(message: string, kind: "error"): void;
     getEditorText(): string;
