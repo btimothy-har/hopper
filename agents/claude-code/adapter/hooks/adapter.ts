@@ -41,6 +41,12 @@ interface ToolAnswer {
   context?: readonly string[];
 }
 
+interface Offer {
+  isOffered: boolean;
+  /** Shows a changed answer from the next request on, also in a conversation that has begun. */
+  breakPromptCache?: boolean;
+}
+
 /** Every event of a subagent carries its id. */
 interface Loop {
   agentId?: string;
@@ -68,7 +74,10 @@ interface Events {
   ];
   "agent.spawn": [{ model?: string }, unknown];
   "agent.report": [{ agentId: string }, { text?: string; consumed?: string }];
-  "tool.offer": [Loop & { tool: string; provider: { plugin: string } }, { isOffered: boolean }];
+  "tool.offer": [
+    Loop & { tool: string; for: "list" | "call"; provider: { plugin: string } },
+    Offer,
+  ];
   "tool.describe": [{ tool: string }, { description: string }];
   "vcs.isolate": [
     { agentId?: string; for: string; from: string; name: string },
@@ -125,6 +134,7 @@ interface Claude {
     }): Promise<unknown>;
     call(call: { tool: "TaskStop"; task_id: string }): Promise<unknown>;
   };
+  ui: { invalidate(event: "tool.offer"): void };
   agent: { list(): Promise<{ id: string; cwd: string; status: string; parentId?: string }[]> };
   fs: {
     read(path: string, range: { offset: number; length: number }): Promise<string>;
@@ -201,6 +211,13 @@ let brief: Brief | undefined;
 let prompt: string | undefined;
 /** A turn began before the server had answered, so this conversation's system prompt lacks the rules for good. */
 let lacksRules = false;
+/**
+ * Tools that came late and that Claude Code has not asked about yet. It would not list a new one with the next turn that
+ * a post starts, only after a tool call. One that was held back it lists once it has asked again.
+ */
+let late = new Set<string>();
+/** Late tools that were held back. The model never gets one that Claude Code does not ask about again. */
+const heldBack = new Set<string>();
 /** Where the main session works. */
 let folder = "";
 let conversation = "";
@@ -211,8 +228,8 @@ let leftIsPutAway: Promise<unknown> = Promise.resolve();
 const holding = new Map<string, string>();
 /** Those of them that it would not take, since somebody pressed Escape and has not typed yet. */
 const refused = new Set<string>();
-/** The turn that runs, and the posts that the model has read in it. */
-let turn: { id: string; posts: string[] } | undefined;
+/** The turn that runs, the posts that the model has read in it, and whether the model was asked anything yet. */
+let turn: { id: string; posts: string[]; hasAsked: boolean } | undefined;
 /** Posts that entered the conversation and that the model has not answered to. The next turn reads them. */
 const unread: string[] = [];
 /** Posts of the last turn, if it was cut off. They are still open when the person types what to do instead. */
@@ -301,6 +318,11 @@ function handAgain($: Claude): void {
 const LATE_RULES =
   "Hopper could not be reached when you started. These are its rules, and they hold from now on:";
 
+/** Claude Code may ask before a turn or in it, and may take this in a request late. So it is said until it has asked. */
+function askAgain($: Claude): void {
+  if (heldBack.size > 0) $.ui.invalidate("tool.offer");
+}
+
 /** Says which conversation this is, and takes on what the server answers. */
 async function open($: Claude): Promise<void> {
   conversation = (await $.session.info()).transcriptPath;
@@ -310,6 +332,7 @@ async function open($: Claude): Promise<void> {
   } catch {
     return;
   }
+  late = new Set(lacksRules ? brief.tools.map(({ name }) => PREFIX + name) : []);
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
   await Promise.all(brief.tools.map(offer));
@@ -724,6 +747,7 @@ export function register(on: On): void {
   });
 
   on("session.end", async ($, event, next) => {
+    late.clear();
     if (event.reason === "clear" || event.reason === "resume") openNext($).catch(() => {});
     // It may start itself again, with this environment.
     else await $.env.set("HOPPER_KEY", key);
@@ -757,9 +781,10 @@ export function register(on: On): void {
     return next({ ...event, context: [...(event.context ?? []), ...words] });
   });
 
-  on("turn.start", (_, event, next) => {
+  on("turn.start", ($, event, next) => {
     if (event.agentId === undefined) {
-      turn = { id: event.turnId, posts: [] };
+      askAgain($);
+      turn = { id: event.turnId, posts: [], hasAsked: false };
       lacksRules ||= brief === undefined;
     }
     return next(event);
@@ -821,18 +846,27 @@ export function register(on: On): void {
     return { ...report, text: `${report.text}\n\n${where}` };
   });
 
-  on("turn.step", async function* (_, event, next) {
+  on("turn.step", async function* ($, event, next) {
+    if (event.agentId === undefined) {
+      askAgain($);
+      if (turn) turn.hasAsked = true;
+    }
     const { effort } = subagents;
     const isSet = event.agentId !== undefined && effort !== undefined;
     return yield* next(isSet ? { ...event, effort } : event);
   });
 
-  on("tool.offer", (_, event, next) => {
+  on("tool.offer", async (_, event, next) => {
     // The plugins that Claude Code brings itself are for a person who looks on: charts, themes, help with plugins.
     if (event.provider.plugin.startsWith("cc-plugin-")) return { isOffered: false };
     const tool = brief?.tools.find((each) => PREFIX + each.name === event.tool);
     if (event.agentId !== undefined && tool && !tool.for_subagents) return { isOffered: false };
-    return next(event);
+    if (event.agentId !== undefined || event.for !== "list") return next(event);
+    // Only this answer may cost the conversation its prompt cache.
+    if (heldBack.delete(event.tool)) return { ...(await next(event)), breakPromptCache: true };
+    if (!late.delete(event.tool) || turn?.hasAsked) return next(event);
+    heldBack.add(event.tool);
+    return { isOffered: false };
   });
 
   on("tool.call", async ($, event, next) => {
