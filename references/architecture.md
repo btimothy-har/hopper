@@ -190,10 +190,11 @@ keys.
 | Board | Tickets by state, filtered by worksite and label, with a dot for what agents said and the person has not read. One with others under it has a board of those | File, drag to another state or place in the queue, read the worksite's agents beside it |
 | Agents | State, tickets and a Job's level | Open its session |
 | Session | The agent's tickets, branch and working copy, its conversation as it happens with tool calls folded, its terminal screen as plain text, a Foreman's notes, and for a Job the check that runs and what earlier ones did | Stop, restart, close, and press Enter, Escape or arrow keys at its terminal |
-| Settings | What `settings.json` says and which engines are ready, in tabs | Change it, but for the port and the host names (decision 78) |
+| Settings | What `settings.json` says and which engines are ready, in tabs | Change it, but for the port (decision 78) |
 
 - On a phone, the same pages in one column with four tabs at the bottom: Board, Channels, Agents and Settings.
 - A proxy such as `tailscale serve` can bring the app to a private network, under a name that the list of allowed host
-  names has (`crates/server/src/hosts.rs`).
+  names has (`crates/server/src/hosts.rs`). The person allows a name on the settings page or with `hopper link ADDRESS`,
+  and it counts at once.
 - The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.
 - What the app leaves out on purpose is in decision 85.

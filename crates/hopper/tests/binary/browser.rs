@@ -303,6 +303,94 @@ fn only_known_names_are_answered() {
     assert_eq!(server.plain("GET", "/api/v1/health", &twice).status, 400);
 }
 
+/// The status that a request under `host` gets.
+fn under(server: &Server, host: &str) -> u16 {
+    let host = format!("Host: {host}");
+    server.plain("GET", "/api/v1/health", &[&host]).status
+}
+
+#[test]
+fn a_name_that_is_added_or_taken_away_counts_without_a_restart() {
+    let home = Home::new();
+    let server = home.serve();
+    let path = "/api/v1/settings";
+    let set = |hosts: &[&str]| {
+        let version = server.get(path)["version"].clone();
+        let change = json!({"version": version, "hosts": hosts});
+        let now = server.good("PATCH", path, Some(&change));
+        assert_eq!(now["hosts"], json!(hosts));
+        assert_eq!(now["waits_for_restart"], json!([]));
+    };
+    let own = || {
+        for host in ["localhost:1", "127.0.0.1", "[::1]:7430"] {
+            assert_eq!(under(&server, host), 204, "{host}");
+        }
+    };
+    assert_eq!(under(&server, "box.example.net"), 403);
+    set(&["box.example.net"]);
+    assert_eq!(under(&server, "box.example.net"), 204);
+    own();
+    set(&[]);
+    assert_eq!(under(&server, "box.example.net"), 403);
+    own();
+}
+
+#[test]
+fn a_link_for_a_new_address_allows_its_name() {
+    let home = Home::new();
+    let server = home.serve();
+    let file = home.path("config/settings.json");
+    let read = || std::fs::read_to_string(&file).expect("the settings");
+    assert_eq!(under(&server, "box.example.net"), 403);
+
+    let link = home.say(&["link", "https://Box.Example.net:8443/"]);
+    let path = link.trim().strip_prefix("https://Box.Example.net:8443");
+    let path = path.expect("the address that was asked for");
+    let used = server.plain("GET", path, &["Host: box.example.net:8443"]);
+    assert_eq!((used.status, used.header("location")), (303, Some("/")));
+    assert!(used.header("set-cookie").is_some());
+
+    // What counts already leaves the file as it is.
+    let written = read();
+    for address in [
+        "https://box.example.net",
+        "http://localhost:5173",
+        "http://[::1]:7430",
+    ] {
+        home.say(&["link", address]);
+        assert_eq!(read(), written, "{address}");
+    }
+    let complaint = home.fail(&["link", "https://me@other.example"]);
+    assert!(complaint.contains("host name"), "{complaint}");
+    assert_eq!(read(), written);
+}
+
+#[test]
+fn a_browser_is_told_what_to_do_under_a_name_that_is_not_allowed() {
+    let home = Home::new();
+    let server = home.serve();
+    let browser = [
+        "Host: evil.example",
+        "Accept: text/html,application/xhtml+xml,*/*;q=0.8",
+    ];
+    for path in ["/", "/sign-in?t=guess"] {
+        let page = server.plain("GET", path, &browser);
+        assert_eq!(page.status, 403);
+        assert_eq!(
+            page.header("content-type"),
+            Some("text/html; charset=utf-8")
+        );
+        for word in ["hopper link ADDRESS", "Settings", "Upkeep"] {
+            assert!(page.body.contains(word), "{}", page.body);
+        }
+        assert!(!page.body.contains("evil"), "{}", page.body);
+    }
+    let said = server
+        .plain("GET", "/", &["Host: evil.example", "Accept: */*"])
+        .refused(403, "forbidden");
+    assert!(said.contains("hopper link ADDRESS"), "{said}");
+}
+
 #[test]
 fn a_setting_that_is_wrong_is_said_and_nothing_starts() {
     for (settings, word) in [

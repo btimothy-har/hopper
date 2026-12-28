@@ -683,6 +683,7 @@ fn examples() -> String {
             leftover_days: Some(0),
             backups: Some(3),
             log_days: None,
+            hosts: Some(vec!["box.example.net".into()]),
         },
     );
     out.one(
