@@ -1,4 +1,5 @@
-//! Keeps a program running from login on, through launchd on macOS and systemd on Linux.
+//! Keeps a program running from login on, through launchd on macOS and systemd on Linux. Where systemd lets the user's
+//! services linger, they also start at boot and go on after a logout.
 
 use crate::run::{CommandRunner, RunOptions};
 use std::fs::{self, File};
@@ -98,6 +99,42 @@ impl Service {
                     format!("systemd does not run for your user, so nothing can keep the server running ({why})")
                 }),
         }
+    }
+
+    /// Whether the user's services run with nobody logged in, which systemd calls lingering. `None` where the system
+    /// has no such setting. What cannot be read counts as off.
+    pub fn lingers(&self, runner: &impl CommandRunner) -> Option<bool> {
+        match self.system {
+            System::Launchd { .. } => None,
+            System::Systemd => {
+                let uid = user().to_string();
+                let args = ["show-user", &uid, "--property=Linger", "--value"];
+                Some(ask(runner, "loginctl", &args).is_ok_and(|said| said.trim() == "yes"))
+            }
+        }
+    }
+
+    /// Turns lingering on where the person may do that themselves, and answers as [`Self::lingers`] does. It never asks
+    /// for a password.
+    pub fn linger(&self, runner: &impl CommandRunner) -> Option<bool> {
+        if self.lingers(runner)? {
+            return Some(true);
+        }
+        let uid = user().to_string();
+        // A refusal shows in what is asked next.
+        let _ = ask(
+            runner,
+            "loginctl",
+            &["--no-ask-password", "enable-linger", &uid],
+        );
+        self.lingers(runner)
+    }
+
+    /// What an administrator runs to turn lingering on for this user.
+    pub fn linger_command(&self, runner: &impl CommandRunner) -> String {
+        let name = ask(runner, "id", &["-un"]).map(|name| name.trim().to_owned());
+        let name = name.unwrap_or_else(|_| user().to_string());
+        format!("sudo loginctl enable-linger {name}")
     }
 
     /// The file that describes it to the system.
@@ -348,6 +385,9 @@ fn unit(program: &Program<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run::CommandOutput;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     fn program(env: &[(String, String)]) -> Program<'_> {
         Program {
@@ -390,6 +430,88 @@ mod tests {
         for system in [System::Launchd { user: 1 }, System::Systemd] {
             assert!(service(system).describe(&program(&env)).is_err());
         }
+    }
+
+    /// A logind that lingers or not, and lets the person turn it on or not.
+    struct Logind {
+        is_on: AtomicBool,
+        is_allowed: bool,
+        asked: Mutex<Vec<String>>,
+    }
+
+    impl Logind {
+        fn new(is_on: bool, is_allowed: bool) -> Self {
+            Self {
+                is_on: AtomicBool::new(is_on),
+                is_allowed,
+                asked: Mutex::default(),
+            }
+        }
+
+        fn asked(&self) -> Vec<String> {
+            self.asked.lock().unwrap().clone()
+        }
+    }
+
+    impl CommandRunner for Logind {
+        fn run(&self, program: &str, args: &[&str], _: RunOptions<'_>) -> CommandOutput {
+            let call = format!("{program} {}", args.join(" "));
+            self.asked.lock().unwrap().push(call.clone());
+            let mut out = CommandOutput {
+                code: 0,
+                stdout: String::new(),
+                stderr: String::new(),
+            };
+            if program == "id" {
+                out.stdout = "ada\n".to_owned();
+            } else if args.contains(&"enable-linger") {
+                if self.is_allowed {
+                    self.is_on.store(true, Ordering::SeqCst);
+                } else {
+                    out.code = 1;
+                    out.stderr = "Access denied".to_owned();
+                }
+            } else {
+                let is_on = self.is_on.load(Ordering::SeqCst);
+                out.stdout = if is_on { "yes\n" } else { "no\n" }.to_owned();
+            }
+            out
+        }
+    }
+
+    #[test]
+    fn lingering_is_turned_on_without_a_password_prompt() {
+        let logind = Logind::new(false, true);
+        assert_eq!(service(System::Systemd).linger(&logind), Some(true));
+        let enable = format!("loginctl --no-ask-password enable-linger {}", user());
+        assert!(logind.asked().contains(&enable), "{:?}", logind.asked());
+    }
+
+    #[test]
+    fn lingering_that_is_on_is_not_asked_for_again() {
+        let logind = Logind::new(true, false);
+        assert_eq!(service(System::Systemd).linger(&logind), Some(true));
+        assert!(!logind.asked().iter().any(|c| c.contains("enable-linger")));
+    }
+
+    #[test]
+    fn a_refusal_leaves_lingering_off_and_names_the_command_for_an_administrator() {
+        let logind = Logind::new(false, false);
+        let service = service(System::Systemd);
+        assert_eq!(service.linger(&logind), Some(false));
+        assert_eq!(
+            service.linger_command(&logind),
+            "sudo loginctl enable-linger ada"
+        );
+    }
+
+    #[test]
+    fn launchd_has_no_lingering_and_runs_nothing_for_it() {
+        let logind = Logind::new(false, true);
+        let service = service(System::Launchd { user: 1 });
+        assert_eq!(service.linger(&logind), None);
+        assert_eq!(service.lingers(&logind), None);
+        assert!(logind.asked().is_empty());
     }
 
     #[test]

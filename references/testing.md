@@ -32,7 +32,8 @@ These settings turn a skip into a failure, or run what is skipped without them:
 | `linux-rust` | Linux | `make check-rust`: layout, the decisions, the tests of the script for macOS and of the release notes (`scripts/release-notes.test.mjs`), format, lint and all of Rust's tests. Then `make engines` when a pull request moved a pin, or when the workflow was started by hand |
 | `linux-web` | Linux | `make check-web`: the web app, with its browser tests also against the built server, and the adapters |
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
-| `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
+| `linux-stays-up` | Linux | `crates/host/linux/stays-up.sh`: a real install, then the server with nobody logged in. Only on a runner of GitHub's, which is thrown away |
+| `check` | Linux | Passes when all three Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
 
 `.github/workflows/engines.yml` runs the engines' tests on a pull request that changes the engines' code. It never
 blocks, so look at it before you merge. The tests also run the built server: after a change there, run `ci.yml` by hand.

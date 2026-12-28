@@ -98,11 +98,27 @@ impl Apart {
         self.checked()
     }
 
-    fn checked(self) -> Self {
+    fn checked(mut self) -> Self {
+        self.stand_in();
         if let Err(why) = check(&self.vars, &self.folders) {
             panic!("{why}");
         }
         self
+    }
+
+    /// Puts what stands in for programs of the system on the `PATH`, unless it is there.
+    fn stand_in(&mut self) {
+        // This file is also built into tests of crates/host, so the folder is looked for from above.
+        let ours = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .map(|above| above.join("crates/host/rig/on-path"))
+            .find(|folder| folder.is_dir())
+            .expect("the folder of stand-ins");
+        let ours = ours.display().to_string();
+        let path = self.vars.entry("PATH".to_owned()).or_default();
+        if !path.split(':').any(|folder| folder == ours) {
+            *path = format!("{ours}:{path}");
+        }
     }
 
     pub fn vars(&self) -> &BTreeMap<String, String> {

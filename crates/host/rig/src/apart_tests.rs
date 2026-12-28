@@ -203,6 +203,27 @@ fn hopper_is_not_started_on_the_usual_port() {
     let _ = folder.apart().command(folder.0.join("hopper")).spawn();
 }
 
+/// Lingering counts for the whole account of whoever runs the tests.
+#[test]
+fn no_program_of_a_test_finds_the_real_loginctl() {
+    let folder = Folder::new();
+    let apart = folder.apart();
+    let found = |path: Option<&str>| {
+        let mut shell = apart.command("/bin/sh");
+        shell.args(["-c", "command -v loginctl"]);
+        if let Some(path) = path {
+            shell.env("PATH", path);
+        }
+        let out = shell.output().expect("run a shell");
+        String::from_utf8(out.stdout).expect("text")
+    };
+    // Also where a test gives a `PATH` of its own.
+    for path in [None, Some("/usr/bin:/bin")] {
+        let found = found(path);
+        assert!(found.trim().ends_with("/rig/on-path/loginctl"), "{found}");
+    }
+}
+
 /// By its name it would be whichever the person has on their `PATH`, and nobody would ask for its port.
 #[test]
 fn only_what_is_known_goes_by_its_name() {
