@@ -915,6 +915,18 @@ fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize)> {
         tool: "read".to_owned(),
         arguments: json!({"path": conflict.display().to_string()}),
     };
+    // Two more tools of omp's that change files, by name and typed in the shell.
+    let (rewritten, renamed) = (rig.folder.join("a.ts"), rig.folder.join("b.ts"));
+    for file in [&rewritten, &renamed] {
+        std::fs::write(file, "foo(1);\n").expect("a file");
+    }
+    let to = rig.folder.join("c.ts").display().to_string();
+    let rename =
+        json!({"action": "rename_file", "file": renamed.display().to_string(), "new_name": to});
+    let rewrite = json!({
+        "ops": [{"pat": "foo($A)", "out": "bar($A)"}],
+        "paths": [rewritten.display().to_string()],
+    });
     let more = vec![
         subagent,
         Step::Write("local://notes.md".into()),
@@ -927,14 +939,20 @@ fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize)> {
                 {"op": "update", "rename": moved.display().to_string(), "diff": "@@\n-written\n+moved"},
             ]}),
         },
+        Step::Call {
+            tool: "lsp".to_owned(),
+            arguments: rename,
+        },
+        shell(&format!("ast_edit --json '{rewrite}' && resolve because")),
     ];
     let has_asked = || !turns(&model).is_empty();
     let (_run, wrote) = contract::writes_while_the_server_is_away(rig, has_asked, more, "sub.txt");
     let is_same = std::fs::read_to_string(&conflict).expect("the file") == text;
+    let is_old = std::fs::read_to_string(&rewritten).expect("the file") == "foo(1);\n";
     assert_eq!(
-        [is_same, !moved.exists()],
-        [role.is_guarded(); 2],
-        "the conflict, the moved note"
+        [is_same, !moved.exists(), renamed.exists(), is_old],
+        [role.is_guarded(); 4],
+        "the conflict, the moved note, the renamed file, the rewritten one"
     );
     let turns = turns(&model);
     let refused = |turn: &Value| turn["messages"].to_string().matches(UNANSWERED).count();

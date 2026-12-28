@@ -74,6 +74,7 @@ date. When a choice is reversed, the old file keeps its words:
 
 - 30. [The adapter answers approvals, and the person's refusals stand](030-the-adapter-answers-approvals-and-the-persons-refusals-stand.md)
 - 64. [After a compaction the server says where an agent stands](064-after-a-compaction-the-server-says-where-an-agent-stands.md)
+- 123. [The guard on omp judges the files that omp says a call changes](123-the-guard-on-omp-judges-the-files-that-omp-says-a-call.md)
 
 ### crates/domain
 

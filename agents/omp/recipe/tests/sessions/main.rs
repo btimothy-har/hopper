@@ -2,6 +2,7 @@
 //!
 //! Skipped where omp is not installed. `HOPPER_REQUIRE_OMP=1` makes that a failure instead.
 
+mod guard;
 mod own;
 mod server;
 mod support;
