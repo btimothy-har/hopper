@@ -1,8 +1,8 @@
-.PHONY: check check-rust check-web layout decisions scripts fmt lint test test-side-by-side web adapter engines wire build release linux linux-clean
+.PHONY: check check-rust check-web layout decisions release-notes scripts fmt lint test test-side-by-side web adapter engines wire build release linux linux-clean
 
 # What CI runs on Linux, in a job for each half.
 check: check-rust check-web
-check-rust: layout decisions scripts fmt lint test
+check-rust: layout decisions release-notes scripts fmt lint test
 check-web: web adapter
 
 # Only the boundaries between the folders.
@@ -13,6 +13,10 @@ layout:
 decisions:
 	node scripts/decisions.mjs check
 	node --test scripts/decisions.test.mjs
+
+# The test of what checks the notes of a release, and of the notes there are.
+release-notes:
+	node --test scripts/release-notes.test.mjs
 
 # The test of what runs the tests side by side, without a build.
 scripts:
