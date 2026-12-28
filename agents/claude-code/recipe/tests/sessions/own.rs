@@ -861,7 +861,7 @@ fn a_subagent_that_its_agent_waits_for_leaves_a_branch_too() {
 }
 
 #[test]
-fn a_subagent_without_a_copy_changes_nothing() {
+fn a_subagent_without_a_copy_changes_files_where_it_is() {
     for role in [Role::Foreman, Role::Operator] {
         let write = [Step::Write("a.txt".into())];
         let Some((mut run, model, post)) = delegate(role, false, &write) else {
@@ -869,11 +869,8 @@ fn a_subagent_without_a_copy_changes_nothing() {
         };
         run.end_of(&post);
         told_of_an_end(&run, &model);
-        let read = json!(model.requests()).to_string();
-        assert!(read.contains("only in a copy of its own"), "{read}");
-        for path in ["work/a.txt", "work/sub/a.txt"] {
-            assert!(!run.rig.folder.join(path).exists(), "{path}");
-        }
+        let written = run.rig.folder.join("work/sub/a.txt");
+        assert!(written.exists(), "{}", json!(model.requests()));
     }
 }
 

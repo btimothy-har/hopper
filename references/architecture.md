@@ -103,7 +103,8 @@ when the conversation was shortened, and `tool` for a tool call.
 - Tool names, schemas and texts live once, in `crates/engine/src/tools`, and what they do in the server
   (`crates/server/src/agents/tools.rs`). An adapter registers that list the native way of its engine.
 - The server enforces what goes through its tools. Nothing checks where an agent changes files or what it runs
-  in its shell: its first message tells an Operator to stay in its copy (decision 125).
+  in its shell: its first message tells an Operator to stay in its copy, and a subagent that is given no copy of its own
+  works in its agent's folder (decision 125).
 - What the server has to know is sent to it. An adapter also keeps state of its own, such as the Claude Code adapter's
   copies for subagents, which is lost with the session. What must outlive it is on the disk: the next start finds copies
   that were left (decision 77).
