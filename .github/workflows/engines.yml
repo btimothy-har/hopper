@@ -1,0 +1,90 @@
+name: Engines
+
+# The engines' tests with the real programs, on a pull request that changes what they test (decision 124). They inform
+# and never block: `check` in ci.yml is a workflow away and cannot wait for this one, and nothing here is required.
+# The run that blocks, when a pin moves, is in ci.yml, and so is the run by hand.
+on:
+  pull_request:
+    paths:
+      - agents/**
+      # ci.yml runs the tests for a pin, and blocks.
+      - '!agents/*/pinned/**'
+      - crates/engine/**
+      - crates/host/rig/**
+      - crates/host/use-core.sh
+      - Makefile
+      - .github/workflows/engines.yml
+
+concurrency:
+  group: engines-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# As in ci.yml, so that its cache fits.
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  # The folders say which engines there are, so none is named here.
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      engines: ${{ steps.list.outputs.engines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          engines=$(printf '%s\n' agents/*/recipe | cut -d/ -f2 | jq -Rnc '[inputs]')
+          echo "engines=$engines" >> "$GITHUB_OUTPUT"
+
+  # A job for each engine, so that a red one says which.
+  tests:
+    name: engine tests (${{ matrix.engine }})
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(needs.list.outputs.engines) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # What main's Linux job built. Nothing is saved here.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-linux-rust-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-linux-rust-
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # Some tests install Hopper as a service of the user.
+      - name: Let the user have services
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: Install the core
+        run: crates/host/use-core.sh
+      - name: Install the pinned engine
+        env:
+          PINNED: agents/${{ matrix.engine }}/pinned
+        run: |
+          npm ci --prefix "$PINNED"
+          npm ls --prefix "$PINNED"
+          echo "$PWD/$PINNED/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Test ${{ matrix.engine }}
+        env:
+          ENGINE: ${{ matrix.engine }}
+          # Some engines need a lot of memory for every agent.
+          RUST_TEST_THREADS: 2
+        run: make engines ENGINE="$ENGINE"
