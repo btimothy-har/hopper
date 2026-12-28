@@ -246,7 +246,9 @@ Operator that the person stopped (decision 117). Read it again on every change t
   Close. The program is gone then, and something that it had started may still run. That is no refusal: the agent is
   `failed` with the same line, and what was asked for is tried again every few seconds until it is done, also by the
   next server. Another of the three can be asked for between two tries and takes its place. During a try all three are
-  refused with `409` and "try again shortly", and what was asked for before goes on.
+  refused with `409`, and what was asked for before goes on. During one of Hopper's own tries the refusal says that,
+  names which of the three is not finished, and says to wait or to end the program that survives. During a try that
+  somebody asked for it says "try again shortly".
 - Of an agent that is being closed and has nothing running any more, `stop` and `restart` are refused with `409`, since
   its folder may be gone. While a Foreman is being closed, a Job in its worksite is refused with `409`.
 - `checking` is the step of an Operator's blueprint that is being checked, counted from 1, and `null` otherwise. The
