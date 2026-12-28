@@ -127,11 +127,34 @@ fn group<'g, 'a>(
     &mut groups[at]
 }
 
-/// `ended_at` is when the check ended.
+/// The part of a call that lies within a check that ended at `ended_at`. A check that is stopped ends at once, while its
+/// checker may work on and write that down too.
+fn within(call: &Call, ended_at: i64) -> Option<Call> {
+    let ran = match call.ran {
+        Ran::Took { from, .. } | Ran::Unanswered { from: Some(from) } if from > ended_at => {
+            return None;
+        }
+        Ran::Took { from, to } => Ran::Took {
+            from,
+            to: to.min(ended_at),
+        },
+        ran => ran,
+    };
+    Some(Call {
+        ran,
+        ..call.clone()
+    })
+}
+
+/// `ended_at` is when the check ended. What came after that is left out.
 pub fn account(calls: &[Call], ended_at: i64) -> Account {
+    let calls: Vec<Call> = calls
+        .iter()
+        .filter_map(|call| within(call, ended_at))
+        .collect();
     let (mut rows, mut tools) = (Vec::new(), Vec::new());
     let mut unanswered = Vec::new();
-    for call in calls {
+    for call in &calls {
         let span = match call.ran {
             Ran::Took { from, to } => Some((from, to.max(from))),
             Ran::NotKept => None,
@@ -140,7 +163,7 @@ pub fn account(calls: &[Call], ended_at: i64) -> Account {
                     tool: call.tool.clone(),
                     about: shortened(&call.about),
                     is_command: call.is_command,
-                    before_end_ms: from.map(|from| (ended_at - from).max(0)),
+                    before_end_ms: from.map(|from| ended_at - from),
                 });
                 continue;
             }
@@ -600,5 +623,35 @@ mod tests {
             );
             assert_eq!(said, wanted);
         }
+    }
+
+    /// A check that is stopped ends at once, while its checker works on and writes that down too.
+    #[test]
+    fn what_the_time_went_on_ends_with_the_check() {
+        let calls = [
+            took("shell", "git diff", M, 2 * M),
+            took("shell", "make lint", 3 * M, 15 * M),
+            took("shell", "cargo test", 15 * M, 41 * M),
+            call("shell", "ls", Ran::Unanswered { from: Some(4 * M) }),
+            call("shell", "pwd", Ran::Unanswered { from: Some(50 * M) }),
+        ];
+        let ran = 5 * M;
+        let account = account(&calls, ran);
+        assert_eq!(account.calls, 3);
+        assert_eq!(
+            rows(&account),
+            [("make lint", 1, 2 * M), ("git diff", 1, M)]
+        );
+        assert_eq!(
+            (account.tools[0].calls, account.tools[0].ms),
+            (2, Some(3 * M))
+        );
+        let left = account.unanswered.iter();
+        let left: Vec<_> = left.map(|u| (u.about.as_str(), u.before_end_ms)).collect();
+        assert_eq!(left, [("ls", Some(M))]);
+        assert_eq!(
+            account.longest_calls(ran),
+            ["2 minutes: make lint", "1 minute: git diff"]
+        );
     }
 }

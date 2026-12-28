@@ -304,7 +304,8 @@ the next one opens.
 - `GET /api/v1/blueprints/{id}/steps/{step}/checks/{run}/account` says what the time of that run went on, as a
   `CheckAccount`. It is worked out from the record, so it is `404` whenever the record is. Time in which two calls of
   one row or one tool ran counts once. A call in `unanswered` has no length: the record has no answer to it, which does
-  not say that it was the one that was cut off.
+  not say that it was the one that was cut off. A Checker may work on for a while after its check was stopped: the
+  record has that too, and the account ends with the check.
 - A check may take an hour, or `check_minutes` in `settings.json`. A server that starts again runs open checks again.
 - While a blueprint is not over, its Operator cannot finish its tickets. Closing the Job stops the blueprint.
 - A step that was `approved` did not pass its check. Show the two differently.

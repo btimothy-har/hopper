@@ -625,6 +625,53 @@ fn a_foreman_reads_the_longest_calls_of_a_look_and_an_operator_does_not() {
     }
 }
 
+#[test]
+fn what_a_checker_did_after_its_check_was_stopped_is_not_in_the_account() {
+    let work = Work::new(&[StepKind::Build]);
+    let id = work.end("built").id;
+    work.asked(0);
+    let crew = &work.world.crew;
+    let stop = ActOnBlueprint::Stop { text: "no".into() };
+    let stopped = crew.act_on_blueprint(&Caller::Human, id, &stop);
+    let run = &stopped.expect("stops").blueprint.steps[0].checks[0];
+    let (start, end) = (run.started_at.expect("began"), run.ended_at.expect("ended"));
+    let called = |at, call: &str| Entry {
+        at: Some(at),
+        kind: EntryKind::Called {
+            call: call.into(),
+            tool: "shell".into(),
+            arguments: json!({"command": call}),
+        },
+    };
+    let returned = |at, call: &str| Entry {
+        at: Some(at),
+        kind: EntryKind::Returned {
+            call: call.into(),
+            text: "done".into(),
+            failed: false,
+        },
+    };
+    let record = vec![
+        called(start, "lint"),
+        returned(end + 9 * MINUTE, "lint"),
+        called(end + 10 * MINUTE, "suite"),
+        returned(end + 36 * MINUTE, "suite"),
+        called(end + 45 * MINUTE, "late"),
+    ];
+    work.answer(|memory| {
+        memory.record = Some(record);
+        Ok(nothing())
+    });
+    // The checker is not ended with its check, and its record comes when it is done.
+    let account = until("the account", || {
+        crew.account_of_check(&Caller::Human, (id, 1, 1)).ok()
+    });
+    let account = account.account;
+    assert_eq!((account.calls, account.longest.len()), (1, 1));
+    assert_eq!(account.longest[0].ms, Some(end - start));
+    assert!(account.unanswered.is_empty());
+}
+
 /// A last build step with two goals and three criteria, of which a first look found one of each to fail, and could not
 /// check one criterion.
 #[test]

@@ -51,6 +51,7 @@ nothing behind. The owner: "i think we should still keep checker transcripts tho
     reason as above, so the reason of a hold, which it can read, does not say it either.
   - A call without an answer is called that and gets no length. Engines were seen writing an answer for the call that
     they cut off while they shut down, so a missing answer does not say which one was cut off.
+  - It ends with the check. When a check is stopped, its Checker works on for a while, and the record has that too.
   - Calls can run at the same time. The time of one command or one tool counts once, and where others ran beside it, the
     account says so.
   - In the notice another agent's command stands in Hopper's own words. So it is one printable line of at most 80
