@@ -11,10 +11,10 @@ The product's words come from the factory:
 - **The person** owns it. They decide what is built, and a tag, a release and anything else that cannot be taken back
   wait for their yes.
 - **The hopper** is where work goes in: the person talks, and what they want becomes **tickets** in a queue.
-- **A worksite** is a repository where work is done. Its **Foreman** runs the floor: it thinks with the person about what
-  to build, orders the tickets and hands them out, and builds nothing itself.
-- **An Operator** works one **Job** at a bench of its own, a working copy that nobody else touches. Its **blueprint** has
-  the steps, and what has to hold after each.
+- **A worksite** is a repository where work is done. Its **Foreman** runs the floor: it thinks with the person about
+  what to build, orders the tickets and hands them out, and builds nothing itself.
+- **An Operator** works one **Job** at a bench of its own, a working copy that nobody else touches. Its **blueprint**
+  has the steps, and what has to hold after each.
 - **A Checker** is the inspector: fresh eyes on what was built, before the next step begins.
 
 What follows from that when you have a choice to make:
