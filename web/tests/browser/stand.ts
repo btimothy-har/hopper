@@ -22,6 +22,7 @@ const FRAMES = [
   ".session",
   ".session-about",
   ".from-the-end",
+  ".from-the-start",
   ".posts",
   ".button",
 ].join();

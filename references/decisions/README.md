@@ -1,6 +1,16 @@
 # Decisions
 
-What was settled about Hopper and why, one file for each. Read the ones for the folders you work in, in the index
+A decision is a choice about how Hopper behaves or is built that had a real alternative, that the code does not explain
+by itself, and that somebody would undo or propose again without knowing the reason. Its file says what was chosen, what
+else was weighed, why, and what it costs.
+
+Not a decision: a rule for working here, which is in `AGENTS.md`; how something works, which the code says first
+and `references/` in its core elements; the record of a trial, which is with what it supports; and what is not settled.
+
+A file that turns out not to meet this is removed, and its words go where they belong first. `retired` stays for a real
+decision that was reversed.
+
+There is one file for each. Read the ones for the folders you work in, in the index
 below. A number is never used twice, and code and docs name a decision by it.
 
 ## What a status tells you
@@ -29,7 +39,8 @@ repository has no `areas`.
 
 ## Writing one
 
-1. Take the next free number. The file is `NNN-short-title.md`, the number padded to three digits.
+1. Take the number after the highest one, and fill no gap that a removed file left. The file is
+   `NNN-short-title.md`, the number padded to three digits.
 2. Start with the front matter, then `## N. Title`, then what was settled and why, in short.
 3. Run `node scripts/decisions.mjs`, which writes the index. `make decisions` says what is wrong.
 
@@ -45,6 +56,10 @@ date. When a choice is reversed, the old file keeps its words:
 <!-- index:start -->
 
 ## Active, by area
+
+### .github/workflows
+
+- 124. [The engines' tests inform a pull request and do not block it](124-the-engines-tests-inform-a-pull-request.md)
 
 ### agents
 
@@ -62,6 +77,8 @@ date. When a choice is reversed, the old file keeps its words:
 - 102. [Nothing that an agent says is posted for it](102-nothing-that-an-agent-says-is-posted-for-it.md)
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 115. [Hopper's agents load no MCP servers and no omp extensions](115-hoppers-agents-load-no-mcp-servers-and-no-omp-extensions.md)
+- 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
+- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
 
 ### agents/claude-code
 
@@ -72,6 +89,7 @@ date. When a choice is reversed, the old file keeps its words:
 
 - 30. [The adapter answers approvals, and the person's refusals stand](030-the-adapter-answers-approvals-and-the-persons-refusals-stand.md)
 - 64. [After a compaction the server says where an agent stands](064-after-a-compaction-the-server-says-where-an-agent-stands.md)
+- 123. [The guard on omp judges the files that omp says a call changes](123-the-guard-on-omp-judges-the-files-that-omp-says-a-call.md)
 
 ### crates/domain
 
@@ -106,6 +124,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 112. [Which machine a worksite is on](112-which-machine-a-worksite-is-on.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
+- 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 
 ### crates/engine
 
@@ -125,6 +144,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 107. [What agents are told says where to put something, and explains no plumbing](107-what-agents-are-told-says-where-to-put-something.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
+- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
 
 ### crates/engine/prompts
 
@@ -179,6 +199,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 70. [The server keeps a Foreman's checkout current between turns](070-the-server-keeps-a-foremans-checkout-current-between-turns.md)
 - 73. [What agents leave in a repository goes 30 days after somebody last used it](073-what-agents-leave-in-a-repository-goes-30-days-after.md)
 - 76. [A worksite can say where its checkouts go, and which folders are in them](076-a-worksite-can-say-where-its-checkouts-go-and-which-folders.md)
+- 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 
 ### crates/host/src/terminals
 
@@ -252,6 +273,8 @@ date. When a choice is reversed, the old file keeps its words:
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
+- 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
+- 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
 
 ### crates/store
 
@@ -275,6 +298,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
+- 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 
 ### scripts
 
@@ -307,7 +331,6 @@ date. When a choice is reversed, the old file keeps its words:
 - 87. [A place is called a worksite](087-a-place-is-called-a-worksite.md)
 - 92. [What an Operator works through is a blueprint](092-what-an-operator-works-through-is-a-blueprint.md)
 - 113. [A release waits for the owner's yes](113-a-release-waits-for-the-owners-yes.md)
-- 114. [Runs on a real model use DeepSeek through OpenRouter](114-runs-on-a-real-model-use-deepseek-through-openrouter.md)
 
 ## Superseded
 

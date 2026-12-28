@@ -67,6 +67,17 @@ impl Server {
         self.child.as_ref().map(Child::id)
     }
 
+    /// As an upgrade does it.
+    pub fn stop(mut self) {
+        let child = self.child.as_mut().expect("a server of the test's own");
+        let pid = child.id().to_string();
+        let sent = std::process::Command::new("kill")
+            .args(["-TERM", &pid])
+            .status();
+        assert!(sent.expect("run kill").success());
+        assert!(child.wait().expect("wait").success());
+    }
+
     /// As a crash or a power cut would.
     pub fn kill(mut self) {
         let child = self.child.as_mut().expect("a server of the test's own");
@@ -74,7 +85,8 @@ impl Server {
         child.wait().expect("wait");
     }
 
-    pub fn ask(&self, method: &str, path: &str, body: Option<&Value>) -> Answer {
+    /// Asks and does not wait for the answer.
+    pub(crate) fn send(&self, method: &str, path: &str, body: Option<&Value>) -> TcpStream {
         let mut stream = TcpStream::connect(&self.host).expect("the server");
         // Closing an agent waits for its program to end.
         let limit = Some(Duration::from_secs(60));
@@ -88,6 +100,11 @@ impl Server {
             body.len()
         );
         stream.write_all(request.as_bytes()).expect("ask");
+        stream
+    }
+
+    pub fn ask(&self, method: &str, path: &str, body: Option<&Value>) -> Answer {
+        let mut stream = self.send(method, path, body);
         let mut raw = String::new();
         stream.read_to_string(&mut raw).expect("an answer");
         let (head, body) = raw.split_once("\r\n\r\n").expect("a whole answer");

@@ -239,7 +239,7 @@ fn what_could_not_be_checked_waits_for_a_word() {
         missing: "looked".into(),
     }];
     assert_eq!(held(&after).1, &Reason::NotChecked { what });
-    let told = notices(&ended, &after, Mover::Checker, "kestrel", "");
+    let told = notices(&ended, &after, Mover::Checker(None), "kestrel", "");
     let told = told.foreman.expect("a line");
     assert!(told.contains("- it holds: looked"), "{told}");
 
@@ -661,7 +661,7 @@ fn whoever_could_not_know_is_told() {
     assert_eq!(tell(&start, &checking, Mover::Operator), none);
 
     let passed = checked(&checking, &report(0));
-    let (operator, foreman) = tell(&checking, &passed, Mover::Checker);
+    let (operator, foreman) = tell(&checking, &passed, Mover::Checker(None));
     assert!(
         operator.contains("Step 1 passed") && operator.contains("Step 2 is open"),
         "{operator}"
@@ -669,14 +669,14 @@ fn whoever_could_not_know_is_told() {
     assert_eq!(foreman, "");
     let found = checked(&checking, &report(1));
     assert!(
-        tell(&checking, &found, Mover::Checker)
+        tell(&checking, &found, Mover::Checker(None))
             .0
             .contains("answer_items")
     );
 
     // It would only wait on, and the answer tells it.
     let failed = checked(&checking, &Outcome::Failed("x".into()));
-    let (operator, foreman) = tell(&checking, &failed, Mover::Checker);
+    let (operator, foreman) = tell(&checking, &failed, Mover::Checker(None));
     assert_eq!(operator, "");
     assert!(foreman.contains("kestrel is held at step 1"), "{foreman}");
     let go_on = Mover::Judge(Judge::Person, Verdict::Approve);
@@ -694,7 +694,7 @@ fn whoever_could_not_know_is_told() {
     assert_eq!(foreman, "");
     let last = checked(&end(&passed), &report(0));
     assert!(
-        tell(&end(&passed), &last, Mover::Checker)
+        tell(&end(&passed), &last, Mover::Checker(None))
             .0
             .contains("finish its tickets")
     );

@@ -86,6 +86,7 @@ the engine's own folder, and outside that folder only the crate's name says whic
 | `models` | The models the person can use, for the settings page |
 | `files` | The files its sessions read |
 | `command` | The program, settings and files that start or resume a session. Herdr runs it |
+| `subagents_branch` | Which worktrees in an agent's folder are its subagents', and the branch made for each. The server saves what is in them when the agent closes |
 | `transcript` | Entries in Hopper's own format, for the session view |
 | `run_once` | A prompt and a JSON schema, for a check or either summary of a channel. Answers with a result that fits, or an error |
 
@@ -103,8 +104,11 @@ when the conversation was shortened, and `tool` for a tool call.
 - The server enforces what goes through its tools. What an agent does with files and its shell is guarded in the
   session, if at all: that an Operator writes only in its copy is the adapter's to hold.
 - What the server has to know is sent to it. An adapter also keeps state of its own, such as the Claude Code adapter's
-  copies for subagents, which is lost with the session.
-- A check that takes minutes answers at once and arrives later as a post.
+  copies for subagents, which is lost with the session. What must outlive it is on the disk: the next start finds copies
+  that were left (decision 77).
+- `end_step` answers only when the check of its step is over, which can take an hour. The adapter gives up on a request
+  after four minutes and asks again with the same call. A result that no call waits for arrives as a post
+  (decision 118).
 
 ## Where an agent can stop for a person
 
@@ -134,8 +138,8 @@ has, the person's plugins and a person who is signed out.
 | macOS pop-ups for folder or keychain access | Nothing in Hopper answers one. They could not be caused on purpose | Not tried with Claude Code |
 
 An empty cell means that nothing is written here about that stop for that engine, and not that there is none. In omp's
-column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS, and [the headless
-proof](headless-proof.md) has what happened.
+column, every stop but those of the last three rows was caused on purpose with omp 19.8.11 on macOS.
+[omp-settings.md](omp-settings.md) has each setting and what happens without it.
 
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow
 keys.

@@ -3,10 +3,10 @@
 mod transcript;
 mod used;
 
-use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
+use hopper_engine::wire::{GUARDED_VARIABLE, KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Models, OfferedModel,
-    Once, Page, Position, Role, rules, skill_files, skills,
+    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, ModelChoice, Models,
+    OfferedModel, Once, Page, Position, Role, rules, skill_files, skills,
 };
 use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
@@ -331,6 +331,7 @@ impl Engine for Recipe {
             .to_vec();
         env.push((SERVER_VARIABLE.to_owned(), launch.server.clone()));
         env.push((KEY_VARIABLE.to_owned(), launch.key.reveal().to_owned()));
+        env.push((GUARDED_VARIABLE.to_owned(), launch.role.guarded()));
         env.extend(subagents(&launch.models.subagents));
         Ok(Command {
             program: self.program.clone(),
@@ -339,8 +340,17 @@ impl Engine for Recipe {
         })
     }
 
+    /// What it makes for a subagent is a repository of its own, and no worktree.
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         transcript::read(Path::new(&conversation.0), from)
+    }
+
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        transcript::newest(Path::new(&conversation.0))
     }
 
     fn run_once(&self, once: &Once) -> Answered {
@@ -434,6 +444,29 @@ impl Engine for Recipe {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_adapter_is_told_whether_its_agent_is_guarded() {
+        for role in [Role::Foreman, Role::Operator] {
+            let launch = Launch {
+                session: hopper_domain::SessionId::mint(1),
+                role,
+                cwd: "/work".into(),
+                files: "/files".into(),
+                resume: None,
+                server: String::new(),
+                key: hopper_engine::wire::Key::new("k"),
+                models: Models::default(),
+            };
+            let command = Recipe::new("omp", vec![])
+                .command(&launch)
+                .expect("a command");
+            let mut env = command.env.iter();
+            let told = env.find(|(name, _)| name == GUARDED_VARIABLE);
+            let told = told.map(|(_, value)| value == "1");
+            assert_eq!(told, Some(role.is_guarded()), "{role:?}");
+        }
+    }
 
     #[test]
     fn versions_are_read_and_compared_as_numbers() {

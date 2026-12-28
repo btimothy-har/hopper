@@ -6,12 +6,12 @@ use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
 use hopper_domain::blueprints::{
     Change, Check, Evidence, Finding, Holding, ItemAnswer, ItemId, ItemState, Judged, Outcome,
-    Report, Seen, Spent, Stage, StepKind,
+    Report, Seen, Spent, Stage, StepKind, came_of,
 };
 use hopper_domain::tickets::{BlueprintChoice, HandIn, TicketNumber, TicketState};
 use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, WorksiteKey};
 use hopper_protocol::*;
-use hopper_store::{Assigned, CopyRecord, Store, WriteEntry};
+use hopper_store::{Assigned, CopyRecord, Store, StoreError, Told, WriteEntry};
 
 /// Job 1 holds a ticket and has a working copy.
 fn start(store: &Store) -> TicketNumber {
@@ -72,8 +72,11 @@ fn a_check_from_before_times_were_kept_has_none() {
 }
 
 fn end(store: &Store, tree: &str) -> Blueprint {
-    let ended = store.end_blueprint_step(&operator(1), "did it", tree, 40);
-    ended.expect("ends")
+    let blueprint = store.blueprint_of(&operator(1), &AgentId::mint(1));
+    let open = blueprint.expect("a blueprint").blueprint.open_step();
+    let step = open.expect("an open step") + 1;
+    let ended = store.end_blueprint_step(&operator(1), (step, "did it"), tree, 40);
+    ended.expect("ends").blueprint
 }
 
 fn checked(store: &Store, blueprint: &Blueprint, report: Report, tree: &str) -> Blueprint {
@@ -81,7 +84,14 @@ fn checked(store: &Store, blueprint: &Blueprint, report: Report, tree: &str) -> 
         panic!("not being checked: {:?}", blueprint.blueprint.stage);
     };
     let outcome = Outcome::Reported(report);
-    let after = store.blueprint_checked(blueprint.id, check, (&outcome, &[]), tree, 50);
+    let after = store.blueprint_checked(
+        blueprint.id,
+        check,
+        (&outcome, &[], None),
+        tree,
+        Told::ByPost,
+        50,
+    );
     after.expect("takes it").expect("it waits for this check")
 }
 
@@ -191,6 +201,119 @@ fn a_step_is_measured_from_where_it_began_and_a_blueprint_keeps_what_was_found()
 }
 
 #[test]
+fn a_step_is_handed_in_by_its_number() {
+    let folder = Folder::new();
+    let store = folder.open();
+    let ticket = start(&store);
+    let steps = [StepKind::Design, StepKind::Build];
+    let filed = file_blueprint(&store, 1, &[ticket], &steps, 30).expect("a blueprint");
+    let hand_in = |step| store.end_blueprint_step(&operator(1), (step, "did it"), "t", 40);
+    // Whether it was new, and what its operator is told. A check that runs has told nothing yet.
+    let answer = |step| {
+        let done = hand_in(step).expect("an answer");
+        (done.is_new, came_of(&done.blueprint.blueprint, step))
+    };
+    let before = |words: &str| (false, Some(words.to_owned()));
+    let says = |step| match hand_in(step) {
+        Err(StoreError::Refused(refusal)) => refusal.message,
+        other => panic!("not refused: {other:?}"),
+    };
+    let now = || store.blueprint(&Human, filed.id).expect("reads");
+
+    assert_eq!(says(2), "Step 1 is open, not step 2.");
+    for none in [0, 3] {
+        assert!(says(none).contains("no step with that number"));
+    }
+    assert_eq!(now(), filed);
+
+    assert_eq!(answer(1), (true, None));
+    let checking = now();
+    assert_eq!(answer(1), (false, None));
+    assert_eq!(
+        says(2),
+        "Step 1 is still being checked. Call end_step for step 1 to wait for the result."
+    );
+    assert_eq!(now(), checking);
+
+    let open = checked(&store, &checking, all_holds(), "t");
+    let passed = "Step 1 passed its check. Step 2 is open.";
+    assert_eq!(answer(1), before(passed));
+    assert_eq!(now(), open);
+
+    assert_eq!(answer(2), (true, None));
+    assert_eq!(answer(1), before(passed));
+    let finished = checked(&store, &now(), all_holds(), "t");
+    let last = "Step 2 passed its check. The blueprint is finished, so finish its tickets.";
+    assert_eq!(answer(2), before(last));
+    assert_eq!(now(), finished);
+}
+
+#[test]
+fn a_step_answers_with_what_was_found_until_its_operator_answers_an_item() {
+    let folder = Folder::new();
+    let store = folder.open();
+    let ticket = start(&store);
+    file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
+    let hand_in = || store.end_blueprint_step(&operator(1), (1, "did it"), "t", 40);
+    let report = Report {
+        breaks: [found("this"), found("that")]
+            .map(|one| one.breaks[0].clone())
+            .into(),
+        ..all_holds()
+    };
+    let after = checked(&store, &end(&store, "t"), report, "t");
+    // The answer may have been lost, and then the same call comes again.
+    let again = hand_in().expect("an answer");
+    assert_eq!((&again.blueprint, again.is_new), (&after, false));
+    let words = came_of(&again.blueprint.blueprint, 1).expect("words");
+    assert!(words.starts_with("The check of step 1 found something. "));
+
+    let fix = [(ItemId::Blocking(1), ItemAnswer::Fixed, "done".to_owned())];
+    let answered = store.answer_blueprint_items(&operator(1), &fix, 45);
+    answered.expect("answers");
+    let Err(StoreError::Refused(refusal)) = hand_in() else {
+        panic!("handed in with an item that is open");
+    };
+    assert_eq!(refusal.message, "answer B2 first with answer_items");
+}
+
+#[test]
+fn a_step_is_not_handed_in_while_a_change_waits_and_answers_with_its_own_hold() {
+    let folder = Folder::new();
+    let store = folder.open();
+    let ticket = start(&store);
+    let filed = file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
+    let hand_in = || store.end_blueprint_step(&operator(1), (1, "did it"), "t", 40);
+    let change = Change {
+        reason: "other".into(),
+        criteria: Some(vec!["else".into()]),
+        ..Change::default()
+    };
+    let asked = store.change_blueprint(&operator(1), &change, 35);
+    let asked = asked.expect("held for the change");
+    let Err(StoreError::Refused(refusal)) = hand_in() else {
+        panic!("handed in while a change waits");
+    };
+    assert!(refusal.message.contains("held"), "{}", refusal.message);
+    assert_eq!(store.blueprint(&Human, filed.id), Ok(asked.clone()));
+
+    let refuse = ActOnBlueprint::Refuse {
+        hold: hold(&asked),
+        text: "no".into(),
+    };
+    let refused = store.act_on_blueprint(&Human, filed.id, &refuse, "t", Told::ByPost, 36);
+    refused.expect("goes on");
+    let checking = hand_in().expect("handed in").blueprint;
+    let failed = Outcome::Failed("it took too long".into());
+    let held = store.blueprint_checked(checking.id, 2, (&failed, &[], None), "t", Told::ByPost, 50);
+    let held = held.expect("takes it").expect("due");
+    let again = hand_in().expect("an answer");
+    assert_eq!((&again.blueprint, again.is_new), (&held, false));
+    let words = came_of(&again.blueprint.blueprint, 1).expect("words");
+    assert!(words.starts_with("Step 1 did not pass: "), "{words}");
+}
+
+#[test]
 fn a_job_has_one_open_blueprint_and_its_tickets_wait_for_it() {
     let folder = Folder::new();
     let store = folder.open();
@@ -201,7 +324,7 @@ fn a_job_has_one_open_blueprint_and_its_tickets_wait_for_it() {
         Conflict
     );
     assert_eq!(
-        refused(store.end_blueprint_step(&operator(1), "x", "t", 30)),
+        refused(store.end_blueprint_step(&operator(1), (1, "x"), "t", 30)),
         Conflict
     );
     let blueprint =
@@ -248,10 +371,11 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
         file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
     let checking = end(&store, "t");
     let failed = Outcome::Failed("it took too long".into());
-    let held = store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", 50);
+    let held =
+        store.blueprint_checked(blueprint.id, 1, (&failed, &[], None), "t", Told::ByPost, 50);
     let held = held.expect("takes it").expect("due");
     assert_eq!(
-        store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", 51),
+        store.blueprint_checked(blueprint.id, 1, (&failed, &[], None), "t", Told::ByPost, 51),
         Ok(None)
     );
     let mut steps = checking.blueprint.steps;
@@ -275,8 +399,9 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
         hold: hold(&held),
         text: String::new(),
     };
-    let answer =
-        |who: &_, what: &ActOnBlueprint| store.act_on_blueprint(who, blueprint.id, what, "now", 60);
+    let answer = |who: &_, what: &ActOnBlueprint| {
+        store.act_on_blueprint(who, blueprint.id, what, "now", Told::ByPost, 60)
+    };
     for stranger in [operator(1), operator(2), foreman(2)] {
         assert_eq!(refused(answer(&stranger, &go_on)), Forbidden);
     }
@@ -284,7 +409,7 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
     assert_eq!(again.blueprint.stage, Stage::Checking { check: 3 });
     // A result of the first check comes too late for the third.
     assert_eq!(
-        store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", 61),
+        store.blueprint_checked(blueprint.id, 1, (&failed, &[], None), "t", Told::ByPost, 61),
         Ok(None)
     );
     assert_eq!(refused(answer(&Human, &go_on)), Conflict);
@@ -301,7 +426,7 @@ fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
     let stopped = answer(&Human, &stop).expect("stops");
     assert!(matches!(stopped.blueprint.stage, Stage::Stopped { .. }));
     assert_eq!(
-        store.blueprint_checked(blueprint.id, 3, (&failed, &[]), "t", 70),
+        store.blueprint_checked(blueprint.id, 3, (&failed, &[], None), "t", Told::ByPost, 70),
         Ok(None)
     );
     let words = told(&store, &AgentId::mint(1));
@@ -385,6 +510,7 @@ fn a_later_blueprint_is_measured_from_what_the_last_checker_saw() {
             second.id,
             &ActOnBlueprint::Stop { text: "no".into() },
             "half",
+            Told::ByPost,
             61,
         )
         .expect("stops");

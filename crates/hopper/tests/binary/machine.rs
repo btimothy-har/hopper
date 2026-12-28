@@ -324,7 +324,8 @@ impl Answer {
     }
 }
 
-fn open(
+/// Asks, and leaves the answer to whoever reads on. Dropping it hangs up.
+pub fn open(
     host: &str,
     method: &str,
     path: &str,

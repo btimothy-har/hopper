@@ -5,7 +5,7 @@ use hopper_protocol::{ModelChoice, OfferedModel};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// What the server needs from an engine outside a running session.
@@ -28,8 +28,16 @@ pub trait Engine: Send + Sync {
     /// How to start or resume a session. The host runs it.
     fn command(&self, launch: &Launch) -> Result<Command, EngineError>;
 
+    /// The branch that the engine made for a subagent with this worktree, given by its path inside the folder of the
+    /// subagent's agent. Nothing for a worktree that is not a subagent's. The server saves what is in those copies when
+    /// the agent closes, since the engine's own program is gone by then.
+    fn subagents_branch(&self, inside: &Path) -> Option<String>;
+
     /// What was said and done in a conversation, from where the last page stopped.
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError>;
+
+    /// The end of a conversation, however long that is: as much of what was said and done last as fits on a page.
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError>;
 
     /// Asks one question outside any session and waits for an answer that fits a schema.
     fn run_once(&self, once: &Once) -> Answered;
@@ -64,6 +72,25 @@ pub struct Models {
 pub enum Role {
     Foreman,
     Operator,
+}
+
+impl Role {
+    /// Whether the server gives it a guard. What an adapter is told before the server answers hangs on this too.
+    #[must_use]
+    pub const fn is_guarded(self) -> bool {
+        match self {
+            Self::Operator => true,
+            // Its prompt says that it changes no files, and nothing refuses it.
+            Self::Foreman => false,
+        }
+    }
+
+    /// The value of [`GUARDED_VARIABLE`](crate::wire::GUARDED_VARIABLE). Never left out, since the server's own
+    /// environment may have one.
+    #[must_use]
+    pub fn guarded(self) -> String {
+        if self.is_guarded() { "1" } else { "" }.to_owned()
+    }
 }
 
 /// One of an engine's own files, by its path inside the folder that the server unpacks to.

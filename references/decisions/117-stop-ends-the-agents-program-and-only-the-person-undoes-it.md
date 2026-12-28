@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [crates/domain, crates/engine, crates/host/src/terminals, crates/server, crates/store, web]
+areas: [crates/domain, crates/engine, crates/host/src/git, crates/host/src/terminals, crates/server, crates/store, web]
 amends: [61, 75, 84]
 ---
 
@@ -23,12 +23,51 @@ until somebody typed at its terminal.
   the terminal.
 - **It stays stopped.** No post starts it, no news of the terminals and no start of the server. That is why it is a
   state of its own and not one more reason for having ended.
+- **A server that dies inside a Stop, a Restart or a Close leaves the rest of it to the next one.** All three go one
+  way. Before the first signal the store notes, in one write, what was asked for and what ran of the agent. The next
+  server ends the terminal, what is in that note and what descends from it, and then has the last word: the agent is
+  stopped, is started again in its conversation, or has its working copy put away and is closed. It starts and looks for
+  nothing else. After another boot nothing in the note counts as running.
+  - Until that is done, the page says "Unknown", and once a try did not succeed "Its Close is not finished, and Hopper
+    tries again every few seconds", with the reason. The same holds while the server lives, when the program is gone and
+    something below it may still run. Whoever asked reads the same line then, since it is no refusal.
+  - What is refused while the program still runs is taken back, so no later server goes on with it. When nobody can tell
+    whether it runs, it is taken back as well.
+  - Without the note, the next server said that something other than Hopper had ended the program, which are the words
+    that a Foreman reopens on. What the agent had started ran on, and a Job whose server died while its working copy was
+    put away was started again. Tried with a real core on 28 December 2026.
+- **The note is a table of its own, `asked`,** with a row for as long as something is under way. At first it was a
+  column of the session, for Stop alone. A Close can also begin when no program runs and there is no session to note it
+  on, and a second column for what was asked for would have allowed a note without a wish. The table refuses that, a
+  Stop of nothing, and anything asked of a closed agent.
+- **One rule says what may come in meanwhile,** in `crates/domain/src/asked.rs`. Another press takes the place of the
+  one before and keeps its note. Once nothing runs any more of an agent that is being closed, its folder may be gone, so
+  it can only be closed. `reopen_job` is refused with what is going on, no post starts anything, and no Job is opened
+  under a Foreman that is being closed.
+- **A copy is saved once nobody writes its index.** The git of a killed server can go on for a while, so Hopper waits up
+  to 10 seconds for its lock. The lock of a git that was killed itself never goes. Then the copy stays, and the note of
+  the closed agent says why.
 - **A Foreman is told that the person did it,** once, and is not reminded of that Job. `list_jobs` says "stopped by the
   person", and "ended" stays for a program that ended without them. It is asked to leave the Job and its tickets alone.
-- **No tool refuses a Foreman here.** `reopen_job` would start the agent, and `close_job` closes its Job. A Foreman's
-  rules are carried by its words, and the try below shows that these do.
+- **No tool refuses a Foreman once the agent is stopped.** `reopen_job` would start it, and `close_job` closes its
+  Job. A Foreman's rules are carried by its words, and the try below shows that these do.
 - **A check that runs goes on.** It is the server's and not the agent's. Its result waits for the agent like any post.
+  It is told once (decision 118), but for a Job that was closed it is told to nobody: no call waits for it any more, and
+  nobody would read a post.
 - **Among what waits for the person it is not.** They know, since they did it.
+
+**Known limits**
+
+- A Close that the next server finishes can leave a shorter note. When the working copy was gone already, the note says
+  so and does not name the branch of a subagent's unfinished work. The branch is there.
+- A server that dies while an agent is being started leaves it ended, with the words to restart it, also just after a
+  Restart had its last word. Starting it by itself could repeat what ended the server. It is the longer part of a
+  Restart: with a real core and the scripted engine, one was answered after about 0.2 seconds, and the agent was
+  starting until 0.6 to 0.8 seconds.
+- When Herdr's core goes away after the program has ended and before the rest is done, nobody can tell, so what was
+  asked for is taken back. The agent is started again once there are terminals, also after a Stop or a Close. Whoever
+  asked was told that the core does not answer. So after that error the person looks at the agent and presses Stop
+  again. Seen with a stand-in for the terminals only.
 
 ### The words, tried
 

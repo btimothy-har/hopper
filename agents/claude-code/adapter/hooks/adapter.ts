@@ -206,10 +206,15 @@ function tell<T>($: Claude, path: string, body: object, row?: string): Promise<T
 let brief: Brief | undefined;
 /** In the place of Claude Code's own prompt, for a role that has one. */
 let prompt: string | undefined;
+/** Whether the server will give this agent a guard. */
+let isGuarded = false;
+/** A turn began before the server had answered, so this conversation's system prompt lacks the rules for good. */
+let lacksRules = false;
 /** Where the main session works. */
 let folder = "";
 let conversation = "";
 let fetching = false;
+let leftIsPutAway: Promise<unknown> = Promise.resolve();
 
 /** Posts that were handed to Claude Code and have not entered a turn. */
 const holding = new Map<string, string>();
@@ -302,6 +307,9 @@ function handAgain($: Claude): void {
   for (const mark of marks) hand($, mark, holding.get(mark) ?? "").catch(() => {});
 }
 
+const LATE_RULES =
+  "Hopper could not be reached when you started. These are its rules, and they hold from now on:";
+
 /** Says which conversation this is, and takes on what the server answers. */
 async function open($: Claude): Promise<void> {
   conversation = (await $.session.info()).transcriptPath;
@@ -315,10 +323,13 @@ async function open($: Claude): Promise<void> {
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
   await Promise.all(brief.tools.map(offer));
   // Before a post can start a turn that would miss it.
+  if (lacksRules && brief.rules) await write($, `${LATE_RULES}\n\n${brief.rules}`);
+  lacksRules = false;
   if (brief.state) await write($, brief.state);
   if (fetching) return;
   fetching = true;
-  fetchPosts($).catch(() => {});
+  // The turn of the first post reads where the work of cut off subagents is.
+  leftIsPutAway.then(() => fetchPosts($)).catch(() => {});
 }
 
 /** Waits for the conversation that follows one that was left, since nothing tells of its start. */
@@ -337,8 +348,12 @@ async function start($: Claude): Promise<void> {
   await $.env.set("HOPPER_KEY", undefined);
   subagents.model = (await $.env.get("HOPPER_SUBAGENT_MODEL")) || undefined;
   subagents.effort = (await $.env.get("HOPPER_SUBAGENT_EFFORT")) || undefined;
+  isGuarded = (await $.env.get("HOPPER_GUARDED")) === "1";
   const path = await $.env.get("HOPPER_PROMPT");
   if (path) prompt = await $.fs.read(path, { offset: 0, length: (await $.fs.stat(path)).size });
+  folder = await $.session.cwd();
+  // Work is saved also while no server answers. Outside git there is none.
+  leftIsPutAway = putAwayLeft($).catch(() => {});
   await open($);
 }
 
@@ -404,6 +419,8 @@ async function refusal($: Claude, event: Events["tool.call"][0]): Promise<string
   if (!WRITES.includes(event.tool)) return undefined;
   const path = event.file_path ?? event.notebook_path;
   if (typeof path !== "string") return undefined;
+  // Claude Code stops waiting for the server's answer after a while and goes on.
+  if (isGuarded && brief === undefined) return UNANSWERED;
   const at = await standsIn($, event.agentId);
   const real = await realPath($, resolve(at, path));
   const copy = event.agentId && [...copies.values()].find((each) => isInside(at, each));
@@ -415,6 +432,11 @@ async function refusal($: Claude, event: Events["tool.call"][0]): Promise<string
   // Two that change the same files at once would undo each other's work.
   return event.agentId !== undefined && !copy ? ONLY_IN_A_COPY : undefined;
 }
+
+const UNANSWERED =
+  "This file was not written. Hopper, the program that started you, says where you may change files, and it has not " +
+  "answered yet. You can go on reading. Run `sleep 30` and then make this same call again, up to three times. Do not " +
+  "write the file in another way. If it is still refused after that, end your turn and say that Hopper cannot be reached.";
 
 const ONLY_IN_A_COPY =
   "A subagent changes files only in a copy of its own. Answer that you need one: whoever started you has to do it " +
@@ -428,8 +450,27 @@ async function git($: Claude, cwd: string, ...args: string[]): Promise<string> {
   return stdout.trim();
 }
 
-/** The commit that each copy began at, by the copy's path. */
-const began = new Map<string, string>();
+/** The copies that this session made. */
+const made = new Set<string>();
+
+/** Where the copies are made for whoever works in `from`. The recipe says the same to the server. */
+async function copiesIn($: Claude, from: string): Promise<string> {
+  return `${await git($, from, "rev-parse", "--show-toplevel")}/.claude/worktrees`;
+}
+
+/** Has the commit that a copy began at. git keeps this folder for the copy and deletes it with the copy. */
+async function startFile($: Claude, copy: string): Promise<string> {
+  return `${await git($, copy, "rev-parse", "--absolute-git-dir")}/hopper-start`;
+}
+
+/** Nothing for a copy that was made before this was written down. It then counts as changed. */
+async function startOf($: Claude, copy: string): Promise<string | undefined> {
+  try {
+    return await $.fs.read(await startFile($, copy), { offset: 0, length: 100 });
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Makes a subagent's copy where Claude Code makes them for an ordinary repository. In a git worktree, as every agent of
@@ -437,14 +478,15 @@ const began = new Map<string, string>();
  */
 async function isolate($: Claude, from: string, name: string): Promise<{ path: string }> {
   const flat = name.replaceAll("/", "+");
-  const parent = `${await git($, from, "rev-parse", "--show-toplevel")}/.claude/worktrees`;
+  const parent = await copiesIn($, from);
   const copy = { path: `${parent}/${flat}`, vcs: "hopper", branch: `worktree-${flat}` };
-  if (began.has(copy.path)) return copy;
-  const start = await git($, from, "rev-parse", "HEAD");
+  if (made.has(copy.path)) return copy;
   // Or the copies would pass for changes of the agent's.
   await $.fs.write(`${parent}/.gitignore`, "*\n");
+  const start = await git($, from, "rev-parse", "HEAD");
   await git($, from, "worktree", "add", "-q", "-b", copy.branch, copy.path, start);
-  began.set(copy.path, start);
+  made.add(copy.path);
+  await $.fs.write(await startFile($, copy.path), start);
   return copy;
 }
 
@@ -461,45 +503,136 @@ const LEFT = "What a subagent left";
 const NAME = "user.name=Hopper";
 const EMAIL = "user.email=hopper@localhost";
 
-/** Puts what a subagent did not commit on its branch, which outlives the copy. The person commits it, or else Hopper. */
+/**
+ * Puts what a subagent did not commit on its branch, which outlives the copy. The person commits it, or else Hopper, and
+ * nobody's key has to sign it. The server does the same when the agent closes (`crates/host/src/git/subagents.rs`).
+ */
 async function commit($: Claude, copy: string): Promise<void> {
   if ((await git($, copy, "status", "--porcelain")) === "") return;
-  await git($, copy, "add", "-A");
-  if (await knowsWho($, copy)) await git($, copy, "commit", "-q", "-m", LEFT);
-  else await git($, copy, "-c", NAME, "-c", EMAIL, "commit", "-q", "-m", LEFT);
+  await git($, copy, "add", "--sparse", "-A");
+  const who = (await knowsWho($, copy)) ? [] : ["-c", NAME, "-c", EMAIL];
+  const argv = ["git", ...who, "commit", "-q", "--no-verify", "--no-gpg-sign", "-m", LEFT];
+  const { exitCode } = await $.process.run(argv, { cwd: copy });
+  if (exitCode !== 0) throw new Error("git commit failed");
 }
 
-/** Takes a copy away when a branch has all of it, and says where its work is. Without any work the branch goes too. */
+/** The copies in a folder, the innermost first: a subagent's own subagent has its copy inside the other's. */
+async function copiesBelow($: Claude, parent: string): Promise<string[]> {
+  const listed = (await git($, folder, "worktree", "list", "--porcelain")).split("\n\n");
+  // git still lists one whose folder somebody deleted.
+  const there = listed.filter((each) => !each.includes("\nprunable"));
+  const paths = there.map((each) => (each.split("\n")[0] ?? "").slice("worktree ".length));
+  return paths
+    .filter((path) => path.startsWith(`${parent}/`))
+    .sort((one, other) => other.length - one.length);
+}
+
+const nameOf = (copy: string): string => copy.slice(copy.lastIndexOf("/") + 1);
+
+async function isIn($: Claude, commit: string, later: string): Promise<boolean> {
+  const argv = ["git", "merge-base", "--is-ancestor", commit, later];
+  return (await $.process.run(argv, { cwd: folder })).exitCode === 0;
+}
+
+/** The branch that a folder is on, or nothing. */
+const branchAt = ($: Claude, at: string): Promise<string> =>
+  git($, at, "symbolic-ref", "-q", "HEAD").catch(() => "");
+
+/** Deletes a branch that is still at this commit. Git refuses one that any folder is on. */
+async function drop($: Claude, branch: string, tip: string): Promise<boolean> {
+  try {
+    if ((await git($, folder, "rev-parse", `refs/heads/${branch}`)) !== tip) return false;
+    await git($, folder, "branch", "-q", "-D", branch);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Takes a copy away when a branch has all of it, and says where its work is. */
 async function put($: Claude, copy: string): Promise<string | undefined> {
+  const kept: string[] = [];
   try {
     await commit($, copy);
     const branch = await git($, copy, "symbolic-ref", "--short", "HEAD");
-    // Twice, since Claude Code may not have unlocked it yet.
-    const isUnchanged = (await git($, copy, "rev-parse", "HEAD")) === began.get(copy);
-    await git($, folder, "worktree", "remove", "--force", "--force", copy);
-    began.delete(copy);
-    if (isUnchanged) {
-      await git($, folder, "branch", "-q", "-D", branch);
-      return undefined;
-    }
-    return (
-      `What it changed is committed on the branch ${branch}, and is not in your folder. If it has not gone out in a ` +
-      `pull request, look at it and merge what you want to keep: git merge --squash ${branch}`
+    const end = await git($, copy, "rev-parse", "HEAD");
+    const start = await startOf($, copy);
+    const own = `worktree-${nameOf(copy)}`;
+    const tip = await git($, copy, "rev-parse", "-q", "--verify", `refs/heads/${own}`).catch(
+      () => "",
     );
+    // Doubt keeps a branch and tells of it: that costs the agent a glance, and a branch deleted wrongly costs work. So
+    // only the one made with the copy may go, when it is untouched or in the history of another branch that the agent is
+    // on. A commit that the agent only looks at, on the subagent's branch or on none, is not in its history.
+    const from = await branchAt($, copy.slice(0, copy.lastIndexOf("/.claude/worktrees/")));
+    const isOther = from !== "" && ![own, branch].includes(from.slice("refs/heads/".length));
+    const isDone = async (commit: string) =>
+      commit === start || (isOther && (await isIn($, commit, from)));
+    const isSpare = tip !== "" && (await isDone(tip));
+    if (!(await isDone(end))) kept.push(branch);
+    const isTold = tip === "" || (kept.length > 0 && (await isIn($, tip, end)));
+    // One that could not be put away would go with this one.
+    if ((await copiesBelow($, copy)).length > 0) throw new Error("another copy is inside");
+    // Twice, since Claude Code may not have unlocked it yet.
+    await git($, folder, "worktree", "remove", "--force", "--force", copy);
+    made.delete(copy);
+    if (!(isSpare && (await drop($, own, tip))) && !isTold) kept.push(own);
   } catch {
     return `What it changed is only in ${copy}. Commit it there, and merge what you want to keep.`;
   }
+  const told = kept.map(
+    (branch) =>
+      `What it changed is committed on the branch ${branch}, and is not in your folder. If it has not gone out in a ` +
+      `pull request, look at it and merge what you want to keep: git merge --squash ${branch}`,
+  );
+  return told.length > 0 ? told.join("\n\n") : undefined;
 }
+
+/** What came of each copy that is put away or about to be. The turn's end and the subagent's own can both ask. */
+const putAway = new Map<string, Promise<string | undefined>>();
+
+/** Where the work of each subagent is whose copy was put away, by its id. */
+const saved = new Map<string, string>();
 
 /** Takes the copy of a subagent away once nothing works in it any more, and says where its work is. */
 async function putAwayOf($: Claude, agentId: string): Promise<string | undefined> {
   const copy = copies.get(agentId);
-  if (copy === undefined) return undefined;
+  if (copy === undefined) return putAway.get(agentId);
   const { agents, commands } = await running($);
   const isIts = agents.some((each) => each.parentId === agentId);
   if (isIts || commands.some((id) => started.get(id) === agentId)) return undefined;
+  const where = putAway.get(agentId) ?? putWithInner($, agentId, copy);
+  putAway.set(agentId, where);
+  return where;
+}
+
+/** Its own subagents have their copies inside its copy, which cannot go before them. */
+async function putWithInner($: Claude, agentId: string, copy: string): Promise<string | undefined> {
+  const inner = [...copies].filter(([id, each]) => id !== agentId && isInside(each, copy));
+  for (const [id] of inner) await putAwayOf($, id);
+  const where = await put($, copy);
+  if (where !== undefined) saved.set(agentId, where);
   copies.delete(agentId);
-  return put($, copy);
+  return where;
+}
+
+/**
+ * Puts away the copies of subagents that were cut off with an earlier session, and tells the agent without starting a
+ * turn. That session had no time for it, or no warning. Nothing of it runs any more, and only the disk knows of them.
+ */
+async function putAwayLeft($: Claude): Promise<void> {
+  for (const copy of await copiesBelow($, await copiesIn($, folder))) {
+    // Somebody at the terminal can be quicker than this. Those with other names are not a subagent's.
+    if (made.has(copy) || !nameOf(copy).startsWith("agent-")) continue;
+    const where = await put($, copy);
+    if (where === undefined) continue;
+    const id = nameOf(copy).slice("agent-".length);
+    await write(
+      $,
+      `Your subagent ${id} had not finished when your program was ended, and it does not go on, so its work may be ` +
+        `half done. ${where}`,
+    );
+  }
 }
 
 // ---- What goes on beside the turn ----
@@ -554,14 +687,58 @@ function hearOfEnds(text: string): void {
   for (const [, id] of text.matchAll(/<task-id>([^<]+)<\/task-id>/g)) started.delete(id ?? "");
 }
 
+/** What Escape ended, until Claude Code tells of its end. */
+const cut = new Set<string>();
+
+/**
+ * How the start of each subagent was answered: with its report, or with word that a notice of its end will come. Of one
+ * that was waited for when Escape came, Claude Code tells nothing.
+ */
+const answered = new Map<string, "report" | "notice">();
+
+/**
+ * Puts right what Claude Code says of an end. It names a subagent's folder, which is gone by then, and not what to do
+ * with the branch. And it would start a turn, also after Escape, when the person wants none.
+ */
+async function endOf($: Claude, text: string): Promise<{ text: string; isCut: boolean }> {
+  const id = text.match(/<task-id>([^<]+)<\/task-id>/)?.[1] ?? "";
+  const isCut = cut.delete(id);
+  if (isCut) await stopping;
+  const where = await putAwayOf($, id);
+  // Its copy is still there, or it never had one.
+  if (copies.has(id) || !putAway.has(id)) return { text, isCut };
+  const rest = text.replace(/\n?<worktree>.*?<\/worktree>/s, "");
+  const isTold = where === undefined || rest.includes(where);
+  return { text: isTold ? rest : `${rest}\n\n${where}`, isCut };
+}
+
+let stopping: Promise<void> = Promise.resolve();
+
 /** Ends all that a stopped turn would leave running, and puts the copies away. */
 async function stopAll($: Claude): Promise<void> {
   const { agents, commands } = await running($);
   const ids = [...commands, ...agents.map((each) => each.id)];
+  for (const id of ids) cut.add(id);
   // One that has just ended by itself cannot be stopped.
   await Promise.all(ids.map((id) => stop($, id)));
   for (const id of commands) started.delete(id);
   for (const id of [...copies.keys()]) await putAwayOf($, id);
+  // Escape can cut off the saving too, and then nobody reads the report. So a copy that is still there is told of.
+  // Where the agent's folder is outside git, none is found from here, and the rest is told all the same.
+  const listed = copiesIn($, folder).then((parent) => copiesBelow($, parent));
+  const left = await listed.catch(() => []);
+  const isLeft = (id: string) => left.some((copy) => nameOf(copy) === `agent-${id}`);
+  const untold = [...saved].filter(
+    ([id]) => !answered.has(id) || (answered.get(id) === "report" && isLeft(id)),
+  );
+  saved.clear();
+  for (const [id, where] of untold) {
+    await write(
+      $,
+      `Your subagent ${id} had not finished when your turn was stopped, and it does not go on, so its work may be ` +
+        `half done. ${where}`,
+    );
+  }
 }
 
 /** Says why a step cannot end yet, or nothing. A check puts the files back as they were when it began. */
@@ -579,6 +756,14 @@ async function unended($: Claude): Promise<string | undefined> {
 
 const PREFIX = "mcp__hopper__";
 
+/** Says which field a call left out, or nothing. Claude Code lets such a call through, and to the server it looks like
+ * one of a session that began before there was that field. */
+function missing(name: string, input: Record<string, unknown>): string | undefined {
+  const required = brief?.tools.find((tool) => tool.name === name)?.parameters["required"];
+  const absent = Array.isArray(required) && required.find((field) => input[field] === undefined);
+  return absent ? `${name} was not called: missing field \`${absent}\`` : undefined;
+}
+
 async function callTool(
   $: Claude,
   event: Events["tool.call"][0],
@@ -587,11 +772,12 @@ async function callTool(
   // The server learns first what the agent has read, so that what it writes now counts as an answer to that.
   await telling;
   const { tool, tool_use_id, agentId, requestMeta: _, ...input } = event;
-  const early = tool === `${PREFIX}end_step` ? await unended($) : undefined;
+  const name = tool.slice(PREFIX.length);
+  const early = missing(name, input) ?? (name === "end_step" ? await unended($) : undefined);
   if (early !== undefined) return { deny: early };
   const call = {
     call: tool_use_id,
-    name: tool.slice(PREFIX.length),
+    name,
     arguments: input,
     by_subagent: agentId !== undefined,
   };
@@ -628,14 +814,23 @@ export function register(on: On): void {
     return next({ ...event, text: `${ABOUT_RULES}\n\n${found}` });
   });
 
-  on("prompt.submit", (_, event, next) => {
+  on("prompt.submit", async ($, event, next) => {
+    if (event.origin.kind === "task-notification") {
+      const { text, isCut } = await endOf($, event.text);
+      if (!isCut) return next({ ...event, text });
+      await write($, text);
+      return { drop: "The person stopped the turn" };
+    }
     if (event.origin.kind !== "composer" || refused.size === 0) return next(event);
     const words = [...refused].map((mark) => holding.get(mark) ?? "");
     return next({ ...event, context: [...(event.context ?? []), ...words] });
   });
 
   on("turn.start", (_, event, next) => {
-    if (event.agentId === undefined) turn = { id: event.turnId, posts: [] };
+    if (event.agentId === undefined) {
+      turn = { id: event.turnId, posts: [] };
+      lacksRules ||= brief === undefined;
+    }
     return next(event);
   });
 
@@ -671,7 +866,7 @@ export function register(on: On): void {
     cutOff = how === "finished" ? [] : [...turn.posts];
     turn = undefined;
     if (how === "finished") handAgain($);
-    if (how === "stopped") stopAll($).catch(() => {});
+    if (how === "stopped") stopping = stopAll($).catch(() => {});
     return next(event);
   });
 
@@ -714,8 +909,15 @@ export function register(on: On): void {
     const reason = await refusal($, event);
     if (reason !== undefined) return { deny: reason };
     const done = await next(event);
-    const { backgroundTaskId } = (done.result ?? {}) as { backgroundTaskId?: string };
+    const { backgroundTaskId, agentId, isAsync } = (done.result ?? {}) as {
+      backgroundTaskId?: string;
+      agentId?: string;
+      isAsync?: boolean;
+    };
     if (backgroundTaskId !== undefined) mind($, backgroundTaskId, event.agentId);
+    if (event.tool === "Agent" && agentId !== undefined) {
+      answered.set(agentId, isAsync ? "notice" : "report");
+    }
     if (event.tool === "TaskStop" && done.deny === undefined) started.delete(`${event.task_id}`);
     return done;
   }).catch(() => ({ deny: "Hopper could not check this call. Try it again." }));
@@ -730,6 +932,7 @@ export function register(on: On): void {
     if (event.for !== "agent" || event.agentId === undefined) return next(event);
     const made = await isolate($, event.from, event.name);
     copies.set(event.agentId, made.path);
+    putAway.delete(event.agentId);
     return made;
   }).catch(() => ({ deny: "No copy could be made. That needs a git repository with a commit." }));
 }

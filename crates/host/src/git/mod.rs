@@ -10,6 +10,7 @@ mod leftovers;
 mod locks;
 mod record;
 mod remove;
+mod subagents;
 #[cfg(test)]
 mod test_support;
 mod trees;
@@ -24,6 +25,7 @@ pub use leftovers::{
 };
 pub use record::{Recording, record, recording_env, take_records};
 pub use remove::{PATCH_DAYS, Removed, close_copy, remove_copy};
+pub use subagents::Subagents;
 pub use trees::{base_commit, capture_tree, changed_paths, put_back};
 
 use crate::Random;
@@ -110,6 +112,9 @@ impl Context<'_> {
     }
 }
 
+const INDEX_WAIT: Duration = Duration::from_secs(10);
+const INDEX_LOOK: Duration = Duration::from_millis(250);
+
 struct Git<'a> {
     ctx: &'a Context<'a>,
     dir: &'a Path,
@@ -122,6 +127,22 @@ impl Git<'_> {
 
     fn timed(&self, args: &[&str], timeout: Duration) -> CommandOutput {
         self.exec(args, Some(timeout), &[])
+    }
+
+    /// Waits for whoever writes the index, such as the git of a Hopper that was killed, which goes on without it. The
+    /// lock of a git that was killed itself never goes, so this ends anyway, and then git says what is in the way.
+    fn wait_for_index(&self) {
+        let lock = self.run(&["rev-parse", "--git-path", "index.lock"]);
+        if lock.code != 0 {
+            return;
+        }
+        let lock = self.dir.join(lock.stdout.trim());
+        for _ in 0..INDEX_WAIT.as_millis() / INDEX_LOOK.as_millis() {
+            if !lock.exists() {
+                return;
+            }
+            (self.ctx.pause)(INDEX_LOOK);
+        }
     }
 
     fn exec(

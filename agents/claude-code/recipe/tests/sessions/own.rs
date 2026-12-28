@@ -5,7 +5,7 @@ use crate::support::model::{BROKEN, Model, THE_LAST, is_judge, words};
 use hopper_claude_code::Recipe;
 use hopper_engine::wire::{Ending, Guard, Mark, Reference};
 use hopper_engine::{Engine, EntryKind, ModelChoice, Models, Once, Position, Role};
-use hopper_fake_engine::contract::{Rig, Run};
+use hopper_fake_engine::contract::{self, Rig, Run};
 use hopper_fake_engine::real::{git, play, returned};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
@@ -711,6 +711,141 @@ fn a_subagent_that_changed_nothing_leaves_nothing() {
     assert!(!read.contains("git merge --squash worktree"), "{read}");
 }
 
+/// What a subagent does with branches, what its agent does meanwhile, the branches that are there in the end, and the
+/// one of them that the agent is told to merge. `*` stands for the name that a copy's own branch has.
+#[test]
+fn only_the_branch_of_a_copy_without_work_goes() {
+    const COMMIT: &str = "echo new > done.txt; git add -A; git commit -qm Done";
+    let own = format!("git checkout -qb feature; {COMMIT}");
+    let pushed = format!("{COMMIT}; git push -q origin HEAD");
+    let slow = format!("{COMMIT}; sleep 3");
+    let went_on =
+        format!("{COMMIT}; git checkout -qb feature; git commit -q --allow-empty -m Two; sleep 3");
+    let elsewhere = format!("{own}; sleep 3");
+    let went_back = format!("{COMMIT}; git checkout -q same");
+    // The agent only looks at what the subagent committed, on its branch or on none.
+    let look = "until git checkout -q \"$(git branch --list --format='%(refname:short)' 'worktree-*')\"; \
+                do sleep 0.1; done";
+    let detach = "until git show \"$(git branch --list --format='%(refname)' 'worktree-*'):done.txt\"; \
+                  do sleep 0.1; done; \
+                  git checkout -q --detach \"$(git branch --list --format='%(refname)' 'worktree-*')\"";
+    // What the agent commits meanwhile the subagent fetches, and what the subagent commits its agent merges.
+    let fetch = "until git merge --ff-only main | grep Fast; do sleep 0.1; done";
+    let merge = "until git merge $(git branch --list --format='%(refname)' 'worktree-*') | \
+                 grep Fast; do sleep 0.1; done";
+    for (does, meanwhile, stay, told) in [
+        (
+            own.as_str(),
+            "true",
+            &["feature", "main", "theirs"][..],
+            Some("feature"),
+        ),
+        (
+            "git checkout -q theirs; ls",
+            "true",
+            &["main", "theirs"],
+            Some("theirs"),
+        ),
+        (
+            "git checkout -q same; ls",
+            "true",
+            &["main", "same", "theirs"],
+            None,
+        ),
+        (&pushed, "true", &["main", "theirs", "*"], Some("*")),
+        (
+            "sleep 3",
+            "git commit -q --amend -m Again",
+            &["main", "theirs"],
+            None,
+        ),
+        (
+            fetch,
+            "echo more > more.txt; git add -A; git commit -qm More",
+            &["main", "theirs"],
+            None,
+        ),
+        (&slow, merge, &["main", "theirs"], None),
+        (
+            &went_on,
+            look,
+            &["feature", "main", "theirs", "*"],
+            Some("feature"),
+        ),
+        (
+            &elsewhere,
+            look,
+            &["feature", "main", "theirs", "*"],
+            Some("feature"),
+        ),
+        (&slow, detach, &["main", "theirs", "*"], Some("*")),
+        (
+            &went_back,
+            "true",
+            &["main", "same", "theirs", "*"],
+            Some("*"),
+        ),
+    ] {
+        let Some((rig, model)) = support::set_up(&json!({})) else {
+            return;
+        };
+        let work = rig.folder.join("work");
+        let remote = rig.folder.join("remote.git").display().to_string();
+        for (key, value) in [("user.name", "Them"), ("user.email", "them@example.com")] {
+            git(&work, &["config", key, value]);
+        }
+        git(&work, &["commit", "-q", "--allow-empty", "-m", "Theirs"]);
+        git(&work, &["branch", "theirs"]);
+        git(
+            &work,
+            &["commit", "-q", "--amend", "--allow-empty", "-m", "Start"],
+        );
+        if stay.contains(&"same") {
+            git(&work, &["branch", "same"]);
+        }
+        git(&work, &["init", "-q", "--bare", &remote]);
+        git(&work, &["remote", "add", "origin", &remote]);
+        let task = json!({
+            "description": "A test",
+            "prompt": Script::then_say([shell(does)], "Did it.").words(),
+            "subagent_type": "general-purpose",
+            "isolation": "worktree",
+        });
+        let steps = [call("Agent", task), shell(meanwhile)];
+        let (run, ..) = play(rig, &Script::then_say(steps, "Done."));
+        let read = told_of_an_end(&run, &model);
+
+        let every = ["for-each-ref", "--format=%(refname:short)", "refs/heads"];
+        let branches = git(&work, &every);
+        let own = branches
+            .lines()
+            .find(|name| name.starts_with("worktree-agent-"));
+        let named = |name: &str| {
+            if name == "*" {
+                own.unwrap_or("none")
+            } else {
+                name
+            }
+            .to_owned()
+        };
+        let stay: Vec<_> = stay.iter().map(|name| named(name)).collect();
+        assert_eq!(branches.lines().collect::<Vec<_>>(), stay, "{does}");
+        let merge = told.map(|name| format!("git merge --squash {}", named(name)));
+        let tells = |line: &str| read.contains(line);
+        assert!(merge.as_deref().is_none_or(tells), "{does}: {read}");
+        assert_eq!(
+            tells("What it changed is"),
+            merge.is_some(),
+            "{does}: {read}"
+        );
+        assert_eq!(
+            git(&work, &["worktree", "list"]).lines().count(),
+            1,
+            "{does}"
+        );
+    }
+}
+
 /// A person may have set that nothing runs beside a turn.
 #[test]
 fn a_subagent_that_its_agent_waits_for_leaves_a_branch_too() {
@@ -789,6 +924,330 @@ fn a_stopped_turn_leaves_nothing_running_and_keeps_what_a_subagent_did() {
         "{left:?}"
     );
     assert_eq!(git(&work, &["status", "--porcelain"]), "");
+}
+
+/// Claude Code tells of what Escape ended. That names a folder that is gone, and would start a turn that nobody wants.
+#[test]
+fn after_escape_the_agent_reads_with_its_next_turn_where_the_work_of_its_subagent_is() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let [its, own] = ["its", "own"].map(|name| rig.folder.join("tmp").join(name));
+    let half = format!("echo half > half.txt; {}", endless(&its));
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([shell(&half)], "Never said.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let steps = [
+        beside(&endless(&own)),
+        call("Agent", task),
+        Step::Wait(60_000),
+    ];
+    let mut run = rig.start();
+    let post = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    pid_in(&run, &its);
+    pid_in(&run, &own);
+    std::thread::sleep(Duration::from_millis(500));
+    let before = model.requests().len();
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+    until(&run, "the end of the copy", || {
+        git(&work, &["worktree", "list"]).lines().count() == 1
+    });
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "a turn that nobody asked for"
+    );
+
+    run.types(&Script::say("As you say.").words());
+    // Claude Code asks for a title too, without what was said before.
+    let next = || {
+        let mut requests = model.requests().into_iter().skip(before);
+        requests.find(|request| request.to_string().contains("half.txt"))
+    };
+    until(&run, "a turn", || next().is_some());
+    let read = words(&json!({"content": next().expect("a turn")["messages"]}));
+    let left = left(&work);
+    let [(branch, files)] = &left[..] else {
+        panic!("{left:?}");
+    };
+    assert_eq!(files, "A\thalf.txt");
+    assert!(!read.contains("<worktree>"), "{read}");
+    let once = format!("git merge --squash {branch}");
+    assert_eq!(read.matches(&once).count(), 1, "{read}");
+}
+
+/// Claude Code then tells nothing of the ones that Escape ended. The one before them left two branches, and its report
+/// named both. The innermost one had finished, and its report went to the one that had started it.
+#[test]
+fn after_escape_the_agent_reads_of_a_subagent_that_it_waited_for() {
+    let settings = json!({"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}});
+    let Some((rig, model)) = support::set_up(&settings) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    for (key, value) in [("user.name", "Them"), ("user.email", "them@example.com")] {
+        git(&work, &["config", key, value]);
+    }
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let its = rig.folder.join("tmp").join("its");
+    let task = |steps: &[Step]| {
+        let task = json!({
+            "description": "A test",
+            "prompt": Script::then_say(steps, "Did it.").words(),
+            "subagent_type": "general-purpose",
+            "isolation": "worktree",
+        });
+        call("Agent", task)
+    };
+    let commit = "git add -A; git commit -qm Done";
+    let two = format!(
+        "echo a > a.txt; {commit}; git checkout -qb feature main; echo b > b.txt; {commit}"
+    );
+    let inner = task(&[shell("echo in > in.txt")]);
+    let half = [shell("echo half > half.txt"), inner, shell(&endless(&its))];
+    let steps = [task(&[shell(&two)]), task(&half)];
+    let mut run = rig.start();
+    let post = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    pid_in(&run, &its);
+    std::thread::sleep(Duration::from_millis(500));
+    let before = model.requests().len();
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+    until(&run, "the end of the copies", || {
+        git(&work, &["worktree", "list"]).lines().count() == 1
+    });
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "a turn that nobody asked for"
+    );
+
+    run.types(&Script::say("As you say.").words());
+    let next = || {
+        let mut requests = model.requests().into_iter().skip(before);
+        requests.find(|request| request.to_string().contains("half.txt"))
+    };
+    until(&run, "a turn", || next().is_some());
+    let read = next().expect("a turn").to_string();
+    let merges = |file: &str| {
+        let has_it = |(_, files): &&(String, String)| files.ends_with(file);
+        let left = left(&work);
+        let (branch, _) = left.iter().find(has_it).expect("its branch");
+        read.matches(&format!("git merge --squash {branch}"))
+            .count()
+    };
+    let told = ["a.txt", "b.txt", "half.txt"].map(merges);
+    assert_eq!(told, [1, 1, 1], "{read}");
+    assert_eq!(
+        read.matches("when your turn was stopped").count(),
+        1,
+        "{read}"
+    );
+}
+
+/// The subagent has reported by then, but its agent never reads that report.
+#[test]
+fn after_escape_the_agent_reads_of_a_copy_whose_saving_was_cut_off() {
+    let settings = json!({"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}});
+    let Some((rig, model)) = support::set_up(&settings) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    std::fs::write(work.join(".gitattributes"), "*.slow filter=slow\n").expect("the attributes");
+    git(&work, &["add", "-A"]);
+    git(&work, &["commit", "-q", "-m", "Start"]);
+    let saving = rig.folder.join("tmp").join("saving");
+    let slow = format!("echo $$ > '{}'; sleep 6; cat", saving.display());
+    git(&work, &["config", "filter.slow.clean", &slow]);
+    let steps = [shell("echo half > half.slow")];
+    let run = delegate_in(rig, model, Role::Operator, true, &steps);
+    let (mut run, model, post) = run.expect("a run");
+    pid_in(&run, &saving);
+    let before = model.requests().len();
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "a turn that nobody asked for"
+    );
+
+    run.types(&Script::say("As you say.").words());
+    let next = || {
+        let mut requests = model.requests().into_iter().skip(before);
+        requests.find(|request| request.to_string().contains("half.slow"))
+    };
+    until(&run, "a turn", || next().is_some());
+    let read = next().expect("a turn").to_string();
+    let copies = git(&work, &["worktree", "list", "--porcelain"]);
+    let copy = copies
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .nth(1);
+    let copy = copy.expect("its copy");
+    assert!(Path::new(copy).join("half.slow").exists(), "{copy}");
+    assert_eq!(
+        read.matches(&format!("is only in {copy}")).count(),
+        1,
+        "{read}"
+    );
+}
+
+/// A Foreman then works in the worksite itself, and may go into a repository below it. Its subagent's copy stays there.
+#[test]
+fn after_escape_an_agent_outside_git_reads_of_the_copy_of_its_subagent() {
+    let settings = json!({"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}});
+    let Some((mut rig, model)) = support::set_up(&settings) else {
+        return;
+    };
+    rig.role = Role::Foreman;
+    let work = rig.folder.join("work");
+    std::fs::remove_dir_all(work.join(".git")).expect("a folder outside git");
+    let below = work.join("below");
+    std::fs::create_dir(&below).expect("a folder");
+    git(&below, &["init", "-q"]);
+    let them = ["-c", "user.name=Them", "-c", "user.email=them@example.com"];
+    let start = ["commit", "-q", "--allow-empty", "-m", "Start"];
+    git(&below, &[&them[..], &start[..]].concat());
+    let known_to = rig.folder.join("home/.claude.json");
+    let known = std::fs::read_to_string(&known_to).expect("what it knows");
+    let mut known: Value = serde_json::from_str(&known).expect("JSON");
+    known["projects"][below.display().to_string()] = json!({"hasTrustDialogAccepted": true});
+    std::fs::write(known_to, known.to_string()).expect("a file");
+    let its = rig.folder.join("tmp").join("its");
+    let half = format!("echo half > half.txt; {}", endless(&its));
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([shell(&half)], "Did it.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let mut run = rig.start();
+    let steps = [shell("cd below"), call("Agent", task)];
+    let post = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    pid_in(&run, &its);
+    let before = model.requests().len();
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        model.requests().len(),
+        before,
+        "a turn that nobody asked for"
+    );
+
+    run.types(&Script::say("As you say.").words());
+    let next = || {
+        let mut requests = model.requests().into_iter().skip(before);
+        requests.find(|request| request.to_string().contains("half.txt"))
+    };
+    until(&run, "a turn", || next().is_some());
+    let read = next().expect("a turn").to_string();
+    let copies = git(&below, &["worktree", "list", "--porcelain"]);
+    let copy = copies
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .nth(1);
+    let copy = copy.expect("its copy");
+    assert_eq!(
+        read.matches(&format!("is only in {copy}")).count(),
+        1,
+        "{read}"
+    );
+}
+
+/// Whatever the person set for their own commits may refuse this one, or leave a part of the work out.
+#[test]
+fn what_a_subagent_left_is_committed_whatever_is_set_for_commits() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    for name in ["here", "not-here"] {
+        std::fs::create_dir(work.join(name)).expect("a folder");
+        std::fs::write(work.join(name).join("a.txt"), "one").expect("a file");
+    }
+    git(&work, &["add", "here", "not-here"]);
+    git(&work, &["commit", "-q", "-m", "Start"]);
+    git(&work, &["sparse-checkout", "set", "--cone", "here"]);
+    git(&work, &["config", "commit.gpgsign", "true"]);
+    git(&work, &["config", "gpg.program", "false"]);
+    let hook = work.join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().expect("a folder")).expect("the hooks");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").expect("a hook");
+    let all = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&hook, all).expect("one that runs");
+    let new = "echo new > here/new.txt; mkdir -p not-here; echo new > not-here/new.txt";
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([shell(new)], "Did it.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let (run, ..) = play(rig, &Script::then_say([call("Agent", task)], "Done."));
+    told_of_an_end(&run, &model);
+    let files: Vec<_> = left(&work).into_iter().map(|(_, files)| files).collect();
+    assert_eq!(files, ["A\there/new.txt\nA\tnot-here/new.txt"]);
+    assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
+}
+
+/// The copy of a subagent's own subagent lies inside the other's. Git is made slow at saving the inner one, so that the
+/// outer one is always tried before that is done.
+#[test]
+fn a_stopped_turn_puts_a_copy_inside_another_away_first() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let hook = work.join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().expect("a folder")).expect("the hooks");
+    let slow = "#!/bin/sh\ncase \"$PWD\" in */worktrees/*/worktrees/*) sleep 2;; esac\n";
+    std::fs::write(&hook, slow).expect("a hook");
+    let all = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&hook, all).expect("one that runs");
+
+    let inner = rig.folder.join("tmp").join("inner");
+    let task = |steps: &[Step]| {
+        let task = json!({
+            "description": "A test",
+            "prompt": Script::then_say(steps, "Never said.").words(),
+            "subagent_type": "general-purpose",
+            "isolation": "worktree",
+        });
+        call("Agent", task)
+    };
+    let within = task(&[shell(&format!("echo in > in.txt; {}", endless(&inner)))]);
+    let outer = task(&[shell("echo out > out.txt"), within, Step::Wait(60_000)]);
+    let mut run = rig.start();
+    let steps = Script::then_say([outer, Step::Wait(60_000)], "Never said.");
+    let post = run.server.post(&steps.words());
+    pid_in(&run, &inner);
+    std::thread::sleep(Duration::from_millis(500));
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+
+    until(&run, "the end of both copies", || {
+        git(&work, &["worktree", "list"]).lines().count() == 1
+    });
+    let mut files: Vec<_> = left(&work).into_iter().map(|(_, files)| files).collect();
+    files.sort();
+    assert_eq!(files, ["A\tin.txt", "A\tout.txt"]);
 }
 
 #[test]
@@ -1046,4 +1505,85 @@ fn a_question_says_what_was_done_for_it_also_when_it_is_stopped() {
         kept, 0,
         "nothing of it stays with the person's own conversations"
     );
+}
+
+/// Of an agent that starts while the server is away: what it wrote meanwhile, how often it was refused, and how often
+/// the last request has the server's rules in the conversation.
+fn writes_while_the_server_is_away(role: Role) -> Option<([bool; 3], usize, usize)> {
+    let (mut rig, model) = support::set_up(&json!({}))?;
+    rig.role = role;
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([Step::Write(rig.folder.join("sub.txt"))], "Tried.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let has_asked = || !model.requests().is_empty();
+    let subagent = call("Agent", task);
+    let (_run, wrote) =
+        contract::writes_while_the_server_is_away(rig, has_asked, vec![subagent], "sub.txt");
+    let requests = model.requests();
+    let count = |words: &str| {
+        let each = requests.iter().filter(|request| !is_judge(request));
+        let each = each.map(|request| request["messages"].to_string().matches(words).count());
+        each.max().unwrap_or(0)
+    };
+    Some((wrote, count("This file was not written."), count(RULES)))
+}
+
+#[test]
+fn an_operator_writes_nothing_before_the_server_has_answered() {
+    let Some((wrote, refused, rules)) = writes_while_the_server_is_away(Role::Operator) else {
+        return;
+    };
+    assert_eq!(wrote, [false; 3], "inside, outside, by a subagent");
+    assert_eq!(refused, 2, "the subagent's is in its own conversation");
+    assert_eq!(rules, 1);
+}
+
+/// Claude Code keeps the system prompt that a conversation began with, so late rules have to come another way.
+#[test]
+fn a_foreman_is_refused_nothing_before_the_server_has_answered_and_gets_its_rules_late() {
+    let Some((wrote, refused, rules)) = writes_while_the_server_is_away(Role::Foreman) else {
+        return;
+    };
+    assert_eq!((wrote[0], wrote[1], refused, rules), (true, true, 0, 1));
+}
+
+/// What is refused until the server has answered are the agent's own writes, not the saving that its start does.
+#[test]
+fn what_a_subagent_left_is_saved_at_a_start_before_the_server_has_answered() {
+    let Some((mut rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    rig.role = Role::Operator;
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let copy = work.join(".claude/worktrees/agent-a1");
+    let at = copy.display().to_string();
+    git(
+        &work,
+        &["worktree", "add", "-q", "-b", "worktree-agent-a1", &at],
+    );
+    std::fs::write(copy.join("half.txt"), "half").expect("a file");
+    let server = StandIn::start();
+    server.set_down(true);
+    let mut run = rig.run(server, None);
+    until(&run, "the end of the copy", || !copy.exists());
+    assert!(run.server.heard().is_empty(), "the server has answered");
+    let saved = ("worktree-agent-a1".to_owned(), "A\thalf.txt".to_owned());
+    assert_eq!(left(&work), [saved]);
+
+    run.server.set_down(false);
+    let post = run.server.post(&Script::say("Read it.").words());
+    run.end_of(&post);
+    let read = model
+        .requests()
+        .into_iter()
+        .find(|request| !is_judge(request));
+    let read = read.expect("a turn").to_string();
+    let merge = "git merge --squash worktree-agent-a1";
+    assert_eq!(read.matches(merge).count(), 1, "{read}");
 }

@@ -4,6 +4,7 @@ use super::*;
 use crate::engines::Runs;
 use crate::machine::{Ready, Watching};
 use crate::records::Records;
+use crate::waits::Times;
 use hopper_domain::blueprints::Used;
 use hopper_domain::fleet::SetupFailed;
 use hopper_engine::wire::Reference;
@@ -18,6 +19,7 @@ use hopper_store::CopyRecord;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
 use std::time::Instant;
 use tokio::sync::watch;
 
@@ -92,6 +94,10 @@ impl Engine for Scripted {
         })
     }
 
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         if conversation.0 == "unwritten" {
             return Err(EngineError::NoConversation);
@@ -109,6 +115,10 @@ impl Engine for Scripted {
         })
     }
 
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        Ok(self.transcript(conversation, Position(0))?.entries)
+    }
+
     /// Waits for an answer that a test puts there, and changes the files when the test says so.
     fn run_once(&self, once: &Once) -> Answered {
         assert!(self.is_fresh, "the engine runs in an old environment");
@@ -117,15 +127,18 @@ impl Engine for Scripted {
             .worked
             .push(format!("{} checks", self.name));
         let play = until("an answer", || lock(&self.pretend.0).answers.pop_front());
+        let answer = play(&mut lock(&self.pretend.0));
+        let looked = Entry {
+            at: Some(5),
+            kind: EntryKind::Said {
+                text: "looked around with password: hunter2".into(),
+            },
+        };
+        let record = lock(&self.pretend.0).record.take();
         Answered {
-            answer: play(&mut lock(&self.pretend.0)),
+            answer,
             used: vec![used()],
-            record: vec![Entry {
-                at: Some(5),
-                kind: EntryKind::Said {
-                    text: "looked around with password: hunter2".into(),
-                },
-            }],
+            record: record.unwrap_or_else(|| vec![looked]),
         }
     }
 }
@@ -135,6 +148,8 @@ pub(super) type Play =
 
 #[derive(Default)]
 pub(super) struct Memory {
+    /// What the next check did, where that is not the same as always.
+    pub(super) record: Option<Vec<Entry>>,
     /// Only what it says about models counts.
     pub(super) settings: crate::Settings,
     /// What each session was to work with.
@@ -145,6 +160,13 @@ pub(super) struct Memory {
     pub(super) pressed: Vec<Key>,
     /// What still ran of a session after its end.
     pub(super) not_ended: Option<String>,
+    /// Why the next end of a session is refused, with its program still there.
+    pub(super) will_not_end: Option<String>,
+    /// Whether nobody hears which sessions there are.
+    pub(super) no_list: bool,
+    /// How often somebody looked at what runs of a session, and what each end was told of such a look.
+    pub(super) looks: usize,
+    pub(super) recalled: Vec<String>,
     /// What each session was told about recording.
     pub(super) recording: Vec<String>,
     pub(super) copies: Vec<String>,
@@ -183,6 +205,10 @@ pub(super) struct Memory {
     /// Keeps the next look at what runs, or the next start, waiting until the other end is dropped.
     pub(super) hold_list: Option<Receiver<()>>,
     pub(super) hold_start: Option<Receiver<()>>,
+    /// Keeps the next end of a session from answering, once its terminal is gone.
+    pub(super) hold_end: Option<Receiver<()>>,
+    /// Keeps the next checkout of a job that closes from being put away.
+    pub(super) hold_close: Option<Receiver<()>>,
     /// Has the next checkout that is made run a set-up command, which goes on until the other end is dropped.
     pub(super) hold_setup: Option<Receiver<()>>,
     /// How long a look is waited for, where a test wants less than what `until` waits.
@@ -258,6 +284,8 @@ pub(super) fn removed(line: String) -> Removed {
         patch_path: None,
         branch: None,
         new_branch: None,
+        subagents: Vec::new(),
+        ignored: 0,
     }
 }
 
@@ -272,6 +300,13 @@ impl Machine for Shared {
 
     fn check_limit(&self) -> Duration {
         LIMIT
+    }
+
+    fn answer_times(&self) -> Times {
+        Times {
+            grace: Duration::from_millis(200),
+            look: Duration::from_millis(5),
+        }
     }
 
     fn look_limit(&self) -> Duration {
@@ -337,6 +372,7 @@ impl Machine for Shared {
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String> {
         assert!(is_ours(&copy.branch), "it was noted when it was made");
+        self.0.wait_at(|memory| &mut memory.hold_close);
         let line = self.remove_copy(worksite, copy);
         let landed = lock(&self.0.0).landed;
         let deleted = landed.then(|| (copy.branch.clone(), "refs/kept/x".to_owned()));
@@ -496,16 +532,37 @@ impl Machine for Shared {
 
     fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
         let mut memory = self.0.reach()?;
+        if let Some(why) = memory.will_not_end.take() {
+            return Err(TerminalError::Refused(why));
+        }
         memory.sessions.remove(session);
+        drop(memory);
+        self.0.wait_at(|memory| &mut memory.hold_end);
+        let mut memory = self.0.reach()?;
         match memory.not_ended.take() {
             Some(why) => Err(TerminalError::NotSeenToTheEnd(why)),
             None => Ok(()),
         }
     }
 
+    fn note(&self, session: &SessionId) -> Result<String, TerminalError> {
+        let mut memory = self.0.reach()?;
+        memory.looks += 1;
+        Ok(format!("look {} at {session}", memory.looks))
+    }
+
+    fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError> {
+        self.0.reach()?.recalled.push(noted.to_owned());
+        self.end(session)
+    }
+
     fn list(&self) -> Result<Vec<Session>, TerminalError> {
         self.0.wait_at(|memory| &mut memory.hold_list);
-        Ok(self.0.reach()?.sessions.values().cloned().collect())
+        let memory = self.0.reach()?;
+        if memory.no_list {
+            return Err(TerminalError::CoreUnreachable("no answer".into()));
+        }
+        Ok(memory.sessions.values().cloned().collect())
     }
 
     fn press(&self, _: &SessionId, key: Key) -> Result<(), TerminalError> {
@@ -538,6 +595,7 @@ pub(super) struct World {
     pub(super) store: Arc<Store>,
     pub(super) crew: Arc<Crew>,
     pub(super) stop: watch::Sender<bool>,
+    followers: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl World {
@@ -556,6 +614,7 @@ impl World {
             store,
             crew,
             stop,
+            followers: Mutex::default(),
         };
         let worksite = AddWorksite {
             key: world.worksite(),
@@ -572,14 +631,21 @@ impl World {
         Crew::new(Arc::clone(store), machine, "http://here".into(), records).expect("a crew")
     }
 
-    /// The server comes back over the same store and the same machine.
+    /// The server comes back over the same store and the same machine. The old one follows the sessions no more by then,
+    /// or it could take the news that is for the new one.
     pub(super) fn restart_server(&mut self) {
+        self.stop.send_replace(true);
+        for follower in lock(&self.followers).drain(..) {
+            follower.join().expect("the old server follows to its end");
+        }
+        self.stop = watch::channel(false).0;
         self.crew = Self::crew(&self.store, &self.machine, &self.folder);
     }
 
     pub(super) fn follow(&self) {
         let (crew, stopped) = (Arc::clone(&self.crew), self.stop.subscribe());
-        std::thread::spawn(move || crew.follow(&stopped));
+        let follower = std::thread::spawn(move || crew.follow(&stopped));
+        lock(&self.followers).push(follower);
     }
 
     pub(super) fn worksite(&self) -> WorksiteKey {
@@ -619,6 +685,20 @@ impl World {
     pub(super) fn hold_start(&self) -> Sender<()> {
         let (go_on, hold) = channel();
         self.memory().hold_start = Some(hold);
+        go_on
+    }
+
+    /// Holds the next end in the same way, once the terminal is gone.
+    pub(super) fn hold_end(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_end = Some(hold);
+        go_on
+    }
+
+    /// Holds a job that closes where its checkout is put away.
+    pub(super) fn hold_close(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_close = Some(hold);
         go_on
     }
 

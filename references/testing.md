@@ -8,9 +8,9 @@ do. What is marked "seen once" was observed and has no line of code that makes i
 The tests need Chrome or another browser of its family.
 
 The check on a pull request and on main has Herdr's core on Linux and on macOS. The jobs that run Rust's tests require
-it, and a login service. There is no omp and no Claude Code, so the tests that need one skip themselves, unless a pull
-request moved a pin. Run those by hand. So do the tests on your own machine that need something it lacks. These settings
-turn a skip into a failure, or run what is skipped without them:
+it, and a login service. They have no omp and no Claude Code, so the tests that need one skip themselves there. [What CI
+runs](#what-ci-runs) says when CI runs those with the real programs. Run them by hand too. So do the tests on your own
+machine that need something it lacks. These settings turn a skip into a failure, or run what is skipped without them:
 
 | Needs | Run |
 | --- | --- |
@@ -32,11 +32,15 @@ turn a skip into a failure, or run what is skipped without them:
 | `macos` | macOS | All of Rust's tests with the slow programs at once (`make test-side-by-side`), and the browser tests with a core at the desktop size |
 | `check` | Linux | Passes when both Linux jobs did. The branch rules and `.github/workflows/pins.yml` name it |
 
+`.github/workflows/engines.yml` runs the engines' tests on a pull request that changes the engines' code. It never
+blocks, so look at it before you merge. The tests also run the built server: after a change there, run `ci.yml` by hand.
+
 `macos` is not part of `check`, so it shows red and does not block. Making it a required check is the owner's step, once
 it has stayed green for a while. To see how a branch does on a platform that you do
 not have, open a pull request, or run `gh workflow run ci.yml --ref <branch>`, which runs the engines' tests too.
 
-`make engines` runs the tests of every engine, where all of the programs have to be there. CI does that with exact
+`make engines` runs the tests of every engine, or of one with `ENGINE=<folder in agents>`, where all of the programs
+have to be there. CI does that with exact
 versions, the pins in `agents/*/pinned` and `crates/host/pinned`. On your own machine it runs with whatever is
 installed.
 
@@ -107,6 +111,13 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **An engine's folder.** An engine may leave a helper that writes there after its session. The end of a test ends
   whatever still uses the folder, and then removes it. The rig holds on to it until the core has stopped.
 
+## A try on a real model
+
+No test needs one. To see how Hopper does on a real model, ask the developer before the first try which model, which
+sign-in and what may be spent, and keep the answer as a standing rule for the worksite.
+
+This is about what is spent while Hopper is worked on. What the person's own agents run on is in their settings.
+
 ## Writing a test
 
 - **Take a port from the claim,** never a number that you chose: `Port::claim` in `crates/host/rig/src/port.rs`, and
@@ -143,7 +154,8 @@ that are there already are left alone, also on the machine that runs the Hopper 
 - **An upgrade between two releases on a clean machine:** put the test program of `hopper-omp` there, and set
   `HOPPER_TEST_BINARY` and `HOPPER_TEST_UPGRADE` to the two programs.
 - **An omp session takes about 0.7 GB,** seen once. On a machine that runs out, omp stands still and looks like a
-  deadlock. With 8 GB, run the tests of `hopper-omp` with `-- --test-threads=2`.
+  deadlock. So in `agents/omp/recipe` four tests run at once (`.cargo/config.toml` there), and two in CI. With 8 GB, use
+  `-- --test-threads=2` too.
 - **Seen once: an omp installed with Nix can stand still at its start,** `omp --version` too. bun lists every folder
   above the program, and `/nix/store` may have more than 100,000 entries. Many omps at once then wait for minutes, and
   most of the tests fail with an empty terminal or `no terminal yet`. Put a copy of omp and bun outside `/nix` first on
@@ -162,6 +174,10 @@ that are there already are left alone, also on the machine that runs the Hopper 
 
 - **Claude Code on a Mac starts `caffeinate` and ends it when it sees fit,** so it is no sign of whether an agent was
   left alone. Its tests name it to the rig with `comes_and_goes`. Do that for any such helper of an engine.
+- **omp loses an Enter that comes right after it says it is idle.** The text stays in its input, and nothing says so. A
+  test that types presses Enter again until the turn begins. A post is not typed and does not get lost.
+- **omp gives an extension 30 seconds for each event, and then goes on without it.** Only a `tool_call` that takes longer
+  is blocked. So an adapter that waits for the server at the start holds nothing back after that (decision 122).
 - **Notify after the commit, and read the feed from the table.** Events sent from memory could arrive the wrong way
   round.
 - **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into a

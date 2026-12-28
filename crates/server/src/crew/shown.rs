@@ -41,7 +41,16 @@ impl Crew {
             (None, Sight::Lost(Some(why))) => AgentState::Failed { line: why.clone() },
             (None, _) => AgentState::Unknown,
         };
+        let unfinished = lock(&self.unfinished).get(&record.id).cloned();
+        let unfinished = record.asked.as_ref().zip(unfinished);
         let (state, since) = match record.run {
+            // Neither what its terminal said last nor what was asked for is true yet.
+            _ if let Some((asked, why)) = unfinished => {
+                let state = why.map_or(AgentState::Unknown, |why| AgentState::Failed {
+                    line: asked.wish.unfinished(&why),
+                });
+                (state, None)
+            }
             Run::Preparing => {
                 let is_setting_up = lock(&self.setting_up).contains(&record.id);
                 let line = is_setting_up.then(|| SETTING_UP_LINE.to_owned());
@@ -76,6 +85,7 @@ impl Crew {
                 branch: copy.branch,
             }),
             level: record.level,
+            checking: record.checking,
         }
     }
 
@@ -100,6 +110,9 @@ impl Crew {
     }
 
     fn status(&self, record: &AgentRecord) -> Status {
+        if record.asked.is_some() && lock(&self.unfinished).contains_key(&record.id) {
+            return Status::Unseen;
+        }
         let (session, opened) = match &record.run {
             Run::Preparing => return Status::Starting,
             Run::Ended { .. } | Run::Closed { .. } => return Status::Ended,

@@ -7,10 +7,11 @@ use super::copy::{
 use super::fetch::{start_of_floor, start_point};
 use super::find::is_in_repository;
 use super::leftovers::present;
-use super::remove::is_linked_worktree;
+use super::remove::{is_linked_worktree, remove_with_subagents};
+use super::subagents::Subagents;
 use super::{
     Context, Git, GitError, Removed, Repository, TREE_TIMEOUT, WorkingCopy, find_repository,
-    first_line, private_dir, remove_copy,
+    first_line, private_dir,
 };
 use hopper_domain::FloorId;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed, Unsaved};
@@ -214,8 +215,13 @@ pub fn refresh_floor_folder(
     Ok(None)
 }
 
-/// Removes a floor's own checkout as [`remove_copy`] does, so nothing in it is lost. `None` when it has none.
-pub fn remove_floor_folder(ctx: &Context<'_>, worksite: &Path, floor: &FloorId) -> Option<Removed> {
+/// Removes a floor's own checkout as [`super::remove_copy`] does, so nothing in it is lost. `None` when it has none.
+pub fn remove_floor_folder(
+    ctx: &Context<'_>,
+    worksite: &Path,
+    floor: &FloorId,
+    subagents: Subagents<'_>,
+) -> Option<Removed> {
     let repository = find_repository(ctx, worksite).ok()?;
     let path = path_of(ctx, &repository, floor).ok()?;
     let copy = WorkingCopy {
@@ -227,7 +233,7 @@ pub fn remove_floor_folder(ctx: &Context<'_>, worksite: &Path, floor: &FloorId) 
     };
     copy.path
         .exists()
-        .then(|| remove_copy(ctx, &repository, &copy))
+        .then(|| remove_with_subagents(ctx, &repository, &copy, subagents))
 }
 
 #[cfg(test)]
@@ -518,11 +524,14 @@ mod tests {
     fn a_removed_checkout_loses_neither_changes_nor_commits() {
         let s = Scratch::new("floor-gone");
         let ctx = s.ctx(&SandboxRunner);
-        assert_eq!(remove_floor_folder(&ctx, &s.main_dir, &floor()), None);
+        assert_eq!(
+            remove_floor_folder(&ctx, &s.main_dir, &floor(), &|_| None),
+            None
+        );
         let folder = floor_folder(&ctx, &s.main_dir, &floor()).unwrap();
         let commit = commit_file(&folder, "c.txt", "kept");
         fs::write(folder.join("open.txt"), "open").unwrap();
-        let removed = remove_floor_folder(&ctx, &s.main_dir, &floor()).unwrap();
+        let removed = remove_floor_folder(&ctx, &s.main_dir, &floor(), &|_| None).unwrap();
         assert!(!removed.kept && !folder.exists(), "{}", removed.line);
         let patch = fs::read_to_string(removed.patch_path.unwrap()).unwrap();
         assert!(patch.contains("open.txt"));
@@ -552,7 +561,7 @@ mod tests {
         assert!(!fresh.join("ran").exists());
         let refreshed = refresh_floor_folder(&ctx, &fresh, &floor(), &|| true);
         assert_eq!(refreshed, Ok(None));
-        assert_eq!(remove_floor_folder(&ctx, &fresh, &floor()), None);
+        assert_eq!(remove_floor_folder(&ctx, &fresh, &floor(), &|_| None), None);
         assert!(fresh.join(".git").is_dir());
     }
 
@@ -576,7 +585,7 @@ mod tests {
         let found = super::floor_folder(&ctx, &plain, &floor(), Some(setup)).unwrap();
         assert_eq!(found, FloorFolder::plain(plain.clone()));
         assert!(!plain.join("ran").exists());
-        assert_eq!(remove_floor_folder(&ctx, &plain, &floor()), None);
+        assert_eq!(remove_floor_folder(&ctx, &plain, &floor(), &|_| None), None);
         assert!(plain.is_dir());
     }
 
@@ -620,7 +629,7 @@ mod tests {
         assert!(!folder.join("../team-b").exists());
 
         for (id, folder) in [(floor(), before), (other, folder)] {
-            let removed = remove_floor_folder(&ctx, &worksite, &id).unwrap();
+            let removed = remove_floor_folder(&ctx, &worksite, &id, &|_| None).unwrap();
             assert!(!removed.kept && !folder.exists(), "{}", removed.line);
         }
     }

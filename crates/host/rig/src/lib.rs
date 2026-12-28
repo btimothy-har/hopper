@@ -9,7 +9,9 @@ mod apart;
 mod apart_tests;
 mod built;
 mod by_hand;
+mod checked;
 mod comes_back;
+mod dies_in;
 mod guards;
 mod keeper;
 #[cfg(test)]
@@ -31,7 +33,9 @@ mod upgrade;
 pub use apart::{Apart, Program};
 pub use built::example;
 pub use by_hand::{by_hand, in_a_workspace, leaves_the_mode};
+pub use checked::a_step_is_checked;
 pub use comes_back::comes_back;
+pub use dies_in::{dies_in, dies_while_a_copy_is_put_away};
 pub use guards::guards;
 pub use keeper::Keeper;
 pub use off_the_disk::off_the_disk;
@@ -73,6 +77,8 @@ macro_rules! server_tests {
             a_core_that_is_gone_is_started_and_the_agent_goes_on: $crate::comes_back,
             every_post_arrives_once_and_a_stopped_agent_goes_on:
                 |rig: &$crate::Rig| $crate::phase_3(rig, $after_stop),
+            a_step_is_checked_inside_its_call:
+                |rig: &$crate::Rig| $crate::a_step_is_checked(rig, $after_stop),
             an_upgrade_leaves_the_agents_working: $crate::upgrade,
             a_person_works_from_a_terminal: $crate::by_hand,
             a_workspace_shows_a_foreman_with_its_operators: $crate::in_a_workspace,
@@ -232,6 +238,12 @@ impl Rig {
     /// The same, once none that stays came or went for a moment. A git of the agent or of the server is soon gone.
     fn lasting_programs(&self, folder: &Path) -> Programs {
         lasting(folder, self.passing)
+    }
+
+    /// The programs of an agent that run until somebody ends them, by process id and with their names. One that only
+    /// passes through is not among them, such as the git and the gh that an engine asks for its checkout.
+    pub fn that_stay(&self, folder: &Path) -> Vec<(u32, String)> {
+        that_stay(folder, self.passing)
     }
 
     /// Changes what the person has set. The server reads that when it starts.
@@ -407,6 +419,21 @@ fn lasting(folder: &Path, passing: &[&str]) -> Programs {
         before.clone_from(&now.staying);
         is_same.then_some(now)
     })
+}
+
+fn that_stay(folder: &Path, passing: &[&str]) -> Vec<(u32, String)> {
+    let staying = lasting(folder, passing).staying;
+    let named = named_programs_in(folder);
+    let name = |pid: &u32| named.iter().find(|(its, _)| its == pid)?.1.clone();
+    let with_name = |pid| (pid, name(&pid).unwrap_or_else(|| "ended since".to_owned()));
+    staying.into_iter().map(with_name).collect()
+}
+
+/// Those of these programs that do not run any more.
+#[must_use]
+pub fn gone(programs: &[(u32, String)]) -> Vec<&(u32, String)> {
+    let gone = programs.iter().filter(|(pid, _)| !is_running(*pid));
+    gone.collect()
 }
 
 /// Panics unless each id can be of a process of the test's own. `kill` takes 0 for the group of the test itself, 1 is

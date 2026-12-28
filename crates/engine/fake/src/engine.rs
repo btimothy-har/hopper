@@ -2,12 +2,13 @@ use crate::script::{Script, Step};
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
     Answered, Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, OfferedModel,
-    Once, Page, Position, Used,
+    Once, Page, Position, Used, lines,
 };
 use serde_json::Value;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// Starts the program of this crate as if it were an engine.
 #[derive(Debug, Clone)]
@@ -87,6 +88,10 @@ impl Engine for Fake {
         })
     }
 
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         let mut file = fs::File::open(&conversation.0).map_err(failed)?;
         file.seek(SeekFrom::Start(from.0)).map_err(failed)?;
@@ -99,6 +104,12 @@ impl Engine for Fake {
         Ok(Page {
             entries: entries.map_err(|error| EngineError::Failed(error.to_string()))?,
             next: Position(from.0 + whole as u64),
+        })
+    }
+
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        lines::newest(Path::new(&conversation.0), |line, entries| {
+            entries.extend(serde_json::from_value::<Entry>(line.clone()));
         })
     }
 
@@ -128,7 +139,17 @@ impl Engine for Fake {
                 }));
             }
         }
-        if u128::from(busy) > once.limit.as_millis() {
+        let end = Instant::now() + once.limit;
+        let awaited = script.steps.iter().filter_map(|step| match step {
+            Step::Until(path) => Some(path),
+            _ => None,
+        });
+        for path in awaited {
+            while !path.exists() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        if u128::from(busy) > once.limit.as_millis() || Instant::now() >= end {
             return Answered {
                 record,
                 ..EngineError::TimedOut.into()

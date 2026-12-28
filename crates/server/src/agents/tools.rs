@@ -74,7 +74,6 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
             | Call::ReopenJob(_)
             | Call::CloseJob(_)
             | Call::FileBlueprint(_)
-            | Call::EndStep(_)
             | Call::ChangeBlueprint(_)
             | Call::AnswerHold(_)
             | Call::StopBlueprint(_)
@@ -291,33 +290,14 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 (None, Caller::Operator { agent, .. }) => store.blueprint_of(caller, agent)?,
                 (None, _) => return Err(ApiError::internal("a blueprint of nobody")),
             };
-            let looks = blueprint.blueprint.looks(now());
-            let runs = blueprint
-                .blueprint
-                .steps
-                .iter()
-                .flat_map(|step| &step.checks);
-            // What a checker did is not for the one whose work it checked.
-            let records = runs.map(|run| match caller {
-                Caller::Foreman { .. } => crew.records.find(&run.record_name(blueprint.id)?),
-                Caller::Operator { .. } | Caller::Human => None,
-            });
-            let looks: Vec<_> = looks.into_iter().zip(records.collect::<Vec<_>>()).collect();
+            let looks = crew.looks(caller, &blueprint);
             // The runs in the blueprint itself say what tokens they took, which is for the person.
             for step in &mut blueprint.blueprint.steps {
                 step.checks.clear();
             }
-            let looks = looks.into_iter().map(|(look, record)| {
-                let time = look.spent.words();
-                let mut look = json!({"step": look.step, "look": look.look, "time": time});
-                if let Some(record) = record {
-                    look["record"] = json!(record);
-                }
-                look
-            });
             Ok(text(&ReadBlueprint {
                 blueprint: &blueprint,
-                looks: looks.collect(),
+                looks,
             }))
         }
         Call::FileBlueprint(wanted) => {
@@ -338,7 +318,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             crew.answer_items(caller, &answers)?;
             Ok("Noted. End the step again once every item has an answer.".to_owned())
         }
-        Call::EndStep(result) => Ok(goes_on(&crew.end_step(caller, &result)?)),
+        Call::EndStep(_) => Err(ApiError::internal("a step that nobody waits for")),
         Call::ChangeBlueprint(wanted) => Ok(goes_on(&crew.change_blueprint(caller, &wanted)?)),
         Call::AnswerHold(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
@@ -369,7 +349,8 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
 struct ReadBlueprint<'a> {
     #[serde(flatten)]
     blueprint: &'a Blueprint,
-    /// How long each run of a check took, or has taken. For a foreman also the file that says what was done in it.
+    /// How long each run of a check took, or has taken. For a foreman also the longest calls, and
+    /// the file that says what was done in it.
     looks: Vec<serde_json::Value>,
 }
 
@@ -389,9 +370,7 @@ fn goes_on(blueprint: &Blueprint) -> String {
             let open = blueprint.blueprint.open_step().map_or(0, |open| open + 1);
             format!("Step {open} is open.")
         }
-        Stage::Checking { .. } => {
-            "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
-        }
+        Stage::Checking { .. } => "The open step is being checked.".to_owned(),
         Stage::Held { .. } => {
             "The blueprint is held until your Foreman answers. It was told, so do not ask it as well. End your turn: \
              the answer starts the next one."
@@ -493,6 +472,7 @@ mod tests {
             holds: Vec::new(),
             copy: None,
             level: None,
+            checking: None,
         };
         let told = |state, status| {
             let line = job(&agent(state), status, &[]).expect("a job");

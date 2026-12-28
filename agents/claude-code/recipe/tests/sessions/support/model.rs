@@ -184,6 +184,9 @@ fn play(body: &Value) -> Play {
             let command = format!("perl -e 'select(undef, undef, undef, {ms} / 1000)'");
             Play::Call("Bash".to_owned(), json!({"command": command}))
         }
+        Some(Step::Until(path)) => {
+            Play::Call("Bash".to_owned(), json!({"command": Step::until(path)}))
+        }
         Some(Step::Call { tool, arguments }) => {
             let ours = format!("mcp__hopper__{tool}");
             let name = if offered(&ours) { ours } else { tool.clone() };
@@ -193,6 +196,7 @@ fn play(body: &Value) -> Play {
             "Write".to_owned(),
             json!({"file_path": path, "content": "written\n"}),
         ),
+        Some(Step::Leave) => panic!("only the scripted engine leaves a command by itself"),
         Some(Step::Delegate { tool, arguments }) => {
             let step = Step::Call {
                 tool: tool.clone(),

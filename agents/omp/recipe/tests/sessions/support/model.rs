@@ -121,7 +121,11 @@ fn play(body: &Value) -> Play {
             let command = format!("sleep {}", *ms as f64 / 1000.0);
             Play::Call("bash".to_owned(), json!({"command": command}))
         }
+        Some(Step::Until(path)) => {
+            Play::Call("bash".to_owned(), json!({"command": Step::until(path)}))
+        }
         Some(Step::Call { tool, arguments }) => Play::Call(tool.clone(), arguments.clone()),
+        Some(Step::Leave) => panic!("only the scripted engine leaves a command by itself"),
         Some(Step::Write(path)) => Play::Call(
             "write".to_owned(),
             json!({"path": path, "content": "written\n"}),

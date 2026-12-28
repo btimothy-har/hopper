@@ -23,6 +23,13 @@ pub struct BlueprintsResponse {
     pub blueprints: Vec<Blueprint>,
 }
 
+/// What the time of one run of a check went on, by the record of what its checker did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckAccount {
+    #[serde(flatten)]
+    pub account: blueprints::Account,
+}
+
 /// What the person does to a blueprint. `hold` is the number of the hold that was on the screen, so that an answer
 /// never meets a newer one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -14,14 +14,20 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
+use std::net::{Shutdown, TcpStream};
+use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const RETRY: Duration = Duration::from_millis(200);
+/// How long an answer may lie there before it is seen.
+const SOON: Duration = Duration::from_millis(5);
+/// How often it looks for a file that it waits for.
+const LOOK: Duration = Duration::from_millis(50);
 
 enum Event {
     Post(Delivery),
@@ -41,13 +47,33 @@ struct Server {
 impl Server {
     /// Asks until it is answered. A server that is restarting costs time and nothing else.
     fn ask<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T, Ended> {
+        let answer = self.ask_on(&Open::default(), path, body)?;
+        Ok(answer.expect("nobody gave it up"))
+    }
+
+    /// The same. `None` when it was given up.
+    fn ask_on<T: DeserializeOwned>(
+        &self,
+        open: &Open,
+        path: &str,
+        body: &impl Serialize,
+    ) -> Result<Option<T>, Ended> {
         let body = serde_json::to_string(body).expect("plain JSON");
         let limit = Duration::from_secs(wire::LONGEST_WAIT_SECONDS + 5);
         loop {
-            match http::post(&self.address, path, &self.key, &body, limit) {
+            let asked = http::ask(&self.address, path, &self.key, &body, limit);
+            let answer = match asked {
+                Ok(stream) if open.on(&stream) => http::answered(&stream),
+                Ok(_) => return Ok(None),
+                Err(error) => Err(error),
+            };
+            if open.lock().0 {
+                return Ok(None);
+            }
+            match answer {
                 Ok((200, answer)) => {
                     if let Ok(answer) = serde_json::from_str(&answer) {
-                        return Ok(answer);
+                        return Ok(Some(answer));
                     }
                 }
                 Ok((401, _)) => return Err(Ended),
@@ -62,11 +88,38 @@ impl Server {
     }
 }
 
+/// A request that can be given up while it waits for its answer.
+#[derive(Default)]
+struct Open(Mutex<(bool, Option<TcpStream>)>);
+
+impl Open {
+    fn lock(&self) -> MutexGuard<'_, (bool, Option<TcpStream>)> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn give_up(&self) {
+        let mut open = self.lock();
+        open.0 = true;
+        if let Some(stream) = open.1.take() {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+    }
+
+    /// Whether the stream may be waited on.
+    fn on(&self, stream: &TcpStream) -> bool {
+        let mut open = self.lock();
+        open.1 = stream.try_clone().ok();
+        !open.0
+    }
+}
+
 struct Agent {
     server: Server,
     events: Receiver<Event>,
     /// What came while a step was running.
     waiting: VecDeque<Delivery>,
+    /// Lines that were typed meanwhile. Each starts a turn of its own.
+    typed: VecDeque<String>,
     /// Posts that the next turn reads, because the last one was stopped before it could.
     unread: Vec<Mark>,
     /// Posts of the last turn, if it was stopped. They are still open when the person types what to do instead.
@@ -131,6 +184,7 @@ fn converse(folder: &Path, resume: Option<String>, server: Server) -> io::Result
         server,
         events,
         waiting: VecDeque::new(),
+        typed: VecDeque::new(),
         unread: Vec::new(),
         cut_off: Vec::new(),
         holding,
@@ -144,10 +198,9 @@ fn converse(folder: &Path, resume: Option<String>, server: Server) -> io::Result
         agent.record(EntryKind::Told { text });
     }
     while !ended.is_finished() {
-        let event = agent.waiting.pop_front().map_or_else(
-            || agent.events.recv_timeout(RETRY),
-            |post| Ok(Event::Post(post)),
-        );
+        let kept = agent.waiting.pop_front().map(Event::Post);
+        let kept = kept.or_else(|| agent.typed.pop_front().map(Event::Line));
+        let event = kept.map_or_else(|| agent.events.recv_timeout(RETRY), Ok);
         let done = match event {
             Ok(Event::Post(post)) => agent.turn(Some(post), ""),
             Ok(Event::Line(line)) if line == "/compact" => agent.compact(),
@@ -246,6 +299,25 @@ fn without_dots(path: &Path) -> PathBuf {
     plain
 }
 
+#[allow(unsafe_code)]
+fn leave() {
+    let mut command = Command::new("sleep");
+    command.arg("120").stdin(Stdio::null());
+    command.stdout(Stdio::null()).stderr(Stdio::null());
+    // SAFETY: both may be called between fork and exec, and touch no memory. What is ignored stays so in the program.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            for signal in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
+                libc::signal(signal, libc::SIG_IGN);
+            }
+            Ok(())
+        });
+    }
+    let mut child = command.spawn().expect("run sleep");
+    thread::spawn(move || child.wait());
+}
+
 impl Agent {
     fn turn(&mut self, post: Option<Delivery>, typed: &str) -> Result<(), Ended> {
         report("state=working");
@@ -286,9 +358,26 @@ impl Agent {
                         break Ending::Stopped;
                     }
                 }
-                Some(Step::Call { tool, arguments }) => self.call(tool, arguments, false)?,
-                Some(Step::Delegate { tool, arguments }) => self.call(tool, arguments, true)?,
+                Some(Step::Until(path)) => {
+                    if !path.exists() {
+                        steps.push_front(Step::Until(path));
+                        if self.stopped_within(LOOK) {
+                            break Ending::Stopped;
+                        }
+                    }
+                }
+                Some(Step::Call { tool, arguments }) => {
+                    if self.call(tool, arguments, false)?.is_none() {
+                        break Ending::Stopped;
+                    }
+                }
+                Some(Step::Delegate { tool, arguments }) => {
+                    if self.call(tool, arguments, true)?.is_none() {
+                        break Ending::Stopped;
+                    }
+                }
                 Some(Step::Write(path)) => self.write(&path),
+                Some(Step::Leave) => leave(),
             }
         };
         if how == Ending::Stopped {
@@ -338,13 +427,19 @@ impl Agent {
             match self.events.recv_timeout(left) {
                 Ok(Event::Escape) => return true,
                 Ok(Event::Post(post)) => self.waiting.push_back(post),
-                Ok(Event::Line(_)) => {}
+                Ok(Event::Line(line)) => self.typed.push_back(line),
                 Err(_) => return false,
             }
         }
     }
 
-    fn call(&mut self, name: String, arguments: Value, by_subagent: bool) -> Result<(), Ended> {
+    /// `None` when somebody pressed Escape before the answer.
+    fn call(
+        &mut self,
+        name: String,
+        arguments: Value,
+        by_subagent: bool,
+    ) -> Result<Option<()>, Ended> {
         let call = self.record_call(&name, arguments.clone());
         let known = self.brief.tools.iter().find(|tool| tool.name == name);
         let result = if known.is_some_and(|tool| tool.for_subagents || !by_subagent) {
@@ -354,19 +449,39 @@ impl Agent {
                 arguments,
                 by_subagent,
             };
-            self.server.ask(wire::TOOL, &request)?
+            self.wait_for(request)?
         } else {
-            ToolResult {
+            Some(ToolResult {
                 text: format!("there is no tool {name}"),
                 failed: true,
-            }
+            })
         };
+        let was_answered = result.as_ref().map(|_| ());
+        let result = result.unwrap_or_else(|| ToolResult {
+            text: "stopped".to_owned(),
+            failed: true,
+        });
         self.record(EntryKind::Returned {
             call,
             text: result.text,
             failed: result.failed,
         });
-        Ok(())
+        Ok(was_answered)
+    }
+
+    fn wait_for(&mut self, request: ToolCall) -> Result<Option<ToolResult>, Ended> {
+        let open = Arc::new(Open::default());
+        let asking = {
+            let (server, open) = (self.server.clone(), Arc::clone(&open));
+            thread::spawn(move || server.ask_on(&open, wire::TOOL, &request))
+        };
+        while !asking.is_finished() {
+            if self.stopped_within(SOON) {
+                open.give_up();
+                break;
+            }
+        }
+        asking.join().expect("it does not panic")
     }
 
     fn write(&mut self, path: &Path) {
