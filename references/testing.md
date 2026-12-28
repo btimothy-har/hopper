@@ -132,6 +132,8 @@ that are there already are left alone, also on the machine that runs the Hopper 
 No test needs one. To see how Hopper does on a real model, ask the developer before the first try which model, which
 sign-in and what may be spent, and keep the answer as a standing rule for the worksite.
 
+This is about what is spent while Hopper is worked on. What the person's own agents run on is in their settings.
+
 ## Writing a test
 
 - **Take a port from the claim,** never a number that you chose: `Port::claim` in `crates/host/rig/src/port.rs`, and
@@ -197,6 +199,8 @@ sign-in and what may be spent, and keep the answer as a standing rule for the wo
 - **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into a
   folder being removed. Seen once: in a container without an init process, dead children linger and the stop takes its
   full grace period. The tests in `crates/host/src/run.rs` give a grace of their own.
+- **On macOS the path of a socket may have 103 bytes,** and the usual temporary folder takes half of them. So a test's
+  folders have short names.
 - **macOS's temporary folder is behind a link,** so paths that git reports can differ from the ones a test made. It is
   also long, and a socket's path may have 103 bytes.
 - **A plain `cargo update` moves every version.** Update one package at a time.

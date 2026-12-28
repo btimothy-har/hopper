@@ -203,8 +203,8 @@ function tell<T>(path: string, body: object): Promise<T | undefined> {
 
 /**
  * omp cannot start a turn, for example with no model or no sign-in, and would sit there as if it had nothing to do. Its
- * state says so instead, in the way that the host reads (../stops-with-nobody-attached/README.md). omp stays, since a
- * person at the terminal can put it right there. Waits until `isRight`.
+ * state says so instead, in the way that the host reads (references/omp-settings.md). omp stays, since a person at the
+ * terminal can put it right there. Waits until `isRight`.
  */
 async function waitStuck(error: unknown, ctx: Context, isRight: () => boolean): Promise<void> {
   const why = String(error instanceof Error ? error.message : error).split("\n", 1)[0];

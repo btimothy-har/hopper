@@ -7,6 +7,9 @@ else was weighed, why, and what it costs.
 Not a decision: a rule for working here, which is in `AGENTS.md`; how something works, which is in `references/`; the
 record of a trial, which is with what it supports; and what is not settled, which is a ticket.
 
+A file that turns out not to meet this is removed, and its words go where they belong first. `retired` stays for a real
+decision that was reversed.
+
 There is one file for each. Read the ones for the folders you work in, in the index
 below. A number is never used twice, and code and docs name a decision by it.
 
@@ -36,7 +39,8 @@ repository has no `areas`.
 
 ## Writing one
 
-1. Take the next free number. The file is `NNN-short-title.md`, the number padded to three digits.
+1. Take the number after the highest one, and fill no gap that a removed file left. The file is
+   `NNN-short-title.md`, the number padded to three digits.
 2. Start with the front matter, then `## N. Title`, then what was settled and why, in short.
 3. Run `node scripts/decisions.mjs`, which writes the index. `make decisions` says what is wrong.
 
@@ -330,9 +334,5 @@ date. When a choice is reversed, the old file keeps its words:
 - 44. [The next words of whoever is asked answer a question](044-the-next-words-of-whoever-is-asked-answer-a-question.md)
 - 48. [Questions are answered where they are listed, one card for each conversation](048-questions-are-answered-where-they-are-listed-one-card.md)
 - 52. [A Float plan has a page of its own, and an agent's page leads to it](052-a-float-plan-has-a-page-of-its-own-and-an-agents-page-leads.md)
-
-## Retired
-
-- 114. [Runs on a real model use DeepSeek through OpenRouter](114-runs-on-a-real-model-use-deepseek-through-openrouter.md)
 
 <!-- index:end -->

@@ -142,8 +142,8 @@ How we write code:
 | How do the parts work together? What does this word mean? | [references/architecture.md](references/architecture.md) |
 | How do I write or run a test, or try the web app? Why did one fail? | [references/testing.md](references/testing.md) |
 | What does a route take and answer? | [references/api.md](references/api.md) |
-| What do an engine and the server say to each other? | [references/engines.md](references/engines.md) |
-| What can stop omp when nobody is at its terminal? | [agents/omp/stops-with-nobody-attached/README.md](agents/omp/stops-with-nobody-attached/README.md) |
+| What do an engine and the server say to each other? What keeps an agent from waiting unseen? | [references/engines.md](references/engines.md) |
+| What does Hopper set in omp, and what happens without it? | [references/omp-settings.md](references/omp-settings.md) |
 | How is a release made? | [references/releasing.md](references/releasing.md) |
 
 `references/` is for agents. `docs/` is for people who use Hopper.
