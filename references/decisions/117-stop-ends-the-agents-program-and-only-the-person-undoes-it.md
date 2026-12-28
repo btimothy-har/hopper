@@ -40,10 +40,11 @@ until somebody typed at its terminal.
   column of the session, for Stop alone. A Close can also begin when no program runs and there is no session to note it
   on, and a second column for what was asked for would have allowed a note without a wish. The table refuses that, a
   Stop of nothing, and anything asked of a closed agent.
-- **One rule says what may come in meanwhile,** in `crates/domain/src/asked.rs`. Another press takes the place of the
-  one before and keeps its note. Once nothing runs any more of an agent that is being closed, its folder may be gone, so
-  it can only be closed. `reopen_job` is refused with what is going on, no post starts anything, and no Job is opened
-  under a Foreman that is being closed.
+- **One rule says what may come in meanwhile,** in `crates/domain/src/asked.rs`. Another press between two tries
+  takes the place of the one before and keeps its note. During a try it is refused with "try again shortly" and changes
+  nothing. Once nothing runs any more of an agent that is being closed, its folder may be gone, so it can only be
+  closed. `reopen_job` is refused with what is going on, no post starts anything, and no Job is opened under a Foreman
+  that is being closed.
 - **A copy is saved once nobody writes its index.** The git of a killed server can go on for a while, so Hopper waits up
   to 10 seconds for its lock. The lock of a git that was killed itself never goes. Then the copy stays, and the note of
   the closed agent says why.
@@ -68,6 +69,8 @@ until somebody typed at its terminal.
   asked for is taken back. The agent is started again once there are terminals, also after a Stop or a Close. Whoever
   asked was told that the core does not answer. So after that error the person looks at the agent and presses Stop
   again. Seen with a stand-in for the terminals only.
+- When something survives being killed, a try can take longer than the pause between tries, so most presses are refused
+  until that program ends. Read from the code and not timed.
 
 ### The words, tried
 

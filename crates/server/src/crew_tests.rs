@@ -414,6 +414,8 @@ fn an_agent_with_something_unfinished_says_what_and_why() {
                 }
                 _ => None,
             });
+            // The page says so before the try lets go of the agent, and until then a press is refused.
+            drop(world.crew.locks_of(&job).hold());
             assert_eq!(status(), Status::Unseen);
             let later = now() + 3_600_000;
             world.crew.tell_of_stopped(later).expect("look");
@@ -423,12 +425,11 @@ fn an_agent_with_something_unfinished_says_what_and_why() {
         assert_eq!(status(), Status::Unseen);
 
         world.memory().no_wake = Some("no core".into());
-        world.follow();
-        world.all();
+        world.hears_all();
         fails("no core");
         world.memory().no_wake = None;
         world.memory().not_ended = Some("7 still runs".into());
-        world.all();
+        world.hears_all();
         fails("7 still runs");
         // The person presses it again, and it is still not over.
         world.memory().not_ended = Some("8 still runs".into());
@@ -436,7 +437,38 @@ fn an_agent_with_something_unfinished_says_what_and_why() {
         let refused = refused.expect_err("not all ended").into_words();
         assert!(refused.expect("words").contains("8 still runs"));
         fails("8 still runs");
-        world.all();
+        world.hears_all();
+        is_done(&world, wish, &job, &session);
+    }
+}
+
+/// The page still says why the try before did not succeed.
+#[test]
+fn a_press_while_hopper_tries_again_is_refused_and_changes_nothing() {
+    for wish in WISHES {
+        let (world, job, session) = died_in(wish, World::hold_end);
+        world.memory().not_ended = Some("7 still runs".into());
+        world.hears_all();
+        until("why", || match world.state(&job) {
+            AgentState::Failed { line } => line.contains("7 still runs").then_some(()),
+            _ => None,
+        });
+        drop(world.crew.locks_of(&job).hold());
+
+        let go_on = world.hold_end();
+        world.hears_all();
+        until("the next try", || {
+            world.memory().hold_end.is_none().then_some(())
+        });
+        for pressed in WISHES {
+            let refused = ask(&world.crew, pressed, &job);
+            let refused = refused.expect_err("a try is under way").into_words();
+            let words = "that agent is just being started, stopped or closed: try again shortly";
+            assert_eq!(refused.expect("words"), words, "{pressed:?} over {wish:?}");
+        }
+        let asked = world.store.agent(&job).expect("one").asked;
+        assert_eq!(asked.map(|asked| asked.wish), Some(wish));
+        drop(go_on);
         is_done(&world, wish, &job, &session);
     }
 }
