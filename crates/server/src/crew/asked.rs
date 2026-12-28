@@ -175,7 +175,7 @@ impl Crew {
             // On a thread of its own, since it can take seconds.
             thread::spawn(move || {
                 // Refused while something else happens to the agent. Then the next look sees what came of that.
-                let _ = crew.alone(&agent, || {
+                let _ = crew.alone_as(&agent, true, || {
                     crew.note_outcome(&agent, crew.carry_out(&agent).as_ref().copied())
                 });
             });
