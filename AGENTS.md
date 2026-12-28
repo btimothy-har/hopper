@@ -10,7 +10,8 @@ The product's words come from the factory:
 
 - **The person** owns it. They decide what is built, and a tag, a release and anything else that cannot be taken back
   wait for their yes.
-- **The hopper** is where work goes in: the person talks, and what they want becomes **tickets** in a queue.
+- **The hopper** is the bin that work goes into, and the name stands for the whole line it feeds: the person talks, and
+  what they want becomes **tickets** in a queue.
 - **A worksite** is a repository where work is done. Its **Foreman** runs the floor: it thinks with the person about
   what to build, orders the tickets and hands them out, and builds nothing itself.
 - **An Operator** works one **Job** at a bench of its own, a working copy that nobody else touches. Its **blueprint**
@@ -19,19 +20,18 @@ The product's words come from the factory:
 
 What follows from that when you have a choice to make:
 
-- **The owner is not on the floor.** Hopper is moving away from the terminal as the place where they talk with the
-  Foreman, so build for the web app first. They reach it from the device in their hand, so a screen has to work on a
-  phone. Channels are where they organise their thoughts: they open and archive them, by their mental model and not
-  Hopper's.
-- **The factory runs with nobody watching.** Nothing may wait unseen at a terminal for an answer. An agent speaks for
-  itself, and nothing it says is posted for it.
-- **A role is carried by its words.** When a Foreman should not do something, say so in its prompt. Do not make Hopper
-  refuse the tool. The guard that keeps an Operator's edits in its own copy is there to catch mistakes. What agents are
-  told says what to do, and does not explain how Hopper works inside.
-- **The machines on the line can be exchanged.** Claude Code and omp, the engines that run the agents, sit behind one
-  seam. What you build for one has to work for the other.
+- **Hopper is moving away from the terminal as the place where the person and the Foreman talk.** So build for the web
+  app first. The person reaches it from the device in their hand, so a screen has to work on a phone. Channels
+  are where the person organises their thoughts. They open and archive them, since the channels follow their mental
+  model and not Hopper's.
 - **Hopper is for any repository, not just this one.** Its prompts, tools and messages name no command of a repository,
   and a repository's own rules win over Hopper's.
+- **An agent speaks for itself.** Nothing it says is posted for it. What agents are told says what to do, and does not
+  explain how Hopper works inside.
+- **A role is carried by its words.** When a Foreman should not do something, say so in its prompt. Do not make Hopper
+  refuse the tool. The guard that keeps an Operator's edits in its own copy is there to catch mistakes.
+- **Engines are treated alike.** Claude Code and omp, the programs that run the agents, sit behind one seam. What you
+  build for one has to work for the other.
 - **Hopper is developed with Hopper, on the machine that runs it.** The agents at work now, you perhaps among them,
   depend on the real store, the real terminals and the real service. A test never reaches those.
 
