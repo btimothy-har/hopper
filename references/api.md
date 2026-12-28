@@ -36,8 +36,9 @@ ticket again first.
 ## Reaching the server
 
 It listens on this machine alone, at port 7430. To reach it from a phone, put a proxy in front that speaks HTTPS, such
-as Tailscale's `serve`, and add the name it is reached under to `hosts` in `settings.json`. A request under any other
-name answers `403`, pages included.
+as Tailscale's `serve`, and allow the name it is reached under: on the settings page, with `hopper link ADDRESS`, or
+in `hosts` in `settings.json`. A change counts at once. A request under any other name answers `403`, pages included.
+A browser that asks for a page gets one that says how to allow the name.
 
 The web app is served from everywhere outside `/api/` and `/sign-in`, under a content security policy that allows
 scripts, styles and connections from this server alone. An inline `<script>`, an inline `<style>` or a `style`
@@ -82,7 +83,8 @@ A worksite starts with one channel, `general`, which cannot be archived.
 - `version` in a change is the one from the answer that the person looked at. When the file is another one by now, the
   change is refused with `409`: read it again and show what is new.
 - A map in a change replaces the whole one. What a change leaves out stays.
-- `port` and `hosts` are changed only in the file. A change that names one is refused.
+- `port` is changed only in the file. A change that names it is refused.
+- `hosts` has the names besides this machine's own that the server answers to, each without scheme, port and path.
 - `setup` has a shell command by worksite. As any map it replaces the whole one, so a worksite that is left out has no
   command. A command that is new or changed is refused when it is blank or holds a NUL character; one that the file has
   already is taken as it is.

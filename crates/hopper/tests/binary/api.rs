@@ -70,7 +70,7 @@ fn worksites_tickets_and_labels() {
 }
 
 #[test]
-fn settings_are_changed_in_a_browser_but_for_what_locks_out() {
+fn settings_are_changed_in_a_browser_but_for_the_port() {
     let home = Home::new();
     let server = home.serve();
     let path = "/api/v1/settings";
@@ -92,7 +92,10 @@ fn settings_are_changed_in_a_browser_but_for_what_locks_out() {
     assert_eq!(changed["setup"], json!({"/work/repo": "make"}));
 
     let version = &changed["version"];
-    for (name, value) in [("port", json!(1)), ("hosts", json!([]))] {
+    for (name, value) in [
+        ("port", json!(1)),
+        ("hosts", json!(["https://box.example.net"])),
+    ] {
         let change = json!({"version": version, name: value});
         assert_eq!(
             server.ask("PATCH", path, Some(&change)).status,

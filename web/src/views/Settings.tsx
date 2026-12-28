@@ -9,6 +9,7 @@ import { AreaFields } from "./AreaFields";
 import { AREAS, type Chosen, isApart, sameEngines, sameModels } from "./areas";
 import { EngineList } from "./Engines";
 import { Look } from "./Look";
+import { Names } from "./Names";
 import {
   NUMBERS,
   type NumberName,
@@ -101,6 +102,10 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
     if (found) go({ view: "settings", tab: "upkeep" });
     else void saving.send();
   };
+
+  // What waits in the tabs was made from the file that was just replaced. When it was made from an older one, saving
+  // it still has to be refused.
+  const replaced = (from: string, to: string) => setVersion((mine) => (mine === from ? to : mine));
 
   const locked = saving.sending || !!held?.problem;
   const failure = wrong?.why ?? (movedOn ? null : saving.failure);
@@ -207,15 +212,15 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
           );
         }}
       </Loaded>
+      {/* Outside the form, since a name counts when it is added and not when the rest is saved. */}
+      {tab === "upkeep" && held && <Names settings={held} locked={locked} onSaved={replaced} />}
       {worksite && held && (
         <WorksiteDialog
           worksite={worksite}
           settings={held}
           engines={engines}
           onClose={() => setWorksite(null)}
-          // What waits in the tabs was made from the file that this has just replaced. When it was made from an older
-          // one, saving it still has to be refused.
-          onSaved={(from, to) => setVersion((mine) => (mine === from ? to : mine))}
+          onSaved={replaced}
         />
       )}
     </Page>

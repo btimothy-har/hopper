@@ -9,10 +9,14 @@ The owner asked for a page. `settings.json` stays the one place where settings a
 same thing.
 
 - **The file is read whenever a setting is needed.** So a change counts without a restart, also one made by hand. Only
-  `port` and `hosts` are read at the start, and the page says when the file and the running server differ in them. While
-  the file cannot be read, what it said last holds, the page says why, and nothing can be changed there.
-- **`port` and `hosts` are shown and not changed,** since a wrong value would lock the person out of the page. The
-  request has no field for them.
+  `port` is read at the start, and the page says when the file and the running server differ in it. While the file
+  cannot be read, what it said last holds, the page says why, and nothing can be changed there.
+- **`port` is shown and not changed,** since a wrong value would lock the person out of the page. The request has no
+  field for it.
+- **`hosts` can be changed** (decision 24). Taking away a name can lock out the browser that is on it, so the page asks
+  first when it is that one. `localhost` and the loopback addresses count whatever the list says, so the machine itself
+  always gets in. The names stay in the file, which keeps one place for settings and lets the file of an older release
+  count as it is. The store was weighed for them and was not needed.
 - **`setup` can be changed.** It runs a command on the machine, and a signed-in browser may set it (decision 43): it is
   signed in only with a link or a code made at the machine's own terminal, and can already have agents run commands
   there.
