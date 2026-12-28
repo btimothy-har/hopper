@@ -29,7 +29,8 @@ lets you see pages but not change anything.
 
 Hopper refuses requests under a host name that you have not allowed. For `https://box.example.net`, do one of these:
 
-- In the web app on Hopper's machine, open **Settings**, then **Upkeep**, and add `box.example.net` under **Names**.
+- In the web app, from any browser that is signed in (at first, one on Hopper's machine), open **Settings**, then
+  **Upkeep**, and add `box.example.net` under **Names**.
 - In a terminal on that machine, which works without a screen, run `hopper link https://box.example.net`.
 
 It counts at once. Some proxies, nginx with the lines above among them, hand Hopper `127.0.0.1` as the host name. Hopper
