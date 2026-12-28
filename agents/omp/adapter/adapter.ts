@@ -92,6 +92,7 @@ interface Omp {
       session: object,
       mode?: "replace",
     ) => FileTool & {
+      readonly mode: unknown;
       /** The same files as the call writes them. */
       approvalTargets(args: unknown): unknown;
     };
@@ -388,20 +389,24 @@ function changedBy(
   if (tool === "write") return read(texts(writer.touchedFiles(input)), [String(input.path)]);
   // With a model of Cursor's, omp runs edits in the mode `replace` whatever the settings say. A call is not marked as one.
   const tools = [new omp.pi.EditTool(session), new omp.pi.EditTool(session, "replace")];
+  // In this mode omp also lists the paths of a call by itself, and reads several sections otherwise than its class does.
+  // In the others the list has every line of the new text that stands in brackets.
+  const listed = tools[0]?.mode === "hashline" ? [input.path ?? [], input.paths ?? []].flat() : [];
   return read(
     tools.flatMap((one) => texts(one.touchedFiles(input))),
-    tools.flatMap((one) => texts(one.approvalTargets(input))),
+    [...tools.flatMap((one) => texts(one.approvalTargets(input))), ...texts(listed)],
   );
 }
 
 /**
- * A path without the marks around it that omp was seen to drop after it has named the file: spaces, `* a.txt`,
- * `[a.txt]` and `[a.txt#1A2B]`.
+ * A path without the marks around it that omp was seen to drop after it has named the file: spaces and control
+ * characters, `* a.txt`, and quotes or brackets around the whole, as in `"a.txt"`, `[a.txt]` and `[a.txt#1A2B]`.
  */
 function bare(path: string): string {
   const less = path
-    .trim()
+    .replace(/^[\s\p{Cc}]+|[\s\p{Cc}]+$/gu, "")
     .replace(/^\*+/, "")
+    .replace(/^(["'])(.*)\1$/s, "$2")
     .replace(/^\[(.*?)(#[0-9a-f]*)?\]$/is, "$1");
   return less === path ? path : bare(less);
 }

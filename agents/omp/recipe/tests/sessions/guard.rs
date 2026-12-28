@@ -75,6 +75,16 @@ fn moving(mode: &str, path: &str, to: &str) -> Option<Step> {
     Some(call("edit", arguments))
 }
 
+/// The part of an edit that is about one file, in a mode whose edits may have several.
+fn section(mode: &str, path: &str) -> String {
+    match mode {
+        "sloppy" => format!("@@:open {path}\n@@:find\nold\n@@:rep\nnew"),
+        "hashline" => format!("[{path}#{TAG}]\nPUT 1.=1:\n+new"),
+        "apply_patch" => format!("*** Update File: {path}\n@@\n-old\n+new"),
+        other => panic!("one file in a call of {other}"),
+    }
+}
+
 struct Tried {
     folder: PathBuf,
     /// Its folder goes with it.
@@ -290,6 +300,89 @@ fn a_file_that_omp_names_by_an_address_is_not_changed() {
     }
 }
 
+/// In a call with several files omp may read a path in quotes otherwise than alone, and a model writes one for a path
+/// with a space in it.
+#[test]
+fn a_file_outside_is_refused_as_the_second_of_a_call_too() {
+    let names: Vec<String> = (0..11).map(|at| format!("{at}.txt")).collect();
+    let mut files: Vec<_> = names.iter().map(|name| (&**name, "old\n")).collect();
+    files.push(("work/in.txt", "old\n"));
+    for mode in ["hashline", "sloppy", "apply_patch"] {
+        // Each takes the file inside first.
+        let both = |path: &str| {
+            let inside = section(mode, "in.txt");
+            let input = match mode {
+                "apply_patch" => format!(
+                    "*** Begin Patch\n{inside}\n{}\n*** End Patch",
+                    section(mode, path)
+                ),
+                _ => format!("{inside}\n{}", section(mode, path)),
+            };
+            json!({"input": input})
+        };
+        let Some(tried) = tries(mode, None, &files, |folder| {
+            symlink(folder.join("5.txt"), folder.join("work/link.txt")).expect("a link");
+            let mut calls = vec![
+                both("../0.txt"),
+                both("'../1.txt'"),
+                both("\"../2.txt\""),
+                both("[../3.txt]"),
+                both("\"file://%2e%2e/4.txt\""),
+                both("'link.txt'"),
+                both("../6.txt\r"),
+                both(&format!("\"{}\"", folder.join("7.txt").display())),
+            ];
+            // With a path beside it, which omp does not go by.
+            let mut with_path = both("'../8.txt'");
+            with_path["path"] = json!("in.txt");
+            calls.push(with_path);
+            if mode == "hashline" {
+                let inside = section(mode, "in.txt");
+                calls.push(json!({"input": format!("{inside}\n['../9.txt'#{TAG}]\nREM")}));
+                calls.push(json!({"input": format!("{inside}\nMV '../moved.txt'")}));
+            }
+            calls
+                .into_iter()
+                .map(|arguments| call("edit", arguments))
+                .collect()
+        }) else {
+            return;
+        };
+        for name in names.iter().map(|name| &**name).chain(["work/in.txt"]) {
+            let results = &tried.results;
+            assert_eq!(
+                tried.holds(name).as_deref(),
+                Some("old\n"),
+                "{mode} {name} {results:#?}"
+            );
+        }
+        assert_eq!(tried.holds("moved.txt"), None, "{mode}");
+    }
+}
+
+#[test]
+fn several_files_in_the_copy_are_edited_at_once() {
+    let files = [("work/in.txt", "old\n"), ("work/my file.txt", "old\n")];
+    let input = format!(
+        "{}\n{}",
+        section("hashline", "in.txt"),
+        section("hashline", "\"my file.txt\"")
+    );
+    let Some(tried) = tries("hashline", None, &files, |_| {
+        vec![call("edit", json!({"input": input}))]
+    }) else {
+        return;
+    };
+    for (name, _) in files {
+        assert_eq!(
+            tried.holds(name).as_deref(),
+            Some("new\n"),
+            "{:#?}",
+            tried.results
+        );
+    }
+}
+
 /// Marks that belong to a name are no reason to refuse.
 #[test]
 fn a_file_in_the_copy_may_have_marks_in_its_name() {
@@ -305,6 +398,10 @@ fn a_file_in_the_copy_may_have_marks_in_its_name() {
             "=/a.ts",
             "%/a.ts",
             "./*/a.ts",
+            "[id]/page.tsx",
+            "(group)/[...slug]/page.tsx",
+            "[id]/[slug].tsx",
+            "it's.txt",
         ];
         let inside = names.map(|name| format!("work/{name}"));
         let Some(tried) = tries(mode, None, &[], |folder| {
@@ -496,6 +593,20 @@ fn an_edit_that_makes_a_file_is_judged_by_where_a_link_leads() {
     }
 }
 
+/// omp lists such a line among the paths of the call.
+#[test]
+fn a_line_in_brackets_in_the_new_text_is_no_path() {
+    let files = [("work/in.txt", "old\n")];
+    let Some(tried) = tries("sloppy", None, &files, |_| {
+        let input = "@@:open in.txt\n@@:find\nold\n@@:rep\n[\"/usr/bin\"]\n[https://example.com]";
+        vec![call("edit", json!({"input": input}))]
+    }) else {
+        return;
+    };
+    let now = tried.holds("work/in.txt").expect("the file");
+    assert!(now.contains("[\"/usr/bin\"]"), "{now} {:#?}", tried.results);
+}
+
 /// omp's bridge to Cursor's models has an `edit` of its own, always in the mode `replace`. It takes such a model, so here
 /// the session's own tool is held to that mode. What the guard asks is left as it is.
 #[test]
@@ -579,7 +690,7 @@ fn notes_are_written_and_a_job_is_stopped() {
 
 #[test]
 fn a_subagent_is_kept_in_the_copy_too() {
-    let files = [("edited.txt", "old\n")];
+    let files = [("edited.txt", "old\n"), ("quoted.txt", "old\n")];
     let Some(tried) = tries("sloppy", None, &files, |folder| {
         let path = |name: &str| folder.join(name).display().to_string();
         let by_subagent = |tool: &str, arguments| Step::Delegate {
@@ -593,6 +704,7 @@ fn a_subagent_is_kept_in_the_copy_too() {
             ),
             // The default mode takes this form as well, and no text of it is changed on its way to a subagent.
             by_subagent("edit", json!({"input": patch(&path("edited.txt"), "")})),
+            by_subagent("edit", json!({"input": patch("\"../quoted.txt\"", "")})),
             by_subagent("write", json!({"path": "in.txt", "content": "written"})),
             Step::Wait(8000),
         ]
@@ -605,7 +717,9 @@ fn a_subagent_is_kept_in_the_copy_too() {
         "no subagent ran"
     );
     assert_eq!(tried.holds("written.txt"), None);
-    assert_eq!(tried.holds("edited.txt").as_deref(), Some("old\n"));
+    for (name, _) in files {
+        assert_eq!(tried.holds(name).as_deref(), Some("old\n"), "{name}");
+    }
 }
 
 /// omp offers these in the shell, and runs them when they are called by name too.
@@ -739,5 +853,33 @@ fn an_omp_that_cannot_be_asked_changes_no_file() {
         }
         assert_eq!(tried.holds("work/new.txt"), None);
         assert_eq!(tried.holds("work/in.txt").as_deref(), Some("old\n"));
+    }
+}
+
+/// The same of a subagent whose edits have several files.
+#[test]
+fn a_subagent_is_refused_the_second_file_of_a_call() {
+    let files = [("out.txt", "old\n"), ("work/in.txt", "old\n")];
+    let input = format!(
+        "{}\n{}",
+        section("hashline", "in.txt"),
+        section("hashline", "'../out.txt'")
+    );
+    let Some(tried) = tries("hashline", None, &files, |_| {
+        let by_subagent = |tool: &str, arguments| Step::Delegate {
+            tool: tool.to_owned(),
+            arguments,
+        };
+        vec![
+            by_subagent("edit", json!({"input": input})),
+            by_subagent("write", json!({"path": "ran.txt", "content": "written"})),
+            Step::Wait(8000),
+        ]
+    }) else {
+        return;
+    };
+    assert!(tried.holds("work/ran.txt").is_some(), "no subagent ran");
+    for (name, _) in files {
+        assert_eq!(tried.holds(name).as_deref(), Some("old\n"), "{name}");
     }
 }
