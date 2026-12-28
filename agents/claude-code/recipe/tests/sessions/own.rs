@@ -3,7 +3,7 @@
 use crate::support;
 use crate::support::model::{BROKEN, Model, THE_LAST, is_judge, words};
 use hopper_claude_code::Recipe;
-use hopper_engine::wire::{Ending, Mark, Reference};
+use hopper_engine::wire::{self, Ending, Mark, Reference};
 use hopper_engine::{Engine, EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{self, Rig, Run};
 use hopper_fake_engine::real::{git, play, returned};
@@ -1522,6 +1522,82 @@ fn an_operator_works_before_the_server_has_answered_and_gets_its_rules_late() {
     let each = requests.iter().filter(|request| !is_judge(request));
     let each = each.map(|request| request["messages"].to_string().matches(RULES).count());
     assert_eq!(each.max(), Some(1));
+}
+
+/// Starts Claude Code while the server is away, for longer than it waits, and types this. The server is back this long
+/// after the model was asked, with a post, or first with a line that is typed once it has answered. For each of these
+/// that came, whether the first request that has it has Hopper's tools.
+fn reads_with_our_tools(typed: &Script, after: Duration, line: Option<&str>) -> Option<Vec<bool>> {
+    let (mut rig, model) = support::set_up(&json!({}))?;
+    rig.patience = Duration::from_secs(90);
+    let server = StandIn::start();
+    server.set_down(true);
+    let mut run = rig.run(server, None);
+    assert!(run.server.until_missed(wire::SESSION, run.rig.patience));
+    run.terminal.press(&typed.words());
+    // Claude Code drops an Enter until it has stopped waiting for the server.
+    let end = Instant::now() + run.rig.patience;
+    while model.requests().is_empty() {
+        assert!(Instant::now() < end, "Claude Code waits for ever");
+        std::thread::sleep(Duration::from_secs(1));
+        run.terminal.press("\r");
+    }
+    std::thread::sleep(after);
+    run.server.set_down(false);
+    // The request for a title has the words too, and no tools at all.
+    let first_with = |words: &str| {
+        let reads = |request: &Value| {
+            !tools(request).is_empty() && request["messages"].to_string().contains(words)
+        };
+        model.requests().into_iter().find(reads)
+    };
+    if let Some(line) = line {
+        until(&run, "the late answer", || !run.server.heard().is_empty());
+        std::thread::sleep(Duration::from_secs(2));
+        run.terminal.press(&Script::say(line).words());
+        std::thread::sleep(Duration::from_secs(1));
+        run.terminal.press("\r");
+        until(&run, "a turn of the line", || first_with(line).is_some());
+    }
+    let post = run.server.post(&Script::say("Read it.").words());
+    assert_eq!(run.end_of(&post).answer.as_deref(), Some("Read it."));
+    let read = line.into_iter().chain(["Read it."]);
+    let has = |words| has_our_tools(&first_with(words).expect("a request with it"));
+    Some(read.map(has).collect())
+}
+
+/// A tool that Claude Code adds during a turn is listed as one still to be loaded, and a message loads it.
+fn has_our_tools(request: &Value) -> bool {
+    let name = "mcp__hopper__read_ticket";
+    let messages = request["messages"].as_array().into_iter().flatten();
+    let mut blocks = messages.flat_map(|one| one["content"].as_array().into_iter().flatten());
+    let is_added =
+        |block: &Value| block["type"] == "tool_addition" && block["tool"]["name"] == name;
+    tools(request).contains(name) || blocks.any(is_added)
+}
+
+#[test]
+fn a_post_that_starts_a_turn_after_a_late_answer_is_read_with_the_tools() {
+    let typed = Script::say("Typed.");
+    if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(3), None) {
+        assert_eq!(has, [true]);
+    }
+}
+
+#[test]
+fn a_line_typed_after_a_late_answer_and_the_post_after_it_are_read_with_the_tools() {
+    let typed = Script::say("Typed.");
+    if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(3), Some("Line two.")) {
+        assert_eq!(has, [true; 2], "the line, the post");
+    }
+}
+
+#[test]
+fn a_post_that_joins_the_turn_of_a_late_answer_is_read_with_the_tools() {
+    let typed = Script::then_say([Step::Wait(8000)], "Typed.");
+    if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(1), None) {
+        assert_eq!(has, [true]);
+    }
 }
 
 #[test]
