@@ -1,7 +1,8 @@
 # Architecture
 
 One server, installed as one binary, `hopper`, that serves a web app and runs agents in terminals of Herdr's core.
-`AGENTS.md` says which folder holds what. The reasons are in [the decisions](decisions/README.md).
+`AGENTS.md` says which folder holds what. The reasons are in [the decisions](decisions/README.md),
+and what a word means is in [the glossary](glossary.md).
 
 ## What Hopper never guesses
 
@@ -194,17 +195,3 @@ keys.
   names has (`crates/server/src/hosts.rs`).
 - The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.
 - How the design came about, and what the app leaves out on purpose, is in decision 85.
-
-## The words
-
-| Word | Meaning |
-| --- | --- |
-| Worksite | A repository, or a folder in one, that tickets belong to |
-| Floor | One run of a Foreman over a worksite. Only the code says it: people read "Foreman" |
-| Foreman | The agent that files, orders and hands out tickets |
-| Job | One piece of work with its own copy of the repository |
-| Operator | The agent in a Job |
-| Blueprint | How an Operator does its work: the steps, and what has to hold after each. Not an engine's plan mode |
-| Checker | The agent that checks a Job's work |
-| Scratchpad | The notes of a worksite's Foremen, kept from one to the next |
-| Human | You, on the wire |

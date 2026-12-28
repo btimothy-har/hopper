@@ -34,7 +34,7 @@ pub(super) const SETUP_TIMEOUT: Duration = Duration::from_secs(600);
 /// `/bin/sh` runs it at the top of the copy. It finds `HOPPER_COPY` (the copy), `HOPPER_WORK_DIR` (the folder in it
 /// that is worked in) and `HOPPER_MAIN` (the person's own checkout). In a job's copy `HOPPER_JOB` is the job's name and
 /// `HOPPER_BRANCH` the branch that the job gets once this has succeeded. In a floor's checkout `HOPPER_FOREMAN` is `1`.
-/// Whichever of the three does not apply is empty.
+/// Whichever of the three does not apply is empty, so that a script under `set -u` does not break.
 #[derive(Clone, Copy)]
 pub struct Setup<'a> {
     pub command: &'a str,

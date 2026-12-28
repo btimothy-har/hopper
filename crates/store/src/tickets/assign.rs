@@ -124,7 +124,8 @@ impl Store {
         })
     }
 
-    /// Puts back what an assignment replaced. `false` when the ticket was claimed or assigned again since.
+    /// Puts back what an assignment replaced. `false` when the ticket was claimed or assigned again since. What the
+    /// job was told is a post like any other, and stays in the ticket's conversation.
     pub fn undo_assignment(
         &self,
         worksite: &WorksiteKey,

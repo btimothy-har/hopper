@@ -140,7 +140,8 @@ How we write code:
 | Your question | Read |
 | --- | --- |
 | Why is it like this, and was something else tried? | [references/decisions](references/decisions/README.md) |
-| How do the parts work together? What does this word mean? | [references/architecture.md](references/architecture.md) |
+| How do the parts work together? | [references/architecture.md](references/architecture.md) |
+| What does this word mean? | [references/glossary.md](references/glossary.md) |
 | How do I write or run a test, or try the web app? Why did one fail? | [references/testing.md](references/testing.md) |
 | What does a route take and answer? | [references/api.md](references/api.md) |
 | What do an engine and the server say to each other? What keeps an agent from waiting unseen? | [references/engines.md](references/engines.md) |
