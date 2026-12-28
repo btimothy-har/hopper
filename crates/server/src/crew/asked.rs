@@ -81,17 +81,25 @@ impl Crew {
         };
         self.store.ask(who, agent, wish, runs.as_deref(), now())?;
         let done = self.carry_out(agent);
-        if done.is_err() && is_new && last.is_some_and(|session| self.runs_on(&session)) {
+        let after = self.store.agent(agent)?;
+        let Err(why) = done else {
+            self.note_outcome(agent, Ok(()))?;
+            return Ok(after);
+        };
+        // Once all has ended, a folder may be gone, and there is no way back.
+        let is_open = after.asked.is_some_and(|asked| asked.runs.is_some());
+        if is_new && is_open && last.is_some_and(|session| self.may_run(&session)) {
             self.store.take_back(agent, now())?;
-        } else {
-            self.note_outcome(agent, &done)?;
+            return Err(why);
         }
-        done?;
-        Ok(self.store.agent(agent)?)
+        // It goes on, so this must not read as a refusal.
+        let line = wish.unfinished(why.told().0);
+        self.note_outcome(agent, Err(&why))?;
+        Err(why.saying(line))
     }
 
     /// Has what did not succeed tried again, by this server or the next one, and says why it did not.
-    fn note_outcome(&self, agent: &AgentId, done: &Result<(), ApiError>) -> Result<(), ApiError> {
+    fn note_outcome(&self, agent: &AgentId, done: Result<(), &ApiError>) -> Result<(), ApiError> {
         let Err(why) = done else {
             lock(&self.unfinished).remove(agent);
             return Ok(());
@@ -150,9 +158,11 @@ impl Crew {
         }
     }
 
-    /// Whether a session's program runs for sure.
-    fn runs_on(&self, session: &SessionId) -> bool {
-        let all = self.machine.list().unwrap_or_default();
+    /// Whether a session's program runs, or nobody can tell.
+    fn may_run(&self, session: &SessionId) -> bool {
+        let Ok(all) = self.machine.list() else {
+            return true;
+        };
         let its = all.iter().find(|one| one.id == *session);
         its.is_some_and(|one| !matches!(one.state, State::Gone(_)))
     }
@@ -166,7 +176,7 @@ impl Crew {
             thread::spawn(move || {
                 // Refused while something else happens to the agent. Then the next look sees what came of that.
                 let _ = crew.alone(&agent, || {
-                    crew.note_outcome(&agent, &crew.carry_out(&agent))
+                    crew.note_outcome(&agent, crew.carry_out(&agent).as_ref().copied())
                 });
             });
         }

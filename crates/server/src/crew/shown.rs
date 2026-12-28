@@ -46,14 +46,8 @@ impl Crew {
         let (state, since) = match record.run {
             // Neither what its terminal said last nor what was asked for is true yet.
             _ if let Some((asked, why)) = unfinished => {
-                let line = |why| {
-                    let wish = asked.wish.name();
-                    format!(
-                        "Its {wish} is not finished, and Hopper tries again every few seconds: {why}"
-                    )
-                };
                 let state = why.map_or(AgentState::Unknown, |why| AgentState::Failed {
-                    line: line(why),
+                    line: asked.wish.unfinished(&why),
                 });
                 (state, None)
             }

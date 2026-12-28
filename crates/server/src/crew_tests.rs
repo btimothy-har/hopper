@@ -443,7 +443,8 @@ fn an_agent_with_something_unfinished_says_what_and_why() {
 
 #[test]
 fn what_was_refused_is_finished_by_no_later_server() {
-    for wish in WISHES {
+    // Also when nobody can tell whether it still runs.
+    for (wish, no_list) in WISHES.into_iter().flat_map(|w| [(w, false), (w, true)]) {
         let mut world = World::new();
         world.follow();
         world.all();
@@ -453,9 +454,15 @@ fn what_was_refused_is_finished_by_no_later_server() {
         world.becomes(&session, State::Idle);
         world.reaches(&job, &AgentState::Idle);
         world.memory().will_not_end = Some("the program is still there".into());
+        world.memory().no_list = no_list;
         let refused = ask(&world.crew, wish, &job);
+        world.memory().no_list = false;
         let refused = refused.expect_err("it runs on").into_words();
-        assert!(refused.expect("words").contains("still there"));
+        let refused = refused.expect("words");
+        assert!(
+            refused.contains("still there") && !refused.contains("tries again"),
+            "{refused}"
+        );
         assert_eq!(world.state(&job), AgentState::Idle);
 
         world.restart_server();
@@ -489,6 +496,38 @@ fn what_may_not_have_ended_wholly_is_tried_again_until_it_has() {
         world.all();
         is_done(&world, wish, &job, &session);
     }
+}
+
+#[test]
+fn no_job_is_opened_under_a_foreman_that_is_being_closed() {
+    let world = World::new();
+    let floor = world.floor();
+    world.opened(&floor, "talk");
+    let go_on = world.hold_end();
+    let (crew, its) = (Arc::clone(&world.crew), floor.clone());
+    let closing = thread::spawn(move || crew.close(&Caller::Human, &its));
+    until("the hold", || {
+        world.memory().hold_end.is_none().then_some(())
+    });
+    let wanted = OpenJob {
+        worksite: world.worksite(),
+        name: "late".into(),
+        level: None,
+    };
+    let refused = world
+        .crew
+        .open_job(&Caller::Human, &wanted)
+        .expect_err("too late");
+    assert!(
+        refused
+            .into_words()
+            .expect("words")
+            .contains("is being closed")
+    );
+    drop(go_on);
+    closing.join().expect("a thread").expect("closed");
+    let state = world.state(&floor);
+    assert!(matches!(state, AgentState::Closed { .. }), "{state:?}");
 }
 
 #[test]

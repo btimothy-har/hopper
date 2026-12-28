@@ -152,6 +152,8 @@ pub(super) struct Memory {
     pub(super) not_ended: Option<String>,
     /// Why the next end of a session is refused, with its program still there.
     pub(super) will_not_end: Option<String>,
+    /// Whether nobody hears which sessions there are.
+    pub(super) no_list: bool,
     /// How often somebody looked at what runs of a session, and what each end was told of such a look.
     pub(super) looks: usize,
     pub(super) recalled: Vec<String>,
@@ -539,7 +541,11 @@ impl Machine for Shared {
 
     fn list(&self) -> Result<Vec<Session>, TerminalError> {
         self.0.wait_at(|memory| &mut memory.hold_list);
-        Ok(self.0.reach()?.sessions.values().cloned().collect())
+        let memory = self.0.reach()?;
+        if memory.no_list {
+            return Err(TerminalError::CoreUnreachable("no answer".into()));
+        }
+        Ok(memory.sessions.values().cloned().collect())
     }
 
     fn press(&self, _: &SessionId, key: Key) -> Result<(), TerminalError> {

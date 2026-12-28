@@ -23,6 +23,12 @@ impl Wish {
             Self::Close => "Close",
         }
     }
+
+    /// For whoever asked for it and for the agent's page, when a try did not succeed.
+    pub fn unfinished(self, why: &str) -> String {
+        let wish = self.name();
+        format!("Its {wish} is not finished, and Hopper tries again every few seconds: {why}")
+    }
 }
 
 /// How far something that was asked for has got.
@@ -42,6 +48,8 @@ pub enum Door {
     Reopen,
     /// A post that would start a turn.
     Post,
+    /// A new job under a Foreman. It cannot be closed while it has one.
+    OpenJob,
 }
 
 /// Whether something may come in while something else is under way. What is asked for takes the place of what was asked
@@ -67,6 +75,10 @@ pub fn check_door(under_way: Option<UnderWay>, door: Door) -> Result<(), Refusal
         (Door::Reopen, Wish::Close) => {
             "that Job is being closed: open a new one for what is left to do"
         }
+        (Door::OpenJob, Wish::Close) => {
+            "the Foreman of this worksite is being closed: start a new one once it is closed, and open the Job then"
+        }
+        (Door::OpenJob, _) => return Ok(()),
         (Door::Post, _) => "that agent is being stopped, restarted or closed: the post waits",
     };
     Err(Refusal::conflict(why))
@@ -77,28 +89,29 @@ mod tests {
     use super::*;
     use Wish::{Close, Restart, Stop};
 
-    const DOORS: [Door; 5] = [
+    const DOORS: [Door; 6] = [
         Door::Ask(Stop),
         Door::Ask(Restart),
         Door::Ask(Close),
         Door::Reopen,
         Door::Post,
+        Door::OpenJob,
     ];
 
-    fn open(under_way: Option<UnderWay>) -> [bool; 5] {
+    fn open(under_way: Option<UnderWay>) -> [bool; 6] {
         DOORS.map(|door| check_door(under_way, door).is_ok())
     }
 
     #[test]
     fn what_may_come_while_something_is_under_way() {
-        assert_eq!(open(None), [true; 5]);
+        assert_eq!(open(None), [true; 6]);
         for (wish, has_ended, expected) in [
-            // Asked for: stop, restart, close. Then a Foreman's reopen_job, and a post.
-            (Stop, false, [true, true, true, false, false]),
-            (Restart, false, [true, true, true, false, false]),
-            (Restart, true, [true, true, true, false, false]),
-            (Close, false, [true, true, true, false, false]),
-            (Close, true, [false, false, true, false, false]),
+            // Asked for: stop, restart, close. Then a Foreman's reopen_job, a post, and a new job.
+            (Stop, false, [true, true, true, false, false, true]),
+            (Restart, false, [true, true, true, false, false, true]),
+            (Restart, true, [true, true, true, false, false, true]),
+            (Close, false, [true, true, true, false, false, false]),
+            (Close, true, [false, false, true, false, false, false]),
         ] {
             let found = open(Some(UnderWay { wish, has_ended }));
             assert_eq!(found, expected, "{wish:?}, ended: {has_ended}");

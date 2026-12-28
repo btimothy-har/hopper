@@ -5,6 +5,7 @@ use crate::asked::Asked;
 use crate::tickets::{refs, release_held, withdraw_all};
 use crate::{Result, Store, asked, changes, fleet, news, sessions, stored, unreadable, worksites};
 use crate::{blueprints, people};
+use hopper_domain::asked::Door;
 use hopper_domain::deliveries::News;
 use hopper_domain::fleet::{
     FOREMAN, Finding, JobLevel, Post, Trouble, check_floor_may_close, check_runs, job_name,
@@ -208,10 +209,11 @@ impl Store {
         let name = job_name(name)?;
         self.write(|tx| {
             worksites::check_exists(tx, worksite)?;
-            let Some((floor, _)) = open_floor_of(tx, worksite)? else {
+            let Some((floor, foreman)) = open_floor_of(tx, worksite)? else {
                 return Err(Refusal::conflict("this worksite has no Foreman: start one first").into());
             };
             check_runs(caller, Post::Operator(&floor))?;
+            asked::check(tx, &foreman, Door::OpenJob)?;
             let taken: bool = tx
                 .prepare_cached(
                     "SELECT EXISTS (SELECT 1 FROM jobs
