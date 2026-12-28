@@ -93,7 +93,7 @@ fn the_run_that_is_killed() {
     let mut pids = with_descendants(vec![core, holder, server.pid().expect("its pid")]);
     pids.sort_unstable();
     pids.dedup();
-    let started = json!({"pids": pids, "folders": [rig.folder, rig.home]});
+    let started = json!({"pids": pids, "folders": [rig.folder]});
     says_started(Path::new(&folder), &started);
     std::thread::sleep(Duration::from_secs(60));
 }
@@ -247,8 +247,7 @@ fn the_run_with_a_person_at_its_terminals() {
     let rig = Rig::new(Binary::WithTheFake, "fake", &[], Arc::new(())).expect("a core");
     let server = rig.serve();
     let _terminals = a_person_at_two_terminals(&rig, &server);
-    let both = rig.home.parent().expect("the folder of both");
-    let started = json!({"repository": rig.repository, "folders": [rig.folder, both]});
+    let started = json!({"repository": rig.repository, "folders": [rig.folder]});
     says_started(Path::new(&folder), &started);
     std::thread::sleep(Duration::from_secs(60));
 }
@@ -330,10 +329,9 @@ fn the_run_that_installs() {
     };
     ends_with_its_input();
     let rig = Rig::new(Binary::WithTheFake, "fake", &[], Arc::new(())).expect("a core");
-    let both = rig.home.parent().expect("the folder of both");
     says_started(
         Path::new(&folder),
-        &json!({"home": [rig.home], "folders": [rig.folder, both]}),
+        &json!({"home": [rig.home], "folders": [rig.folder]}),
     );
     rig.keeper.runs(rig.command(&rig.program).arg("install"));
     std::thread::sleep(Duration::from_secs(60));

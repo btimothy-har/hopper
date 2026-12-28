@@ -51,7 +51,7 @@ impl Apart {
         for folder in folders {
             assert!(
                 is_a_tests(folder),
-                "a test's folder has to be in the folder for temporary files or in the build's `tmp`"
+                "a test's folder has to be in the folder for temporary files"
             );
         }
         let mut vars = BTreeMap::new();
@@ -69,13 +69,10 @@ impl Apart {
         ] {
             vars.insert(name.to_owned(), folders[0].join(sub).display().to_string());
         }
-        let temporary = vars["TMPDIR"].clone();
         vars.insert("SHELL".to_owned(), "/bin/sh".to_owned());
         vars.insert("HOPPER_HOME".to_owned(), home.display().to_string());
         vars.insert("HC_SESSION".to_owned(), "t".to_owned());
         vars.extend(env.iter().cloned());
-        // An engine's folder for temporary files is not where a test's agents may write.
-        vars.insert("TMPDIR".to_owned(), temporary);
         let folders = folders.iter().map(|&folder| folder.to_owned()).collect();
         Self { folders, vars }.checked()
     }
@@ -232,22 +229,11 @@ pub fn has_core_program() -> bool {
     asked.output().is_ok_and(|out| out.status.success())
 }
 
-/// Whether tests may have this folder: it is below the one for temporary files, or below the `tmp` that cargo keeps
-/// beside the folder of this test's program.
+/// Whether tests may have this folder: it is below the one for temporary files.
 fn is_a_tests(folder: &Path) -> bool {
-    let own = std::env::current_exe().expect("this test's path");
-    let profiles = own
-        .ancestors()
-        .filter(|above| above.ends_with("debug") || above.ends_with("release"));
-    let mut all: Vec<_> = profiles
-        .map(|profile| profile.with_file_name("tmp"))
-        .collect();
-    all.push(std::env::temp_dir());
-    let Some(folder) = real(folder) else {
-        return false;
-    };
-    let mut all = all.iter().filter_map(|one| real(one));
-    all.any(|one| folder != one && folder.starts_with(one))
+    let (folder, all) = (real(folder), real(&std::env::temp_dir()));
+    let both = folder.zip(all);
+    both.is_some_and(|(folder, all)| folder != all && folder.starts_with(all))
 }
 
 /// Whether a variable says where Hopper, the core or an engine keeps something.
