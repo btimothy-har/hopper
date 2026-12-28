@@ -4,7 +4,7 @@ use super::Crew;
 use crate::answer::ApiError;
 use hopper_domain::{AgentId, Caller, Refusal};
 use hopper_engine::wire::Reference;
-use hopper_engine::{EngineError, EntryKind, Position};
+use hopper_engine::{EngineError, Entry, EntryKind, Position};
 use hopper_protocol::{Said, TranscriptEntry, TranscriptResponse};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -46,6 +46,30 @@ impl Crew {
         })
     }
 
+    /// Whether an agent's conversation has the answer to this call. An engine writes down that it gave up on one, too,
+    /// and may take a moment for either. Without a word of it, the agent does not have it.
+    pub fn has_answer(&self, agent: &AgentId, wanted: &str) -> bool {
+        for _ in 0..LOOKS {
+            let newest = self.newest(agent).unwrap_or_default();
+            let returned = newest.into_iter().rev().find_map(|entry| match entry.kind {
+                EntryKind::Returned { call, failed, .. } if call == wanted => Some(!failed),
+                _ => None,
+            });
+            if let Some(is_there) = returned {
+                return is_there;
+            }
+            std::thread::sleep(self.waits.times.look);
+        }
+        false
+    }
+
+    /// The end of an agent's conversation, if it can be read.
+    fn newest(&self, agent: &AgentId) -> Option<Vec<Entry>> {
+        let last = self.store.last_talk(agent).ok()??;
+        let ready = self.machine.engine(&last.engine).ok()?;
+        ready.engine.newest(&Reference(last.reference)).ok()
+    }
+
     /// What was done in one run of a check. Steps and the runs of a step are counted from 1.
     pub fn record_of_check(
         &self,
@@ -74,6 +98,9 @@ impl Crew {
         })
     }
 }
+
+/// How often a conversation is read for what an engine is about to write down.
+const LOOKS: u32 = 8;
 
 const NO_RECORD: &str = "There is no record of this check. It still runs, or the server ended while \
                          it ran, or its record was cleared away for its age, or it is from before \

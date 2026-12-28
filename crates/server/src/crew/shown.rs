@@ -85,6 +85,7 @@ impl Crew {
                 branch: copy.branch,
             }),
             level: record.level,
+            checking: record.checking,
         }
     }
 

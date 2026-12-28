@@ -242,6 +242,9 @@ Operator that the person stopped (decision 117). Read it again on every change t
   its conversation, its tickets and its working copy. Neither a post nor a start of the server starts it: `restart`
   does. One that does not run is refused with `409`. A program that the agent set loose from itself, such as with
   `nohup`, can go on. A `503` that says what may still run comes after the agent was stopped.
+- `checking` is the step of an Operator's blueprint that is being checked, counted from 1, and `null` otherwise. The
+  Operator is `working` while it waits for the result in a call. When that call was cut off, for example by `restart`,
+  the check goes on without it.
 - Closing a Job ends the session, releases its tickets to the queue and removes the working copy. What was not
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its
   branch goes too when its work has landed on the default branch, and stays otherwise. This can take a while.

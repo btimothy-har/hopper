@@ -358,11 +358,17 @@ fn own_blueprint() -> [Tool; 5] {
         ),
         tool(
             END_STEP,
-            "Says that the open step is done, which has it checked. Change no files after it, and end your turn.",
+            "Hands in a step and has it checked. The call stays open until the check is over, which can take an \
+             hour, and answers with the result. If it ends without one, call it again for the same step, and change \
+             no files until you have the result.",
             json!({
+                "step": {
+                    "type": "integer", "minimum": 1,
+                    "description": "The number of the step you hand in, counted from 1.",
+                },
                 "result": {"type": "string", "description": "What you did, and how you know that each criterion holds."},
             }),
-            &["result"],
+            &["step", "result"],
             false,
         ),
         tool(

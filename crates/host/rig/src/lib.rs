@@ -9,6 +9,7 @@ mod apart;
 mod apart_tests;
 mod built;
 mod by_hand;
+mod checked;
 mod comes_back;
 mod dies_in;
 mod guards;
@@ -32,6 +33,7 @@ mod upgrade;
 pub use apart::{Apart, Program};
 pub use built::example;
 pub use by_hand::{by_hand, in_a_workspace, leaves_the_mode};
+pub use checked::a_step_is_checked;
 pub use comes_back::comes_back;
 pub use dies_in::{dies_in, dies_while_a_copy_is_put_away};
 pub use guards::guards;
@@ -75,6 +77,8 @@ macro_rules! server_tests {
             a_core_that_is_gone_is_started_and_the_agent_goes_on: $crate::comes_back,
             every_post_arrives_once_and_a_stopped_agent_goes_on:
                 |rig: &$crate::Rig| $crate::phase_3(rig, $after_stop),
+            a_step_is_checked_inside_its_call:
+                |rig: &$crate::Rig| $crate::a_step_is_checked(rig, $after_stop),
             an_upgrade_leaves_the_agents_working: $crate::upgrade,
             a_person_works_from_a_terminal: $crate::by_hand,
             a_workspace_shows_a_foreman_with_its_operators: $crate::in_a_workspace,

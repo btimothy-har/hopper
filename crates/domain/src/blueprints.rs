@@ -3,10 +3,12 @@
 //! One step is open at a time, the first that has not ended. What happens to a blueprint makes a new one from the old.
 //! Only [`look`] can end a step as checked, and it takes what a checker said.
 
+mod handing_in;
 mod later;
 mod notices;
 mod runs;
 
+pub use handing_in::{HandedIn, came_of, hand_in};
 pub use later::{Held, LastLook, Owed};
 pub use notices::{Mover, Notices, notices, stop_notice};
 pub use runs::{Look, Spent, begin, record_name};
@@ -586,7 +588,7 @@ pub fn answer_items(
 }
 
 /// The operator says that the open step is done.
-pub fn end_step(blueprint: &Blueprint, result: &str, files: Files) -> Result<Blueprint, Refusal> {
+fn end_step(blueprint: &Blueprint, result: &str, files: Files) -> Result<Blueprint, Refusal> {
     let mut blueprint = blueprint.clone();
     let step = blueprint.working()?;
     let result = filled(result, MAX_TEXT, || {

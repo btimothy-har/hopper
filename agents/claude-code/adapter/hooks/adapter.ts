@@ -756,6 +756,14 @@ async function unended($: Claude): Promise<string | undefined> {
 
 const PREFIX = "mcp__hopper__";
 
+/** Says which field a call left out, or nothing. Claude Code lets such a call through, and to the server it looks like
+ * one of a session that began before there was that field. */
+function missing(name: string, input: Record<string, unknown>): string | undefined {
+  const required = brief?.tools.find((tool) => tool.name === name)?.parameters["required"];
+  const absent = Array.isArray(required) && required.find((field) => input[field] === undefined);
+  return absent ? `${name} was not called: missing field \`${absent}\`` : undefined;
+}
+
 async function callTool(
   $: Claude,
   event: Events["tool.call"][0],
@@ -764,11 +772,12 @@ async function callTool(
   // The server learns first what the agent has read, so that what it writes now counts as an answer to that.
   await telling;
   const { tool, tool_use_id, agentId, requestMeta: _, ...input } = event;
-  const early = tool === `${PREFIX}end_step` ? await unended($) : undefined;
+  const name = tool.slice(PREFIX.length);
+  const early = missing(name, input) ?? (name === "end_step" ? await unended($) : undefined);
   if (early !== undefined) return { deny: early };
   const call = {
     call: tool_use_id,
-    name: tool.slice(PREFIX.length),
+    name,
     arguments: input,
     by_subagent: agentId !== undefined,
   };

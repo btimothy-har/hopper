@@ -1310,7 +1310,14 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     };
     world
         .store
-        .act_on_blueprint(&over, blueprint.id, &agrees, "tree", 7)
+        .act_on_blueprint(
+            &over,
+            blueprint.id,
+            &agrees,
+            "tree",
+            hopper_store::Told::ByPost,
+            7,
+        )
         .expect("approve");
     world.becomes(&session, State::Done);
     world.reaches(&job, &AgentState::Done);

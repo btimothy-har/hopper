@@ -81,6 +81,9 @@ export function WorksiteAgents({
                     </span>
                   )}
                   {one.level && <span class="quiet"> {one.level}</span>}
+                  {one.checking !== null && (
+                    <span class="row-more quiet">Step {one.checking} is being checked</span>
+                  )}
                 </span>
                 <AgentBadge agent={one} />
               </a>

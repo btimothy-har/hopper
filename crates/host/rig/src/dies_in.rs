@@ -1,3 +1,4 @@
+use crate::checked::{BY_POST, Work, hand_in};
 use crate::server::Agent;
 use crate::{Rig, is_running, kill, programs_in, until};
 use hopper_fake_engine::{Script, Step};
@@ -17,7 +18,8 @@ impl Drop for Left {
 }
 
 /// The server dies while it waits for the last of what an agent had started, of which somebody asked `what`: `stop`,
-/// `restart` or `close`. The next one finishes that.
+/// `restart` or `close`. The next one finishes that. A call of the agent waited for a check, which goes on: its result
+/// is a post then, and nobody hears it once the job is closed.
 pub fn dies_in(rig: &Rig, what: &str) {
     let server = rig.serve();
     let floor = server.open_floor(&rig.repository);
@@ -32,6 +34,11 @@ pub fn dies_in(rig: &Rig, what: &str) {
     left.0.retain(|pid| !own.contains(pid));
     assert!(!left.0.is_empty(), "it started nothing");
     let (id, foreman) = (job.id.clone(), floor.id.clone());
+
+    let (work, mut begins) = Work::new(rig, &server, id.clone(), 1);
+    begins.push(hand_in(1));
+    job.tell(&Script::then_say(begins, "cut off"));
+    work.is_checked(&server, 1);
 
     let _asked = server.send("POST", &job.path(&format!("/{what}")), None);
     until("the end of its program", || {
@@ -50,19 +57,37 @@ pub fn dies_in(rig: &Rig, what: &str) {
         _ => &["closed"],
     });
     assert!(!left.0.iter().any(|pid| is_running(*pid)));
-    if what == "restart" {
-        job.answers("goes on");
-        assert_eq!(job.times_said("left it"), 1, "its conversation");
-    } else {
-        job.stays(&folder);
-    }
     assert_eq!(folder.exists(), what != "close");
+    match what {
+        "stop" => {
+            work.passes(&server, 1);
+            work.hears(&job, 1, BY_POST);
+            job.stays(&folder);
+            job.act("/restart");
+            job.progress(work.posted(&job, 1), "taken");
+        }
+        "restart" => {
+            job.answers("goes on");
+            assert_eq!(job.times_said("left it"), 1, "its conversation");
+            work.is_checked(&server, 1);
+            work.passes(&server, 1);
+            work.hears(&job, 1, BY_POST);
+        }
+        _ => {
+            work.lets_go(1);
+            job.stays(&folder);
+            assert_eq!(work.told(&job, 1), (0, 0));
+        }
+    }
     let line = server.agent(&foreman).line();
-    let told = line.iter().filter_map(|post| post["text"].as_str());
-    let of_it: Vec<_> = told.filter(|text| text.contains("avocet")).collect();
-    assert_eq!(of_it.len(), usize::from(what == "stop"), "{of_it:?}");
+    let told: Vec<_> = line
+        .iter()
+        .filter_map(|post| post["text"].as_str())
+        .collect();
     let stopped = "The person stopped the Operator of avocet.";
-    assert!(of_it.iter().all(|text| text.starts_with(stopped)));
+    let of_stop = told.iter().filter(|text| text.starts_with(stopped));
+    assert_eq!(of_stop.count(), usize::from(what == "stop"), "{told:?}");
+    assert!(!told.iter().any(|text| text.contains("ended")), "{told:?}");
 }
 
 /// The server dies while the working copy of a job that closes is put away, when nothing of the agent runs any more.

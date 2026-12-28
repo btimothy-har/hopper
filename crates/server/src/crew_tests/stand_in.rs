@@ -4,6 +4,7 @@ use super::*;
 use crate::engines::Runs;
 use crate::machine::{Ready, Watching};
 use crate::records::Records;
+use crate::waits::Times;
 use hopper_domain::blueprints::Used;
 use hopper_domain::fleet::SetupFailed;
 use hopper_engine::wire::Reference;
@@ -112,6 +113,10 @@ impl Engine for Scripted {
             entries: entries[from..].to_vec(),
             next: Position(2),
         })
+    }
+
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        Ok(self.transcript(conversation, Position(0))?.entries)
     }
 
     /// Waits for an answer that a test puts there, and changes the files when the test says so.
@@ -290,6 +295,13 @@ impl Machine for Shared {
 
     fn check_limit(&self) -> Duration {
         LIMIT
+    }
+
+    fn answer_times(&self) -> Times {
+        Times {
+            grace: Duration::from_millis(200),
+            look: Duration::from_millis(5),
+        }
     }
 
     fn look_limit(&self) -> Duration {

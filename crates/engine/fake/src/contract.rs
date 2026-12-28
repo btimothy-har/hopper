@@ -775,6 +775,8 @@ pub fn a_transcript_is_read_in_pages(rig: Rig) {
         .transcript(&conversation, page.next)
         .expect("a page")
         .entries;
+    let newest = run.rig.engine.newest(&conversation).expect("its end");
+    assert!(newest.ends_with(&next), "{newest:#?}");
     let said: Vec<_> = next
         .iter()
         .filter_map(|entry| match &entry.kind {
@@ -787,6 +789,10 @@ pub fn a_transcript_is_read_in_pages(rig: Rig) {
     let gone = Reference(run.rig.folder.join("gone.jsonl").display().to_string());
     let missing = run.rig.engine.transcript(&gone, Position::default());
     assert_eq!(missing, Err(EngineError::NoConversation));
+    assert_eq!(
+        run.rig.engine.newest(&gone),
+        Err(EngineError::NoConversation)
+    );
 }
 
 pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
