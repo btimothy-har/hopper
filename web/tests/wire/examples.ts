@@ -980,25 +980,7 @@ export const conversationList = {
 } satisfies ConversationsResponse;
 
 export const channelSummary = {
-  "context": "The next release is being put together.",
-  "waiting": [
-    {
-      "text": "Shall the release wait for the banner?",
-      "post": 12
-    }
-  ],
-  "recap": [
-    {
-      "text": "The build is green on both systems.",
-      "post": 19
-    }
-  ],
-  "decided": [
-    {
-      "text": "Releases are made on Mondays.",
-      "post": 7
-    }
-  ],
+  "text": "The next release is being put together.\n\nShall it wait for the banner?",
   "through": 20,
   "as_of": 1800000000000,
   "posts_since": 2
@@ -1006,25 +988,7 @@ export const channelSummary = {
 
 export const summaryOfAChannel = {
   "summary": {
-    "context": "The next release is being put together.",
-    "waiting": [
-      {
-        "text": "Shall the release wait for the banner?",
-        "post": 12
-      }
-    ],
-    "recap": [
-      {
-        "text": "The build is green on both systems.",
-        "post": 19
-      }
-    ],
-    "decided": [
-      {
-        "text": "Releases are made on Mondays.",
-        "post": 7
-      }
-    ],
+    "text": "The next release is being put together.\n\nShall it wait for the banner?",
     "through": 20,
     "as_of": 1800000000000,
     "posts_since": 2

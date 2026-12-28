@@ -124,9 +124,9 @@ date. When a choice is reversed, the old file keeps its words:
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 110. [Claiming a ticket that is assigned to another Job](110-claiming-a-ticket-that-is-assigned-to-another-job.md)
 - 111. [A person releasing what an agent holds](111-a-person-releasing-what-an-agent-holds.md)
-- 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
+- 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 
 ### crates/domain/src/tickets
 
@@ -225,7 +225,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 10. [The TypeScript shapes are written by hand and checked by examples](010-the-typescript-shapes-are-written-by-hand-and-checked-by.md)
 - 11. [The live feed always says where it stands first](011-the-live-feed-always-says-where-it-stands-first.md)
 - 34. [A mention is an agent's id and never its name](034-a-mention-is-an-agents-id-and-never-its-name.md)
-- 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
+- 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 
 ### crates/server
 
@@ -279,10 +279,10 @@ date. When a choice is reversed, the old file keeps its words:
 - 105. [A level of a Job without a model takes Default's](105-a-level-of-a-job-without-a-model-takes-defaults.md)
 - 108. [What a Checker did is kept for 30 days, with keys hidden](108-what-a-checker-did-is-kept-for-30-days-with-keys-hidden.md)
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
-- 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 - 125. [Nothing refuses or remarks on where an agent changes a file](125-nothing-refuses-or-remarks-on-where-an-agent-changes.md)
+- 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 
 ### crates/store
 
@@ -301,9 +301,9 @@ date. When a choice is reversed, the old file keeps its words:
 - 88. [A file with a post is kept beside the store, and an agent opens it by its path](088-a-file-with-a-post-is-kept-beside-the-store-and-an-agent.md)
 - 91. [Older posts of a channel are folded into one running summary](091-older-posts-of-a-channel-are-folded-into-one-running-summary.md)
 - 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
-- 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
+- 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 
 ### scripts
 
@@ -328,6 +328,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 99. [Each level of a Job has a model of its own, and a summary has the Foreman's](099-each-level-of-a-job-has-a-model-of-its-own-and-a-summary.md)
 - 100. [The settings page has four tabs, and what belongs to one kind of agent stands together](100-the-settings-page-has-four-tabs-and-what-belongs-to-one-kind.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
+- 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 
 ### No one area
 
@@ -339,6 +340,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 44. [The next words of whoever is asked answer a question](044-the-next-words-of-whoever-is-asked-answer-a-question.md)
 - 48. [Questions are answered where they are listed, one card for each conversation](048-questions-are-answered-where-they-are-listed-one-card.md)
 - 52. [A Float plan has a page of its own, and an agent's page leads to it](052-a-float-plan-has-a-page-of-its-own-and-an-agents-page-leads.md)
+- 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
 - 123. [The guard on omp judges the files that omp says a call changes](123-the-guard-on-omp-judges-the-files-that-omp-says-a-call.md)
 

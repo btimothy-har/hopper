@@ -1,13 +1,11 @@
 //! The summaries of channels for the person. Those that foremen read are in `summaries.rs`.
 
 use crate::conversations::{find, posts_before};
-use crate::{Result, Store, changes, stored, unreadable};
-use hopper_domain::channel_summaries::{
-    Channel, Failed, Parts, Point, checked, due_from, may_read, to_read,
-};
+use crate::{Result, Store, changes, stored};
+use hopper_domain::channel_summaries::{Channel, Failed, due_from, may_read, summary, to_read};
 use hopper_domain::{Caller, Refusal, WorksiteKey};
 use hopper_protocol::{ChangeBody, ChannelSummary, ChannelSummaryResponse, ConversationKind, Post};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashMap;
 
 /// What one run is to write a summary from.
@@ -16,14 +14,10 @@ pub struct DueSummary {
     pub conversation: i64,
     pub worksite: WorksiteKey,
     pub channel: String,
-    /// What the last one says.
-    pub last: Option<Parts>,
-    /// The posts after it, oldest first, and never empty.
+    /// The newest posts, oldest first, and never empty.
     pub posts: Vec<Post>,
-    /// The channel's newest post. It is not in `posts` when there are too many for one run.
+    /// The channel's newest post.
     pub newest: i64,
-    /// The newest post in the last one.
-    after: Option<i64>,
     as_of: i64,
 }
 
@@ -40,45 +34,20 @@ pub enum Summing {
 fn of(db: &Connection, conversation: i64) -> Result<Option<ChannelSummary>> {
     let found = db
         .prepare_cached(
-            "SELECT through, as_of, context,
+            "SELECT text, through, as_of,
                  (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = m.conversation_id AND s.id > m.through)
              FROM channel_summaries m WHERE conversation_id = ?1",
         )?
         .query_row([conversation], |r| {
             Ok(ChannelSummary {
-                through: r.get(0)?,
-                as_of: r.get(1)?,
+                text: r.get(0)?,
+                through: r.get(1)?,
+                as_of: r.get(2)?,
                 posts_since: r.get(3)?,
-                says: Parts {
-                    context: r.get(2)?,
-                    waiting: vec![],
-                    recap: vec![],
-                    decided: vec![],
-                },
             })
         })
         .optional()?;
-    let Some(mut summary) = found else {
-        return Ok(None);
-    };
-    let mut query = db.prepare_cached(
-        "SELECT part, text, post_id FROM channel_summary_points WHERE conversation_id = ?1 ORDER BY part, position",
-    )?;
-    let mut rows = query.query([conversation])?;
-    while let Some(row) = rows.next()? {
-        let says = &mut summary.says;
-        let part = match row.get::<_, String>(0)?.as_str() {
-            "waiting" => &mut says.waiting,
-            "recap" => &mut says.recap,
-            "decided" => &mut says.decided,
-            _ => return Err(unreadable("a summary")),
-        };
-        part.push(Point {
-            text: row.get(1)?,
-            post: row.get(2)?,
-        });
-    }
-    Ok(Some(summary))
+    Ok(found)
 }
 
 /// Every open channel with posts.
@@ -110,41 +79,20 @@ fn due(db: &Connection, conversation: i64, newest: i64, now: i64) -> Result<DueS
     let (worksite, channel): (String, String) = db
         .prepare_cached("SELECT worksite, channel FROM conversations WHERE id = ?1")?
         .query_row([conversation], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let last = of(db, conversation)?;
-    let after = last.as_ref().map(|last| last.through);
-    let left: Vec<(i64, u32)> = db
+    let lengths: Vec<usize> = db
         .prepare_cached(
-            "SELECT id, length(text) FROM posts WHERE conversation_id = ?1 AND id > ?2 ORDER BY id",
+            "SELECT length(text) FROM posts WHERE conversation_id = ?1 AND id <= ?2 ORDER BY id DESC",
         )?
-        .query_map(params![conversation, after.unwrap_or(0)], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })?
+        .query_map([conversation, newest], |r| Ok(r.get::<_, u32>(0)? as usize))?
         .collect::<rusqlite::Result<_>>()?;
-    let lengths: Vec<usize> = left.iter().map(|(_, chars)| *chars as usize).collect();
-    let read = to_read(&lengths);
-    let until = left[..read].last().map_or(0, |(id, _)| *id);
-    let posts = posts_before(db, conversation, until + 1, read)?;
-    let as_of = match posts.last() {
-        Some(last) if last.id < newest => last.at,
-        _ => now,
-    };
     Ok(DueSummary {
         conversation,
         worksite: stored::worksite_key(&worksite)?,
         channel,
-        last: last.map(|last| last.says),
-        posts,
+        posts: posts_before(db, conversation, newest + 1, to_read(&lengths))?,
         newest,
-        after,
-        as_of,
+        as_of: now,
     })
-}
-
-fn is_in(tx: &Transaction<'_>, conversation: i64, through: i64) -> Result<Vec<i64>> {
-    Ok(tx
-        .prepare_cached("SELECT id FROM posts WHERE conversation_id = ?1 AND id <= ?2 ORDER BY id")?
-        .query_map([conversation, through], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
 }
 
 impl Store {
@@ -178,40 +126,22 @@ impl Store {
         })
     }
 
-    /// Checks what a run wrote and puts it in the place of the summary that it was made from. What does not pass is
-    /// refused, and the last one stays.
-    pub fn keep_summary(&self, due: &DueSummary, says: Parts, now: i64) -> Result<()> {
+    /// Checks what a run wrote and puts it in the place of an older summary. What does not pass is refused, and the
+    /// last one stays.
+    pub fn keep_summary(&self, due: &DueSummary, says: &str, now: i64) -> Result<()> {
+        let text = summary(says).map_err(Refusal::invalid)?;
         let id = due.conversation;
         self.write(|tx| {
-            let through = due.posts.last().map_or(0, |post| post.id);
-            let known = is_in(tx, id, through)?;
-            let says = checked(says, |post| known.binary_search(&post).is_ok())
-                .map_err(Refusal::invalid)?;
             let kept = tx
                 .prepare_cached(
-                    "INSERT INTO channel_summaries (conversation_id, through, as_of, context) VALUES (?1, ?2, ?3, ?4)
+                    "INSERT INTO channel_summaries (conversation_id, text, through, as_of) VALUES (?1, ?2, ?3, ?4)
                      ON CONFLICT (conversation_id) DO UPDATE
-                         SET through = excluded.through, as_of = excluded.as_of, context = excluded.context
-                         WHERE through = ?5",
+                         SET text = excluded.text, through = excluded.through, as_of = excluded.as_of
+                         WHERE through < excluded.through",
                 )?
-                .execute(params![id, through, due.as_of, says.context, due.after])?;
+                .execute(params![id, text, due.newest, due.as_of])?;
             if kept == 0 {
                 return Ok(());
-            }
-            tx.prepare_cached("DELETE FROM channel_summary_points WHERE conversation_id = ?1")?
-                .execute([id])?;
-            let mut add = tx.prepare_cached(
-                "INSERT INTO channel_summary_points (conversation_id, part, position, text, post_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-            )?;
-            for (part, points) in [
-                ("waiting", &says.waiting),
-                ("recap", &says.recap),
-                ("decided", &says.decided),
-            ] {
-                for (position, point) in points.iter().enumerate() {
-                    add.execute(params![id, part, position as i64, point.text, point.post])?;
-                }
             }
             let body = ChangeBody::SummaryChanged {
                 conversation_id: id,

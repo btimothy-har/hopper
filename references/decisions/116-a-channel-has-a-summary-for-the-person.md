@@ -1,6 +1,7 @@
 ---
-status: active
+status: superseded
 areas: [crates/domain, crates/protocol, crates/server, crates/store]
+superseded_by: 127
 ---
 
 ## 116. A channel has a summary for the person, written by a run of its own
@@ -46,4 +47,4 @@ The first words lost a question once a part of it was answered. The present ones
 were written after two of the channels had shown the fault. A ninth channel with half answers of other kinds was then
 run eight times with nothing changed after it: none of the 40 things that waited was missing, and nothing else was
 listed. A run read about 6,400 tokens and wrote about 9,700, mostly thinking, in 35 seconds. The channels, each run and
-what was not tried are in [the tries' README](../../crates/hopper/examples/summary-tries/README.md).
+what was not tried were in `crates/hopper/examples/summary-tries`, which went with decision 127.

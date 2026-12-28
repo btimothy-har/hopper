@@ -69,20 +69,14 @@ impl Channel {
     }
 }
 
-/// An answer in which one thing waits.
-fn waits(context: &str, text: &str, post: i64) -> Value {
-    json!({
-        "context": context,
-        "waiting": [{"text": text, "post": post}],
-        "recap": [],
-        "decided": [],
-    })
+fn says(text: &str) -> Value {
+    json!({"summary": text})
 }
 
 const NOTHING_WRONG: [String; 0] = [];
 
 #[test]
-fn a_channel_gets_its_summary_when_it_was_quiet_and_the_next_one_from_that_and_what_is_new() {
+fn a_channel_gets_its_summary_when_it_was_quiet_and_the_next_one_does_not_see_the_last() {
     let mut channel = Channel::new();
     let set = r#"{"models": {"first": {"summary": {"model": "tiny"}}}}"#;
     channel.world.memory().settings = serde_json::from_str(set).expect("settings");
@@ -91,30 +85,26 @@ fn a_channel_gets_its_summary_when_it_was_quiet_and_the_next_one_from_that_and_w
     assert_eq!(early, (NOTHING_WRONG.into(), Some(QUIET_MS)));
     assert_eq!((channel.asked().len(), channel.summary()), (0, None));
 
-    channel.answer(Ok(waits("Tea.", "Which tea?", last)));
+    channel.answer(Ok(says("Which tea?")));
     assert_eq!(channel.look(QUIET_MS), (NOTHING_WRONG.into(), None));
     let first = channel.summary().expect("a summary");
-    assert_eq!(first.says.waiting[0].text, "Which tea?");
+    assert_eq!(first.text, "Which tea?");
     assert_eq!((first.through, first.as_of), (last, QUIET_MS));
     let once = channel.asked().remove(0);
     assert_eq!(once.cwd, None, "it needs no files, and gets no tool");
     assert_eq!(once.models.own.model.as_deref(), Some("tiny"));
-    for part in [
-        "There is none yet.".to_owned(),
-        format!("[post {last}, from the person, 1970-01-01]\n  post 14\n"),
-    ] {
-        assert!(once.prompt.contains(&part), "{part}");
-    }
+    let part = format!("[post {last}, from the person, 1970-01-01]\n  post 14\n");
+    assert!(once.prompt.contains(&part), "{}", once.prompt);
 
     let new = channel.say("Green.", QUIET_MS + 1);
-    channel.answer(Ok(waits("Green tea.", "How many cups?", new)));
+    channel.answer(Ok(says("Green tea.")));
     assert_eq!(channel.look(2 * QUIET_MS + 1), (NOTHING_WRONG.into(), None));
     assert_eq!(channel.summary().expect("the next").through, new);
     let once = channel.asked().remove(1);
-    for part in ["\"text\": \"Which tea?\"", "\n  Green.\n"] {
+    for part in ["\n  post 14\n", "\n  Green.\n"] {
         assert!(once.prompt.contains(part), "{part}");
     }
-    assert!(!once.prompt.contains("post 14"), "that one is in the last");
+    assert!(!once.prompt.contains("Which tea?"), "{}", once.prompt);
 }
 
 #[test]
@@ -140,15 +130,15 @@ fn a_short_channel_and_an_archived_one_get_none() {
 #[test]
 fn a_run_that_brings_nothing_good_leaves_the_last_summary_and_its_time() {
     let mut channel = Channel::new();
-    let last = channel.fill();
-    channel.answer(Ok(waits("Tea.", "Which tea?", last)));
+    channel.fill();
+    channel.answer(Ok(says("Which tea?")));
     channel.look(QUIET_MS);
     let kept = channel.summary().expect("a summary");
     let bad = [
         ("it took too long", Err(EngineError::TimedOut)),
-        ("a part is missing", Ok(json!({"context": "Tea."}))),
-        ("a long line", Ok(waits("Tea.", &"a".repeat(121), last))),
-        ("no such post", Ok(waits("Tea.", "Which tea?", 9999))),
+        ("another form", Ok(json!({"text": "Tea."}))),
+        ("too long", Ok(says(&"a".repeat(601)))),
+        ("a list", Ok(says("Now:\n- tea"))),
     ];
     for (n, (case, answer)) in (1..).zip(bad) {
         let at = n * 10 * QUIET_MS;
@@ -158,7 +148,7 @@ fn a_run_that_brings_nothing_good_leaves_the_last_summary_and_its_time() {
         assert_eq!(wrong.len(), 1, "{case}: {wrong:?}");
         assert_eq!(next, Some(at + QUIET_MS + REST_MS), "{case}");
         let now = channel.summary().expect("the last one");
-        assert_eq!((now.says, now.as_of), (kept.says.clone(), kept.as_of));
+        assert_eq!((&now.text, now.as_of), (&kept.text, kept.as_of));
     }
 }
 
@@ -178,7 +168,7 @@ fn a_run_that_fails_is_made_once_more_and_then_not_until_somebody_posts() {
     assert_eq!(channel.used, 2, "a run that failed was paid for too");
 
     let new = channel.say("more", again);
-    channel.answer(Ok(waits("Tea.", "Which tea?", new)));
+    channel.answer(Ok(says("Which tea?")));
     let done = channel.look(again + QUIET_MS);
     assert_eq!(done, (NOTHING_WRONG.into(), None));
     assert_eq!(channel.summary().expect("one").through, new);
@@ -208,9 +198,9 @@ fn a_channel_whose_run_fails_holds_up_no_other() {
     };
     let release = channel.world.store.open_channel(&Caller::Human, &wanted, 0);
     channel.id = release.expect("a channel").id;
-    let last = channel.fill();
+    channel.fill();
     channel.answer(Err(EngineError::TimedOut));
-    channel.answer(Ok(waits("Ship it.", "When?", last)));
+    channel.answer(Ok(says("Ship it.")));
     assert_eq!(channel.look(QUIET_MS).0.len(), 1);
-    assert_eq!(channel.summary().expect("one").says.context, "Ship it.");
+    assert_eq!(channel.summary().expect("one").text, "Ship it.");
 }

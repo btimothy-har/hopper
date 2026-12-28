@@ -166,11 +166,11 @@ conversation.
 - Reading a page marks nothing as read. The client says so with the newest id that was on the screen. Marking never
   goes backwards.
 - An archived channel can be read but takes no posts.
-- A channel's summary is for the person who comes back to it: one line of `context`, what is `waiting` on them, a `recap`
-  of the newest stretch, and what was `decided` and still holds. Show each list in the order it comes in. A point names
-  the `post` that it rests on, which can be older than the posts that were loaded.
-- Every post until `as_of` is in the summary, and `through` is the newest of them. `posts_since` counts those after it.
-  Read the route again when the feed says `summary_changed` or `posted` for the channel.
+- A channel's summary is for the person who comes back to it. Its `text` is one or two paragraphs of plain prose with an
+  empty line between them, at most 600 characters in all.
+- It is written from the newest posts only. `through` is the newest of them, and `as_of` is when they were read.
+  `posts_since` counts those after it. Read the route again when the feed says `summary_changed` or `posted` for the
+  channel.
 - A summary is written once a channel has 15 posts, something is new and nobody has posted for three minutes. When that
   fails, the last one stays. An archived channel keeps its last one.
 - A post is for the agent that holds the ticket or finished it, the agent whose direct line it is, every agent in

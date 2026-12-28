@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use hopper_domain::Caller::Human;
 use hopper_domain::RefusalKind::{Forbidden, Invalid, NotFound};
-use hopper_domain::channel_summaries::{Parts, Point, QUIET_MS};
+use hopper_domain::channel_summaries::QUIET_MS;
 use hopper_protocol::*;
 use hopper_store::{DueSummary, Store, Summing};
 use std::collections::HashMap;
@@ -70,58 +70,39 @@ impl Channel {
     }
 }
 
-fn point(text: &str, post: i64) -> Point {
-    Point {
-        text: text.into(),
-        post,
-    }
-}
-
-fn says(context: &str, waiting: Vec<Point>) -> Parts {
-    Parts {
-        context: context.into(),
-        waiting,
-        recap: vec![],
-        decided: vec![],
-    }
+fn ids(due: &DueSummary) -> Vec<i64> {
+    due.posts.iter().map(|post| post.id).collect()
 }
 
 #[test]
-fn a_summary_is_read_back_as_it_was_kept_and_the_next_one_replaces_all_of_it() {
+fn a_summary_is_read_back_as_it_was_kept_and_the_next_one_takes_its_place() {
     let channel = Channel::new();
-    let ids = channel.say(1..=15, "hello");
+    let mut said = channel.say(1..=15, "hello");
     assert_eq!(channel.read(), None);
     let now = 15 + QUIET_MS;
     let due = channel.due(now);
-    assert_eq!((due.last.as_ref(), due.channel.as_str()), (None, "general"));
-    let given: Vec<i64> = due.posts.iter().map(|post| post.id).collect();
-    assert_eq!(given, ids);
+    assert_eq!((due.channel.as_str(), ids(&due)), ("general", said.clone()));
 
-    let first = Parts {
-        context: "Tea.".into(),
-        waiting: vec![point("Which tea?", ids[2]), point("When?", ids[9])],
-        recap: vec![point("The kettle broke.", ids[4])],
-        decided: vec![point("Two cups.", ids[8]), point("No milk.", ids[1])],
-    };
     let before = channel.cursor();
+    let first = "Tea.\n\nWhich one?";
     channel
         .store
-        .keep_summary(&due, first.clone(), now + 9)
+        .keep_summary(&due, first, now + 9)
         .expect("kept");
     let told = ChangeBody::SummaryChanged {
         conversation_id: channel.id,
     };
     assert_eq!(channel.changes(before), [told]);
     let kept = ChannelSummary {
-        says: first.clone(),
-        through: ids[14],
+        text: first.into(),
+        through: said[14],
         as_of: now,
         posts_since: 0,
     };
     assert_eq!(channel.read(), Some(kept.clone()));
     assert_eq!(channel.look(now), Summing::Nothing);
 
-    let new = channel.say(now + 1..=now + 2, "more");
+    said.extend(channel.say(now + 1..=now + 2, "more"));
     let since = ChannelSummary {
         posts_since: 2,
         ..kept
@@ -129,16 +110,14 @@ fn a_summary_is_read_back_as_it_was_kept_and_the_next_one_replaces_all_of_it() {
     assert_eq!(channel.read(), Some(since));
     let later = now + 2 + QUIET_MS;
     let due = channel.due(later);
-    let given: Vec<i64> = due.posts.iter().map(|post| post.id).collect();
-    assert_eq!((due.last.clone(), given), (Some(first), new.clone()));
-    let second = says("Coffee.", vec![point("Which beans?", new[0])]);
+    assert_eq!(ids(&due), said, "those of the last one are read again");
     channel
         .store
-        .keep_summary(&due, second.clone(), later)
+        .keep_summary(&due, "Coffee.", later)
         .expect("kept");
     let kept = ChannelSummary {
-        says: second,
-        through: new[1],
+        text: "Coffee.".into(),
+        through: said[16],
         as_of: later,
         posts_since: 0,
     };
@@ -148,27 +127,20 @@ fn a_summary_is_read_back_as_it_was_kept_and_the_next_one_replaces_all_of_it() {
 #[test]
 fn a_refused_summary_or_one_that_comes_too_late_changes_nothing() {
     let channel = Channel::new();
-    // Older than all posts of the channel, so that only its conversation is wrong.
-    let ticket = file(&channel.store, "elsewhere");
-    let elsewhere = channel.store.ticket(&Human, &repo(), ticket).expect("one");
-    let elsewhere = elsewhere.ticket.conversation_id;
-    let page = channel.store.posts(&Human, elsewhere, None, None);
-    let elsewhere = page.expect("posts").posts[0].id;
     channel.say(1..=15, "hello");
-    let due = channel.due(15 + QUIET_MS);
-    let keep = |parts| channel.store.keep_summary(&due, parts, 1);
-    keep(says("Tea.", vec![])).expect("kept");
+    let early = channel.due(15 + QUIET_MS);
+    channel.say(16..=16, "more");
+    let due = channel.due(16 + QUIET_MS);
+    let keep = |due, says| channel.store.keep_summary(due, says, 1);
+    keep(&due, "Tea.").expect("kept");
     let (kept, before) = (channel.read(), channel.cursor());
 
-    // This one came after those that the run read.
-    let later = channel.say(20..=20, "later")[0];
-    for (case, post) in [("another conversation", elsewhere), ("too new", later)] {
-        let refusal = refused(keep(says("Milk.", vec![point("Which?", post)])));
-        assert_eq!(refusal, Invalid, "{case}");
-    }
-    keep(says("Milk.", vec![])).expect("another summary stands there by now");
-    let summary = channel.read().expect("the first");
-    assert_eq!(Some(summary.says), kept.map(|kept| kept.says));
+    channel.say(20..=20, "later");
+    let next = channel.due(20 + QUIET_MS);
+    assert_eq!(refused(keep(&next, "- Milk.")), Invalid);
+    keep(&early, "Milk.").expect("a newer summary stands there by now");
+    let text = |summary: Option<ChannelSummary>| summary.expect("one").text;
+    assert_eq!(text(channel.read()), text(kept));
     let told = channel.changes(before);
     let of_summary = |change: &ChangeBody| matches!(change, ChangeBody::SummaryChanged { .. });
     assert!(!told.iter().any(of_summary), "{told:?}");
@@ -186,26 +158,18 @@ fn nothing_is_read_before_the_quiet_time_is_over() {
 }
 
 #[test]
-fn a_long_past_is_read_in_parts_and_each_says_until_when_it_reaches() {
+fn a_long_channel_gets_one_run_with_the_newest_posts_only() {
     let channel = Channel::new();
-    let ids = channel.say(1..=20, &"é".repeat(5800));
-    let now = 20 + QUIET_MS;
+    let said = channel.say(1..=200, &"é".repeat(5800));
+    let now = 200 + QUIET_MS;
     let due = channel.due(now);
-    assert_eq!((due.posts.len(), due.newest), (10, ids[19]));
-    channel
-        .store
-        .keep_summary(&due, says("Tea.", vec![]), now)
-        .expect("kept");
-    let first = channel.read().expect("one");
-    assert_eq!((first.as_of, first.posts_since), (10, 10));
-    let due = channel.due(now);
-    assert_eq!(due.posts[0].id, ids[10]);
-    channel
-        .store
-        .keep_summary(&due, says("Tea.", vec![]), now)
-        .expect("kept");
-    let second = channel.read().expect("one");
-    assert_eq!((second.as_of, second.posts_since), (now, 0));
+    assert_eq!(ids(&due), said[195..], "30,000 characters");
+    channel.store.keep_summary(&due, "Tea.", now).expect("kept");
+    let summary = channel.read().expect("one");
+    assert_eq!((summary.as_of, summary.posts_since), (now, 0));
+    assert_eq!(channel.look(i64::MAX), Summing::Nothing);
+    channel.say(now..=now, "more");
+    assert_eq!(channel.look(now), Summing::From(now + QUIET_MS));
 }
 
 #[test]
@@ -223,10 +187,7 @@ fn an_archived_channel_keeps_its_summary_and_gets_the_next_one_when_it_is_back()
     release.say(1..=15, "hello");
     let now = 15 + QUIET_MS;
     let due = release.due(now);
-    release
-        .store
-        .keep_summary(&due, says("Tea.", vec![]), now)
-        .expect("kept");
+    release.store.keep_summary(&due, "Tea.", now).expect("kept");
     release.say(16..=16, "more");
     let archive = |archived| {
         let done = release
@@ -236,9 +197,9 @@ fn an_archived_channel_keeps_its_summary_and_gets_the_next_one_when_it_is_back()
     };
     archive(true);
     assert_eq!(release.look(now), Summing::Nothing);
-    assert_eq!(release.read().expect("the last").says.context, "Tea.");
+    assert_eq!(release.read().expect("the last").text, "Tea.");
     archive(false);
-    assert_eq!(release.due(now + 1).posts.len(), 1);
+    assert_eq!(release.due(now + 1).posts.len(), 16);
 }
 
 #[test]
