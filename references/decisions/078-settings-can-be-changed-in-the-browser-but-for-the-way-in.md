@@ -11,6 +11,8 @@ same thing.
 - **The file is read whenever a setting is needed.** So a change counts without a restart, also one made by hand. Only
   `port` is read at the start, and the page says when the file and the running server differ in it. While the file
   cannot be read, what it said last holds, the page says why, and nothing can be changed there.
+  What that costs: the host check reads the file for every request, about 21 µs with four worksites set, and more as
+  the file grows. It was left so on purpose, to keep one simple way of reading it.
 - **`port` is shown and not changed,** since a wrong value would lock the person out of the page. The request has no
   field for it.
 - **`hosts` can be changed** (decision 24). Taking away a name can lock out the browser that is on it, so the page asks
