@@ -209,7 +209,7 @@ keys.
 | Scratchpad | The notes of a worksite's Foremen, kept from one to the next |
 | Human | You, on the wire |
 
-The owner chose the names. You may meet older ones in decisions, in the history, and in migrations and their tests:
+You may meet older names in decisions, in the history, and in migrations and their tests:
 
 | Old | Now |
 | --- | --- |
