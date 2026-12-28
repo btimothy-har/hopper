@@ -255,6 +255,60 @@ test("a phone shows the full name of each level's own model, which the picker cu
   );
 });
 
+test("a phone shows the full name of the model of a Foreman, a Checker and every part", async ({
+  page,
+  server,
+  isMobile,
+}) => {
+  test.skip(
+    !isMobile,
+    "a desktop picker has the whole name, so the line under it is only for a phone",
+  );
+  const { workspace } = server;
+  workspace.engines = SHARED_FIRST_WORD;
+  workspace.addWorksite(REPO);
+  const large = { model: "atlas/large-5.6", effort: null };
+  const small = { model: "atlas/small-5.6", effort: null };
+  workspace.setSettings({
+    engines: { foreman: "one", operator: "one", checker: "one" },
+    models: { one: { ...NONE, foreman: large, checker: small } },
+  });
+  await page.goto("/#/settings");
+  const lines = (within: Locator) => within.locator(".area-from:visible");
+  const foreman = area(page, "Foreman");
+  await expect(lines(foreman)).toHaveText(["Atlas Large 5.6"]);
+  await expect(lines(area(page, "Checker"))).toHaveText(["Atlas Small 5.6"]);
+
+  // A part that has no model of its own names the one it takes, and then its own.
+  await foreman.getByRole("button", { name: "Channel summaries" }).click();
+  const summaries = area(page, "Channel summaries");
+  await expect(lines(summaries)).toHaveText(["Same as the Foreman: Atlas Large 5.6"]);
+  await summaries.getByLabel("Model").selectOption("Atlas Small 5.6");
+  await expect(lines(summaries)).toHaveText(["Atlas Small 5.6"]);
+  const jobs = area(page, "Jobs");
+  await jobs.getByRole("button", { name: "Subagents" }).click();
+  const subagents = jobs.getByRole("group", { name: "Subagents" });
+  await subagents.getByLabel("Model").selectOption("Atlas Large 5.6");
+  await expect(lines(subagents)).toHaveText(["Atlas Large 5.6"]);
+  await expectToFit(page, "the settings on a phone, with models that share a first word");
+
+  // In a worksite's dialog, also what is taken from what is set everywhere.
+  await discard(page).click();
+  await page.goto("/#/settings/worksites");
+  await page.getByRole("button", { name: "Change repo" }).click();
+  const dialog = page.getByRole("dialog", { name: "repo" });
+  for (const [title, model] of [
+    ["Foreman", "Atlas Large 5.6"],
+    ["Checker", "Atlas Small 5.6"],
+  ] as const) {
+    await dialog.getByRole("button", { name: `Make it different here: ${title}` }).click();
+    const here = dialog.getByRole("region", { name: title });
+    await expect(lines(here).filter({ hasText: model })).toHaveText(`As everywhere: ${model}`);
+    await here.getByLabel("Model").selectOption("Atlas Large 5.6");
+    await expect(lines(here).filter({ hasText: "Atlas" })).toHaveText("Atlas Large 5.6");
+  }
+});
+
 test("a model id the engine does not list stays inside a worksite's dialog on a phone", async ({
   page,
   server,
@@ -477,7 +531,8 @@ test("an empty picker of a worksite says in sight where its value comes from", a
   const words = jobs.locator(".area-from:visible");
   const [everywhere, engine] = ["As everywhere", "As set in one"];
   const usual = "Same as Default: as set in one";
-  const all = [everywhere, everywhere, engine, engine, usual, usual];
+  // On a phone, a model that is taken from what is set everywhere is named, since the picker cuts it.
+  const all = [`${everywhere}: Model X`, everywhere, engine, engine, usual, usual];
   await expect(words).toHaveText(isMobile ? all : [usual, usual]);
   await jobs.getByLabel("High model").selectOption("Tiny");
   // On a phone, the High line shows the model Tiny in full.

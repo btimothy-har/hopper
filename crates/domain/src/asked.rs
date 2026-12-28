@@ -29,6 +29,15 @@ impl Wish {
         let wish = self.name();
         format!("Its {wish} is not finished, and Hopper tries again every few seconds: {why}")
     }
+
+    /// The refusal of whatever comes while Hopper's own try to finish this one is under way.
+    pub fn trying_again(self) -> String {
+        let wish = self.name();
+        format!(
+            "Its {wish} is not finished, and Hopper is trying it again just now, so nothing was changed. Wait, or end \
+             the program that survives: Hopper then finishes the {wish} by itself"
+        )
+    }
 }
 
 /// How far something that was asked for has got.
