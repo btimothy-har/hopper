@@ -10,7 +10,7 @@ mod apart_tests;
 mod built;
 mod by_hand;
 mod comes_back;
-mod dies_in_a_stop;
+mod dies_in;
 mod guards;
 mod keeper;
 #[cfg(test)]
@@ -33,7 +33,7 @@ pub use apart::{Apart, Program};
 pub use built::example;
 pub use by_hand::{by_hand, in_a_workspace, leaves_the_mode};
 pub use comes_back::comes_back;
-pub use dies_in_a_stop::dies_in_a_stop;
+pub use dies_in::{dies_in, dies_while_a_copy_is_put_away};
 pub use guards::guards;
 pub use keeper::Keeper;
 pub use off_the_disk::off_the_disk;

@@ -195,6 +195,8 @@ pub(super) struct Memory {
     pub(super) hold_start: Option<Receiver<()>>,
     /// Keeps the next end of a session from answering, once its terminal is gone.
     pub(super) hold_end: Option<Receiver<()>>,
+    /// Keeps the next checkout of a job that closes from being put away.
+    pub(super) hold_close: Option<Receiver<()>>,
     /// Has the next checkout that is made run a set-up command, which goes on until the other end is dropped.
     pub(super) hold_setup: Option<Receiver<()>>,
     /// How long a look is waited for, where a test wants less than what `until` waits.
@@ -351,6 +353,7 @@ impl Machine for Shared {
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String> {
         assert!(is_ours(&copy.branch), "it was noted when it was made");
+        self.0.wait_at(|memory| &mut memory.hold_close);
         let line = self.remove_copy(worksite, copy);
         let landed = lock(&self.0.0).landed;
         let deleted = landed.then(|| (copy.branch.clone(), "refs/kept/x".to_owned()));
@@ -666,6 +669,13 @@ impl World {
     pub(super) fn hold_end(&self) -> Sender<()> {
         let (go_on, hold) = channel();
         self.memory().hold_end = Some(hold);
+        go_on
+    }
+
+    /// Holds a job that closes where its checkout is put away.
+    pub(super) fn hold_close(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_close = Some(hold);
         go_on
     }
 

@@ -54,7 +54,7 @@ impl Crew {
     fn try_launch(&self, agent: &AgentId) -> Result<(), String> {
         let store = |e: StoreError| words(&e);
         let record = self.store.agent(agent).map_err(store)?;
-        if record.run != Run::Preparing {
+        if record.run != Run::Preparing || record.asked.is_some() {
             return Ok(());
         }
         // Only the engine that had its conversation can go on with it, whatever was set since.

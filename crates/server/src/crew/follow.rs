@@ -2,7 +2,7 @@
 //!
 //! How an agent is comes from what holds the terminals. No clock here ends an agent or says that it failed.
 
-use super::{Crew, Sight, lock, session_of, since, stopping, why_it_ended};
+use super::{Crew, Sight, lock, session_of, since, why_it_ended};
 use crate::machine::Watching;
 use crate::now;
 use hopper_domain::blueprints::Stage;
@@ -53,7 +53,7 @@ impl Crew {
             }
             if checked.elapsed() >= LOOK_AROUND {
                 checked = Instant::now();
-                self.finish_stops();
+                self.finish_asked();
                 let _ = self.tell_of_stopped(now());
                 let _ = self.remind_foremen(now());
                 let _ = self.refresh_floors(now());
@@ -73,7 +73,9 @@ impl Crew {
                 Err(TryLockError::WouldBlock) => return,
             };
             let records = crew.store.agents(None, false).unwrap_or_default();
-            if !records.iter().any(|record| session_of(record).is_some()) {
+            let needs =
+                |record: &AgentRecord| session_of(record).is_some() || record.asked.is_some();
+            if !records.iter().any(needs) {
                 return;
             }
             let why = crew.machine.wake().err().map(|why| printable_line(&why));
@@ -91,7 +93,7 @@ impl Crew {
     /// Agents that were being started when the last server stopped.
     pub(super) fn settle_starts(&self) -> Result<(), StoreError> {
         for record in self.store.agents(None, false)? {
-            if record.run == Run::Preparing {
+            if record.run == Run::Preparing && record.asked.is_none() {
                 let why = "The server stopped while it was being started. Restart it";
                 self.store.agent_ended(&record.id, why, now())?;
             }
@@ -146,7 +148,7 @@ impl Crew {
                     }
                 }
                 self.end_strangers(&live, &records);
-                self.finish_stops();
+                self.finish_asked();
                 self.announce_all()
             }
         }
@@ -190,8 +192,8 @@ impl Crew {
         let Ok(record) = self.store.agent(agent) else {
             return;
         };
-        // One that is being stopped is gone because of that, whoever finishes it.
-        if session_of(&record) != Some(session) || stopping(&record).is_some() {
+        // One that is being stopped, restarted or closed is gone because of that, whoever finishes it.
+        if session_of(&record) != Some(session) || record.asked.is_some() {
             return;
         }
         let Ok(there) = self.machine.list() else {
@@ -241,7 +243,7 @@ impl Crew {
 
     /// The state that a running operator has been in for long enough to say something about it.
     fn lasting(&self, record: &AgentRecord, at: i64) -> Option<State> {
-        if stopping(record).is_some() {
+        if record.asked.is_some() {
             return None;
         }
         let seen = lock(&self.sight).of(session_of(record)?).cloned()?;
@@ -320,7 +322,9 @@ impl Crew {
             let Person::Operator { job, .. } = &record.person else {
                 continue;
             };
-            let trouble = if matches!(record.run, Run::Ended { .. }) {
+            let trouble = if record.asked.is_some() {
+                None
+            } else if matches!(record.run, Run::Ended { .. }) {
                 self.has_work(record, &job.id)?.then_some(Trouble::Ended)
             } else if let Some(state) = self.lasting(record, at) {
                 self.trouble(record, state)?.map(|(trouble, _)| trouble)
@@ -366,6 +370,9 @@ impl Crew {
             else {
                 continue;
             };
+            if record.asked.is_some() {
+                continue;
+            }
             let Some(rests_since) = self.rests(session) else {
                 continue;
             };

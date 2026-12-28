@@ -87,11 +87,17 @@ impl Store {
     ) -> Result<()> {
         self.write(|tx| {
             let record = may_ask(tx, caller, agent, wish)?;
-            tx.execute(
-                "INSERT INTO asked (agent_id, wish, runs) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (agent_id) DO UPDATE SET wish = excluded.wish",
-                params![agent.as_str(), wish.as_str(), runs],
-            )?;
+            if record.asked.is_some() {
+                tx.execute(
+                    "UPDATE asked SET wish = ?2 WHERE agent_id = ?1",
+                    params![agent.as_str(), wish.as_str()],
+                )?;
+            } else {
+                tx.execute(
+                    "INSERT INTO asked (agent_id, wish, runs) VALUES (?1, ?2, ?3)",
+                    params![agent.as_str(), wish.as_str(), runs],
+                )?;
+            }
             announce(tx, &record.worksite, agent, now)
         })
     }

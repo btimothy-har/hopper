@@ -4,11 +4,12 @@ mod common;
 
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
+use hopper_domain::asked::Wish;
 use hopper_domain::fleet::{Finding, JobLevel, Known, Unreached};
 use hopper_domain::tickets::{HandIn, TicketState};
 use hopper_domain::{AgentId, Caller, Caller::Human, FloorId, JobId, SessionId, TokenId};
 use hopper_protocol::*;
-use hopper_store::{AgentRecord, CopyRecord, NewToken, Run, Store, StoreError};
+use hopper_store::{AgentRecord, Asked, CopyRecord, NewToken, Next, Run, Store, StoreError};
 
 fn floor(store: &Store, n: u64) -> Result<(AgentRecord, bool), StoreError> {
     store.open_floor(&Human, &repo(), (&FloorId::mint(n), &floor_agent(n)), 10)
@@ -89,7 +90,9 @@ fn a_worksite_has_one_open_floor_and_its_jobs_have_names_of_their_own() {
     let restarted = store.run_again(&own, &heron, 21).expect("restart");
     assert_eq!(restarted.level, Some(JobLevel::Low), "it keeps its level");
     assert_eq!((one.level, first.level), (Some(JobLevel::Default), None));
-    store.check_may_close(&own, &heron).expect("may close");
+    store
+        .check_may_ask(&own, &heron, Wish::Close)
+        .expect("may close");
     store.close_agent(&own, &heron, None, 22).expect("close");
     let whole = store.run_again(&own, &floor_agent(1), 23);
     assert_eq!(refused(whole), Forbidden);
@@ -107,7 +110,7 @@ fn a_worksite_has_one_open_floor_and_its_jobs_have_names_of_their_own() {
             Forbidden
         );
         // Asked before the machine takes anything down, so it has to refuse as well.
-        let may = store.check_may_close(&caller, &AgentId::mint(1));
+        let may = store.check_may_ask(&caller, &AgentId::mint(1), Wish::Close);
         assert_eq!(refused(may), Forbidden);
         let closed = store.close_agent(&caller, &AgentId::mint(1), None, 20);
         assert_eq!(refused(closed), Forbidden);
@@ -175,7 +178,6 @@ fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
         session: session.clone(),
         started_at: 30,
         opened,
-        stopping: None,
     };
     assert_eq!(agent(&store, 1).run, running(false));
     // It says which conversation it is in more than once, and only the first time makes it another state.
@@ -224,22 +226,6 @@ fn an_agent_that_the_person_stopped_stays_so_until_it_runs_again() {
     start(&store, 1, &id);
     let lead = store.caller_for_agent(&floor_agent(1)).expect("a caller");
     assert_eq!(refused(&lead), Forbidden);
-    let asked = |caller: &Caller| store.stop_asked(caller, &id, "what runs");
-    assert!(asked(&lead).is_err());
-    let stopping = || match agent(&store, 1).run {
-        Run::Running { stopping, .. } => stopping,
-        other => panic!("not running: {other:?}"),
-    };
-    assert_eq!(stopping(), None);
-    let times = announced(&store, &id, || {
-        asked(&Human).expect("asked");
-        assert_eq!(stopping().as_deref(), Some("what runs"));
-        store.stop_failed(&id).expect("taken back");
-        assert_eq!(stopping(), None);
-        asked(&Human).expect("asked again");
-    });
-    assert_eq!(times, 0, "nothing that anybody sees");
-
     let number = ready(&store, "work");
     moved(&store, &operator(1), number, TicketAction::Claim);
     let times = announced(&store, &id, || {
@@ -253,14 +239,94 @@ fn an_agent_that_the_person_stopped_stays_so_until_it_runs_again() {
     store.agent_ended(&id, "late news", 50).expect("late");
     assert_eq!(agent(&store, 1).run, stopped);
     assert_eq!(refused(&Human), Conflict, "it does not run");
-    assert!(asked(&Human).is_err());
 
     let again = store.run_again(&Human, &id, 60).expect("again");
     assert_eq!(again.run, Run::Preparing);
     start(&store, 2, &id);
-    assert_eq!(stopping(), None, "that was of the session before");
     store.agent_ended(&id, "it crashed", 70).expect("end");
     assert!(matches!(agent(&store, 1).run, Run::Ended { .. }));
+}
+
+#[test]
+fn what_is_asked_of_an_agent_is_kept_until_its_last_word() {
+    use Wish::{Close, Restart, Stop};
+    let folder = Folder::new();
+    let store = worksite(&folder);
+    floor(&store, 1).expect("floor");
+    job(&store, 1, "kestrel").expect("job");
+    let id = AgentId::mint(1);
+    let ask = |caller: &Caller, wish, runs| store.ask(caller, &id, wish, Some(runs), 35);
+    assert_eq!(refused(ask(&Human, Stop, "x")), Conflict, "it does not run");
+    let session = start(&store, 1, &id);
+    let lead = store.caller_for_agent(&floor_agent(1)).expect("a caller");
+    assert_eq!(refused(ask(&lead, Stop, "x")), Forbidden);
+    assert_eq!(refused(ask(&operator(1), Close, "x")), Forbidden);
+    assert_eq!(agent(&store, 1).asked, None);
+
+    let its = |wish, runs: Option<&str>| {
+        let runs = runs.map(str::to_owned);
+        assert_eq!(agent(&store, 1).asked, Some(Asked { wish, runs }));
+    };
+    // The post waits until nothing is asked any more.
+    let wanted = WritePost {
+        text: "go on".into(),
+        key: None,
+        mentions: vec![],
+        attachments: vec![],
+    };
+    let line = agent(&store, 1).conversation_id;
+    store.write_post(&Human, line, &wanted, 34).expect("a post");
+    let next = || store.next_post(&session, &[], "a mark", 36).expect("next");
+    let times = announced(&store, &id, || {
+        ask(&Human, Stop, "at first").expect("asked")
+    });
+    assert_eq!(times, 1);
+    its(Stop, Some("at first"));
+    assert_eq!(next(), Next::Nothing);
+    // What takes its place keeps what ran at first.
+    ask(&lead, Close, "later").expect("asked");
+    its(Close, Some("at first"));
+    ask(&Human, Restart, "later").expect("asked");
+    its(Restart, Some("at first"));
+    store.agent_ended(&id, "late news", 37).expect("late");
+    assert!(matches!(agent(&store, 1).run, Run::Running { .. }));
+    let times = announced(&store, &id, || {
+        store.take_back(&id, 38).expect("taken back")
+    });
+    assert_eq!((times, agent(&store, 1).asked), (1, None));
+    assert!(matches!(next(), Next::Post(_)));
+
+    for (wish, end) in [
+        (
+            Stop,
+            Box::new(|| store.stop_agent(&Human, &id, 40)) as Box<dyn Fn() -> _>,
+        ),
+        (
+            Restart,
+            Box::new(|| store.run_again(&Human, &id, 40).map(drop)),
+        ),
+        (
+            Close,
+            Box::new(|| store.close_agent(&Human, &id, None, 40).map(drop)),
+        ),
+    ] {
+        if !matches!(agent(&store, 1).run, Run::Running { .. }) {
+            store.run_again(&Human, &id, 39).expect("again");
+            start(&store, 2 + wish as u64, &id);
+        }
+        ask(&Human, wish, "it").expect("asked");
+        // Only a Close cannot be undone from here on.
+        store.all_ended(&id, 39).expect("ended");
+        its(wish, (wish != Close).then_some("it"));
+        let over = |other| store.check_may_ask(&Human, &id, other).is_ok();
+        assert_eq!(
+            [Stop, Restart, Close].map(over),
+            [wish != Close, wish != Close, true]
+        );
+        end().expect("the last word");
+        assert_eq!(agent(&store, 1).asked, None, "{wish:?}");
+    }
+    assert_eq!(refused(ask(&Human, Restart, "x")), Conflict, "it is closed");
 }
 
 #[test]
@@ -288,12 +354,15 @@ fn closing_gives_back_what_a_job_had_and_a_floor_goes_last() {
     start(&store, 1, &id);
     moved(&store, &operator(1), held, TicketAction::Claim);
 
-    assert_eq!(refused(store.check_may_close(&Human, &lead)), Conflict);
+    assert_eq!(
+        refused(store.check_may_ask(&Human, &lead, Wish::Close)),
+        Conflict
+    );
     assert_eq!(
         refused(store.close_agent(&Human, &lead, None, 40)),
         Conflict
     );
-    assert_eq!(store.check_may_close(&Human, &id), Ok(()));
+    assert_eq!(store.check_may_ask(&Human, &id, Wish::Close), Ok(()));
     let closed = store
         .close_agent(&Human, &id, Some("the copy is gone"), 40)
         .expect("close");
