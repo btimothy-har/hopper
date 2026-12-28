@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rename, writeFile } from "
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { DatabaseSync } from "node:sqlite";
 import type { Readable, Writable } from "node:stream";
 import { promisify } from "node:util";
 import { test as base, type Page } from "@playwright/test";
@@ -227,6 +228,16 @@ export class Hopper {
     const folder = join(this.home, "state/logs");
     const files = await readdir(folder);
     return (await Promise.all(files.map((file) => readFile(join(folder, file), "utf8")))).join("");
+  }
+
+  /** Makes every sign-in link that is open too old, as if its ten minutes had passed. */
+  async letLinksExpire(): Promise<void> {
+    const store = new DatabaseSync(join(this.home, "state/hopper.db"));
+    const { changes } = store
+      .prepare("UPDATE tokens SET expires_at = 1 WHERE kind = 'link' AND ended_at IS NULL")
+      .run();
+    store.close();
+    if (!changes) throw new Error("there is no open link");
   }
 
   /** What the file of settings says. */

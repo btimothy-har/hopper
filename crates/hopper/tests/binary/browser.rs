@@ -33,7 +33,13 @@ fn a_link_signs_one_browser_in_once() {
     ] {
         assert!(cookie.contains(part), "{cookie} has no {part}");
     }
-    for bad in [&link, "/sign-in#t=", "/sign-in#t=guess"] {
+    let store = Store::open(&home.path("state/hopper.db")).expect("open");
+    let old = NewToken {
+        id: TokenId::mint(1),
+        secret: "old",
+    };
+    store.add_link(&old, 0).expect("made in 1970");
+    for bad in [&link, "/sign-in#t=old", "/sign-in#t=", "/sign-in#t=guess"] {
         let answer = server.follow(bad, &[own]);
         answer.refused(403, "forbidden");
         assert_eq!(answer.header("set-cookie"), None);
