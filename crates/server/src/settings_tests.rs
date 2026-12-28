@@ -291,5 +291,7 @@ fn what_waits_for_a_restart_is_named() {
     let settings = folder.open();
     assert!(settings.show().waits_for_restart.is_empty());
     folder.write(r#"{"port": 7000, "hosts": ["job.example.net"], "backups": 1}"#);
-    assert_eq!(settings.show().waits_for_restart, ["port", "hosts"]);
+    assert_eq!(settings.show().waits_for_restart, ["port"]);
+    // A name written by hand counts at once, so it waits for nothing.
+    assert_eq!(settings.now().hosts, ["job.example.net"]);
 }

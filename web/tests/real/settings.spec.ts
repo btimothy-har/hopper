@@ -32,7 +32,9 @@ test("settings are written to the file, and count without a restart", async ({ p
   await tab("Upkeep").click();
   await page.reload();
   await expect(minutes).toHaveValue("45");
-  await hopper.writeSettings({ port: Number(port), hosts: ["job.example.net"] });
-  await page.reload();
-  await expect(page.getByText("Restart Hopper for the new hosts to count.")).toBeVisible();
+  // A name added here goes into the file and counts at once.
+  await page.getByLabel("Another name").fill("job.example.net");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("button", { name: "Take away job.example.net" })).toBeVisible();
+  expect(await hopper.settings()).toMatchObject({ hosts: ["job.example.net"] });
 });

@@ -48,6 +48,10 @@ impl ApiError {
         (&self.message, self.reason.as_deref())
     }
 
+    pub fn status(&self) -> StatusCode {
+        self.status
+    }
+
     /// The same failure in other words.
     pub fn saying(self, message: String) -> Self {
         Self { message, ..self }
