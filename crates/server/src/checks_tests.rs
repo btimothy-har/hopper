@@ -481,7 +481,12 @@ fn what_a_checker_did_can_be_read_afterwards_also_when_it_was_given_up() {
             crew.record_of_check(&Caller::Human, (id, 1, run), from)
         };
         work.asked(0);
+        let account = |run| {
+            let crew = &work.world.crew;
+            crew.account_of_check(&Caller::Human, (id, 1, run))
+        };
         assert!(read(1, None).is_err(), "it still runs");
+        assert!(account(1).is_err(), "it still runs");
         work.answer(play);
         work.after_check();
         let page = read(1, None).expect("a record");
@@ -490,8 +495,10 @@ fn what_a_checker_did_can_be_read_afterwards_also_when_it_was_given_up() {
         assert_eq!(page.entries[0].said, Said::Said { text });
         let rest = read(1, Some(&page.next)).expect("a page");
         assert!(rest.entries.is_empty() && !rest.fresh);
+        assert_eq!(account(1).expect("an account").account.calls, 0);
         for missing in [0, 2] {
             assert!(read(missing, None).is_err());
+            assert!(account(missing).is_err());
         }
     }
 }

@@ -17,11 +17,12 @@ use hopper_domain::{AgentId, Refusal, WorksiteKey};
 use hopper_host::terminals::Key;
 use hopper_protocol::{
     ActOnBlueprint, ActOnTicket, AddWorksite, Agent, AgentTerminal, AgentsResponse, AssignResponse,
-    AssignTicket, Blueprint, BlueprintsResponse, ChannelSummaryResponse, Conversation,
-    ConversationsResponse, EditChannel, EditSettings, EditTicket, EnginesResponse, EntriesResponse,
-    FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenJob, Person, Post, PostsResponse,
-    PressKey, Screen, SettingsResponse, StartForeman, TerminalKey, Ticket, TicketDetail,
-    TicketsResponse, TranscriptResponse, WaitingResponse, Worksite, WorksitesResponse, WritePost,
+    AssignTicket, Blueprint, BlueprintsResponse, ChannelSummaryResponse, CheckAccount,
+    Conversation, ConversationsResponse, EditChannel, EditSettings, EditTicket, EnginesResponse,
+    EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenJob, Person, Post,
+    PostsResponse, PressKey, Screen, SettingsResponse, StartForeman, TerminalKey, Ticket,
+    TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse, Worksite,
+    WorksitesResponse, WritePost,
 };
 use hopper_store::TicketFilter;
 use serde::Deserialize;
@@ -70,6 +71,10 @@ pub(crate) fn router(app: App) -> Router {
         (
             "/blueprints/{id}/steps/{step}/checks/{run}/record",
             get(record_of_check),
+        ),
+        (
+            "/blueprints/{id}/steps/{step}/checks/{run}/account",
+            get(account_of_check),
         ),
         ("/foremen", post(start_foreman)),
         ("/jobs", post(open_job)),
@@ -491,6 +496,16 @@ async fn record_of_check(
     })
     .await
     .map(Json)
+}
+
+async fn account_of_check(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(which): Number<(i64, usize, usize)>,
+) -> Answer<CheckAccount> {
+    crew(app, move |crew| crew.account_of_check(&who.caller, which))
+        .await
+        .map(Json)
 }
 
 async fn act_on_blueprint(

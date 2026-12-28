@@ -5,8 +5,8 @@
 
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::blueprints::{
-    self, Check, Ended, Evidence, Held, Item, ItemId, ItemState, Judge, LastLook, NewStep, Reason,
-    Seen, Stage, Step, StepKind, Unchecked, Used,
+    self, Call, Check, Ended, Evidence, Held, Item, ItemId, ItemState, Judge, LastLook, NewStep,
+    Ran, Reason, Seen, Stage, Step, StepKind, Unchecked, Used, account,
 };
 use hopper_domain::channel_summaries::{Parts, Point};
 use hopper_domain::fleet::JobLevel;
@@ -249,6 +249,32 @@ fn conversations() -> Vec<Conversation> {
         ),
         about(12, ConversationKind::Direct { agent: operator() }),
     ]
+}
+
+fn check_account() -> CheckAccount {
+    let command = "cargo test --workspace";
+    let took = |from, to| Ran::Took { from, to };
+    let calls = [
+        ("shell", command, took(0, 1_560_000)),
+        ("shell", command, took(1_560_000, 1_800_000)),
+        ("read", "src/sum.rs", took(1_500_000, 1_500_400)),
+        (
+            "shell",
+            "make lint",
+            Ran::Unanswered {
+                from: Some(2_880_000),
+            },
+        ),
+        ("shell", "ls", Ran::Unanswered { from: None }),
+    ];
+    let calls = calls.map(|(tool, about, ran)| Call {
+        tool: tool.into(),
+        about: about.into(),
+        ran,
+    });
+    CheckAccount {
+        account: account(&calls, 3_600_000),
+    }
 }
 
 fn agents() -> Vec<Agent> {
@@ -1042,6 +1068,7 @@ fn examples() -> String {
             fresh: true,
         },
     );
+    out.one("checkAccount", "CheckAccount", check_account());
 
     out.each("changes", "Change", "type", &changes());
     out.one("feedPosition", "FeedPosition", FeedPosition { cursor: 41 });

@@ -301,6 +301,10 @@ the next one opens.
   run among the `checks` of that step, are counted from 1. It takes `from` and answers with a `TranscriptResponse`, as
   the transcript of an agent does. Keys are hidden by their form or the name beside them, so one of an unknown form can
   be in it. It is `404` while the check runs, when the server ended during it, and `leftover_days` after it.
+- `GET /api/v1/blueprints/{id}/steps/{step}/checks/{run}/account` says what the time of that run went on, as a
+  `CheckAccount`. It is worked out from the record, so it is `404` whenever the record is. Time in which two calls of
+  one row or one tool ran counts once. A call in `unanswered` has no length: the record has no answer to it, which does
+  not say that it was the one that was cut off.
 - A check may take an hour, or `check_minutes` in `settings.json`. A server that starts again runs open checks again.
 - While a blueprint is not over, its Operator cannot finish its tickets. Closing the Job stops the blueprint.
 - A step that was `approved` did not pass its check. Show the two differently.

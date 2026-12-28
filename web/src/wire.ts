@@ -583,6 +583,28 @@ export type TranscriptEntry = { at: Millis | null } & (
   | { kind: "failed"; text: string }
 );
 
+/** What the time of one run of a check went on, by the record of what its Checker did. */
+export interface CheckAccount {
+  /** How many calls there were. */
+  calls: number;
+  /** Those that were answered, the longest time first, and ten at most. */
+  longest: {
+    tool: string;
+    /** Its command, or the first text that it was given. */
+    about: string;
+    calls: number;
+    ms: number;
+    /** A call of another row ran in some of that time. */
+    beside_others: boolean;
+  }[];
+  /** The time of each tool, the longest first. */
+  tools: { tool: string; calls: number; ms: number }[];
+  /** Those that the record has no answer to. That does not say which one was cut off. */
+  unanswered: { tool: string; about: string; before_end_ms: number | null }[];
+  /** Some calls ran at the same time, so the times can add up to more than the check took. */
+  overlaps: boolean;
+}
+
 export interface TranscriptResponse {
   /** Oldest first. */
   entries: TranscriptEntry[];

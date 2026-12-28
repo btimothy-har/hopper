@@ -5,7 +5,7 @@
 
 use crate::printable_line;
 
-/// How many rows of a list there are at most.
+/// How many rows of the longest calls there are at most.
 const MOST: usize = 10;
 /// How much of a command is shown.
 const LONGEST_ABOUT: usize = 120;
@@ -44,7 +44,7 @@ pub struct Account {
     pub tools: Vec<ToolTime>,
     /// Those that the record has no answer to, the earliest first.
     pub unanswered: Vec<Unanswered>,
-    /// Calls of different rows ran at the same time, so the times can add up to more than the check took.
+    /// Some calls ran at the same time, so the times of single ones can add up to more than the check took.
     pub overlaps: bool,
 }
 
@@ -158,19 +158,31 @@ pub fn account(calls: &[Call], ended_at: i64) -> Account {
             ms: covered(&group.spans),
         })
         .collect();
-    let overlaps = longest.iter().any(|row| row.beside_others);
     longest.sort_by_key(|row| -row.ms);
     tools.sort_by_key(|tool| -tool.ms);
     longest.truncate(MOST);
-    tools.truncate(MOST);
-    unanswered.truncate(MOST);
     Account {
         calls: calls.len(),
         longest,
         tools,
         unanswered,
-        overlaps,
+        overlaps: overlap(calls),
     }
+}
+
+/// Whether any two ran at the same time. One without an answer ran at least when it began.
+fn overlap(calls: &[Call]) -> bool {
+    let spans = calls.iter().filter_map(|call| match call.ran {
+        Ran::Took { from, to } => Some((from, to.max(from))),
+        Ran::Unanswered { .. } | Ran::NotKept => None,
+    });
+    let spans: Vec<Span> = spans.collect();
+    let all: i64 = spans.iter().map(|(from, to)| to - from).sum();
+    let began = |call: &Call| match call.ran {
+        Ran::Unanswered { from: Some(at) } => spans.iter().any(|(from, to)| *from < at && at < *to),
+        _ => false,
+    };
+    covered(&spans) < all || calls.iter().any(began)
 }
 
 /// How much time is in at least one of them.
@@ -258,9 +270,16 @@ mod tests {
         assert_eq!(beside, [true, true, true]);
         assert!(account.overlaps);
 
-        // The same command twice at once adds nothing to what the check took.
+        // The same command twice at once: nothing else ran beside it.
         let alone = super::account(&calls[..2], 200);
-        assert!(!alone.overlaps && !alone.longest[0].beside_others);
+        assert!(alone.overlaps && !alone.longest[0].beside_others);
+        // Nobody knows when one without an answer ended, but it began while another ran.
+        for (began, overlaps) in [(99, true), (100, false)] {
+            let left = call("shell", "ls", Ran::Unanswered { from: Some(began) });
+            let account = super::account(&[calls[0].clone(), left], 200);
+            assert_eq!(account.overlaps, overlaps, "{began}");
+            assert!(!account.longest[0].beside_others);
+        }
     }
 
     #[test]
@@ -306,7 +325,7 @@ mod tests {
     }
 
     #[test]
-    fn what_the_time_went_on_is_short_however_much_there_was() {
+    fn what_the_time_went_on_has_ten_rows_and_every_tool_and_open_call() {
         let long = "x".repeat(LONGEST_ABOUT + 1);
         let mut calls: Vec<_> = (0..30)
             .map(|n| took(&format!("tool {n}"), &format!("call {n}"), n, 2 * n))
@@ -321,10 +340,7 @@ mod tests {
         let account = account(&calls, 1000);
         assert_eq!(account.calls, 62);
         assert_eq!(account.longest.len(), MOST);
-        assert_eq!(
-            (account.tools.len(), account.unanswered.len()),
-            (MOST, MOST)
-        );
+        assert_eq!((account.tools.len(), account.unanswered.len()), (31, 30));
         let cut = format!("{}…", &long[1..]);
         assert_eq!(
             (&account.longest[0].about, account.longest[0].ms),

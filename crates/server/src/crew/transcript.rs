@@ -5,7 +5,7 @@ use crate::answer::ApiError;
 use hopper_domain::{AgentId, Caller, Refusal};
 use hopper_engine::wire::Reference;
 use hopper_engine::{EngineError, Entry, EntryKind, Position};
-use hopper_protocol::{Said, TranscriptEntry, TranscriptResponse};
+use hopper_protocol::{CheckAccount, Said, TranscriptEntry, TranscriptResponse};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl Crew {
@@ -77,25 +77,48 @@ impl Crew {
         (blueprint, step, run): (i64, usize, usize),
         from: Option<&str>,
     ) -> Result<TranscriptResponse, ApiError> {
-        let blueprint = self.store.blueprint(who, blueprint)?;
-        let steps = &blueprint.blueprint.steps;
-        let step = step.checked_sub(1).and_then(|at| steps.get(at));
-        let check = step.and_then(|step| step.checks.get(run.checked_sub(1)?));
         let known = from.and_then(|from| from.parse().ok());
-        let name = check.and_then(|check| check.record_name(blueprint.id));
-        let page = match name {
-            Some(name) => self.records.read(&name, Position(known.unwrap_or(0))),
-            None => Err(EngineError::NoConversation),
-        };
-        let page = page.map_err(|e| match e {
-            EngineError::NoConversation => ApiError::from(Refusal::not_found(NO_RECORD)),
-            e => ApiError::internal(e.to_string()),
-        })?;
+        let (name, _) = self.run_of_check(who, (blueprint, step, run))?;
+        let page = self.records.read(&name, Position(known.unwrap_or(0)));
+        let page = page.map_err(no_record)?;
         Ok(TranscriptResponse {
             entries: page.entries.into_iter().map(entry).collect(),
             next: page.next.0.to_string(),
             fresh: known.is_none(),
         })
+    }
+
+    /// What the time of one run of a check went on, by its record.
+    pub fn account_of_check(
+        &self,
+        who: &Caller,
+        run: (i64, usize, usize),
+    ) -> Result<CheckAccount, ApiError> {
+        let (name, ended_at) = self.run_of_check(who, run)?;
+        let account = self.records.account(&name, ended_at).map_err(no_record)?;
+        Ok(CheckAccount { account })
+    }
+
+    /// What the record of a run is called, and when the run ended. Before that it has no record.
+    fn run_of_check(
+        &self,
+        who: &Caller,
+        (blueprint, step, run): (i64, usize, usize),
+    ) -> Result<(String, i64), ApiError> {
+        let blueprint = self.store.blueprint(who, blueprint)?;
+        let steps = &blueprint.blueprint.steps;
+        let step = step.checked_sub(1).and_then(|at| steps.get(at));
+        let check = step.and_then(|step| step.checks.get(run.checked_sub(1)?));
+        let found =
+            check.and_then(|check| Some((check.record_name(blueprint.id)?, check.ended_at?)));
+        found.ok_or_else(|| no_record(EngineError::NoConversation))
+    }
+}
+
+fn no_record(e: EngineError) -> ApiError {
+    match e {
+        EngineError::NoConversation => Refusal::not_found(NO_RECORD).into(),
+        e => ApiError::internal(e.to_string()),
     }
 }
 
