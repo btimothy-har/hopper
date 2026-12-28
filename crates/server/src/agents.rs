@@ -1,8 +1,9 @@
-//! What a running session says to the server, and what it is told. `docs/engines.md` describes the exchange.
+//! What a running session says to the server, and what it is told. `references/engines.md` describes the exchange.
 //!
 //! A session repeats a request until it is answered, so each of these can come twice. Nothing here answers with a
 //! refusal that asking again would not change, except that the session was ended.
 
+mod ending;
 mod posts;
 mod recap;
 mod tools;
@@ -20,18 +21,17 @@ use hopper_domain::scratchpad::MAX_STANDING;
 use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Caller, FloorId, SessionId, TokenId, deliveries, fleet};
 use hopper_engine::wire::{
-    self, Ask, Brief, Delivery, Ending, Guard, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder,
-    Taken, ToolCall, ToolResult, TurnEnded,
+    self, Ask, Brief, Delivery, Ending, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder, Taken,
+    ToolCall, ToolResult, TurnEnded,
 };
 use hopper_engine::{Role, tools as offered};
 use hopper_protocol::{ConversationKind, Person};
 use hopper_store::{Ended, EntrySearch, Handed, Next as Due, Store, StoreError, TokenKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::path::PathBuf;
 use std::time::Duration;
 
-/// A turn's last words come whole, and refusing long ones would make the session send them
+/// A report has the last words of a turn whole, and refusing long ones would make the session send them
 /// for ever.
 const MAX_REPORT: usize = 8 * 1024 * 1024;
 
@@ -121,22 +121,21 @@ async fn session(
     let role = running.role();
     let (caller, session) = (running.caller.clone(), running.session.clone());
     let machine = std::sync::Arc::clone(&app.crew.machine);
-    let (copy, rules, goes_on) = app
+    let (rules, goes_on) = app
         .store(move |store| {
             let goes_on = store.open_session(&session, &opened.conversation.0, now())?;
             // The engine has the foreman's prompt itself. An operator is told by the first message and its tools.
-            let (copy, rules) = match &caller {
-                Caller::Operator { agent, .. } => (store.agent(agent)?.copy, None),
+            let rules = match &caller {
+                Caller::Operator { .. } | Caller::Human => None,
                 Caller::Foreman { agent, floor } => {
                     let some = machine.has_only_some_folders(&store.agent(agent)?.worksite);
                     let folders = some.then(|| format!("{ONLY_SOME_FOLDERS}\n"));
                     let standing = standing_rules(store, &caller, floor)?;
                     let rules: Vec<String> = folders.into_iter().chain(standing).collect();
-                    (None, (!rules.is_empty()).then(|| rules.join("\n")))
+                    (!rules.is_empty()).then(|| rules.join("\n"))
                 }
-                Caller::Human => (None, None),
             };
-            Ok((copy, rules, goes_on))
+            Ok((rules, goes_on))
         })
         .await?;
     let state = match goes_on {
@@ -146,30 +145,9 @@ async fn session(
     Ok(Json(Brief {
         rules,
         tools: offered::of(role),
-        guards: vec![guard(role, copy.map(|copy| copy.path.into()))],
         state,
     }))
 }
-
-/// Everybody may write what they throw away again.
-fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
-    let temporary = [std::env::temp_dir(), PathBuf::from("/tmp")];
-    Guard::WritesOnlyIn {
-        folders: copy.into_iter().chain(temporary).collect(),
-        reason: match role {
-            Role::Operator => "You change files only in your own working copy, or in the temporary folder.",
-            Role::Foreman => {
-                "A foreman changes no files. File a ticket and assign it to a job, or give small work to a \
-                 subagent in an isolated copy."
-            }
-        }
-        .to_owned(),
-    }
-}
-
-/// Said with the number of updates that wait.
-const READ_LATER: &str =
-    "Finish with the person first, news can wait. Then read them with read_posts.";
 
 async fn next(
     State(app): State<App>,
@@ -204,7 +182,7 @@ async fn next(
             .ok_or_else(|| ApiError::unauthorized("this session was ended"))?;
         let look_again = match found {
             Due::Post(handed) => {
-                return delivery(&app, &handed).map(|post| Json(Next::Post(post)));
+                return delivery(&app, &running.caller, &handed).map(|post| Json(Next::Post(post)));
             }
             Due::Waiting { mark, about } => {
                 let mark = Mark::try_from(mark).map_err(ApiError::internal)?;
@@ -212,7 +190,7 @@ async fn next(
                 if let Some(jobs) = jobs_line(app.clone(), running.caller.clone()).await? {
                     line = format!("{line}. {jobs}");
                 }
-                let line = format!("{line}. {READ_LATER}");
+                let line = format!("{line}. {}", deliveries::read_later(&about));
                 let line = Delivery::new(mark, "from Hopper", &line);
                 return Ok(Json(Next::Post(line)));
             }
@@ -246,9 +224,10 @@ async fn jobs_line(app: App, caller: Caller) -> Result<Option<String>, ApiError>
     .await
 }
 
-fn delivery(app: &App, handed: &Handed) -> Result<Delivery, ApiError> {
+fn delivery(app: &App, caller: &Caller, handed: &Handed) -> Result<Delivery, ApiError> {
     let mark = Mark::try_from(handed.mark.clone()).map_err(ApiError::internal)?;
-    let words = with_files(app, handed);
+    let hint = posts::with_handed(caller, handed);
+    let words = format!("{}{hint}", with_files(app, handed));
     Ok(Delivery::new(mark, &heading(handed), &words))
 }
 
@@ -274,11 +253,11 @@ fn name(person: &Person) -> String {
     match person {
         Person::Human => "the person".to_owned(),
         Person::Program => "Hopper".to_owned(),
-        Person::Foreman { .. } => "the foreman".to_owned(),
+        Person::Foreman { .. } => "the Foreman".to_owned(),
         // An agent may have chosen the name, and this line has to stay one line.
         Person::Operator { job, .. } => {
             let plain = job.name.chars().filter(|c| !c.is_control());
-            format!("the operator of {}", plain.collect::<String>())
+            format!("the Operator of {}", plain.collect::<String>())
         }
     }
 }
@@ -314,6 +293,10 @@ async fn turn_ended(
     running: Running,
     Body(report): Body<TurnEnded>,
 ) -> Result<Json<Value>, ApiError> {
+    if let Caller::Operator { agent, .. } = &running.caller {
+        let is_cut_off = matches!(report.how, Ending::Stopped | Ending::Failed);
+        app.crew.waits.turn_ended(agent, is_cut_off);
+    }
     app.store(move |store| {
         let posts: Vec<&str> = report.posts.iter().map(Mark::as_str).collect();
         let ended = Ended {
@@ -323,7 +306,6 @@ async fn turn_ended(
                 Ending::Stopped => deliveries::Ending::Stopped,
                 Ending::Failed => deliveries::Ending::Failed,
             },
-            last_words: report.answer.as_deref(),
         };
         store.end_turn(&running.session, &ended, now())
     })
@@ -355,7 +337,13 @@ async fn tool(
     let read = offered::read(running.role(), &call);
     let result = match read {
         Err(text) => ToolResult { text, failed: true },
+        Ok(offered::Call::EndStep(wanted)) => {
+            ending::end_step(app, running, call.call, wanted).await?
+        }
         Ok(wanted) => {
+            if let Caller::Operator { agent, .. } = &running.caller {
+                app.crew.waits.goes_on(agent);
+            }
             blocking(move || {
                 let from = tools::From {
                     session: &running.session,

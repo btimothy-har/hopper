@@ -1,6 +1,7 @@
 //! Reads back the ids and words that the store wrote as text.
 
 use crate::{Result, unreadable};
+use hopper_domain::asked::Wish;
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::tickets::TicketState;
 use hopper_domain::{AgentId, AttachmentId, FloorId, JobId, SessionId, WorksiteKey};
@@ -27,6 +28,10 @@ pub(crate) fn session_id(raw: &str) -> Result<SessionId> {
 
 pub(crate) fn worksite_key(raw: &str) -> Result<WorksiteKey> {
     WorksiteKey::parse(raw).map_err(|_| unreadable("a worksite"))
+}
+
+pub(crate) fn wish(raw: &str) -> Result<Wish> {
+    Wish::parse(raw).ok_or_else(|| unreadable("what is asked of an agent"))
 }
 
 pub(crate) fn job_level(raw: &str) -> Result<JobLevel> {

@@ -30,18 +30,20 @@ impl Waiting {
             }
             Self::Stopped { job, trouble } => match trouble {
                 Trouble::Ended => format!(
-                    "The operator of {job} does not run, and it has work: use reopen_job, or close the job and \
+                    "The Operator of {job} does not run, and it has work: use reopen_job, or close the Job and \
                      assign its ticket to another one."
                 ),
+                // Nothing to do, so nobody is reminded of it.
+                Trouble::Stopped => trouble.told(job, ""),
                 Trouble::Failed => format!(
-                    "The last turn of the operator of {job} failed: write to it in its ticket."
+                    "The last turn of the Operator of {job} failed: write to it in its ticket."
                 ),
                 Trouble::Waits => format!(
-                    "Something at the terminal of the operator of {job} waits for an answer: see read_screen, and \
+                    "Something at the terminal of the Operator of {job} waits for an answer: see read_screen, and \
                      tell the person in a channel if you have not."
                 ),
                 Trouble::Idle => format!(
-                    "The operator of {job} has ended its turn with its ticket still open: answer there what it \
+                    "The Operator of {job} has ended its turn with its ticket still open: answer there what it \
                      asked, or tell it what to do next."
                 ),
             },
@@ -132,7 +134,7 @@ mod tests {
         let said = reminders.due(10 * MINUTE).expect("the hold is due");
         assert!(said.contains("blueprint of swift is held"), "{said}");
         assert!(
-            said.contains("operator of heron has ended its turn"),
+            said.contains("Operator of heron has ended its turn"),
             "{said}"
         );
 

@@ -4,12 +4,14 @@
 use crate::Folders;
 use crate::engines::{Engines, Runs, Work};
 use crate::settings::SettingsFile;
-use hopper_domain::fleet::LeftBehind;
+use crate::waits::Times;
+use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
 use hopper_host::git::{
-    self, Checkout, Cleared, Context, GitError, Recording, Removed, Repository, Setup, WorkingCopy,
+    self, Checkout, Cleared, Context, FloorFolder, GitError, Recording, Removed, Repository, Setup,
+    WorkingCopy,
 };
 use hopper_host::run::SystemRunner;
 use hopper_host::terminals::{Key, News, Session, Start, TerminalError, Terminals, core_socket};
@@ -17,7 +19,9 @@ use hopper_host::{SystemRandom, shell, unpack};
 use hopper_store::CopyRecord;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::sync::watch;
 
 /// An engine, and the environment its sessions run in.
 #[derive(Clone)]
@@ -45,15 +49,31 @@ pub(crate) trait Machine: Send + Sync {
     fn engines(&self) -> Vec<String>;
     /// How long the check of a blueprint's step may take.
     fn check_limit(&self) -> Duration;
+
+    /// How long an answer to a call is waited for and looked for.
+    fn answer_times(&self) -> Times {
+        Times::default()
+    }
+    /// How long whoever closes or restarts an agent waits while it is looked whether its session is gone.
+    fn look_limit(&self) -> Duration;
     /// The name of the engine that is to do this work in a worksite.
     fn engine_for(&self, worksite: &WorksiteKey, work: Work) -> String;
     /// What is set about a model on an engine, for work in a worksite.
     fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice;
-    /// An engine by its name. Whether it is installed is another question, and reading a transcript does not need it.
+    /// An engine by its name, to ask about it or to read a transcript. Whether it is installed is another question.
     fn engine(&self, name: &str) -> Result<Ready, String>;
+    /// The same in the environment that the person's shell sets up now. Whatever runs the engine asks
+    /// for it: the start of an agent, a check and a summary.
+    fn engine_afresh(&self, name: &str) -> Result<Ready, String>;
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
-    fn make_copy(&self, worksite: &WorksiteKey) -> Result<CopyRecord, String>;
+    /// Says beside it what there is to say of the remote.
+    fn make_copy(
+        &self,
+        worksite: &WorksiteKey,
+        job: &str,
+        running: &dyn Fn(bool),
+    ) -> Result<(CopyRecord, Option<Finding>), String>;
     /// Whether the person set that checkouts of a worksite leave some folders out.
     fn has_only_some_folders(&self, worksite: &WorksiteKey) -> bool;
     /// Says what became of it.
@@ -89,8 +109,15 @@ pub(crate) trait Machine: Send + Sync {
     fn clear(&self, repository: &str, thing: &Thing, since: i64) -> Result<Cleared, String>;
     /// Lets go of the last commit of a deleted branch.
     fn forget_kept(&self, repository: &str, kept: &str) -> Result<(), String>;
-    /// The folder a foreman works in, made when it is not there: a checkout of its own, or the worksite outside git.
-    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<PathBuf, String>;
+    /// The folder a foreman works in, made when it is not there: a checkout of its own, or the worksite outside git
+    /// and before the first commit.
+    /// Says beside it what did not go well and does not keep the foreman from the folder.
+    fn floor_folder(
+        &self,
+        worksite: &WorksiteKey,
+        floor: &FloorId,
+        running: &dyn Fn(bool),
+    ) -> Result<FloorFolder, String>;
     /// Brings that checkout up to date, unless it would lose something. `may_move` is asked right before.
     fn refresh_floor_folder(
         &self,
@@ -114,6 +141,10 @@ pub(crate) trait Machine: Send + Sync {
     fn socket(&self) -> &Path;
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError>;
     fn end(&self, session: &SessionId) -> Result<(), TerminalError>;
+    /// What runs of a session now, for whoever has to end it when this server cannot any more.
+    fn note(&self, session: &SessionId) -> Result<String, TerminalError>;
+    /// Ends a session with what was noted of it.
+    fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError>;
     fn list(&self) -> Result<Vec<Session>, TerminalError>;
     fn press(&self, session: &SessionId, key: Key) -> Result<(), TerminalError>;
     fn screen(&self, session: &SessionId) -> Result<String, TerminalError>;
@@ -123,7 +154,7 @@ pub(crate) trait Machine: Send + Sync {
 pub(crate) struct RealMachine {
     terminals: Terminals,
     engines: Engines,
-    /// What the person's login shell sets, once it has said so.
+    /// What the person's login shell said last, for whatever runs no engine. A shell takes seconds to ask.
     env: Mutex<Option<Vec<(String, String)>>>,
     unpacked: PathBuf,
     copies: PathBuf,
@@ -133,6 +164,26 @@ pub(crate) struct RealMachine {
     /// Held while the records are read, so that they are handed over once.
     taking: Mutex<()>,
     settings: Arc<SettingsFile>,
+    /// Holds `true` once the server was told to stop.
+    stopping: watch::Receiver<bool>,
+}
+
+/// A signal that stops everything of the server at once reaches a set-up command and the server itself, in no order.
+/// This is how long the server may be behind the command in hearing it.
+const STOP_HEARD_WITHIN: Duration = Duration::from_secs(2);
+
+/// Whether the server was told to stop, waiting for a while for the word of it.
+fn told_to_stop(stopping: &watch::Receiver<bool>, within: Duration) -> bool {
+    let until = Instant::now() + within;
+    loop {
+        if *stopping.borrow() {
+            return true;
+        }
+        if Instant::now() >= until {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 impl RealMachine {
@@ -140,6 +191,7 @@ impl RealMachine {
         folders: &Folders,
         settings: Arc<SettingsFile>,
         engines: Engines,
+        stopping: watch::Receiver<bool>,
     ) -> Result<Self, String> {
         let program = std::env::current_exe().map_err(|e| format!("find this program: {e}"))?;
         let socket = core_socket(|name| std::env::var_os(name)).ok_or("set HOME")?;
@@ -156,6 +208,7 @@ impl RealMachine {
             records: folders.state().join("touched.log"),
             taking: Mutex::new(()),
             settings,
+            stopping,
         })
     }
 
@@ -181,6 +234,8 @@ impl RealMachine {
         work(&Context {
             runner: &SystemRunner,
             random: &SystemRandom,
+            pause: &std::thread::sleep,
+            clock: &std::time::Instant::now,
             now: SystemTime::now(),
             copies: self.copies.clone(),
             checkout,
@@ -203,15 +258,32 @@ fn time(ms: i64) -> SystemTime {
 }
 
 impl RealMachine {
-    /// Asks the shell once. An answer that did not come is asked for again the next time.
+    fn ask_shell() -> Result<Vec<(String, String)>, String> {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
+        shell::environment(&SystemRunner, &shell)
+    }
+
+    fn make(&self, name: &str, env: Vec<(String, String)>) -> Result<Ready, String> {
+        let engine = self.engines.make(name, &env)?;
+        Ok(Ready { engine, env })
+    }
+
+    /// What the shell said last. An answer that did not come is asked for again the next time.
     fn env(&self) -> Result<Vec<(String, String)>, String> {
         let mut known = self.env.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(env) = known.as_ref() {
             return Ok(env.clone());
         }
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
-        let env = shell::environment(&SystemRunner, &shell)?;
-        Ok(known.insert(env).clone())
+        Ok(known.insert(Self::ask_shell()?).clone())
+    }
+
+    /// Every engine is asked, since an agent can have changed to another one. None needs the person's environment for it.
+    fn subagents(&self) -> impl Fn(&Path) -> Option<String> {
+        let names = self.engines.names();
+        let engines: Vec<_> = names
+            .filter_map(|name| self.engines.make(name, &[]).ok())
+            .collect();
+        move |inside| engines.iter().find_map(|one| one.subagents_branch(inside))
     }
 
     /// By the name that [`Machine::repository`] gave it. A folder that is not there now may be on a disk that is not
@@ -252,10 +324,20 @@ impl Machine for RealMachine {
         Duration::from_secs(self.settings.now().check_minutes.saturating_mul(60))
     }
 
+    /// A look asks the terminals several things, and each may take as long as this. Nobody sits before all of them.
+    fn look_limit(&self) -> Duration {
+        Duration::from_secs(10)
+    }
+
     fn engine(&self, name: &str) -> Result<Ready, String> {
-        let env = self.env()?;
-        let engine = self.engines.make(name, &env)?;
-        Ok(Ready { engine, env })
+        self.make(name, self.env()?)
+    }
+
+    fn engine_afresh(&self, name: &str) -> Result<Ready, String> {
+        // Not under the lock, so that agents that start together do not wait for each other's shells.
+        let env = Self::ask_shell()?;
+        *self.env.lock().unwrap_or_else(PoisonError::into_inner) = Some(env.clone());
+        self.make(name, env)
     }
 
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String> {
@@ -270,19 +352,36 @@ impl Machine for RealMachine {
         set.is_some_and(|set| set.only.is_some())
     }
 
-    fn make_copy(&self, worksite: &WorksiteKey) -> Result<CopyRecord, String> {
+    fn make_copy(
+        &self,
+        worksite: &WorksiteKey,
+        job: &str,
+        running: &dyn Fn(bool),
+    ) -> Result<(CopyRecord, Option<Finding>), String> {
         let env = self.env()?;
         let command = self.settings.now().setup.remove(worksite);
-        let setup = command.as_ref().map(|command| Setup { command, env: &env });
+        let setup = command.as_ref().map(|command| {
+            (
+                Setup {
+                    command,
+                    env: &env,
+                    running,
+                },
+                job,
+            )
+        });
         self.at_worksite(worksite, |ctx, folder| {
             let repository = git::find_repository(ctx, folder)?;
             git::make_copy(ctx, &repository, folder, setup)
         })
-        .map(|copy| CopyRecord {
-            path: copy.path.display().to_string(),
-            branch: copy.branch,
-            base: copy.base,
-            subfolder: copy.subfolder,
+        .map(|(copy, found)| {
+            let copy = CopyRecord {
+                path: copy.path.display().to_string(),
+                branch: copy.branch,
+                base: copy.base,
+                subfolder: copy.subfolder,
+            };
+            (copy, found)
         })
         .map_err(|e| e.message)
     }
@@ -304,7 +403,14 @@ impl Machine for RealMachine {
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String> {
         self.in_repository(worksite.as_str(), |ctx, repository| {
-            Ok(git::close_copy(ctx, repository, &copy_of(copy), is_ours))
+            let copy = copy_of(copy);
+            Ok(git::close_copy(
+                ctx,
+                repository,
+                &copy,
+                is_ours,
+                &self.subagents(),
+            ))
         })
         .map_err(|why| format!("Its working copy stays at {}: {why}", copy.path))
     }
@@ -379,11 +485,37 @@ impl Machine for RealMachine {
         })
     }
 
-    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<PathBuf, String> {
-        self.at_worksite(worksite, |ctx, folder| {
-            git::floor_folder(ctx, folder, floor)
-        })
-        .map_err(|e| e.message)
+    fn floor_folder(
+        &self,
+        worksite: &WorksiteKey,
+        floor: &FloorId,
+        running: &dyn Fn(bool),
+    ) -> Result<FloorFolder, String> {
+        // A shell that does not answer must not keep the foreman from its folder either.
+        let env = self.env();
+        let command = self.settings.now().setup.remove(worksite);
+        let setup = match (&command, &env) {
+            (Some(command), Ok(env)) => Some(Setup {
+                command,
+                env,
+                running,
+            }),
+            _ => None,
+        };
+        let stopping = || told_to_stop(&self.stopping, STOP_HEARD_WITHIN);
+        let setup = setup.map(|setup| (setup, &stopping as &dyn Fn() -> bool));
+        let mut found = self
+            .at_worksite(worksite, |ctx, folder| {
+                git::floor_folder(ctx, folder, floor, setup)
+            })
+            .map_err(|e| e.message)?;
+        if let (Some(_), Err(why)) = (command, env) {
+            found.setup_failed = Some(SetupFailed {
+                why,
+                runs_again: false,
+            });
+        }
+        Ok(found)
     }
 
     fn refresh_floor_folder(
@@ -400,7 +532,7 @@ impl Machine for RealMachine {
 
     fn remove_floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Option<Removed> {
         self.at_worksite(worksite, |ctx, folder| {
-            git::remove_floor_folder(ctx, folder, floor)
+            git::remove_floor_folder(ctx, folder, floor, &self.subagents())
         })
     }
 
@@ -436,6 +568,14 @@ impl Machine for RealMachine {
         self.terminals.end(session)
     }
 
+    fn note(&self, session: &SessionId) -> Result<String, TerminalError> {
+        self.terminals.note(session)
+    }
+
+    fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError> {
+        self.terminals.end_noted(session, noted)
+    }
+
     fn list(&self) -> Result<Vec<Session>, TerminalError> {
         self.terminals.list()
     }
@@ -451,5 +591,23 @@ impl Machine for RealMachine {
     fn watch(&self) -> Watching {
         let watch = self.terminals.watch();
         Box::new(move |limit| watch.next(limit))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stop_that_is_heard_late_still_counts() {
+        let (stop, stopping) = watch::channel(false);
+        assert!(!told_to_stop(&stopping, Duration::from_millis(50)));
+        let late = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            stop.send_replace(true);
+            stop
+        });
+        assert!(told_to_stop(&stopping, Duration::from_secs(20)));
+        drop(late.join());
     }
 }

@@ -1,4 +1,4 @@
-// The shapes that cross the wire, as `crates/protocol` defines them. `docs/api.md` says which route takes and answers
+// The shapes that cross the wire, as `crates/protocol` defines them. `references/api.md` says which route takes and answers
 // with which. Written by hand: `tests/wire/examples.ts` holds what the Rust side really sends, and the type check
 // compares the two.
 
@@ -54,6 +54,16 @@ export interface LinkResponse {
   path: string;
 }
 
+export interface CodeResponse {
+  /** Six digits. */
+  code: string;
+}
+
+export interface SignIn {
+  /** As it was typed. Spaces and hyphens do not count. */
+  code: string;
+}
+
 // Settings
 
 /** Which engine does what, by name. Whatever is null is decided elsewhere. */
@@ -69,8 +79,8 @@ export interface ModelChoice {
   effort: string | null;
 }
 
-/** What one engine works with in each role. A job of a level without its own takes what `job_default` says, and the
- * summary of a channel what `job_low` says, and then `job_default`. */
+/** What one engine works with in each role. What is null the engine decides, but the summary of a channel takes what
+ * `foreman` says, and a high or low job what `job_default` says. */
 export interface ModelsChoice {
   foreman: ModelChoice;
   job_high: ModelChoice;
@@ -97,6 +107,8 @@ export interface OpenSettings {
   models: Record<string, ModelsChoice>;
   worksite_models: Record<WorksiteKey, Record<string, ModelsChoice>>;
   copies: Record<WorksiteKey, CopiesChoice>;
+  /** What runs in every new working copy of a worksite. */
+  setup: Record<WorksiteKey, string>;
   check_minutes: number;
   leftover_days: number;
   backups: number;
@@ -111,9 +123,10 @@ export interface SettingsResponse extends OpenSettings {
   problem: string | null;
   port: number;
   hosts: string[];
-  setup: Record<WorksiteKey, string>;
   /** What the file says and the running server does not do yet. */
   waits_for_restart: string[];
+  /** The names of the engines here, which need not be asked for that. The first does what nobody set. */
+  known_engines: string[];
 }
 
 /** What is left out or null stays as it is. A map replaces the one that was there. */
@@ -343,14 +356,21 @@ export interface LabelsResponse {
 
 export type ConversationKind =
   | { kind: "channel"; name: string; archived_at: Millis | null }
-  | { kind: "ticket"; number: TicketNumber; title: string; state: TicketState }
+  | {
+      kind: "ticket";
+      number: TicketNumber;
+      title: string;
+      state: TicketState;
+      /** The ticket it is under, if any. */
+      parent: TicketNumber | null;
+    }
   /** The person and one agent. */
   | { kind: "direct"; agent: Person };
 
 export type Conversation = ConversationKind & {
   id: number;
   worksite: WorksiteKey;
-  /** Posts by others that the person has not read. */
+  /** Posts by others that the person has not read. A change of state on a ticket is not one of them. */
   unread: number;
   /** Posts by the person that no agent has answered. In a channel also those that no Foreman has had yet. */
   unanswered: number;
@@ -415,6 +435,36 @@ export interface PostsResponse {
   older: boolean;
 }
 
+/** One line of a summary, of at most 120 characters. */
+export interface SummaryPoint {
+  text: string;
+  /** The one post in the same channel that it rests on. In `waiting` that is the post that asked. */
+  post: number;
+}
+
+/** What the person sees on top of a channel when they come back to it. Each part is in the order to show it in. */
+export interface ChannelSummary {
+  /** One line on what the channel is about now, of at most 120 characters. */
+  context: string;
+  /** What waits on the person, oldest first. It has no limit. */
+  waiting: SummaryPoint[];
+  /** What happened in the newest stretch, oldest first. At most 6. */
+  recap: SummaryPoint[];
+  /** What was decided and still holds, newest first. At most 12. */
+  decided: SummaryPoint[];
+  /** The newest post that is in it. */
+  through: number;
+  /** When the posts were read for it. Every post until then is in it. */
+  as_of: Millis;
+  /** How many posts there are after `through`, whoever wrote them. */
+  posts_since: number;
+}
+
+export interface ChannelSummaryResponse {
+  /** `null` while the channel has none. */
+  summary: ChannelSummary | null;
+}
+
 export interface OpenChannel {
   worksite: WorksiteKey;
   name: string;
@@ -445,8 +495,9 @@ export type WaitsFor = "permission" | "question" | "sign_in" | "unsaid";
 
 /** `done` is the end of a turn and not of the work, and no state says that a post was read. */
 export type AgentState =
-  /** Its working copy is being made, or its engine has not called yet. */
-  | { state: "starting" }
+  /** Its working copy is being made, or its engine has not called yet. `line` says what the start waits for, when
+   * that is something that may take long. */
+  | { state: "starting"; line: string | null }
   | { state: "idle" }
   | { state: "working" }
   | { state: "done" }
@@ -458,6 +509,8 @@ export type AgentState =
   | { state: "unknown" }
   /** It does not run. Restarting it goes on with the same conversation. */
   | { state: "ended"; why: string }
+  /** The person stopped it. Restarting it goes on with the same conversation, and nothing else starts it. */
+  | { state: "stopped" }
   /** It cannot be restarted. `note` says what became of its working copy. */
   | { state: "closed"; note: string | null };
 
@@ -474,6 +527,8 @@ export type Agent = AgentState & {
   copy: { path: string; branch: string } | null;
   /** How strong a model its job asked for. Only a job has one. */
   level: JobLevel | null;
+  /** The step of its blueprint that is being checked, counted from 1. It is `working` while it waits for that. */
+  checking: number | null;
 };
 
 export interface AgentsResponse {
@@ -528,6 +583,31 @@ export type TranscriptEntry = { at: Millis | null } & (
   | { kind: "failed"; text: string }
 );
 
+/** What the time of one run of a check went on, by the record of what its Checker did. */
+export interface CheckAccount {
+  /** How many calls there were. */
+  calls: number;
+  /** Those that were answered, the longest time first, and ten at most. */
+  longest: {
+    tool: string;
+    /** Its command, or the first text that it was given. */
+    about: string;
+    /** `about` is a command. Without that, only the tool says what kind of call it was. */
+    is_command: boolean;
+    calls: number;
+    /** `null` when the engine did not say when any of them ran. */
+    ms: number | null;
+    /** A call of another row ran in some of that time. */
+    beside_others: boolean;
+  }[];
+  /** The time of each tool, the longest first. */
+  tools: { tool: string; calls: number; ms: number | null }[];
+  /** Those that the record has no answer to. That does not say which one was cut off. */
+  unanswered: { tool: string; about: string; is_command: boolean; before_end_ms: number | null }[];
+  /** Some calls ran at the same time, so the times can add up to more than the check took. */
+  overlaps: boolean;
+}
+
 export interface TranscriptResponse {
   /** Oldest first. */
   entries: TranscriptEntry[];
@@ -570,7 +650,7 @@ export type BlueprintStage =
   | { stage: "finished" }
   | { stage: "stopped"; why: string };
 
-/** What each can be answered with is in `docs/api.md`. */
+/** What each can be answered with is in `references/api.md`. */
 export type HoldReason =
   /** The Operator declined something that the Checker says must be fixed. */
   | { kind: "declined" }
@@ -578,6 +658,8 @@ export type HoldReason =
   | { kind: "not_settled" }
   /** There is no result. `why` is for the person. */
   | { kind: "check_failed"; why: string }
+  /** The Checker found nothing wrong, and could not check these. `missing` is what it would have needed. */
+  | { kind: "not_checked"; what: { criterion: string; missing: string }[] }
   /** The Operator wants to change what it is measured by. */
   | { kind: "change_asked"; change: BlueprintChange };
 
@@ -604,16 +686,40 @@ export interface Step extends NewStep {
   looks: number;
   /** Something was done that no Checker has seen. */
   look_due: boolean;
+  /** What the last look that was taken found out. Absent before the first one. */
+  seen?: LastLook;
   items: BlueprintItem[];
-  /** Every check of it that came to an end, the oldest first. One that failed is among them. */
+  /** Every run of a check of it, the oldest first. One that failed is among them, and one that was cut off. */
   checks: Check[];
   ended: StepEnded | null;
 }
 
+export interface LastLook {
+  /** The files it was about, as a git tree. */
+  tree: string;
+  /** It covered the whole change, and so the goals. */
+  whole: boolean;
+  criteria: Held[];
+  goals: Held[];
+}
+
+/** A criterion or goal that a look found to hold, in its own words, and which look that was. */
+export interface Held {
+  words: string;
+  look: number;
+}
+
+/** One run of a check. A check that a restarted server runs again has a run for each time, with the same number. */
 export interface Check {
   number: number;
   /** One entry for each model that worked on it. None when the engine did not say. */
   used: Used[];
+  /** Null for a check from before times were kept. */
+  started_at: Millis | null;
+  /** Null while it runs, and for a run that was cut off. */
+  ended_at: Millis | null;
+  /** How long it was allowed to take, in milliseconds. */
+  limit_ms: number | null;
 }
 
 /** The tokens that one model read and wrote. */
@@ -644,11 +750,13 @@ export interface Evidence {
   how: string;
 }
 
-/** Something a Checker found. `B1` must be fixed, `S1` is a suggestion. */
+/** Something a Checker found, such as `B1`. It must be fixed. Only older blueprints have suggestions, such as `S1`. */
 export type BlueprintItem = BlueprintItemState & {
   id: string;
   text: string;
-  /** Suggestions have none, and neither have findings from before Checkers were asked for it. */
+  /** The criterion or goal that does not hold, in its own words. `text` is then how the Checker knows. */
+  criterion: string | null;
+  /** How to see what the change breaks. Nothing else has any. */
   evidence: Evidence | null;
   /** What a later look said about the fix. */
   remark: string | null;
@@ -690,6 +798,8 @@ export type ChangeBody =
   /** `ticket` is there in a ticket's conversation only. */
   | { type: "posted"; conversation_id: number; post_id: number; ticket?: TicketNumber }
   | { type: "channel_changed"; conversation_id: number }
+  /** A new summary for the person took the place of the last one of a channel. */
+  | { type: "summary_changed"; conversation_id: number }
   /** The person read a conversation, perhaps on another screen. */
   | { type: "read"; conversation_id: number }
   /** An agent took a post or answered it, or a file of it was cleared away. */

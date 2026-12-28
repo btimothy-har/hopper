@@ -10,16 +10,33 @@ use std::path::Path;
 /// As much as one page reads, so that a long conversation does not have to fit into memory twice.
 const PAGE_BYTES: u64 = 4 * 1024 * 1024;
 
+fn failed(error: io::Error) -> EngineError {
+    match error.kind() {
+        io::ErrorKind::NotFound => EngineError::NoConversation,
+        _ => EngineError::Failed(format!("the conversation could not be read: {error}")),
+    }
+}
+
+/// What the whole lines say, and how long they are together. A line without an end is still being written.
+fn entries(bytes: &[u8], add: impl Fn(&Value, &mut Vec<Entry>)) -> (Vec<Entry>, usize) {
+    let end = bytes.iter().rposition(|byte| *byte == b'\n');
+    let whole = end.map_or(0, |end| end + 1);
+    let mut entries = Vec::new();
+    for line in bytes[..whole].split(|byte| *byte == b'\n') {
+        // A line that cannot be read is one that the engine could not either. The rest still counts.
+        if let Ok(line) = serde_json::from_slice::<Value>(line) {
+            add(&line, &mut entries);
+        }
+    }
+    (entries, whole)
+}
+
 /// One page of the conversation in `path`. `add` says what a line of it means, which may be nothing.
 pub fn read(
     path: &Path,
     from: Position,
     add: impl Fn(&Value, &mut Vec<Entry>),
 ) -> Result<Page, EngineError> {
-    let failed = |error: io::Error| match error.kind() {
-        io::ErrorKind::NotFound => EngineError::NoConversation,
-        _ => EngineError::Failed(format!("the conversation could not be read: {error}")),
-    };
     let mut file = File::open(path).map_err(failed)?;
     file.seek(SeekFrom::Start(from.0)).map_err(failed)?;
     let mut bytes = Vec::new();
@@ -34,22 +51,32 @@ pub fn read(
             bytes.push(byte[0]);
         }
     }
-    // A line without an end is still being written.
-    let whole = bytes
-        .iter()
-        .rposition(|byte| *byte == b'\n')
-        .map_or(0, |end| end + 1);
-    let mut entries = Vec::new();
-    for line in bytes[..whole].split(|byte| *byte == b'\n') {
-        // A line that cannot be read is one that the engine could not either. The rest still counts.
-        if let Ok(line) = serde_json::from_slice::<Value>(line) {
-            add(&line, &mut entries);
-        }
-    }
+    let (entries, whole) = entries(&bytes, add);
     Ok(Page {
         entries,
         next: Position(from.0 + whole as u64),
     })
+}
+
+/// What the last page's worth of the conversation in `path` says. A line that begins before that is left out.
+pub fn newest(
+    path: &Path,
+    add: impl Fn(&Value, &mut Vec<Entry>),
+) -> Result<Vec<Entry>, EngineError> {
+    let mut file = File::open(path).map_err(failed)?;
+    let length = file.metadata().map_err(failed)?.len();
+    let mut bytes = Vec::new();
+    let mut begins = 0;
+    if let Some(before) = length.checked_sub(PAGE_BYTES + 1) {
+        // From one byte earlier, which says whether a line begins right there.
+        file.seek(SeekFrom::Start(before)).map_err(failed)?;
+        file.read_to_end(&mut bytes).map_err(failed)?;
+        let end = bytes.iter().position(|byte| *byte == b'\n');
+        begins = end.map_or(bytes.len(), |end| end + 1);
+    } else {
+        file.read_to_end(&mut bytes).map_err(failed)?;
+    }
+    Ok(entries(&bytes[begins..], add).0)
 }
 
 /// A field that is text, or nothing.
@@ -130,5 +157,35 @@ mod tests {
         let kinds = |page: Page| page.entries.into_iter().map(|entry| entry.kind);
         assert!(kinds(first).eq([told("one")]));
         assert!(kinds(second).eq([told("two")]));
+    }
+
+    #[test]
+    fn the_newest_of_a_long_conversation_is_its_end() {
+        let path = std::env::temp_dir().join(format!("hopper-long-{}.jsonl", std::process::id()));
+        let said = |text: String| EntryKind::Said { text };
+        let add = |line: &Value, entries: &mut Vec<Entry>| {
+            let text = line.as_str().expect("words")[..6].to_owned();
+            entries.push(Entry {
+                at: None,
+                kind: said(text),
+            });
+        };
+        let line = |n: usize| format!("\"{n:06}{}\"\n", "x".repeat(1015));
+        assert_eq!(line(0).len(), 1024);
+        // Two pages and a half, and in the second case the last page begins in the middle of a line.
+        let lines = usize::try_from(PAGE_BYTES).expect("small") / 1024;
+        let all: String = (0..lines * 5 / 2).map(line).collect();
+        for (more, left_out) in [("", 0), ("\"000000\"\n", 1)] {
+            std::fs::write(&path, format!("{all}{more}")).unwrap();
+            let newest = newest(&path, add).unwrap();
+            let first = said(format!("{:06}", lines * 3 / 2 + left_out));
+            assert_eq!(newest[0].kind, first);
+            assert_eq!(newest.len(), lines);
+        }
+        // All of a short one, without what is still being written.
+        std::fs::write(&path, format!("{}{}\"half", line(1), line(2))).unwrap();
+        assert_eq!(newest(&path, add).unwrap().len(), 2);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(newest(&path, add), Err(EngineError::NoConversation));
     }
 }

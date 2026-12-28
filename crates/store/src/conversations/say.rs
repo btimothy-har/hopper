@@ -71,10 +71,9 @@ pub(crate) fn say(
         news::deliver(tx, post_id, &agent, way)?;
     }
     if let Actor::Agent(agent) = author
-        && post.origin != Origin::Captured
         && !post.text.is_empty()
     {
-        answer_updates(tx, conversation, agent, post_id, now)?;
+        answer_what_was_read(tx, conversation, agent, post_id, now)?;
     }
     let worksite = stored::worksite_key(&worksite)?;
     let body = ChangeBody::Posted {
@@ -86,9 +85,8 @@ pub(crate) fn say(
     Ok(post_id)
 }
 
-/// What an agent writes in a conversation answers the updates that it has read there. No turn does: the line that
-/// counts them starts one for all of them together.
-fn answer_updates(
+/// What an agent writes in a conversation answers every post that it has read there, in whichever turn that was.
+fn answer_what_was_read(
     tx: &Transaction<'_>,
     conversation: i64,
     agent: &AgentId,
@@ -98,7 +96,7 @@ fn answer_updates(
     let answered: Vec<i64> = tx
         .prepare_cached(
             "UPDATE deliveries SET answer = ?3
-             WHERE agent_id = ?2 AND news IS NOT NULL AND taken_at IS NOT NULL AND answer IS NULL
+             WHERE agent_id = ?2 AND taken_at IS NOT NULL AND answer IS NULL
                AND post_id IN (SELECT id FROM posts WHERE conversation_id = ?1)
              RETURNING post_id",
         )?

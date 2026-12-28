@@ -49,7 +49,4 @@ else
   owner=(--uid 0 --gid 0 --uname root --gname root --no-xattrs --no-mac-metadata)
 fi
 tar -czf "$out/$name.tar.gz" "${owner[@]}" -C "$(dirname "$program")" hopper
-cd "$out"
-if command -v sha256sum >/dev/null; then sum=(sha256sum); else sum=(shasum -a 256); fi
-"${sum[@]}" "$name.tar.gz" >"$name.tar.gz.sha256"
 printf '%s\n' "$out/$name.tar.gz"

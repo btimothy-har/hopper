@@ -1,14 +1,16 @@
 //! A stand-in for the core: enough of its protocol to test against, and it can be told to misbehave.
 
 use super::{Limits, OWNER, SESSION, Terminals};
+use crate::below::Patience;
+use crate::handover::{FROM, fetch};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 #[derive(Default)]
@@ -23,6 +25,10 @@ pub(super) struct Core {
     pub(super) seq: u64,
     /// Somebody else starts this session just before the next start.
     pub(super) race: Option<String>,
+    /// What each new terminal fetches, as the launcher does.
+    pub(super) fetching: Vec<JoinHandle<io::Result<BTreeMap<String, String>>>>,
+    /// Its terminals start and fetch nothing.
+    pub(super) asks_nothing: bool,
     feeds: Vec<UnixStream>,
 }
 
@@ -59,6 +65,12 @@ impl Standin {
             limits: Limits {
                 answer: short,
                 ending: short,
+                leaving: Patience {
+                    by_itself: short,
+                    asked: short,
+                    killed: Duration::from_secs(10),
+                },
+                asking: short,
                 silence: Duration::from_secs(2),
                 retry: Duration::from_millis(10),
                 longest_retry: Duration::from_millis(40),
@@ -155,6 +167,11 @@ impl Core {
                 let mut live = self.terminals.iter().filter(is_live);
                 if live.any(|t| t["name"] == params["name"]) {
                     return Err("name_taken");
+                }
+                if !self.asks_nothing {
+                    let from = params["env"][FROM].as_str().unwrap().to_owned();
+                    let fetching = thread::spawn(move || fetch(from.as_ref()));
+                    self.fetching.push(fetching);
                 }
                 let mut terminal = params.clone();
                 terminal["address"] = json!(format!("t{}", self.terminals.len() + 1));

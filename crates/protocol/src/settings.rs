@@ -19,8 +19,8 @@ pub struct ModelChoice {
     pub effort: Option<String>,
 }
 
-/// What one engine works with in each role. A job of a level without its own takes what `job_default` says, and the
-/// summary of a channel what `job_low` says, and then `job_default`.
+/// What one engine works with in each role. What is left out the engine decides, but a job of level high or low takes what
+/// `job_default` says, and the summary of a channel what `foreman` says.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ModelsChoice {
@@ -64,17 +64,20 @@ pub struct SettingsResponse {
     pub leftover_days: u32,
     pub backups: u32,
     pub log_days: u32,
-    /// Changed only in the file, like the two after it.
+    /// Changed only in the file, like the one after it.
     pub port: u16,
     pub hosts: Vec<String>,
     pub setup: BTreeMap<WorksiteKey, String>,
     /// The names of what the file says and the running server does not do yet, because it reads that when it starts.
     pub waits_for_restart: Vec<String>,
+    /// The engines that this Hopper has, by name. The first does whatever nobody set. It knows them without asking
+    /// their programs, so who shows the settings does not have to wait for `EnginesResponse`.
+    pub known_engines: Vec<String>,
 }
 
 /// Changes what is named here and leaves the rest of the file. A map replaces the one that was there.
 ///
-/// What runs a command or could lock the person out has no field, so no browser can change it.
+/// What could lock the person out has no field, so no browser can change it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EditSettings {
@@ -90,6 +93,9 @@ pub struct EditSettings {
     pub worksite_models: Option<BTreeMap<WorksiteKey, BTreeMap<String, ModelsChoice>>>,
     #[serde(default)]
     pub copies: Option<BTreeMap<WorksiteKey, CopiesChoice>>,
+    /// What runs in every new working copy of a worksite. One that is left out of the map has no command.
+    #[serde(default)]
+    pub setup: Option<BTreeMap<WorksiteKey, String>>,
     #[serde(default)]
     pub check_minutes: Option<u64>,
     #[serde(default)]

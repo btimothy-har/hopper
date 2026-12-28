@@ -1,7 +1,7 @@
 ---
 name: pull-request
-description: "Use when you open or update a GitHub pull request, when its build fails, or when somebody commented on it:
-what to look at first, writing the title and body, putting a failed check right, and checking what a reviewer says" ---
+description: "Use when you open or update a GitHub pull request, when its build fails, or when somebody commented on it: what to look at first, writing the title and body, putting a failed check right, and checking what a reviewer says"
+---
 
 # Pull requests
 
@@ -10,7 +10,6 @@ The repository's own rules and its template for pull requests come first.
 ## In the person's name
 
 - Read the publishing skill before you publish anything. It says when to ask first and how to sign.
-- A Foreman or the person merges, never an Operator.
 
 ## Before you write
 
@@ -31,7 +30,7 @@ change.
 1. Begin with the problem, the outcome and why it matters.
 2. Group the changes by concern, and not by file or commit. Leave out what a reviewer can read in the diff.
 3. Name a constraint, a trade-off, compatibility or a roll-out only where the review depends on it.
-4. Say what you ran and what came of it, such as "`make check` passes". Say what you did not run, and why. Never claim a result that you did not see.
+4. Say what you ran and what came of it, such as "the parser's tests pass, 14 of 14". Say what you did not run, and why. Never claim a result that you did not see.
 5. Link the issue it settles, and name what is left for later.
 6. Leave out empty headings, raw logs, lists of files, secrets and personal data.
 

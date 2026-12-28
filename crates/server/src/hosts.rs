@@ -72,7 +72,7 @@ pub(crate) fn check_same_origin(headers: &HeaderMap) -> Result<(), ApiError> {
     match (origin, site) {
         (Some(true), Some(true) | None) | (None, Some(true)) => Ok(()),
         _ => Err(ApiError::forbidden(
-            "a write with a browser's sign-in has to come from Hopper's own page",
+            "a write from a browser has to come from Hopper's own page",
         )),
     }
 }

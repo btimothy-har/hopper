@@ -5,6 +5,7 @@ use crate::attachments::Attachments;
 use crate::clock::{DAY, day, is_day, now};
 use crate::folders::make_folder;
 use crate::log::Log;
+use crate::records::Records;
 use crate::settings::SettingsFile;
 use hopper_store::Store;
 use std::path::{Path, PathBuf};
@@ -69,7 +70,7 @@ fn back_up(store: &Store, folder: &Path, most: u32, at: i64) -> Result<(), Strin
 pub(crate) async fn keep_up(
     store: Arc<Store>,
     folder: PathBuf,
-    attachments: Arc<Attachments>,
+    (attachments, records): (Arc<Attachments>, Arc<Records>),
     settings: Arc<SettingsFile>,
     log: Arc<Log>,
     mut stopping: watch::Receiver<bool>,
@@ -77,6 +78,7 @@ pub(crate) async fn keep_up(
     loop {
         let (store, folder) = (Arc::clone(&store), folder.clone());
         let (settings, attachments) = (Arc::clone(&settings), Arc::clone(&attachments));
+        let records = Arc::clone(&records);
         let done = tokio::task::spawn_blocking(move || {
             let at = now();
             [
@@ -94,6 +96,10 @@ pub(crate) async fn keep_up(
                 (
                     "clearing files away",
                     attachments.clear(&store, settings.now().leftover_days, at),
+                ),
+                (
+                    "clearing records of checks away",
+                    records.clear(settings.now().leftover_days, at),
                 ),
             ]
         })
@@ -119,11 +125,12 @@ pub(crate) async fn keep_up(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hopper_host::PrivateFolder;
 
     #[test]
     fn there_is_one_backup_a_day_and_the_oldest_go() {
-        let folder = std::env::temp_dir().join(format!("hopper-daily-{}", std::process::id()));
-        std::fs::create_dir(&folder).expect("make a folder");
+        let temporary = PrivateFolder::new().expect("make a folder");
+        let folder = temporary.path().to_owned();
         let store = Store::open(&folder.join("hopper.db")).expect("open");
         let backups = folder.join("backups");
         let days = || -> Vec<String> { kept(&backups).into_iter().map(|k| k.day).collect() };
@@ -145,6 +152,5 @@ mod tests {
         std::fs::create_dir(backups.join("1970-01-05.db.part")).expect("block");
         assert!(back_up(&store, &backups, 1, 4 * DAY).is_err());
         assert_eq!(days().len(), 3);
-        std::fs::remove_dir_all(&folder).expect("clean up");
     }
 }

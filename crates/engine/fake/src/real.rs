@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Whether a test that cannot run is to fail, not to be skipped. `HOPPER_REQUIRE_ALL=1` says so for every one of them,
 /// and the variable `name` for whatever needs one thing.
@@ -43,6 +43,12 @@ pub fn folder(prefix: &str) -> PathBuf {
     for part in ["work", "files", "home", "tmp"] {
         fs::create_dir_all(folder.join(part)).expect("a folder");
     }
+    // git on a Mac makes up who commits, and on many Linux machines it refuses to. So it refuses here on both.
+    fs::write(
+        folder.join("home/.gitconfig"),
+        "[user]\n\tuseConfigOnly = true\n",
+    )
+    .expect("a file");
     git(&folder.join("work"), &["init", "-q", "-b", "main"]);
     folder.canonicalize().expect("a real path")
 }
@@ -63,10 +69,65 @@ pub fn env(folder: &Path) -> Vec<(String, String)> {
 
 struct Folder(PathBuf);
 
+/// For how long the folder has to stay away.
+const SETTLING: Duration = Duration::from_millis(300);
+
 impl Drop for Folder {
+    /// An engine may leave a helper that goes on without its session for a while, and that may only just have started. It
+    /// then writes into the folder, and makes it anew. So whoever still uses it is ended first, and the folder goes once
+    /// nobody is found: it is this test's alone.
     fn drop(&mut self) {
+        let end = Instant::now() + Duration::from_secs(10);
+        let mut gone = Instant::now();
+        while gone.elapsed() < SETTLING && Instant::now() < end {
+            let users = users_of(&self.0);
+            for pid in &users {
+                let kill = Command::new("kill").args(["-9", &pid.to_string()]).output();
+                kill.expect("run kill");
+            }
+            if !users.is_empty() || self.0.exists() {
+                gone = Instant::now();
+            }
+            if users.is_empty() {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// The other processes that have a file open in this folder or work in it. On Linux also those that were started with an
+/// environment that names it, and those whose files in it are gone.
+fn users_of(folder: &Path) -> Vec<u32> {
+    let mut found = Vec::new();
+    if cfg!(target_os = "linux") {
+        let named = format!("={}/", folder.display()).into_bytes();
+        for entry in fs::read_dir("/proc").expect("/proc").flatten() {
+            let Ok(pid) = entry.file_name().to_string_lossy().parse() else {
+                continue;
+            };
+            let env = fs::read(entry.path().join("environ")).unwrap_or_default();
+            let open = fs::read_dir(entry.path().join("fd")).into_iter().flatten();
+            let mut links: Vec<_> = open.flatten().map(|file| file.path()).collect();
+            links.push(entry.path().join("cwd"));
+            let is_there =
+                |link: &PathBuf| fs::read_link(link).is_ok_and(|at| at.starts_with(folder));
+            if env.windows(named.len()).any(|part| part == named) || links.iter().any(is_there) {
+                found.push(pid);
+            }
+        }
+    } else if folder.exists() {
+        // It fails when it finds nobody.
+        let out = Command::new("lsof")
+            .args(["-w", "-t", "+D"])
+            .arg(folder)
+            .output();
+        let out = String::from_utf8(out.expect("run lsof").stdout).expect("text");
+        found.extend(out.lines().filter_map(|pid| pid.parse::<u32>().ok()));
+    }
+    found.retain(|pid| *pid != std::process::id());
+    found
 }
 
 /// Writes the engine's files into its folder, which goes when the test ends.
@@ -142,4 +203,47 @@ pub fn git(folder: &Path, args: &[&str]) -> String {
         .expect("text")
         .trim()
         .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Stdio;
+
+    #[test]
+    fn a_helper_that_outlives_its_session_does_not_bring_the_folder_back() {
+        let folder = folder("hf");
+        let kept = Folder(folder.clone());
+        // It has a file open, and writes again a second later.
+        let script = "exec 3>open; echo; sleep 1; mkdir -p \"$0\" && echo late >\"$0/late\"";
+        let mut helper = Command::new("/bin/sh")
+            .args(["-c", script])
+            .arg(folder.join("home"))
+            .current_dir(folder.join("tmp"))
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start it");
+        let mut said = helper.stdout.take().expect("its output");
+        std::io::Read::read_exact(&mut said, &mut [0]).expect("it has the file open");
+        drop(kept);
+        helper.wait().expect("wait");
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(!folder.exists());
+    }
+
+    /// One that has only just started has nothing open there yet.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_helper_that_only_knows_the_folder_is_ended_too() {
+        let folder = folder("hf");
+        let kept = Folder(folder.clone());
+        let mut helper = Command::new("sleep")
+            .arg("30")
+            .env("HOME", folder.join("home"))
+            .spawn()
+            .expect("start it");
+        drop(kept);
+        assert!(!helper.wait().expect("wait").success(), "it was not ended");
+        assert!(!folder.exists());
+    }
 }

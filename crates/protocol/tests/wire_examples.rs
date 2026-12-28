@@ -5,10 +5,12 @@
 
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::blueprints::{
-    self, Check, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage,
-    Step, StepKind, Used,
+    self, Call, Check, Ended, Evidence, Held, Item, ItemId, ItemState, Judge, LastLook, NewStep,
+    Ran, Reason, Seen, Stage, Step, StepKind, Unchecked, Used, account,
 };
+use hopper_domain::channel_summaries::{Parts, Point};
 use hopper_domain::fleet::JobLevel;
+use hopper_domain::sign_in::SignInCode;
 use hopper_domain::tickets::{
     BlueprintChoice, CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
@@ -242,16 +244,44 @@ fn conversations() -> Vec<Conversation> {
                 number: TicketNumber(4),
                 title: "Show the queue".into(),
                 state: TicketState::New,
+                parent: Some(TicketNumber(1)),
             },
         ),
         about(12, ConversationKind::Direct { agent: operator() }),
     ]
 }
 
+fn check_account() -> CheckAccount {
+    let command = "cargo test --workspace";
+    let took = |from, to| Ran::Took { from, to };
+    let calls = [
+        ("shell", command, took(0, 1_560_000)),
+        ("shell", command, took(1_560_000, 1_800_000)),
+        ("read", "src/sum.rs", took(1_500_000, 1_500_400)),
+        (
+            "shell",
+            "make lint",
+            Ran::Unanswered {
+                from: Some(2_880_000),
+            },
+        ),
+        ("shell", "ls", Ran::Unanswered { from: None }),
+    ];
+    let calls = calls.map(|(tool, about, ran)| Call {
+        tool: tool.into(),
+        about: about.into(),
+        is_command: tool == "shell",
+        ran,
+    });
+    CheckAccount {
+        account: account(&calls, 3_600_000),
+    }
+}
+
 fn agents() -> Vec<Agent> {
     let line = "Sign in again".to_owned();
     let states = [
-        AgentState::Starting,
+        AgentState::Starting { line: None },
         AgentState::Idle,
         AgentState::Working,
         AgentState::Done,
@@ -264,6 +294,7 @@ fn agents() -> Vec<Agent> {
         AgentState::Ended {
             why: "The program ended by itself".into(),
         },
+        AgentState::Stopped,
         AgentState::Closed {
             note: Some("Its working copy was removed".into()),
         },
@@ -281,6 +312,7 @@ fn agents() -> Vec<Agent> {
             branch: "job/kestrel".into(),
         }),
         level: Some(JobLevel::High),
+        checking: Some(2),
     };
     let mut all: Vec<Agent> = states.map(agent).into();
     all.push(Agent {
@@ -289,6 +321,7 @@ fn agents() -> Vec<Agent> {
         holds: vec![],
         copy: None,
         level: None,
+        checking: None,
         ..agent(AgentState::Idle)
     });
     all
@@ -331,6 +364,7 @@ fn blueprint(stage: Stage) -> Blueprint {
         result: None,
         looks: 0,
         look_due: true,
+        seen: None,
         items: vec![],
         checks: vec![],
         ended,
@@ -370,10 +404,22 @@ fn blueprint(stage: Stage) -> Blueprint {
                     result: Some("The board reads the ranks".into()),
                     looks: 2,
                     look_due: false,
+                    seen: Some(LastLook {
+                        tree: "a1b2c3d".into(),
+                        whole: true,
+                        criteria: vec![Held {
+                            words: "The first ticket is on top".into(),
+                            look: 1,
+                        }],
+                        goals: vec![],
+                    }),
                     checks: vec![
                         Check {
                             number: 1,
                             used: vec![],
+                            started_at: None,
+                            ended_at: None,
+                            limit_ms: None,
                         },
                         Check {
                             number: 2,
@@ -384,16 +430,20 @@ fn blueprint(stage: Stage) -> Blueprint {
                                 cache_read: 240_000,
                                 cache_write: 8_000,
                             }],
+                            started_at: Some(1_800_000_000_000),
+                            ended_at: Some(1_800_000_060_000),
+                            limit_ms: Some(3_600_000),
                         },
                     ],
                     items: items
                         .map(|(id, state)| Item {
                             id,
                             text: text(),
+                            criterion: (id == ItemId::Blocking(3))
+                                .then(|| "An empty queue shows nothing".into()),
                             evidence: match id {
                                 ItemId::Blocking(1) => evidence(Seen::Reproduced),
                                 ItemId::Blocking(2) => evidence(Seen::Read),
-                                // As it was found before checkers said how they know.
                                 ItemId::Blocking(_) | ItemId::Suggestion(_) => None,
                             },
                             remark: Some("It still does".into()),
@@ -428,6 +478,12 @@ fn held() -> Vec<Blueprint> {
         Reason::NotSettled,
         Reason::CheckFailed {
             why: "The engine did not answer in time".into(),
+        },
+        Reason::NotChecked {
+            what: vec![Unchecked {
+                criterion: "It prints on paper".into(),
+                missing: "A printer".into(),
+            }],
         },
         Reason::ChangeAsked { change },
     ]
@@ -474,6 +530,7 @@ fn changes() -> Vec<Change> {
             agent_id: AgentId::mint(2),
         },
         ChangeBody::BlueprintChanged { blueprint_id: 6 },
+        ChangeBody::SummaryChanged { conversation_id: 1 },
     ]
     .into_iter()
     .zip(41..)
@@ -537,6 +594,20 @@ fn examples() -> String {
             path: "/sign-in?t=0123456789abcdef".into(),
         },
     );
+    out.one(
+        "code",
+        "CodeResponse",
+        CodeResponse {
+            code: SignInCode::mint(12_345),
+        },
+    );
+    out.one(
+        "signIn",
+        "SignIn",
+        SignIn {
+            code: "012 345".into(),
+        },
+    );
 
     out.one(
         "worksites",
@@ -594,6 +665,7 @@ fn examples() -> String {
             hosts: vec!["job.example.net".into()],
             setup: BTreeMap::from([(worksite(), "make".into())]),
             waits_for_restart: vec!["port".into()],
+            known_engines: vec!["one".into(), "two".into()],
         },
     );
     out.one(
@@ -606,6 +678,7 @@ fn examples() -> String {
             models: Some(models.clone()),
             worksite_models: Some(BTreeMap::from([(worksite(), models)])),
             copies: Some(BTreeMap::from([(worksite(), copies)])),
+            setup: Some(BTreeMap::from([(worksite(), "make".into())])),
             check_minutes: Some(90),
             leftover_days: Some(0),
             backups: Some(3),
@@ -794,6 +867,35 @@ fn examples() -> String {
             conversations: conversations(),
         },
     );
+    let point = |text: &str, post| Point {
+        text: text.into(),
+        post,
+    };
+    let summary = out.one(
+        "channelSummary",
+        "ChannelSummary",
+        ChannelSummary {
+            says: Parts {
+                context: "The next release is being put together.".into(),
+                waiting: vec![point("Shall the release wait for the banner?", 12)],
+                recap: vec![point("The build is green on both systems.", 19)],
+                decided: vec![point("Releases are made on Mondays.", 7)],
+            },
+            through: 20,
+            as_of: 1_800_000_000_000,
+            posts_since: 2,
+        },
+    );
+    for (name, summary) in [
+        ("summaryOfAChannel", Some(summary)),
+        ("noSummaryOfAChannel", None),
+    ] {
+        out.one(
+            name,
+            "ChannelSummaryResponse",
+            ChannelSummaryResponse { summary },
+        );
+    }
     out.one(
         "posts",
         "PostsResponse",
@@ -967,6 +1069,7 @@ fn examples() -> String {
             fresh: true,
         },
     );
+    out.one("checkAccount", "CheckAccount", check_account());
 
     out.each("changes", "Change", "type", &changes());
     out.one("feedPosition", "FeedPosition", FeedPosition { cursor: 41 });

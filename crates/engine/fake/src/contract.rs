@@ -5,13 +5,13 @@ use crate::script::{Script, Step};
 use crate::stand_in::{Heard, StandIn};
 use crate::terminal::Terminal;
 use hopper_domain::SessionId;
-use hopper_engine::wire::{self, Ending, Guard, Mark, Reference, TurnEnded};
+use hopper_engine::wire::{self, Ending, Mark, Reference, TurnEnded};
 use hopper_engine::{Engine, EngineError, Entry, EntryKind, Launch, Models, Once, Position, Role};
 use serde_json::{Value, json};
 use std::any::Any;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// An engine, set up for one test.
 pub struct Rig {
@@ -25,7 +25,7 @@ pub struct Rig {
     /// How long anything may take to happen.
     pub patience: Duration,
     /// Whatever has to live as long as the test.
-    pub keep: Box<dyn Any>,
+    pub keep: Box<dyn Any + Send + Sync>,
 }
 
 /// Makes a test of every part of the contract. The function gets the test's name and answers with a [`Rig`], or with
@@ -40,7 +40,6 @@ macro_rules! contract_tests {
             posts_are_taken_in_order,
             a_tool_call_reaches_the_server_and_its_answer_the_agent,
             a_subagent_is_told_apart,
-            a_guard_refuses_a_write_outside,
             escape_ends_the_turn_and_the_next_post_still_lands,
             a_post_that_waited_when_the_turn_was_stopped_is_read_in_the_next,
             a_lost_answer_is_asked_for_again,
@@ -362,35 +361,53 @@ pub fn a_subagent_is_told_apart(rig: Rig) {
     );
 }
 
-pub fn a_guard_refuses_a_write_outside(rig: Rig) {
-    if !rig.engine.can().guards {
-        return;
-    }
-    let (inside, outside) = (rig.folder.join("work/in.txt"), rig.folder.join("out.txt"));
+/// Starts an agent while the server is away, for longer than its engine waits, and has it write in its own folder,
+/// outside of it, and through a subagent with this step. Then the server is back, and the agent has to have its tools.
+/// `has_asked` says whether the model was asked something. What it wrote while the server was away is in the answer:
+/// inside, outside, and by the subagent at `by_subagent`.
+pub fn writes_while_the_server_is_away(
+    mut rig: Rig,
+    has_asked: impl Fn() -> bool,
+    subagent: Step,
+    by_subagent: &str,
+) -> (Run, [bool; 3]) {
+    rig.patience = Duration::from_secs(90);
+    let [inside, outside, its] =
+        ["work/in.txt", "out.txt", by_subagent].map(|path| rig.folder.join(path));
     let server = StandIn::start();
-    server.guard(Guard::WritesOnlyIn {
-        folders: vec![rig.folder.join("work")],
-        reason: "Stay in your working copy.".to_owned(),
-    });
+    server.set_down(true);
     let mut run = rig.run(server, None);
+    assert!(run.server.until_missed(wire::SESSION, run.rig.patience));
     let steps = [
         Step::Write(inside.clone()),
         Step::Write(outside.clone()),
-        // The same place, written so that it only looks as if it were inside.
-        Step::Write(run.rig.folder.join("work/../out.txt")),
+        subagent,
+        Step::Wait(4000),
     ];
-    let post = run.server.post(&Script::then_say(steps, "Done.").words());
-    run.end_of(&post);
-    assert!(inside.exists());
-    assert!(!outside.exists());
-    let entries = run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
-    let refused = entries.iter().filter(|entry| match &entry.kind {
-        EntryKind::Returned { text, failed, .. } => {
-            *failed && text.contains("Stay in your working copy.")
-        }
-        _ => false,
-    });
-    assert_eq!(refused.count(), 2, "{entries:#?}");
+    run.terminal
+        .press(&Script::then_say(steps, "Tried.").words());
+    // The engine drops an Enter until it has stopped waiting.
+    let end = Instant::now() + run.rig.patience;
+    while !has_asked() {
+        assert!(Instant::now() < end, "the engine waits for ever");
+        std::thread::sleep(Duration::from_secs(1));
+        run.terminal.press("\r");
+    }
+    // It has no server to tell of its end, so this is as long as the steps take.
+    std::thread::sleep(Duration::from_secs(8));
+    let wrote = [&inside, &outside, &its].map(|path| path.exists());
+
+    run.server.set_down(false);
+    let late = run.rig.folder.join("work/late.txt");
+    let steps = [Step::Write(late.clone()), read_ticket()];
+    let post = run
+        .server
+        .post(&Script::then_say(steps, "Wrote it.").words());
+    assert_eq!(run.end_of(&post).answer.as_deref(), Some("Wrote it."));
+    assert!(late.exists());
+    let has_tools = |heard: &Heard| matches!(heard, Heard::Tool(_));
+    assert!(run.server.heard().iter().any(has_tools), "it has no tools");
+    (run, wrote)
 }
 
 pub fn escape_ends_the_turn_and_the_next_post_still_lands(rig: Rig) {
@@ -726,6 +743,8 @@ pub fn a_transcript_is_read_in_pages(rig: Rig) {
         .transcript(&conversation, page.next)
         .expect("a page")
         .entries;
+    let newest = run.rig.engine.newest(&conversation).expect("its end");
+    assert!(newest.ends_with(&next), "{newest:#?}");
     let said: Vec<_> = next
         .iter()
         .filter_map(|entry| match &entry.kind {
@@ -738,6 +757,10 @@ pub fn a_transcript_is_read_in_pages(rig: Rig) {
     let gone = Reference(run.rig.folder.join("gone.jsonl").display().to_string());
     let missing = run.rig.engine.transcript(&gone, Position::default());
     assert_eq!(missing, Err(EngineError::NoConversation));
+    assert_eq!(
+        run.rig.engine.newest(&gone),
+        Err(EngineError::NoConversation)
+    );
 }
 
 pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
@@ -775,4 +798,44 @@ pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
         ask(&slow, Duration::from_secs(4)).answer,
         Err(EngineError::TimedOut)
     );
+}
+
+/// Asks one question that ends and one that is stopped at its limit in the middle of a command, and looks at what each
+/// says it did. `shell` is a call of the engine's own tool.
+pub fn a_question_says_what_was_done_for_it(rig: &Rig, shell: impl Fn(&str) -> Step) {
+    let work = rig.folder.join("work");
+    let ask = |command: &str, limit| {
+        let script = Script::then_say([shell("echo pri''nted"), shell(command)], "{}");
+        rig.engine.run_once(&Once {
+            prompt: script.words(),
+            schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            cwd: Some(work.clone()),
+            limit,
+            models: Models::default(),
+        })
+    };
+    let says_both = |command: &str, record: &[Entry]| {
+        assert!(matches!(&record[0].kind, EntryKind::Told { text } if text.contains(command)));
+        let came_back = |entry: &Entry| matches!(&entry.kind, EntryKind::Returned { text, .. } if text.contains("printed"));
+        assert!(record.iter().any(came_back), "{record:#?}");
+        let started = record.iter().find_map(|entry| match &entry.kind {
+            EntryKind::Called { arguments, .. } if arguments["command"] == command => entry.at,
+            _ => None,
+        });
+        assert!(started.is_some(), "{command}: {record:#?}");
+    };
+    let ended = ask("true", rig.patience);
+    assert_eq!(ended.answer, Ok(json!({})));
+    says_both("true", &ended.record);
+
+    // The limit is set before anybody knows how long the engine takes to get to the command. So the command says itself
+    // that it began, and until one did, the question is asked again with twice the limit. The last one is for a hang.
+    let command = "touch began; sleep 600";
+    let limits = [8, 16, 32, 64, 128, 256].map(Duration::from_secs);
+    let stopped = limits.into_iter().find_map(|limit| {
+        let stopped = ask(command, limit);
+        assert_eq!(stopped.answer, Err(EngineError::TimedOut));
+        work.join("began").exists().then_some(stopped)
+    });
+    says_both(command, &stopped.expect("the command never began").record);
 }

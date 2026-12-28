@@ -1,6 +1,9 @@
 //! Sign-in, and what keeps other sites and other people out.
 
-use crate::machine::{Feed, Home, send};
+use crate::machine::{Answer, Feed, Home, Server, send};
+use hopper_domain::TokenId;
+use hopper_domain::sign_in::SignInCode;
+use hopper_store::{NewToken, Store};
 use serde_json::json;
 
 #[test]
@@ -36,6 +39,115 @@ fn a_link_signs_one_browser_in_once() {
     let pair = cookie.split(';').next().expect("a pair");
     let me = server.plain("GET", "/api/v1/me", &[&format!("Cookie: x=1; {pair}")]);
     assert_eq!(me.json(), json!({"person": {"kind": "human"}}));
+}
+
+/// Sends a code as the sign-in page does, with `headers` for where it comes from.
+fn try_code(server: &Server, code: &str, headers: &[&str]) -> Answer {
+    let body = json!({"code": code});
+    send(
+        &server.host,
+        "POST",
+        "/api/v1/sign-in",
+        headers,
+        Some(&body),
+    )
+    .expect("an answer")
+}
+
+/// Six digits that are not `code`.
+fn other_than(code: &str) -> String {
+    let last = if code.ends_with('0') { "1" } else { "0" };
+    format!("{}{last}", &code[..5])
+}
+
+#[test]
+fn a_code_signs_one_browser_in_once() {
+    let home = Home::new();
+    let server = home.serve();
+    let own = format!("Origin: https://{}", server.host);
+    let own = [own.as_str(), "X-Forwarded-Proto: https"];
+    let said = home.say(&["code"]);
+    let code = said.trim_end();
+    assert!(code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()));
+
+    let used = try_code(&server, &format!("{} {}", &code[..3], &code[3..]), &own);
+    assert_eq!(used.status, 204, "{}", used.body);
+    let cookie = used.header("set-cookie").expect("a cookie");
+    let (pair, rest) = cookie.split_once("; ").expect("attributes");
+    let link = home.say(&["link", "https://box.example.net"]);
+    let path = link.trim().strip_prefix("https://box.example.net");
+    let by_link = server.plain("GET", path.expect("a path"), &own);
+    let by_link = by_link.header("set-cookie").expect("a cookie");
+    assert_eq!(by_link.split_once("; ").expect("attributes").1, rest);
+    let me = server.plain("GET", "/api/v1/me", &[&format!("Cookie: {pair}")]);
+    assert_eq!(me.status, 200);
+
+    let again = try_code(&server, code, &own);
+    again.refused(403, "forbidden");
+    assert_eq!(again.header("set-cookie"), None);
+}
+
+#[test]
+fn every_code_that_does_not_work_gets_the_same_answer_and_a_link_still_works() {
+    let home = Home::new();
+    let server = home.serve();
+    let own = format!("Origin: http://{}", server.host);
+    let refusal = |code: &str| try_code(&server, code, &[&own]).refused(403, "forbidden");
+
+    let never_made = refusal("012345");
+    assert!(never_made.contains("`hopper code`"), "{never_made}");
+    let code = home.say(&["code"]);
+    let code = code.trim_end();
+    let wrong = other_than(code);
+    let link = home.say(&["link"]);
+    for _ in 0..5 {
+        assert_eq!(refusal(&wrong), never_made);
+    }
+    assert_eq!(refusal(code), never_made, "ended by the fifth wrong try");
+    let used = home.say(&["code"]);
+    assert_eq!(try_code(&server, &used, &[&own]).status, 204);
+    assert_eq!(refusal(used.trim_end()), never_made, "used");
+    let store = Store::open(&home.path("state/hopper.db")).expect("open");
+    let link_row = NewToken {
+        id: TokenId::mint(1),
+        secret: "a-link-nobody-has",
+    };
+    let old = SignInCode::parse("012345").expect("six digits");
+    store.add_code(&link_row, &old, 0).expect("made in 1970");
+    assert_eq!(refusal("012345"), never_made, "expired");
+    // A slip that cannot be a code is no try, and is not repeated.
+    let slip = try_code(&server, "01234x", &[&own]).refused(400, "invalid");
+    assert!(slip.contains("six digits") && !slip.contains("01234"));
+
+    let path = link.trim().strip_prefix(&format!("http://{}", server.host));
+    let by_link = server.plain("GET", path.expect("its own address"), &[]);
+    assert_eq!(by_link.header("location"), Some("/"));
+}
+
+#[test]
+fn a_page_from_elsewhere_can_neither_use_a_code_nor_end_it() {
+    let home = Home::new();
+    let server = home.serve();
+    let code = home.say(&["code"]);
+    let code = code.trim_end();
+    let wrong = other_than(code);
+    for from in [
+        &[][..],
+        &["Origin: https://evil.example"],
+        &["Origin: null"],
+        &["Origin: http://127.0.0.1:1"],
+        &["Sec-Fetch-Site: cross-site"],
+    ] {
+        try_code(&server, &wrong, from).refused(403, "forbidden");
+        try_code(&server, code, from).refused(403, "forbidden");
+    }
+    // Before the body is looked at: this is what a page can send without asking first.
+    let form = ["Origin: https://evil.example", "Content-Type: text/plain"];
+    server
+        .plain("POST", "/api/v1/sign-in", &form)
+        .refused(403, "forbidden");
+    let own = format!("Origin: http://{}", server.host);
+    assert_eq!(try_code(&server, code, &[&own]).status, 204);
 }
 
 #[test]
@@ -78,9 +190,9 @@ fn nothing_is_told_without_a_credential() {
                 .refused(401, "unauthorized");
         }
     }
-    server
-        .plain("POST", "/api/v1/sign-in-links", &[])
-        .refused(401, "unauthorized");
+    for path in ["/api/v1/sign-in-links", "/api/v1/sign-in-codes"] {
+        server.plain("POST", path, &[]).refused(401, "unauthorized");
+    }
     assert_eq!(server.plain("GET", "/api/v1/health", &[]).status, 204);
 }
 
@@ -118,9 +230,11 @@ fn signing_out_ends_one_browser_and_its_feeds() {
         .ask("POST", "/api/v1/sign-out", None)
         .refused(403, "forbidden");
     // A browser cannot let another one in.
-    server
-        .plain("POST", "/api/v1/sign-in-links", &[&two, &own])
-        .refused(403, "forbidden");
+    for path in ["/api/v1/sign-in-links", "/api/v1/sign-in-codes"] {
+        server
+            .plain("POST", path, &[&two, &own])
+            .refused(403, "forbidden");
+    }
 }
 
 #[test]
@@ -192,8 +306,8 @@ fn only_known_names_are_answered() {
 #[test]
 fn a_setting_that_is_wrong_is_said_and_nothing_starts() {
     for (settings, word) in [
-        (r#"{"prot": 1}"#, "prot"),
-        (r#"{"hosts": ["https://box"]}"#, "https://box"),
+        (r#"{"port": 0, "prot": 1}"#, "prot"),
+        (r#"{"port": 0, "hosts": ["https://box"]}"#, "https://box"),
         ("{", "settings.json"),
     ] {
         let complaint = Home::with(settings).fail(&["serve"]);

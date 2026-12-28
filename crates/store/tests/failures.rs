@@ -12,7 +12,7 @@ use hopper_domain::fleet::Trouble;
 use hopper_domain::tickets::{CloseReason, HandIn};
 use hopper_domain::{AgentId, FloorId, JobId, SessionId};
 use hopper_protocol::*;
-use hopper_store::{Ended, NewToken, Store, StoreError, WriteEntry};
+use hopper_store::{Ended, NewToken, Store, StoreError, Told, WriteEntry};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
@@ -121,7 +121,6 @@ const WRITES: &[Work] = &[
         let ended = Ended {
             posts: &["first"],
             how: Ending::Finished,
-            last_words: Some("done"),
         };
         s.end_turn(&SessionId::mint(1), &ended, 50)
     }),
@@ -164,12 +163,13 @@ const WRITES: &[Work] = &[
         file_blueprint(s, 1, &[number(8)], &[StepKind::Build], 50).map(drop)
     }),
     ("end a step", |s| {
-        s.end_blueprint_step(&operator(2), "did it", "tree", 50)
+        s.end_blueprint_step(&operator(2), (1, "did it"), "tree", 50)
             .map(drop)
     }),
     ("stop a blueprint", |s| {
         let stop = ActOnBlueprint::Stop { text: "no".into() };
-        s.act_on_blueprint(&Human, 1, &stop, "", 50).map(drop)
+        s.act_on_blueprint(&Human, 1, &stop, "", Told::ByPost, 50)
+            .map(drop)
     }),
     ("add a worksite", |s| {
         let new = AddWorksite {
@@ -190,7 +190,7 @@ const WRITES: &[Work] = &[
     }),
     ("a check fails", |s| {
         let failed = Outcome::Failed("x".into());
-        s.blueprint_checked(2, 1, (&failed, &[]), "tree", 50)
+        s.blueprint_checked(2, 1, (&failed, &[], None), "tree", Told::ByPost, 50)
             .map(drop)
     }),
     ("use a link", |s| {
@@ -240,9 +240,9 @@ fn fill(store: &Store) {
         moved(store, &operator(job), ticket, TicketAction::Claim);
     }
     file_blueprint(store, 3, &[number(7)], &[StepKind::Build], 40).expect("a blueprint");
-    let checking = store.end_blueprint_step(&operator(3), "did it", "tree", 40);
+    let checking = store.end_blueprint_step(&operator(3), (1, "did it"), "tree", 40);
     assert_eq!(
-        checking.expect("ends").blueprint.stage,
+        checking.expect("ends").blueprint.blueprint.stage,
         Stage::Checking { check: 1 }
     );
     let link = NewToken {

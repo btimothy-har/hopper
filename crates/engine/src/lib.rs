@@ -12,10 +12,10 @@ pub mod skills;
 pub mod tools;
 pub mod wire;
 
-/// What a model used for one question, which a check keeps.
 /// What a Foreman is, in place of the engine's own system prompt. The server adds what belongs to a worksite.
 pub const FOREMAN_PROMPT: &str = include_str!("../prompts/foreman.md");
 
+/// What a model used for one question, which a check keeps.
 pub use hopper_domain::blueprints::Used;
 /// What the person set for a role, in the engine's own words.
 pub use hopper_protocol::{ModelChoice, OfferedModel};

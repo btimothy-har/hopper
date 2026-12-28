@@ -128,6 +128,20 @@ fn newest_in(text: &str) -> Option<Script> {
     text.lines().rev().find_map(Script::find)
 }
 
+/// In a script, the id of what was last started in the background. Nobody knows it when the script is written.
+pub const THE_LAST: &str = "THE LAST";
+
+fn with_ids(arguments: &Value, messages: &[Value]) -> Value {
+    if arguments["task_id"] != THE_LAST {
+        return arguments.clone();
+    }
+    let said: Vec<String> = messages.iter().map(words).collect();
+    let said = said.join("\n");
+    let last = said.rsplit_once("running in background with ID: ");
+    let id = last.and_then(|(_, rest)| rest.split('.').next());
+    json!({"task_id": id})
+}
+
 /// What the stand-in says of a broken code rule.
 pub const BROKEN: &str = "rs-discarded-error: the error of save is lost";
 
@@ -170,15 +184,19 @@ fn play(body: &Value) -> Play {
             let command = format!("perl -e 'select(undef, undef, undef, {ms} / 1000)'");
             Play::Call("Bash".to_owned(), json!({"command": command}))
         }
+        Some(Step::Until(path)) => {
+            Play::Call("Bash".to_owned(), json!({"command": Step::until(path)}))
+        }
         Some(Step::Call { tool, arguments }) => {
             let ours = format!("mcp__hopper__{tool}");
             let name = if offered(&ours) { ours } else { tool.clone() };
-            Play::Call(name, arguments.clone())
+            Play::Call(name, with_ids(arguments, &messages))
         }
         Some(Step::Write(path)) => Play::Call(
             "Write".to_owned(),
             json!({"file_path": path, "content": "written\n"}),
         ),
+        Some(Step::Leave) => panic!("only the scripted engine leaves a command by itself"),
         Some(Step::Delegate { tool, arguments }) => {
             let step = Step::Call {
                 tool: tool.clone(),

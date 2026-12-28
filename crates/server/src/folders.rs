@@ -4,8 +4,20 @@ use crate::secret;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io::{ErrorKind, Write};
 use std::net::SocketAddr;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+/// How long what a killed server left may have its lock.
+///
+/// To start a program, a server forks, and the fork has the lock too until it becomes that program. One whose server is
+/// killed just then lives on for a moment, on a slow Mac for up to a tenth of a second. A living server never lets go.
+///
+/// A person can meet it: launchd starts a server that crashed again at once if it had run for two seconds, and so may
+/// somebody who types `hopper serve`. systemd waits for two seconds first.
+const LET_GO: Duration = Duration::from_secs(2);
+const LOOK_AGAIN: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folders {
@@ -72,6 +84,11 @@ impl Folders {
         self.state.join("attachments")
     }
 
+    /// What the checkers did.
+    pub(crate) fn records(&self) -> PathBuf {
+        self.state.join("checks")
+    }
+
     pub(crate) fn logs(&self) -> PathBuf {
         self.state.join("logs")
     }
@@ -84,28 +101,38 @@ impl Folders {
     pub fn lock(&self) -> Result<Running, String> {
         make_folder(&self.state)?;
         let path = self.state.join("server.lock");
-        let file = OpenOptions::new()
-            .read(true)
-            .append(true)
-            .create(true)
-            .mode(0o600)
-            .open(&path)
-            .map_err(|e| format!("open {}: {e}", path.display()))?;
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                return Err(format!(
-                    "Hopper is already running on {}: stop it first",
-                    self.state.display()
-                ));
+        let end = Instant::now() + LET_GO;
+        let file = loop {
+            let file = OpenOptions::new()
+                .read(true)
+                .append(true)
+                .create(true)
+                .mode(0o600)
+                .open(&path)
+                .map_err(|e| format!("open {}: {e}", path.display()))?;
+            match file.try_lock() {
+                Ok(()) if is_at(&file, &path) => break file,
+                // Whoever had it deleted the file, and a lock on that one would keep nobody out.
+                Ok(()) => {}
+                Err(TryLockError::WouldBlock) if Instant::now() < end => sleep(LOOK_AGAIN),
+                Err(TryLockError::WouldBlock) => {
+                    return Err(format!(
+                        "Hopper is already running on {}: stop it first",
+                        self.state.display()
+                    ));
+                }
+                Err(TryLockError::Error(e)) => {
+                    return Err(format!("lock {}: {e}", path.display()));
+                }
             }
-            Err(TryLockError::Error(e)) => return Err(format!("lock {}: {e}", path.display())),
-        }
+        };
         let address = self.address_file();
         // Left behind by a server that was killed.
         let _ = fs::remove_file(&address);
         Ok(Running {
             address,
+            path,
+            is_last: false,
             _lock: file,
         })
     }
@@ -158,6 +185,8 @@ impl Folders {
 #[derive(Debug)]
 pub struct Running {
     address: PathBuf,
+    path: PathBuf,
+    is_last: bool,
     _lock: File,
 }
 
@@ -165,12 +194,30 @@ impl Running {
     pub(crate) fn announce(&self, address: SocketAddr) -> Result<(), String> {
         write_private(&self.address, format!("http://{address}\n").as_bytes())
     }
+
+    /// Lets go and leaves no lock file behind, for a Hopper that is taken off the machine.
+    pub fn end_for_good(mut self) {
+        self.is_last = true;
+    }
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
         // Before the lock goes, so that this never removes what the next server wrote.
         let _ = fs::remove_file(&self.address);
+        // While it is still locked, so that nobody has the next lock on a file that then goes.
+        if self.is_last {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Whether this open file is the one that the path leads to now.
+fn is_at(file: &File, path: &Path) -> bool {
+    let id = |about: fs::Metadata| (about.dev(), about.ino());
+    match (file.metadata(), fs::metadata(path)) {
+        (Ok(ours), Ok(there)) => id(ours) == id(there),
+        _ => false,
     }
 }
 

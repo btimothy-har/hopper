@@ -2,10 +2,12 @@
 //! whoever could not know.
 
 use crate::{
-    CopyRecord, Result, Store, agents, changes, fleet, news, people, stored, unreadable, worksites,
+    CopyRecord, Result, Run, Store, StoreError, agents, changes, fleet, news, people, stored,
+    unreadable, worksites,
 };
 use hopper_domain::blueprints::{
-    self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Used, Verdict,
+    self as rules, Account, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage,
+    Used, Verdict,
 };
 use hopper_domain::deliveries::News;
 use hopper_domain::tickets::TicketNumber;
@@ -21,6 +23,23 @@ pub(crate) struct Row {
     step_tree: String,
     end_tree: Option<String>,
     seen_tree: Option<String>,
+}
+
+/// What became of a step that was handed in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandedIn {
+    pub blueprint: Blueprint,
+    /// This call handed it in. Otherwise an earlier one did, and nothing changed.
+    pub is_new: bool,
+}
+
+/// How an operator hears of what became of its step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Told {
+    /// Here, by a post.
+    ByPost,
+    /// By the server, which answers this call that waits for it. It is owed until `settle_answer`.
+    ByCall(String),
 }
 
 /// A check that the server has to run.
@@ -81,6 +100,14 @@ pub(crate) fn open_of(db: &Connection, job: &JobId) -> Result<Option<Row>> {
     Ok(select(db, open, [job.as_str()])?.pop())
 }
 
+/// The step of a job's blueprint that is being checked, counted from 1.
+pub(crate) fn checking_of(db: &Connection, job: &JobId) -> Result<Option<usize>> {
+    let checking = "WHERE p.job_id = ?1 AND p.stage = 'checking'";
+    let row = select(db, checking, [job.as_str()])?.pop();
+    let step = row.and_then(|row| row.blueprint.blueprint.open_step());
+    Ok(step.map(|step| step + 1))
+}
+
 /// The newest blueprint of a job that is over, or 0.
 pub(crate) fn newest_over(db: &Connection, job: &JobId) -> Result<i64> {
     Ok(db
@@ -107,14 +134,23 @@ pub(crate) fn filed_since(
 
 fn own_job(caller: &Caller) -> Result<&JobId> {
     let job = caller.job();
-    Ok(job.ok_or_else(|| Refusal::forbidden("only an operator has a blueprint"))?)
+    Ok(job.ok_or_else(|| Refusal::forbidden("only an Operator has a blueprint"))?)
 }
 
 /// The caller's own blueprint that is not over.
 fn own(db: &Connection, caller: &Caller) -> Result<Row> {
-    open_of(db, own_job(caller)?)?.ok_or_else(|| {
-        Refusal::conflict("you have no open blueprint: file one with file_blueprint").into()
-    })
+    open_of(db, own_job(caller)?)?.ok_or_else(has_none)
+}
+
+/// The caller's own blueprint that it filed last, over or not. A job has one open at a time, so no older one is.
+fn own_newest(db: &Connection, caller: &Caller) -> Result<Row> {
+    let newest = "WHERE p.job_id = ?1 ORDER BY p.id DESC LIMIT 1";
+    let mut found = select(db, newest, [own_job(caller)?.as_str()])?;
+    found.pop().ok_or_else(has_none)
+}
+
+fn has_none() -> StoreError {
+    Refusal::conflict("you have no open blueprint: file one with file_blueprint").into()
 }
 
 fn person(blueprint: &Blueprint) -> Result<(&str, &JobId, &hopper_domain::FloorId)> {
@@ -180,22 +216,40 @@ fn store(
         end,
         now
     ])?;
+    // An agent says which of its steps is being checked.
+    let was_sent = matches!(row.blueprint.blueprint.stage, Stage::Checking { .. });
+    if sent != was_sent {
+        agents::changed(tx, &row.operator, now)?;
+    }
     announce(tx, &row.blueprint.worksite, row.blueprint.id, now)
+}
+
+fn tell(tx: &Transaction<'_>, operator: &AgentId, text: &str, how: Told, now: i64) -> Result<()> {
+    match how {
+        Told::ByPost => news::tell(tx, operator, News::Blueprint, text, now),
+        Told::ByCall(call) => {
+            let owe =
+                "INSERT OR REPLACE INTO owed_answers (agent_id, call, text) VALUES (?1, ?2, ?3)";
+            tx.execute(owe, params![operator.as_str(), call, text])?;
+            Ok(())
+        }
+    }
 }
 
 fn go_on(
     tx: &Transaction<'_>,
     row: &Row,
     next: &rules::Blueprint,
-    (by, text): (Mover, &str),
+    (by, text): (Mover<'_>, &str),
     tree: &str,
+    how: Told,
     now: i64,
 ) -> Result<Blueprint> {
     store(tx, row, next, tree, now)?;
     let (job, ..) = person(&row.blueprint)?;
     let told = rules::notices(&row.blueprint.blueprint, next, by, job, text);
     if let Some(text) = told.operator {
-        news::tell(tx, &row.operator, News::Blueprint, &text, now)?;
+        tell(tx, &row.operator, &text, how, now)?;
     }
     if let Some(text) = told.foreman
         && let Some(over) = fleet::foreman_over(tx, &row.operator)?
@@ -208,7 +262,7 @@ fn go_on(
 /// A blueprint ends with its job. Its operator is gone, so nobody is told.
 pub(crate) fn stop_with_job(tx: &Transaction<'_>, job: &JobId, now: i64) -> Result<()> {
     if let Some(row) = open_of(tx, job)? {
-        let next = rules::stop(&row.blueprint.blueprint, "The job was closed")?;
+        let next = rules::stop(&row.blueprint.blueprint, "The Job was closed", now)?;
         store(tx, &row, &next, &row.step_tree, now)?;
     }
     Ok(())
@@ -229,7 +283,7 @@ impl Store {
         self.write(|tx| {
             if open_of(tx, job)?.is_some() {
                 return Err(Refusal::conflict(
-                    "you have a blueprint already: change it with change_blueprint, or ask your foreman to stop it",
+                    "you have a blueprint already: change it with change_blueprint, or ask your Foreman to stop it",
                 )
                 .into());
             }
@@ -267,28 +321,52 @@ impl Store {
         self.write(|tx| {
             let row = own(tx, caller)?;
             let next = rules::answer_items(&row.blueprint.blueprint, answers)?;
-            go_on(tx, &row, &next, (Mover::Operator, ""), &row.step_tree, now)
+            go_on(
+                tx,
+                &row,
+                &next,
+                (Mover::Operator, ""),
+                &row.step_tree,
+                Told::ByPost,
+                now,
+            )
         })
     }
 
-    /// Ends the open step of the caller's blueprint. When the blueprint is `checking` after it, the server has a check
-    /// to run.
+    /// Hands in a step of the caller's newest blueprint, by its number from 1. When that is new and the blueprint is
+    /// `checking` after it, the server has a check to run.
     pub fn end_blueprint_step(
         &self,
         caller: &Caller,
-        result: &str,
+        (step, result): (usize, &str),
         tree: &str,
         now: i64,
-    ) -> Result<Blueprint> {
+    ) -> Result<HandedIn> {
         self.write(|tx| {
-            let row = own(tx, caller)?;
+            let row = own_newest(tx, caller)?;
             let files = if row.seen_tree.as_deref() == Some(tree) {
                 Files::Seen
             } else {
                 Files::Unseen
             };
-            let next = rules::end_step(&row.blueprint.blueprint, result, files)?;
-            go_on(tx, &row, &next, (Mover::Operator, ""), tree, now)
+            match rules::hand_in(&row.blueprint.blueprint, step, result, files)? {
+                rules::HandedIn::Now(next) => Ok(HandedIn {
+                    blueprint: go_on(
+                        tx,
+                        &row,
+                        &next,
+                        (Mover::Operator, ""),
+                        tree,
+                        Told::ByPost,
+                        now,
+                    )?,
+                    is_new: true,
+                }),
+                rules::HandedIn::Before => Ok(HandedIn {
+                    blueprint: row.blueprint,
+                    is_new: false,
+                }),
+            }
         })
     }
 
@@ -301,17 +379,27 @@ impl Store {
         self.write(|tx| {
             let row = own(tx, caller)?;
             let next = rules::change(&row.blueprint.blueprint, wanted)?;
-            go_on(tx, &row, &next, (Mover::Operator, ""), &row.step_tree, now)
+            go_on(
+                tx,
+                &row,
+                &next,
+                (Mover::Operator, ""),
+                &row.step_tree,
+                Told::ByPost,
+                now,
+            )
         })
     }
 
     /// Answers a hold, or stops the blueprint. `tree` is how the files are now, for the step that may begin with it.
+    /// `how` is for a stop: no call waits while a blueprint is held.
     pub fn act_on_blueprint(
         &self,
         caller: &Caller,
         id: i64,
         wanted: &ActOnBlueprint,
         tree: &str,
+        how: Told,
         now: i64,
     ) -> Result<Blueprint> {
         self.write(|tx| {
@@ -324,38 +412,113 @@ impl Store {
                 ActOnBlueprint::Approve { hold, text } => (*hold, Verdict::Approve, text),
                 ActOnBlueprint::Refuse { hold, text } => (*hold, Verdict::Refuse, text),
                 ActOnBlueprint::Stop { text } => {
-                    let next = rules::stop(before, text)?;
+                    let next = rules::stop(before, text, now)?;
                     store(tx, &row, &next, tree, now)?;
                     let notice = rules::stop_notice(judge, text.trim());
-                    news::tell(tx, &row.operator, News::Blueprint, &notice, now)?;
+                    tell(tx, &row.operator, &notice, how, now)?;
                     return Ok(load(tx, id)?.blueprint);
                 }
             };
             let next = rules::answer_hold(before, judge, hold, verdict, text)?;
             let by = (Mover::Judge(judge, verdict), text.trim());
-            go_on(tx, &row, &next, by, tree, now)
+            go_on(tx, &row, &next, by, tree, Told::ByPost, now)
         })
     }
 
-    /// Takes what came of a check that the server ran. `None` when the blueprint does not wait for it any more.
+    /// Keeps that a run of a check begins now, and how long it may take. False when the blueprint does not wait for the
+    /// check any more.
+    pub fn blueprint_check_begins(
+        &self,
+        id: i64,
+        check: u32,
+        limit_ms: i64,
+        now: i64,
+    ) -> Result<bool> {
+        self.write(|tx| {
+            let row = load(tx, id)?;
+            let Some(next) = rules::begin(&row.blueprint.blueprint, check, limit_ms, now) else {
+                return Ok(false);
+            };
+            // Neither the stage nor the files that are being checked change.
+            tx.prepare_cached("UPDATE blueprints SET body = ?2, updated_at = ?3 WHERE id = ?1")?
+                .execute(params![id, written(&next)?, now])?;
+            announce(tx, &row.blueprint.worksite, id, now)?;
+            Ok(true)
+        })
+    }
+
+    /// Takes what came of a check that the server ran. `None` when the blueprint does not wait for it any more. What
+    /// its time went on is told to a foreman that has to judge it, and is not kept.
     pub fn blueprint_checked(
         &self,
         id: i64,
         check: u32,
-        (outcome, used): (&Outcome, &[Used]),
+        (outcome, used, account): (&Outcome, &[Used], Option<&Account>),
         tree: &str,
+        how: Told,
         now: i64,
     ) -> Result<Option<Blueprint>> {
         self.write(|tx| {
             let row = load(tx, id)?;
-            let Some(next) = rules::look(&row.blueprint.blueprint, check, outcome, used) else {
+            let Some(next) = rules::look(&row.blueprint.blueprint, check, outcome, used, tree, now)
+            else {
                 return Ok(None);
             };
             if matches!(outcome, Outcome::Reported(_)) {
                 tx.prepare_cached("UPDATE blueprints SET seen_tree = ?2 WHERE id = ?1")?
                     .execute(params![id, tree])?;
             }
-            go_on(tx, &row, &next, (Mover::Checker, ""), tree, now).map(Some)
+            go_on(
+                tx,
+                &row,
+                &next,
+                (Mover::Checker(account), ""),
+                tree,
+                how,
+                now,
+            )
+            .map(Some)
+        })
+    }
+
+    /// The answer to a call is owed no more. One that its operator has not read is posted, once. Nobody reads what a
+    /// closed one is told.
+    pub fn settle_answer(
+        &self,
+        operator: &AgentId,
+        call: &str,
+        is_read: bool,
+        now: i64,
+    ) -> Result<()> {
+        self.write(|tx| {
+            let settle =
+                "DELETE FROM owed_answers WHERE agent_id = ?1 AND call = ?2 RETURNING text";
+            let owed = tx
+                .query_row(settle, params![operator.as_str(), call], |r| r.get(0))
+                .optional()?;
+            let owed: Option<String> = owed;
+            let Some(text) = owed.filter(|_| !is_read) else {
+                return Ok(());
+            };
+            match agents::one(tx, operator)?.run {
+                Run::Closed { .. } => Ok(()),
+                Run::Preparing | Run::Running { .. } | Run::Ended { .. } | Run::Stopped { .. } => {
+                    news::tell(tx, operator, News::Blueprint, &text, now)
+                }
+            }
+        })
+    }
+
+    /// The calls whose answers the last server did not settle, with the operators that made them.
+    pub fn owed_answers(&self) -> Result<Vec<(AgentId, String)>> {
+        self.read(|db| {
+            let mut owed = db.prepare("SELECT agent_id, call FROM owed_answers ORDER BY rowid")?;
+            let rows = owed.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))?;
+            rows.map(|row| {
+                let (agent, call) = row?;
+                Ok((stored::agent_id(&agent)?, call))
+            })
+            .collect()
         })
     }
 
@@ -388,7 +551,7 @@ impl Store {
         let found = self.read(|db| Ok(select(db, newest, [operator.as_str()])?.pop()))?;
         match found {
             Some(row) => self.blueprint(caller, row.blueprint.id),
-            None => Err(Refusal::not_found("that job has filed no blueprint").into()),
+            None => Err(Refusal::not_found("that Job has filed no blueprint").into()),
         }
     }
 

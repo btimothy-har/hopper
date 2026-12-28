@@ -38,12 +38,26 @@ function useSeen(target: RefObject<Element | null>, from: boolean): boolean | nu
 }
 
 /** Everything said in one conversation, oldest first. What reaches the screen is marked as read. */
-export function Posts({ id }: { id: number }) {
+export function Posts({ id, ...how }: { id: number } & Partial<Shown>) {
   const answer = useQuery(queries.posts(id));
-  return <Loaded answer={answer}>{(page) => <PostList key={id} page={page} />}</Loaded>;
+  return <Loaded answer={answer}>{(page) => <PostList key={id} page={page} {...how} />}</Loaded>;
 }
 
-function PostList({ page }: { page: PostsResponse }) {
+interface Shown {
+  /** Something lies on top of all of it. */
+  covered: boolean;
+  /** What stands above the posts is there, so that they have their room. */
+  ready: boolean;
+  /** The post to go to and to mark, which may be older than those on the page. */
+  wanted: { post: number } | null;
+}
+
+function PostList({
+  page,
+  covered = false,
+  ready = true,
+  wanted = null,
+}: { page: PostsResponse } & Partial<Shown>) {
   const { conversation } = page;
   const [held, setHeld] = useState<Timeline>(() => withNewest(null, page));
   // Where the person had read to when this was opened. The line stays there while they read on.
@@ -52,7 +66,8 @@ function PostList({ page }: { page: PostsResponse }) {
     conversation.kind === "channel" ? conversation.read_through : Number.POSITIVE_INFINITY,
   );
   const end = useRef<HTMLDivElement>(null);
-  const [opened, setOpened] = useState(false);
+  const [filled, setFilled] = useState(false);
+  const opened = filled && ready;
   // While older posts are fetched the end is on the screen, and nobody has read what comes before it.
   const atEnd = useSeen(end, opened);
   const marked = useRef(0);
@@ -76,7 +91,7 @@ function PostList({ page }: { page: PostsResponse }) {
     // Without the older ones it opens at the first of those that are here.
     start()
       .catch(() => {})
-      .finally(() => setOpened(true));
+      .finally(() => setFilled(true));
   }, []);
   useLayoutEffect(() => {
     if (opened) list.current?.querySelector(".divider.new")?.scrollIntoView({ block: "start" });
@@ -85,13 +100,14 @@ function PostList({ page }: { page: PostsResponse }) {
   const newest = held.posts.at(-1)?.id ?? 0;
   const { id, unread } = conversation;
   useEffect(() => {
-    if (!atEnd || unread === 0 || marked.current >= newest) return;
+    // Being at the end is not having seen it: something may lie on top of all of it.
+    if (!atEnd || covered || unread === 0 || marked.current >= newest) return;
     marked.current = newest;
     api.markRead(id, newest).catch(() => {
       // Nothing is lost: it stays unread, and the next post or visit tries again.
       marked.current = 0;
     });
-  }, [atEnd, unread, newest, id]);
+  }, [atEnd, covered, unread, newest, id]);
 
   const older = useSending(async () => {
     const before = held.posts[0]?.id;
@@ -100,10 +116,31 @@ function PostList({ page }: { page: PostsResponse }) {
     setHeld((now) => withOlder(now, before, more));
   });
 
+  // Page by page back to the post that is wanted. A page that could not be read ends it, and the reason stands on top.
+  const asked = useRef<Shown["wanted"]>(null);
+  const reached = useRef<Shown["wanted"]>(null);
+  const top = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `older` is new on each draw
+  useEffect(() => {
+    if (!wanted || !opened || reached.current === wanted || older.sending) return;
+    if (older.failure && asked.current === wanted) {
+      reached.current = wanted;
+      top.current?.scrollIntoView({ block: "start" });
+      return;
+    }
+    if (held.older && (held.posts[0]?.id ?? 0) > wanted.post) {
+      asked.current = wanted;
+      void older.send();
+      return;
+    }
+    reached.current = wanted;
+    list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "center" });
+  }, [wanted, opened, held, older.sending]);
+
   return (
     <div class="posts">
       {held.older && (
-        <div class="older">
+        <div ref={top} class="older">
           <button
             type="button"
             class="button"
@@ -118,7 +155,12 @@ function PostList({ page }: { page: PostsResponse }) {
       {held.posts.length === 0 && <p class="quiet">Nobody has said anything here yet.</p>}
       <ol ref={list} class="post-list" aria-label="Posts">
         {lines(held.posts, readThrough).map((line) => (
-          <PostLine key={line.post.id} line={line} worksite={conversation.worksite} />
+          <PostLine
+            key={line.post.id}
+            line={line}
+            worksite={conversation.worksite}
+            marked={line.post.id === wanted?.post}
+          />
         ))}
       </ol>
       {conversation.kind === "channel" && atEnd === false && held.posts.length > 0 && (
@@ -133,13 +175,21 @@ function PostList({ page }: { page: PostsResponse }) {
   );
 }
 
-function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
+function PostLine({
+  line,
+  worksite,
+  marked,
+}: {
+  line: Line;
+  worksite: WorksiteKey;
+  marked: boolean;
+}) {
   const { post, startsDay, startsNew, joins } = line;
   const name = personName(post.author);
   const time = <Time at={post.at}>{clock(post.at)}</Time>;
   const looks = joins ? "post joins" : "post";
   return (
-    <li>
+    <li aria-current={marked || undefined}>
       {startsDay && (
         <p class="divider">
           <span>{dayName(post.at, Date.now())}</span>

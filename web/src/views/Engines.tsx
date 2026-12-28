@@ -1,41 +1,37 @@
 import type { Answer } from "../data";
 import { Field } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
-import type { EngineChoice, EnginesResponse } from "../wire";
-
-export const ROLES: [keyof EngineChoice, string][] = [
-  ["foreman", "Foreman"],
-  ["operator", "Operator"],
-  ["checker", "Checker"],
-];
+import type { EnginesResponse } from "../wire";
 
 /** Which engine works in a role. */
 export function EngineField({
   label,
   unset,
   value,
+  names,
   engines,
   onChange,
 }: {
   label: string;
-  /** What it means to choose none. */
-  unset: string;
+  /** What it means to choose none, or null where one is always chosen. */
+  unset: string | null;
   value: string | null;
+  /** The engines here by name, and what they said once they have answered. */
+  names: string[];
   engines: EnginesResponse | undefined;
   onChange: (engine: string | null) => void;
 }) {
-  const known = engines?.engines ?? [];
-  const isKnown = known.some(({ name }) => name === value);
+  const isReady = (name: string) => !engines?.engines.find((one) => one.name === name)?.problem;
   return (
     <Field label={label}>
       <select value={value ?? ""} onChange={(event) => onChange(event.currentTarget.value || null)}>
-        <option value="">{unset}</option>
-        {value && !isKnown && (
-          <option value={value}>{engines ? `${value} (not in this Hopper)` : value}</option>
+        {unset !== null && <option value="">{unset}</option>}
+        {value && !names.includes(value) && (
+          <option value={value}>{`${value} (not in this Hopper)`}</option>
         )}
-        {known.map(({ name, problem }) => (
+        {names.map((name) => (
           <option key={name} value={name}>
-            {problem ? `${name} (not ready)` : name}
+            {isReady(name) ? name : `${name} (not ready)`}
           </option>
         ))}
       </select>

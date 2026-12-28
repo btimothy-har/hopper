@@ -3,12 +3,15 @@ import { expect, test } from "./hopper";
 test("settings are written to the file, and count without a restart", async ({ page, hopper }) => {
   await page.goto(await hopper.run("link"));
   await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const tab = (name: string) =>
+    page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name });
   const minutes = page.getByLabel("Minutes a check may take");
-  await expect(minutes).toHaveValue("60");
   // The server gives an engine 20 seconds to say its version, and as long again to list its models.
   await expect(
     page.getByRole("region", { name: "Engines here" }).getByRole("listitem"),
   ).toHaveCount(2, { timeout: 45_000 });
+  await tab("Upkeep").click();
+  await expect(minutes).toHaveValue("60");
   await minutes.fill("90");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
@@ -16,8 +19,9 @@ test("settings are written to the file, and count without a restart", async ({ p
   expect(await hopper.settings()).toEqual({ port: Number(port), check_minutes: 90 });
 
   // The second engine of this Hopper can be chosen. The first one is what nobody set.
-  const operator = page.getByRole("group", { name: "Engines", exact: true }).getByLabel("Operator");
-  await operator.selectOption({ index: 2 });
+  await tab("Agents").click();
+  const operator = page.getByRole("group", { name: "Jobs" }).getByLabel("Engine");
+  await operator.selectOption({ index: 1 });
   const second = await operator.inputValue();
   expect(second).not.toBe("");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -25,6 +29,7 @@ test("settings are written to the file, and count without a restart", async ({ p
   expect(await hopper.settings()).toMatchObject({ engines: { operator: second } });
 
   await hopper.writeSettings({ port: Number(port), check_minutes: 45 });
+  await tab("Upkeep").click();
   await page.reload();
   await expect(minutes).toHaveValue("45");
   await hopper.writeSettings({ port: Number(port), hosts: ["job.example.net"] });

@@ -173,7 +173,21 @@ impl Store {
         })
     }
 
-    /// The id of a worksite's channel.
+    /// The names of a worksite's open channels, in the order of the alphabet.
+    pub fn open_channels(&self, caller: &Caller, worksite: &WorksiteKey) -> Result<Vec<String>> {
+        may_take_part(caller, worksite, Topic::Channel)?;
+        self.read(|db| {
+            Ok(db
+                .prepare_cached(
+                    "SELECT channel FROM conversations
+                     WHERE worksite = ?1 AND channel IS NOT NULL AND archived_at IS NULL ORDER BY channel",
+                )?
+                .query_map([worksite.as_str()], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?)
+        })
+    }
+
+    /// The id of a worksite's channel. Only a foreman names one, so the refusal may name a tool of its own.
     pub fn channel(&self, caller: &Caller, worksite: &WorksiteKey, name: &str) -> Result<i64> {
         may_take_part(caller, worksite, Topic::Channel)?;
         let name = channel_name(name)?;
@@ -182,7 +196,10 @@ impl Store {
                 .query_row(params![worksite.as_str(), name], |r| r.get(0))
                 .optional()?
                 .ok_or_else(|| {
-                    Refusal::not_found("there is no such channel in this worksite").into()
+                    Refusal::not_found(
+                        "there is no such channel in this worksite: list_channels shows them",
+                    )
+                    .into()
                 })
         })
     }

@@ -1,6 +1,7 @@
 use super::standin::Standin;
 use super::*;
 use crate::run::{CommandOutput, CommandRunner, RunOptions};
+use std::os::unix::process::CommandExt;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -49,11 +50,27 @@ fn a_start_goes_through_the_launcher_and_carries_the_session() {
         (&json!("/work"), &json!("job-swift"))
     );
     assert_eq!(asked["labels"], json!({ OWNER: "me", SESSION: A }));
-    assert_eq!(
-        asked["env"],
-        json!({ "PATH": "/bin", "X": "1", KEEP: "PATH,X" })
-    );
     assert_eq!(asked["no_parent"], json!(true));
+}
+
+#[test]
+fn the_core_gets_no_environment_but_where_it_is_fetched() {
+    let core = Standin::start();
+    start(&core.terminals(), A).unwrap();
+    let asked = &core.asked("terminal.run")[0];
+    let names: Vec<&String> = asked["env"].as_object().unwrap().keys().collect();
+    assert_eq!(names, [FROM]);
+    let fetched = core.core.lock().unwrap().fetching.remove(0);
+    let env = [("PATH", "/bin"), ("X", "1")].map(|(k, v)| (k.to_owned(), v.to_owned()));
+    assert_eq!(fetched.join().unwrap().unwrap(), BTreeMap::from(env));
+}
+
+#[test]
+fn a_terminal_that_does_not_fetch_its_environment_has_not_started() {
+    let core = Standin::start();
+    core.core.lock().unwrap().asks_nothing = true;
+    let why = start(&core.terminals(), A).unwrap_err();
+    assert!(matches!(why, TerminalError::CannotStart(_)), "{why}");
 }
 
 #[test]
@@ -190,6 +207,68 @@ fn ending_can_be_repeated() {
     }
     assert_eq!(terminals.list(), Ok(vec![]));
     assert_eq!(core.asked("terminal.kill").len(), 1);
+}
+
+/// A program of a session. This core never ends one, so only Hopper does.
+struct Program(std::process::Child);
+
+impl Program {
+    /// Only a kill ends it before its minute is over.
+    #[allow(unsafe_code)]
+    fn start() -> Self {
+        let mut sleep = std::process::Command::new("sleep");
+        // SAFETY: `signal` may be called between fork and exec, and touches no memory.
+        unsafe {
+            sleep.pre_exec(|| {
+                libc::signal(libc::SIGTERM, libc::SIG_IGN);
+                Ok(())
+            });
+        }
+        Self(sleep.arg("60").spawn().unwrap())
+    }
+
+    fn runs(&mut self) -> bool {
+        self.0.try_wait().unwrap().is_none()
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn what_a_session_left_is_ended_also_when_somebody_else_took_its_terminal() {
+    let core = Standin::start();
+    let mut program = Program::start();
+    core.has("t1", A, json!({ "pid": program.0.id() }));
+    core.core.lock().unwrap().refuse = [("terminal.kill", "not_found")].into();
+    assert_eq!(core.terminals().end(&id(A)), Ok(()));
+    assert!(!program.runs());
+}
+
+#[test]
+fn trying_again_ends_what_the_first_try_left() {
+    let core = Standin::start();
+    let mut program = Program::start();
+    core.has("t1", A, json!({ "pid": program.0.id() }));
+    let patient = core.terminals();
+    let mut hasty = patient.clone();
+    let none = Duration::ZERO;
+    hasty.limits.leaving = Patience {
+        by_itself: none,
+        asked: none,
+        killed: none,
+    };
+    let first = hasty.end(&id(A));
+    assert!(
+        matches!(first, Err(TerminalError::NotSeenToTheEnd(_))),
+        "{first:?}"
+    );
+    assert_eq!(patient.end(&id(A)), Ok(()));
+    assert!(!program.runs());
 }
 
 #[test]

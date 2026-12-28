@@ -2,21 +2,30 @@
 
 use super::follow::STOPPING;
 use super::*;
+use crate::answer::ApiError;
 use crate::engines::Work;
 use hopper_domain::blueprints::{Change, NewStep, Stage, StepKind};
-use hopper_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Status, Unsaved};
+use hopper_domain::deliveries::News as Told;
+use hopper_domain::fleet::{
+    Finding, Known, LOOK_EVERY_MS, LeftBehind, OtherDefault, SETTING_UP_LINE, SETUP_LEFT_FILES,
+    SetupFailed, Status, Unreached, Unsaved,
+};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::tickets::CloseReason;
 use hopper_engine::{EngineError, Once};
 use hopper_host::git::Cleared;
 use hopper_host::terminals::{News, State, Wait};
 use hopper_protocol::{
-    ActOnBlueprint, ActOnTicket, AgentState, FileTicket, TicketAction, WaitsFor, WritePost,
+    ActOnBlueprint, ActOnTicket, AgentState, FileTicket, Person, TicketAction, WaitsFor, WritePost,
 };
 use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::Sender;
 use std::time::Duration;
 
+#[path = "channel_summaries_tests.rs"]
+mod channel_summaries;
 #[path = "checks_tests.rs"]
 mod checks;
 #[path = "engines_tests.rs"]
@@ -36,7 +45,7 @@ fn an_agent_starts_in_its_folder_with_a_key_and_shows_what_it_does() {
     world.follow();
     world.all();
     let floor = world.floor();
-    assert_eq!(world.state(&floor), AgentState::Starting);
+    assert_eq!(world.state(&floor), AgentState::Starting { line: None });
     world.session(&floor);
     let job = world.job("kestrel");
     let session = world.opened(&job, "talk");
@@ -72,7 +81,8 @@ fn a_server_does_not_start_when_it_cannot_read_what_the_last_one_left() {
     let file = std::fs::OpenOptions::new().write(true).open(&path);
     file.and_then(|file| file.set_len(4096)).expect("cut short");
     let machine = Arc::new(Shared(Arc::clone(&world.machine)));
-    let crew = Crew::new(store, machine, "http://here".into());
+    let records = crate::records::Records::new(world.folder.join("checks"));
+    let crew = Crew::new(store, machine, "http://here".into(), records);
     assert!(matches!(crew, Err(StoreError::Broken(_))));
 }
 
@@ -118,7 +128,7 @@ fn terminals_that_cannot_come_back_are_shown_until_they_do() {
     world.all();
     assert_ne!(world.session(&floor), session);
     world.all();
-    world.reaches(&floor, &AgentState::Starting);
+    world.reaches(&floor, &AgentState::Starting { line: None });
     assert_eq!(waits(), 0);
 }
 
@@ -127,7 +137,7 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
     let world = World::new();
     world.follow();
     world.all();
-    world.floor();
+    world.session(&world.floor());
     world.memory().no_copy = Some("git said no\u{1b}[2J".into());
     let job = world.job("kestrel");
     let why = world.ended(&job);
@@ -164,10 +174,33 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
     assert!(left.contains(&&last) && !left.contains(&&session) && !left.contains(&&next));
 }
 
+/// Whoever hears of a change is told before the write returns. A slow one leaves time to restart in between.
+#[test]
+fn an_agent_can_be_restarted_as_soon_as_its_end_is_seen() {
+    let world = World::new();
+    world.follow();
+    world.all();
+    world
+        .store
+        .on_change(|| std::thread::sleep(Duration::from_millis(200)));
+    world.memory().unusable = HashMap::from([("first".into(), "signed out".into())]);
+    let floor = world.floor();
+    assert_eq!(world.ended(&floor), "signed out");
+    world.memory().unusable.clear();
+    let restarted = world.crew.restart(&Caller::Human, &floor);
+    restarted.expect("restarts after a start that failed");
+
+    let session = world.session(&floor);
+    world.becomes(&session, State::Gone(End::Exited(3)));
+    world.ended(&floor);
+    let restarted = world.crew.restart(&Caller::Human, &floor);
+    restarted.expect("restarts after its program ended");
+}
+
 #[test]
 fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     let mut world = World::new();
-    world.floor();
+    world.session(&world.floor());
     let [kept, lost, crashed] = ["a", "b", "c"].map(|name| {
         let job = world.job(name);
         let session = world.opened(&job, name);
@@ -213,6 +246,345 @@ fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     let memory = world.memory();
     assert_eq!(memory.started.len(), started + 1);
     assert_eq!(memory.started[started].0[1], "b", "the same conversation");
+}
+
+#[test]
+fn news_after_a_restart_reaches_the_new_server_alone() {
+    let mut world = World::new();
+    world.follow();
+    world.all();
+    world.floor();
+    let job = world.job("kestrel");
+    let session = world.opened(&job, "talk");
+    world.becomes(&session, State::Idle);
+    world.reaches(&job, &AgentState::Idle);
+    let old = Arc::downgrade(&world.crew);
+    world.restart_server();
+    world.all();
+    // The new one does not follow yet. The old one gets the first look, if anything of it still does.
+    let has_news = until("the end of the old server, or its look at the news", || {
+        let has_news = !world.memory().news.is_empty();
+        (!has_news || old.upgrade().is_none()).then_some(has_news)
+    });
+    assert!(has_news, "the old server took it");
+    world.follow();
+    world.reaches(&job, &AgentState::Idle);
+}
+
+/// What each wish leads to.
+const WISHES: [Wish; 3] = [Wish::Stop, Wish::Restart, Wish::Close];
+
+fn ask(crew: &Arc<Crew>, wish: Wish, agent: &AgentId) -> Result<Agent, ApiError> {
+    match wish {
+        Wish::Stop => crew.stop(&Caller::Human, agent),
+        Wish::Restart => crew.restart(&Caller::Human, agent),
+        Wish::Close => crew.close(&Caller::Human, agent),
+    }
+}
+
+/// Waits until an agent is what was asked for. After a Restart that is a new session.
+fn is_done(world: &World, wish: Wish, agent: &AgentId, before: &SessionId) {
+    until(wish.name(), || {
+        let record = world.store.agent(agent).expect("one");
+        let is_it = match &record.run {
+            Run::Stopped { .. } => wish == Wish::Stop,
+            Run::Closed { .. } => wish == Wish::Close,
+            Run::Running { session, .. } => wish == Wish::Restart && session != before,
+            Run::Ended { why, .. } => panic!("{wish:?}: {why}"),
+            Run::Preparing => false,
+        };
+        (is_it && record.asked.is_none()).then_some(())
+    });
+}
+
+/// A job whose server gets no further in this than where `hold` holds it. The next one is there and has not heard of any
+/// session.
+fn died_in(wish: Wish, hold: fn(&World) -> Sender<()>) -> (World, AgentId, SessionId) {
+    let mut world = World::new();
+    world.floor();
+    let job = world.job("kestrel");
+    let session = world.opened(&job, "talk");
+    std::mem::forget(hold(&world));
+    let (old, its) = (Arc::clone(&world.crew), job.clone());
+    thread::spawn(move || ask(&old, wish, &its));
+    until("the hold", || {
+        let memory = world.memory();
+        let is_held = memory.hold_end.is_none() && memory.hold_close.is_none();
+        (is_held && !memory.sessions.contains_key(&session)).then_some(())
+    });
+    world.memory().news.clear();
+    world.restart_server();
+    (world, job, session)
+}
+
+/// What the Foreman was told of the job.
+fn told_of_it(world: &World) -> Vec<String> {
+    let all = world.store.agents(None, false).expect("agents");
+    let is_foreman = |record: &&AgentRecord| matches!(record.person, Person::Foreman { .. });
+    let line = all.iter().find(is_foreman).expect("one").conversation_id;
+    let page = world.store.posts(&Caller::Human, line, None, None);
+    let posts = page.expect("posts").posts.into_iter().map(|post| post.text);
+    posts.filter(|text| text.contains("kestrel")).collect()
+}
+
+#[test]
+fn what_was_asked_for_is_finished_by_the_next_server_when_its_own_dies() {
+    for (wish, is_listed) in WISHES.into_iter().flat_map(|w| [(w, true), (w, false)]) {
+        let (world, job, session) = died_in(wish, World::hold_end);
+        if is_listed {
+            world.becomes(&session, State::Gone(End::Killed));
+            world.memory().news.clear();
+        }
+        let started = world.memory().started.len();
+        world.follow();
+        world.all();
+        is_done(&world, wish, &job, &session);
+        world.all();
+        // Longer than a start after the terminals were lost waits.
+        thread::sleep(2 * STOPPING);
+        is_done(&world, wish, &job, &session);
+        let told = told_of_it(&world);
+        assert_eq!(told.len(), usize::from(wish == Wish::Stop), "{told:?}");
+        assert!(
+            told.iter()
+                .all(|text| text.starts_with("The person stopped the Operator of"))
+        );
+        let memory = world.memory();
+        let starts = &memory.started[started..];
+        assert_eq!(starts.len(), usize::from(wish == Wish::Restart), "{wish:?}");
+        assert!(
+            starts.iter().all(|start| start.0[1] == "talk"),
+            "its conversation"
+        );
+        assert_eq!(memory.copies.is_empty(), wish == Wish::Close);
+        // Both servers went by the one look.
+        let noted = format!("look 1 at {session}");
+        assert_eq!(memory.recalled, [noted.clone(), noted]);
+    }
+}
+
+#[test]
+fn an_agent_whose_server_died_while_its_checkout_was_put_away_is_closed_and_never_started() {
+    let (world, job, session) = died_in(Wish::Close, World::hold_close);
+    let started = world.memory().started.len();
+    // Its folder may be gone, so nothing else can be done with it now.
+    for wish in [Wish::Stop, Wish::Restart] {
+        let refused = ask(&world.crew, wish, &job)
+            .expect_err("too late")
+            .into_words();
+        assert!(refused.expect("words").contains("being closed"), "{wish:?}");
+    }
+    world.follow();
+    world.all();
+    is_done(&world, Wish::Close, &job, &session);
+    world.all();
+    thread::sleep(2 * STOPPING);
+    let memory = world.memory();
+    assert_eq!(memory.started.len(), started, "it was started again");
+    assert!(memory.copies.is_empty());
+    assert_eq!(memory.recalled.len(), 1, "all of it had ended");
+}
+
+#[test]
+fn what_is_pressed_over_an_unfinished_stop_ends_what_that_had_noted_too() {
+    for wish in WISHES {
+        let (world, job, session) = died_in(Wish::Stop, World::hold_end);
+        ask(&world.crew, wish, &job).expect("done");
+        is_done(&world, wish, &job, &session);
+        let noted = format!("look 1 at {session}");
+        assert_eq!(world.memory().recalled, [noted.clone(), noted]);
+    }
+}
+
+#[test]
+fn an_agent_with_something_unfinished_says_what_and_why() {
+    for wish in WISHES {
+        let (world, job, session) = died_in(wish, World::hold_end);
+        world.becomes(&session, State::Working);
+        world.memory().news.clear();
+        let status = || world.crew.jobs(&world.worksite()).expect("jobs")[0].1;
+        let fails = |why: &str| {
+            let wanted = format!(
+                "Its {} is not finished, and Hopper tries again every few seconds: ",
+                wish.name()
+            );
+            until(why, || match world.state(&job) {
+                AgentState::Failed { line } => {
+                    (line.starts_with(&wanted) && line.contains(why)).then_some(())
+                }
+                _ => None,
+            });
+            // The page says so before the try lets go of the agent, and until then a press is refused.
+            drop(world.crew.locks_of(&job).hold());
+            assert_eq!(status(), Status::Unseen);
+            let later = now() + 3_600_000;
+            world.crew.tell_of_stopped(later).expect("look");
+            assert_eq!(told_of_it(&world), Vec::<String>::new());
+        };
+        assert_eq!(world.state(&job), AgentState::Unknown);
+        assert_eq!(status(), Status::Unseen);
+
+        world.memory().no_wake = Some("no core".into());
+        world.hears_all();
+        fails("no core");
+        world.memory().no_wake = None;
+        world.memory().not_ended = Some("7 still runs".into());
+        world.hears_all();
+        fails("7 still runs");
+        // The person presses it again, and it is still not over.
+        world.memory().not_ended = Some("8 still runs".into());
+        let refused = ask(&world.crew, wish, &job);
+        let refused = refused.expect_err("not all ended").into_words();
+        assert!(refused.expect("words").contains("8 still runs"));
+        fails("8 still runs");
+        world.hears_all();
+        is_done(&world, wish, &job, &session);
+    }
+}
+
+/// The page still says why the try before did not succeed.
+#[test]
+fn a_press_while_hopper_tries_again_is_refused_and_changes_nothing() {
+    for wish in WISHES {
+        let (world, job, session) = died_in(wish, World::hold_end);
+        world.memory().not_ended = Some("7 still runs".into());
+        world.hears_all();
+        until("why", || match world.state(&job) {
+            AgentState::Failed { line } => line.contains("7 still runs").then_some(()),
+            _ => None,
+        });
+        drop(world.crew.locks_of(&job).hold());
+
+        let go_on = world.hold_end();
+        world.hears_all();
+        until("the next try", || {
+            world.memory().hold_end.is_none().then_some(())
+        });
+        for pressed in WISHES {
+            let refused = ask(&world.crew, pressed, &job);
+            let refused = refused.expect_err("a try is under way").into_words();
+            let name = wish.name();
+            let words = format!(
+                "Its {name} is not finished, and Hopper is trying it again just now, so nothing was changed. Wait, or \
+                 end the program that survives: Hopper then finishes the {name} by itself"
+            );
+            assert_eq!(refused.expect("words"), words, "{pressed:?} over {wish:?}");
+        }
+        let asked = world.store.agent(&job).expect("one").asked;
+        assert_eq!(asked.map(|asked| asked.wish), Some(wish));
+        drop(go_on);
+        is_done(&world, wish, &job, &session);
+    }
+}
+
+#[test]
+fn what_was_refused_is_finished_by_no_later_server() {
+    // Also when nobody can tell whether it still runs.
+    for (wish, no_list) in WISHES.into_iter().flat_map(|w| [(w, false), (w, true)]) {
+        let mut world = World::new();
+        world.follow();
+        world.all();
+        world.floor();
+        let job = world.job("kestrel");
+        let session = world.opened(&job, "talk");
+        world.becomes(&session, State::Idle);
+        world.reaches(&job, &AgentState::Idle);
+        world.memory().will_not_end = Some("the program is still there".into());
+        world.memory().no_list = no_list;
+        let refused = ask(&world.crew, wish, &job);
+        world.memory().no_list = false;
+        let refused = refused.expect_err("it runs on").into_words();
+        let refused = refused.expect("words");
+        assert!(
+            refused.contains("still there") && !refused.contains("tries again"),
+            "{refused}"
+        );
+        assert_eq!(world.state(&job), AgentState::Idle);
+
+        world.restart_server();
+        world.follow();
+        world.all();
+        thread::sleep(2 * STOPPING);
+        world.reaches(&job, &AgentState::Idle);
+        assert!(world.memory().sessions.contains_key(&session));
+        assert_eq!(told_of_it(&world), Vec::<String>::new());
+    }
+}
+
+/// The server lives. The program is gone, so there is no way back.
+#[test]
+fn what_may_not_have_ended_wholly_is_tried_again_until_it_has() {
+    for wish in WISHES {
+        let world = World::new();
+        world.follow();
+        world.floor();
+        let job = world.job("kestrel");
+        let session = world.opened(&job, "talk");
+        world.memory().not_ended = Some("7 still runs".into());
+        let refused = ask(&world.crew, wish, &job);
+        let refused = refused.expect_err("not all ended").into_words();
+        assert!(refused.expect("words").contains("7 still runs"));
+        let state = world.state(&job);
+        assert!(
+            matches!(state, AgentState::Failed { .. }),
+            "{wish:?}: {state:?}"
+        );
+        world.all();
+        is_done(&world, wish, &job, &session);
+    }
+}
+
+#[test]
+fn no_job_is_opened_under_a_foreman_that_is_being_closed() {
+    let world = World::new();
+    let floor = world.floor();
+    world.opened(&floor, "talk");
+    let go_on = world.hold_end();
+    let (crew, its) = (Arc::clone(&world.crew), floor.clone());
+    let closing = thread::spawn(move || crew.close(&Caller::Human, &its));
+    until("the hold", || {
+        world.memory().hold_end.is_none().then_some(())
+    });
+    let wanted = OpenJob {
+        worksite: world.worksite(),
+        name: "late".into(),
+        level: None,
+    };
+    let refused = world
+        .crew
+        .open_job(&Caller::Human, &wanted)
+        .expect_err("too late");
+    assert!(
+        refused
+            .into_words()
+            .expect("words")
+            .contains("is being closed")
+    );
+    drop(go_on);
+    closing.join().expect("a thread").expect("closed");
+    let state = world.state(&floor);
+    assert!(matches!(state, AgentState::Closed { .. }), "{state:?}");
+}
+
+#[test]
+fn a_foreman_that_would_start_an_operator_again_hears_what_is_under_way() {
+    for (wish, words) in [
+        (Wish::Stop, "only they start it again"),
+        (Wish::Restart, "goes on by itself"),
+        (Wish::Close, "that Job is being closed"),
+    ] {
+        let (world, job, session) = died_in(wish, World::hold_end);
+        let lead = world.store.caller_for_agent(&world.floor()).expect("one");
+        let refused = world
+            .crew
+            .reopen(&lead, &job)
+            .expect_err("refused")
+            .into_words();
+        assert!(refused.expect("words").contains(words), "{wish:?}");
+        world.follow();
+        world.all();
+        is_done(&world, wish, &job, &session);
+    }
 }
 
 #[test]
@@ -279,6 +651,100 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
     world.crew.close(&Caller::Human, &floor).expect("the floor");
 }
 
+/// Closes a job while the crew looks whether its session is gone, after `news` made it look.
+fn closes_during_a_look(news: impl FnOnce(&World, &SessionId)) {
+    let world = World::new();
+    world.follow();
+    world.session(&world.floor());
+    let job = world.job("kestrel");
+    let session = world.session(&job);
+    let go_on = world.hold_list();
+    news(&world, &session);
+    until("a look", || {
+        world.memory().hold_list.is_none().then_some(())
+    });
+
+    let (tell, answer) = std::sync::mpsc::channel();
+    let (crew, agent) = (Arc::clone(&world.crew), job.clone());
+    thread::spawn(move || {
+        let _ = tell.send(crew.close(&Caller::Human, &agent));
+    });
+    // An answer now would be a refusal, since the look still holds the agent.
+    if let Ok(early) = answer.recv_timeout(Duration::from_millis(200)) {
+        panic!("it did not wait for the look: {early:?}");
+    }
+    drop(go_on);
+    let closed = answer.recv_timeout(Duration::from_secs(60));
+    let closed = closed.expect("an answer").expect("closes after the look");
+    assert!(matches!(closed.state, AgentState::Closed { .. }));
+    assert!(!world.memory().sessions.contains_key(&session));
+}
+
+#[test]
+fn a_job_closes_while_late_news_has_its_running_session_looked_for() {
+    // Everything there was before the job had its session, heard only now.
+    closes_during_a_look(|world, session| {
+        let mut before = world.memory().sessions.clone();
+        before.remove(session);
+        world.news(News::All(before.into_values().collect()));
+    });
+}
+
+#[test]
+fn a_job_closes_while_the_end_of_its_program_is_looked_at() {
+    closes_during_a_look(|world, session| world.becomes(session, State::Gone(End::Exited(3))));
+}
+
+#[test]
+fn a_look_that_does_not_end_is_waited_for_only_so_long_and_nothing_is_changed() {
+    let world = World::new();
+    world.follow();
+    world.floor();
+    let job = world.job("kestrel");
+    let session = world.session(&job);
+    let go_on = world.hold_list();
+    world.becomes(&session, State::Gone(End::Exited(3)));
+    until("a look", || {
+        world.memory().hold_list.is_none().then_some(())
+    });
+
+    world.memory().look_limit = Some(Duration::from_millis(50));
+    let words = "nothing was changed: the terminals take too long to say whether that agent still runs. Try again in a \
+                 minute";
+    let closed = world.crew.close(&Caller::Human, &job);
+    let restarted = world.crew.restart(&Caller::Human, &job);
+    for refused in [closed, restarted] {
+        let refused = refused.expect_err("the look goes on");
+        assert!(format!("{refused:?}").contains("status: 503"));
+        assert_eq!(refused.into_words().expect("words"), words);
+    }
+    let record = world.store.agent(&job).expect("an agent");
+    assert_eq!(session_of(&record), Some(&session));
+    assert!(world.memory().sessions.contains_key(&session));
+    assert_eq!(world.memory().copies.len(), 1);
+
+    world.memory().look_limit = None;
+    drop(go_on);
+    world.crew.close(&Caller::Human, &job).expect("closes");
+}
+
+#[test]
+fn an_agent_whose_start_is_not_over_is_not_closed() {
+    let world = World::new();
+    let go_on = world.hold_start();
+    let floor = world.floor();
+    until("a start", || {
+        world.memory().hold_start.is_none().then_some(())
+    });
+    let refused = world.crew.close(&Caller::Human, &floor);
+    let refused = refused.expect_err("it is being started").into_words();
+    let words = "that agent is just being started, stopped or closed: try again shortly";
+    assert_eq!(refused.expect("words"), words);
+    drop(go_on);
+    world.session(&floor);
+    world.crew.close(&Caller::Human, &floor).expect("closes");
+}
+
 #[test]
 fn an_engine_that_never_calls_is_starting_for_as_long_as_its_program_runs() {
     let world = World::new();
@@ -299,11 +765,11 @@ fn an_engine_that_never_calls_is_starting_for_as_long_as_its_program_runs() {
         },
     );
     world.becomes(&session, State::Idle);
-    world.reaches(&floor, &AgentState::Starting);
+    world.reaches(&floor, &AgentState::Starting { line: None });
     let much_later = now() + 86_400_000;
     world.crew.tell_of_stopped(much_later).expect("look");
     let shown = world.crew.agent(&floor).expect("an agent");
-    assert_eq!(shown.state, AgentState::Starting);
+    assert_eq!(shown.state, AgentState::Starting { line: None });
     assert!(shown.since.is_some(), "it says since when");
     assert_eq!(world.session(&floor), session);
 
@@ -355,6 +821,10 @@ fn jobs_are_told_in_the_words_of_the_terminals_and_not_when_nobody_can_see_them(
     reaches(&job, Status::Idle);
     world.becomes(&session, State::Gone(End::Exited(0)));
     reaches(&job, Status::Ended);
+    world.crew.restart(&Caller::Human, &job).expect("restart");
+    world.session(&job);
+    world.crew.stop(&Caller::Human, &job).expect("stop");
+    reaches(&job, Status::Stopped);
 }
 
 #[test]
@@ -434,7 +904,7 @@ fn a_transcript_goes_on_where_it_was_until_the_conversation_is_another() {
     let other = read(Some(&next.next));
     assert_eq!((other.entries.len(), other.fresh), (2, true));
 
-    world.crew.press(&floor, Key::Escape).expect("stop");
+    world.crew.press(&floor, Key::Escape).expect("press");
     assert_eq!(world.memory().pressed, [Key::Escape]);
 }
 
@@ -630,6 +1100,147 @@ fn a_foremans_checkout_is_brought_up_to_date_between_its_turns() {
     assert_eq!(world.memory().refreshed, [true; 3]);
 }
 
+/// The words in an agent's direct line.
+fn told(world: &World, agent: &AgentId) -> Vec<String> {
+    let line = world.store.agent(agent).expect("it").conversation_id;
+    let page = world.store.posts(&Caller::Human, line, None, None);
+    let posts = page.expect("posts").posts;
+    posts.into_iter().map(|p| p.text).collect()
+}
+
+#[test]
+fn a_foreman_is_told_once_of_each_new_default_branch_whoever_started() {
+    let mut world = World::new();
+    let floor = world.floor();
+    world.opened(&floor, "boss");
+    let moved = |from: &str, to: &str| OtherDefault {
+        remote: "origin".into(),
+        from: from.into(),
+        to: to.into(),
+    };
+    let words = moved("main", "develop").told_foreman();
+    for (name, to, restarts_server, times) in [
+        ("kestrel", "develop", false, 1),
+        ("swift", "develop", false, 1),
+        ("heron", "develop", true, 1),
+        ("wren", "trunk", false, 2),
+    ] {
+        if restarts_server {
+            world.restart_server();
+        }
+        world.memory().found = Some(Finding::OtherDefault(moved("main", to)));
+        let job = world.job(name);
+        world.opened(&job, name);
+        assert_eq!(told(&world, &floor), vec![words.as_str(); times], "{name}");
+        assert_eq!(told(&world, &job), [""; 0], "{name}");
+        let unread = world.store.unread(&floor).expect("unread");
+        assert_eq!(unread, vec![Told::Message; times], "{name}");
+    }
+}
+
+#[test]
+fn a_foreman_that_starts_itself_is_told_of_another_default_branch() {
+    let world = World::new();
+    let other = OtherDefault {
+        remote: "origin".into(),
+        from: "main".into(),
+        to: "develop".into(),
+    };
+    world.memory().found = Some(Finding::OtherDefault(other.clone()));
+    let floor = world.floor();
+    world.opened(&floor, "boss");
+    let job = world.job("kestrel");
+    world.opened(&job, "talk");
+    assert_eq!(told(&world, &floor), [other.told_foreman()]);
+}
+
+#[test]
+fn agents_that_start_while_the_remote_is_away_run_and_are_told_once() {
+    let mut world = World::new();
+    let unreached = Unreached {
+        remote: "origin".into(),
+        why: "fatal: no route".into(),
+        from: Known::Fetched,
+    };
+    world.memory().found = Some(Finding::Unreached(unreached.clone()));
+    let (floor, job) = (world.floor(), world.job("kestrel"));
+    for restarts_server in [false, true] {
+        if restarts_server {
+            world.restart_server();
+        }
+        for (agent, words) in [
+            (&floor, unreached.told_foreman()),
+            (&job, unreached.told_operator()),
+        ] {
+            world.opened(agent, "talk");
+            assert_eq!(told(&world, agent), [words]);
+            let again = world.crew.restart(&Caller::Human, agent);
+            again.expect("restart");
+            world.session(agent);
+        }
+    }
+    world.memory().found = None;
+    let later = world.job("swift");
+    world.opened(&later, "talk");
+    assert_eq!(told(&world, &later), [""; 0]);
+}
+
+#[test]
+fn a_foreman_whose_set_up_went_wrong_starts_and_is_told_once() {
+    let world = World::new();
+    let failed = SetupFailed {
+        why: "the command failed (exit 3): no packages".into(),
+        runs_again: false,
+    };
+    world.memory().setup_fails = Some(failed.clone());
+    world.memory().setup_leaves_files = true;
+    let floor = world.floor();
+    world.opened(&floor, "talk");
+    let told = || -> Vec<String> {
+        let line = world.store.agent(&floor).expect("it").conversation_id;
+        let page = world.store.posts(&Caller::Human, line, None, None);
+        let posts = page.expect("posts").posts;
+        posts.into_iter().map(|post| post.text).collect()
+    };
+    let words = [failed.told_foreman(), SETUP_LEFT_FILES.to_owned()];
+    assert_eq!(told(), words);
+    world.crew.restart(&Caller::Human, &floor).expect("restart");
+    world.session(&floor);
+    assert_eq!(told(), words);
+
+    world.job("kestrel");
+    let job = world.job("swift");
+    world.opened(&job, "talk");
+    let mut copied = world.memory().copied_for.clone();
+    copied.sort();
+    assert_eq!(copied, ["kestrel", "swift"]);
+}
+
+#[test]
+fn a_start_that_waits_for_the_set_up_command_says_so_until_the_command_ends() {
+    let world = World::new();
+    let line = Some(SETTING_UP_LINE.to_owned());
+    let waits = AgentState::Starting { line };
+    let changes = Arc::new(AtomicUsize::new(0));
+    world.store.on_change({
+        let changes = Arc::clone(&changes);
+        move || {
+            changes.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    for job in [None, Some("kestrel")] {
+        let go_on = world.hold_setup();
+        let agent = job.map_or_else(|| world.floor(), |name| world.job(name));
+        world.reaches(&agent, &waits);
+        let before = changes.load(Ordering::SeqCst);
+        drop(go_on);
+        world.session(&agent);
+        assert_eq!(world.state(&agent), AgentState::Starting { line: None });
+        // Open pages hear that the command ended.
+        assert!(changes.load(Ordering::SeqCst) > before);
+    }
+}
+
 #[test]
 fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     let world = World::new();
@@ -735,7 +1346,14 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     };
     world
         .store
-        .act_on_blueprint(&over, blueprint.id, &agrees, "tree", 7)
+        .act_on_blueprint(
+            &over,
+            blueprint.id,
+            &agrees,
+            "tree",
+            hopper_store::Told::ByPost,
+            7,
+        )
         .expect("approve");
     world.becomes(&session, State::Done);
     world.reaches(&job, &AgentState::Done);
@@ -755,7 +1373,7 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     world.ended(&job);
     assert_eq!((look(200), look(209), look(210)), (2, 2, 3));
     let said = reminders().remove(2);
-    assert!(said.contains("operator of kestrel does not run"), "{said}");
+    assert!(said.contains("Operator of kestrel does not run"), "{said}");
     world.crew.reopen(&over, &job).expect("reopen");
     assert_eq!((look(211), look(400)), (3, 3), "it runs again");
 }

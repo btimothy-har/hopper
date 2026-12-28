@@ -5,7 +5,7 @@
 }
 
 .board-split.open {
-  grid-template-columns: minmax(0, 1fr) clamp(24rem, 40%, 38rem);
+  grid-template-columns: minmax(0, 1fr) var(--beside-board);
 }
 
 .channels-split {
@@ -16,7 +16,7 @@
 }
 
 .channels-split.open {
-  grid-template-columns: minmax(0, 1fr) clamp(22rem, 34%, 36rem);
+  grid-template-columns: minmax(0, 1fr) var(--beside-channels);
 }
 
 .channels-split > .split {
@@ -32,8 +32,13 @@
   .channels-split > .beside {
     position: absolute;
     inset: 0 0 0 auto;
-    width: min(100%, 26rem);
+    width: min(100%, var(--beside-over));
   }
+}
+
+/* Above the conversation that it lies over, and what floats in there. */
+.channels-split > .beside {
+  z-index: 2;
 }
 
 .board-main {
@@ -42,6 +47,7 @@
 }
 
 .beside {
+  position: relative;
   min-width: 0;
   min-height: 0;
   border-left: 1px solid var(--border);
@@ -49,14 +55,19 @@
   box-shadow: -0.25rem 0 1rem rgb(0 0 0 / 6%);
 }
 
+.beside .page-tools {
+  display: flex;
+  align-items: center;
+}
+
 .page-close {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: calc(2rem * var(--text-scale));
+  height: calc(2rem * var(--text-scale));
   border-radius: 0.375rem;
   color: var(--muted);
-  font-size: 1.375rem;
+  font-size: var(--text-display);
   text-decoration: none;
 }
 
@@ -64,13 +75,83 @@
   background: var(--hover);
 }
 
+/* The inner edge, over the panel's own border, and inside it so that it takes nothing of the page's scroll bar. */
+.panel-edge {
+  position: absolute;
+  inset: 0 auto 0 -1px;
+  z-index: 3;
+  width: var(--edge-width);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+/* A short grip in the middle says that it is there. */
+.panel-edge::before {
+  position: absolute;
+  top: calc(50% - 1.25rem * var(--control-room));
+  left: calc(var(--edge-width) / 3);
+  width: calc(var(--edge-width) / 3);
+  height: calc(2.5rem * var(--control-room));
+  border-radius: 1rem;
+  background: var(--border);
+  content: "";
+}
+
+.panel-edge:hover,
+.panel-edge:focus-visible,
+.panel-edge.dragged {
+  outline: 0;
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.panel-edge:hover::before,
+.panel-edge:focus-visible::before,
+.panel-edge.dragged::before {
+  background: var(--accent);
+}
+
+/* A chosen width, between its limits. The agents' panel where it is docked is in `agents-panel.css`. */
+@media (min-width: 48rem) {
+  :root[data-panel-width] .board-split.open {
+    grid-template-columns:
+      minmax(0, 1fr)
+      clamp(var(--panel-least), var(--panel-width), 100% - var(--main-least));
+  }
+
+  :root[data-panel-width] .channels-split.open {
+    grid-template-columns:
+      minmax(0, 1fr)
+      clamp(var(--panel-least), var(--panel-width), 100% - var(--list-width) - var(--main-least));
+  }
+}
+
+/* Where it lies over the conversation, it may cover all of that and leaves the list of channels. */
+@media (min-width: 48rem) and (max-width: 68rem) {
+  :root[data-panel-width] .channels-split.open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-panel-width] .channels-split > .beside {
+    width: clamp(var(--panel-least), var(--panel-width), 100% - var(--list-width));
+  }
+}
+
 @media (max-width: 47.99rem) {
+  .panel-edge {
+    display: none;
+  }
+
   .board-split.open {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .channels-split > .beside {
     width: 100%;
+  }
+
+  /* All of the conversation is covered: none of it takes a tap or the keyboard. It keeps its place. */
+  .channels-split > .split:has(~ .beside:not([hidden])) {
+    visibility: hidden;
   }
 
   .board-split.open .board-main,

@@ -1,6 +1,6 @@
 //! Starts an agent: its folder, its engine, its session and its terminal.
 
-use super::{Crew, lock, words};
+use super::{Crew, Held, lock, words};
 use crate::engines::{Runs, Work};
 use crate::{now, random, secret};
 use hopper_domain::fleet::terminal_name;
@@ -19,24 +19,42 @@ impl Crew {
     pub(super) fn launch_soon(self: &Arc<Self>, agent: &AgentId) {
         let (crew, agent) = (Arc::clone(self), agent.clone());
         std::thread::spawn(move || {
-            let mine = crew.lock_of(&agent);
-            let _held = lock(&mine);
-            crew.launch(&agent);
+            let mine = crew.locks_of(&agent);
+            let held = mine.hold();
+            if let Err(why) = crew.try_launch(&agent) {
+                crew.not_started(&agent, held, &why);
+            }
         });
     }
 
-    /// Starts an agent that is to run. The caller holds its lock.
-    pub(super) fn launch(&self, agent: &AgentId) {
-        if let Err(why) = self.try_launch(agent) {
-            // Also when the store fails now: the next start of the server finds an agent without a session.
-            let _ = self.store.agent_ended(agent, &printable_line(&why), now());
-        }
+    /// Writes down why a start failed, and lets go of the agent. Whoever sees the end may restart it at once: nobody gets
+    /// at the locks of an agent between the two.
+    fn not_started(&self, agent: &AgentId, held: Held<'_>, why: &str) {
+        let _nobody_asks = lock(&self.busy);
+        // Also when the store fails now: the next start of the server finds an agent without a session.
+        let _ = self.store.agent_ended(agent, &printable_line(why), now());
+        drop(held);
     }
 
+    /// Keeps whether an agent's start waits for its set-up command, and tells open pages.
+    fn set_setting_up(&self, agent: &AgentId, is: bool) {
+        {
+            let mut setting_up = lock(&self.setting_up);
+            if is {
+                setting_up.insert(agent.clone());
+            } else {
+                setting_up.remove(agent);
+            }
+        }
+        // Without the word a page is behind until the next change, which is no reason to stop the start.
+        let _ = self.store.agent_changed(agent, now());
+    }
+
+    /// Starts an agent that is to run. The caller holds it.
     fn try_launch(&self, agent: &AgentId) -> Result<(), String> {
         let store = |e: StoreError| words(&e);
         let record = self.store.agent(agent).map_err(store)?;
-        if record.run != Run::Preparing {
+        if record.run != Run::Preparing || record.asked.is_some() {
             return Ok(());
         }
         // Only the engine that had its conversation can go on with it, whatever was set since.
@@ -49,20 +67,25 @@ impl Crew {
             Some(last) => last.engine.clone(),
             None => self.machine.engine_for(&record.worksite, work),
         };
-        let ready = self.machine.engine(&engine)?.check()?;
+        let ready = self.machine.engine_afresh(&engine)?.check()?;
         let runs = match record.level {
             Some(level) => Runs::Job(level),
             None => Runs::Foreman,
         };
         // Read afresh at each start, so what the person set meanwhile counts from then on.
         let models = self.models(&record.worksite, (&engine, ready.engine.as_ref()), runs)?;
+        let running = |is| self.set_setting_up(agent, is);
         let (role, cwd) = match &record.person {
             Person::Operator { job, .. } => {
                 let copy = match record.copy {
                     Some(copy) => copy,
                     None => {
-                        let copy = self.machine.make_copy(&record.worksite)?;
-                        self.store.keep_copy(&job.id, &copy, now()).map_err(|e| {
+                        let made = self
+                            .machine
+                            .make_copy(&record.worksite, &job.name, &running);
+                        let (copy, found) = made?;
+                        let kept = self.store.keep_copy(&job.id, &copy, found.as_ref(), now());
+                        kept.map_err(|e| {
                             let gone = self.machine.remove_copy(&record.worksite, &copy);
                             format!("{}. {gone}", words(&e))
                         })?;
@@ -76,10 +99,24 @@ impl Crew {
                     copy.subfolder.map_or(path.clone(), |sub| path.join(sub)),
                 )
             }
-            Person::Foreman { floor_id, .. } => (
-                Role::Foreman,
-                self.machine.floor_folder(&record.worksite, floor_id)?,
-            ),
+            Person::Foreman { floor_id, .. } => {
+                let made = self
+                    .machine
+                    .floor_folder(&record.worksite, floor_id, &running)?;
+                if let Some(found) = made.found {
+                    let told = self.store.floor_started(agent, &found, now());
+                    told.map_err(store)?;
+                }
+                if let Some(failed) = made.setup_failed {
+                    let told = self.store.folder_not_set_up(agent, &failed, now());
+                    told.map_err(store)?;
+                }
+                if made.setup_left_files {
+                    let told = self.store.folder_holds_setup_files(agent, now());
+                    told.map_err(store)?;
+                }
+                (Role::Foreman, made.path)
+            }
             Person::Human | Person::Program => return Err("Only an agent can be started".into()),
         };
         if !cwd.is_dir() {

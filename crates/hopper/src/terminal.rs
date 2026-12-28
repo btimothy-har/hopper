@@ -7,7 +7,9 @@ use hopper_domain::{AgentId, FloorId, SessionId, WorksiteKey};
 use hopper_host::SystemRandom;
 use hopper_host::git::{self, Checkout, Context};
 use hopper_host::run::SystemRunner;
-use hopper_host::terminals::{After, TerminalError, View, has_pressed_enter, mark_trouble};
+use hopper_host::terminals::{
+    After, KeysAsPressed, TerminalError, View, has_pressed_enter, mark_trouble,
+};
 use hopper_protocol::{
     AddWorksite, Agent, AgentState, AgentTerminal, AgentsResponse, Person, StartForeman,
     WorksitesResponse,
@@ -114,11 +116,20 @@ pub fn view(id: &str) -> Result<(), String> {
     }
 }
 
+/// Why an agent's program does not run, while it can be started again.
+fn why_ended(state: &AgentState) -> Option<String> {
+    match state {
+        AgentState::Ended { why } => Some(why.clone()),
+        AgentState::Stopped => Some("You stopped it".to_owned()),
+        _ => None,
+    }
+}
+
 /// Whether an agent that had ended was started or closed by somebody else.
 fn has_started(id: &AgentId) -> bool {
     let now = Hopper::find()
         .and_then(|hopper| hopper.get::<AgentTerminal>(&format!("/api/v1/agents/{id}/terminal")));
-    now.is_ok_and(|now| !matches!(now.agent.state, AgentState::Ended { .. }))
+    now.is_ok_and(|now| why_ended(&now.agent.state).is_none())
 }
 
 /// Lists every open Job of a Floor below this terminal, for as long as this program runs. The view of a Job that is
@@ -208,14 +219,19 @@ pub fn jobs() -> Result<(), String> {
 fn row(job: &Agent) -> [String; 5] {
     let tickets: Vec<String> = job.holds.iter().map(|t| format!("#{}", t.number)).collect();
     let state = match &job.state {
-        AgentState::Starting => "starting".to_owned(),
+        AgentState::Starting { .. } => "starting".to_owned(),
         AgentState::Idle | AgentState::Done => "at rest".to_owned(),
         AgentState::Working => "working".to_owned(),
         AgentState::Blocked { .. } => "waits for you at its terminal".to_owned(),
         AgentState::Failed { line } => format!("failed: {line}"),
         AgentState::Unknown => "unknown".to_owned(),
         AgentState::Ended { why } => format!("ended: {why}"),
+        AgentState::Stopped => "stopped by you".to_owned(),
         AgentState::Closed { .. } => "closed".to_owned(),
+    };
+    let state = match job.checking {
+        Some(step) => format!("{state}, step {step} is being checked"),
+        None => state,
     };
     [
         job_name(job).unwrap_or_default().to_owned(),
@@ -363,6 +379,8 @@ impl Hopper {
         let context = Context {
             runner: &SystemRunner,
             random: &SystemRandom,
+            pause: &std::thread::sleep,
+            clock: &std::time::Instant::now,
             now: SystemTime::now(),
             copies: PathBuf::new(),
             checkout: Checkout::default(),
@@ -415,14 +433,27 @@ impl Hopper {
     }
 
     /// Puts this terminal on an agent, and on the next terminal it gets, until the person leaves or the agent ends.
-    /// `may_start` is about an agent that has ended before that.
+    /// `may_start` is about an agent that has ended before that. What the person types while there is no terminal is for
+    /// the next one.
     fn talk_to(&self, agent: &Agent, may_start: bool) -> Result<Parted, String> {
+        let keys = KeysAsPressed::here();
+        let parted = self.follow(agent, may_start);
+        // After leaving, what is typed is for the shell.
+        if let Some(keys) = &keys
+            && !matches!(parted, Ok(Parted::Left))
+        {
+            keys.forget();
+        }
+        parted
+    }
+
+    fn follow(&self, agent: &Agent, may_start: bool) -> Result<Parted, String> {
         let who = who(agent);
         let id = agent_id(agent)?;
         let path = |what: &str| format!("/api/v1/agents/{id}/{what}");
         let mut left_behind: Option<SessionId> = None;
         let mut has_restarted = false;
-        let mut has_said = false;
+        let mut said: Option<String> = None;
         let mut since = Instant::now();
         loop {
             let is_settling = since.elapsed() < SETTLING;
@@ -435,20 +466,21 @@ impl Hopper {
                 }
                 Err(why) => return Err(why),
             };
-            match (now.agent.state, now.session) {
-                (AgentState::Closed { .. }, _) => return Ok(Parted::Closed),
-                (AgentState::Ended { why }, _) if has_restarted && left_behind.is_none() => {
+            let waits = waits_line(&who, &now.agent.state);
+            if let Some(why) = why_ended(&now.agent.state) {
+                if has_restarted && left_behind.is_none() {
                     return Err(format!("{who} does not start. {why}"));
                 }
-                (AgentState::Ended { why }, _) if left_behind.is_some() || !may_start => {
+                if left_behind.is_some() || !may_start {
                     return Ok(Parted::Ended { why });
                 }
-                (AgentState::Ended { .. }, _) => {
-                    self.ask::<Agent>("POST", &path("restart"), "")?;
-                    has_restarted = true;
-                    since = Instant::now();
-                    continue;
-                }
+                self.ask::<Agent>("POST", &path("restart"), "")?;
+                has_restarted = true;
+                since = Instant::now();
+                continue;
+            }
+            match (now.agent.state, now.session) {
+                (AgentState::Closed { .. }, _) => return Ok(Parted::Closed),
                 (state, Some(session)) if left_behind.as_ref() != Some(&session) => {
                     let terminals = self.installed.terminals_at(now.socket.into());
                     match terminals.attach(&session) {
@@ -479,18 +511,63 @@ impl Hopper {
                 // It has no terminal yet. A working copy can take minutes to make.
                 _ => {}
             }
-            if !has_said {
-                has_said = true;
-                eprintln!("{who} is starting.");
+            if said.as_ref() != Some(&waits) {
+                eprintln!("{waits}");
+                said = Some(waits);
             }
             sleep(LOOK_AGAIN);
         }
     }
 }
 
+/// What is printed of an agent that has no terminal yet.
+fn waits_line(who: &str, state: &AgentState) -> String {
+    match state {
+        AgentState::Starting { line: Some(line) } => line.clone(),
+        _ => format!("{who} is starting."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_start_that_waits_for_the_set_up_command_says_so_in_place_of_starting() {
+        let line = Some("Running the worksite's set-up command.".to_owned());
+        let waits = waits_line("kestrel", &AgentState::Starting { line });
+        assert_eq!(waits, "Running the worksite's set-up command.");
+        let waits = waits_line("kestrel", &AgentState::Starting { line: None });
+        assert_eq!(waits, "kestrel is starting.");
+    }
+
+    #[test]
+    fn a_job_says_which_step_is_checked_beside_what_it_does() {
+        let state = |state: AgentState, checking| {
+            let person = json!({"kind": "operator", "agent_id": "ag_0000000000000002",
+                "floor_id": "fl_0000000000000001",
+                "job": {"id": "jb_0000000000000001", "name": "kestrel"}});
+            let [.., shown] = row(&Agent {
+                person: serde_json::from_value(person).expect("an operator"),
+                worksite: worksite_key(Path::new("/work")).expect("a worksite"),
+                conversation_id: 1,
+                state,
+                since: None,
+                holds: Vec::new(),
+                copy: None,
+                level: None,
+                checking,
+            });
+            shown
+        };
+        let working = state(AgentState::Working, Some(2));
+        assert_eq!(working, "working, step 2 is being checked");
+        assert_eq!(state(AgentState::Working, None), "working");
+        // The call was cut off, and the check goes on.
+        let at_rest = state(AgentState::Idle, Some(2));
+        assert_eq!(at_rest, "at rest, step 2 is being checked");
+    }
 
     #[test]
     fn a_command_can_be_copied_as_it_is_shown() {

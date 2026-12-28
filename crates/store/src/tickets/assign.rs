@@ -124,7 +124,8 @@ impl Store {
         })
     }
 
-    /// Puts back what an assignment replaced. `false` when the ticket was claimed or assigned again since.
+    /// Puts back what an assignment replaced. `false` when the ticket was claimed or assigned again since. What the
+    /// job was told is a post like any other, and stays in the ticket's conversation.
     pub fn undo_assignment(
         &self,
         worksite: &WorksiteKey,
@@ -273,7 +274,7 @@ fn job(db: &Connection, id: &JobId, worksite: &WorksiteKey) -> Result<JobFacts> 
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })
         .optional()?
-        .ok_or_else(|| Refusal::not_found("there is no such job"))?;
+        .ok_or_else(|| Refusal::not_found("there is no such Job"))?;
     Ok(JobFacts {
         id: id.clone(),
         floor: stored::floor_id(&floor)?,

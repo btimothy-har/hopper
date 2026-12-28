@@ -1,11 +1,13 @@
 ---
 name: publishing
-description: "Use before you publish text that others read under the person's name: a pull request, an issue, a comment, a reply to a reviewer, release notes, a message. How to sign it, and when to ask first"
+description: "Use before you publish text that others read under the person's name: a pull request, an issue, a comment, a reply to a reviewer, release notes, a message. Not for posts in Hopper's channels and tickets. How to sign it, and when to ask first"
 ---
 
 # Publishing in the person's name
 
 What you publish reads as theirs, and other people act on it. Write it for somebody who has seen nothing of the work: what changed or what you want from them first, then why.
+
+None of this is for posts in Hopper's channels and tickets: Hopper shows who wrote them, so they take no last line.
 
 ## When to ask first
 

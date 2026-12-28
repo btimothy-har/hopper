@@ -1,0 +1,4 @@
+# Each test starts an omp of about 0.7 GB, and one for every core at once is slow enough to run out of patience.
+# Cargo reads this in this folder alone. A number that is already set stands.
+[env]
+RUST_TEST_THREADS = "4"

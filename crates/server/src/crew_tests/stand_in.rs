@@ -3,18 +3,23 @@
 use super::*;
 use crate::engines::Runs;
 use crate::machine::{Ready, Watching};
+use crate::records::Records;
+use crate::waits::Times;
 use hopper_domain::blueprints::Used;
+use hopper_domain::fleet::SetupFailed;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
     Answered, Can, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel, Page,
     Position,
 };
-use hopper_host::git::Removed;
+use hopper_host::git::{FloorFolder, Removed};
 use hopper_host::terminals::Start;
 use hopper_protocol::AddWorksite;
 use hopper_store::CopyRecord;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
 use std::time::Instant;
 use tokio::sync::watch;
 
@@ -32,13 +37,17 @@ pub(super) fn used() -> Used {
 }
 
 /// Knows one conversation, `talk`, with two entries.
-pub(super) struct Scripted(pub(super) Arc<Pretend>, String);
+pub(super) struct Scripted {
+    pretend: Arc<Pretend>,
+    name: String,
+    /// Whether the shell was asked for this one. Nothing may run in what it said before.
+    is_fresh: bool,
+}
 
 impl Engine for Scripted {
     fn can(&self) -> Can {
         Can {
             deliver_while_busy: true,
-            guards: true,
             tell_subagents_apart: true,
             efforts: &["little", "much"],
             subagent_model: true,
@@ -47,14 +56,14 @@ impl Engine for Scripted {
     }
 
     fn installed(&self) -> Result<String, EngineError> {
-        match lock(&self.0.0).unusable.get(&self.1) {
+        match lock(&self.pretend.0).unusable.get(&self.name) {
             Some(why) => Err(EngineError::NotInstalled(why.clone())),
             None => Ok("1".into()),
         }
     }
 
     fn models(&self) -> Result<Vec<OfferedModel>, EngineError> {
-        if self.1 != "first" {
+        if self.name != "first" {
             return Err(EngineError::Failed("it kept its list".into()));
         }
         Ok(vec![OfferedModel {
@@ -70,17 +79,22 @@ impl Engine for Scripted {
     }
 
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
-        lock(&self.0.0).models.push(launch.models.clone());
+        assert!(self.is_fresh, "an agent starts in an old environment");
+        lock(&self.pretend.0).models.push(launch.models.clone());
         let resume = launch.resume.as_ref().map_or("new", |r| r.0.as_str());
         if resume == "lost" {
             return Err(EngineError::NoConversation);
         }
-        lock(&self.0.0).worked.push(self.1.clone());
+        lock(&self.pretend.0).worked.push(self.name.clone());
         Ok(Command {
             program: "engine".into(),
             args: vec![resume.to_owned()],
             env: vec![("KEY".into(), launch.key.reveal().to_owned())],
         })
+    }
+
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
     }
 
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
@@ -100,14 +114,30 @@ impl Engine for Scripted {
         })
     }
 
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        Ok(self.transcript(conversation, Position(0))?.entries)
+    }
+
     /// Waits for an answer that a test puts there, and changes the files when the test says so.
     fn run_once(&self, once: &Once) -> Answered {
-        lock(&self.0.0).asked.push(once.clone());
-        lock(&self.0.0).worked.push(format!("{} checks", self.1));
-        let play = until("an answer", || lock(&self.0.0).answers.pop_front());
+        assert!(self.is_fresh, "the engine runs in an old environment");
+        lock(&self.pretend.0).asked.push(once.clone());
+        lock(&self.pretend.0)
+            .worked
+            .push(format!("{} checks", self.name));
+        let play = until("an answer", || lock(&self.pretend.0).answers.pop_front());
+        let answer = play(&mut lock(&self.pretend.0));
+        let looked = Entry {
+            at: Some(5),
+            kind: EntryKind::Said {
+                text: "looked around with password: hunter2".into(),
+            },
+        };
+        let record = lock(&self.pretend.0).record.take();
         Answered {
-            answer: play(&mut lock(&self.0.0)),
+            answer,
             used: vec![used()],
+            record: record.unwrap_or_else(|| vec![looked]),
         }
     }
 }
@@ -117,6 +147,8 @@ pub(super) type Play =
 
 #[derive(Default)]
 pub(super) struct Memory {
+    /// What the next check did, where that is not the same as always.
+    pub(super) record: Option<Vec<Entry>>,
     /// Only what it says about models counts.
     pub(super) settings: crate::Settings,
     /// What each session was to work with.
@@ -125,6 +157,15 @@ pub(super) struct Memory {
     /// What each session was started with: its arguments, its folder and its key.
     pub(super) started: Vec<(Vec<String>, PathBuf, String)>,
     pub(super) pressed: Vec<Key>,
+    /// What still ran of a session after its end.
+    pub(super) not_ended: Option<String>,
+    /// Why the next end of a session is refused, with its program still there.
+    pub(super) will_not_end: Option<String>,
+    /// Whether nobody hears which sessions there are.
+    pub(super) no_list: bool,
+    /// How often somebody looked at what runs of a session, and what each end was told of such a look.
+    pub(super) looks: usize,
+    pub(super) recalled: Vec<String>,
     /// What each session was told about recording.
     pub(super) recording: Vec<String>,
     pub(super) copies: Vec<String>,
@@ -145,11 +186,32 @@ pub(super) struct Memory {
     pub(super) news: VecDeque<News>,
     /// Why the next copy cannot be made.
     pub(super) no_copy: Option<String>,
+    /// The name of the job of each copy that was asked for.
+    pub(super) copied_for: Vec<String>,
+    /// How the set-up command fails in every checkout that is made then.
+    pub(super) setup_fails: Option<SetupFailed>,
+    /// Set when it leaves files that git does not ignore in every checkout that is made then.
+    pub(super) setup_leaves_files: bool,
+    /// What there is to say of the remote, for every folder that is made now.
+    pub(super) found: Option<Finding>,
+    /// The folders that foremen have.
+    pub(super) floors: Vec<FloorId>,
     pub(super) unreachable: bool,
     /// Why what holds the terminals does not start, and how often it was seen to.
     pub(super) no_wake: Option<String>,
     pub(super) no_put_back: Option<String>,
     pub(super) woken: usize,
+    /// Keeps the next look at what runs, or the next start, waiting until the other end is dropped.
+    pub(super) hold_list: Option<Receiver<()>>,
+    pub(super) hold_start: Option<Receiver<()>>,
+    /// Keeps the next end of a session from answering, once its terminal is gone.
+    pub(super) hold_end: Option<Receiver<()>>,
+    /// Keeps the next checkout of a job that closes from being put away.
+    pub(super) hold_close: Option<Receiver<()>>,
+    /// Has the next checkout that is made run a set-up command, which goes on until the other end is dropped.
+    pub(super) hold_setup: Option<Receiver<()>>,
+    /// How long a look is waited for, where a test wants less than what `until` waits.
+    pub(super) look_limit: Option<Duration>,
     /// The engine that is set for each kind of work. The others are done by `first`.
     pub(super) set: Vec<(Work, String)>,
     /// The engines that cannot be used, and why.
@@ -176,9 +238,42 @@ impl Pretend {
         }
         Ok(memory)
     }
+
+    /// Runs a set-up command where a test has one held.
+    fn set_up(&self, running: &dyn Fn(bool)) {
+        if lock(&self.0).hold_setup.is_some() {
+            running(true);
+            self.wait_at(|memory| &mut memory.hold_setup);
+            running(false);
+        }
+    }
+
+    /// Waits where a test holds the machine. Nothing is locked meanwhile, and whoever is held has taken the hold away.
+    fn wait_at(&self, place: fn(&mut Memory) -> &mut Option<Receiver<()>>) {
+        let hold = place(&mut lock(&self.0)).take();
+        if let Some(hold) = hold {
+            let _ = hold.recv();
+        }
+    }
 }
 
 pub(super) struct Shared(pub(super) Arc<Pretend>);
+
+impl Shared {
+    fn scripted(&self, name: &str, is_fresh: bool) -> Ready {
+        Ready {
+            engine: Arc::new(Scripted {
+                pretend: Arc::clone(&self.0),
+                name: name.to_owned(),
+                is_fresh,
+            }),
+            env: vec![
+                ("PATH".into(), "/bin".into()),
+                ("KEY".into(), "theirs".into()),
+            ],
+        }
+    }
+}
 
 pub(super) fn removed(line: String) -> Removed {
     Removed {
@@ -188,6 +283,8 @@ pub(super) fn removed(line: String) -> Removed {
         patch_path: None,
         branch: None,
         new_branch: None,
+        subagents: Vec::new(),
+        ignored: 0,
     }
 }
 
@@ -204,6 +301,18 @@ impl Machine for Shared {
         LIMIT
     }
 
+    fn answer_times(&self) -> Times {
+        Times {
+            grace: Duration::from_millis(200),
+            look: Duration::from_millis(5),
+        }
+    }
+
+    fn look_limit(&self) -> Duration {
+        let set = lock(&self.0.0).look_limit;
+        set.unwrap_or(Duration::from_secs(60))
+    }
+
     fn engine_for(&self, _: &WorksiteKey, work: Work) -> String {
         let set = lock(&self.0.0).set.clone();
         let mut found = set.into_iter().filter(|(one, _)| *one == work);
@@ -215,33 +324,39 @@ impl Machine for Shared {
     }
 
     fn engine(&self, name: &str) -> Result<Ready, String> {
-        Ok(Ready {
-            engine: Arc::new(Scripted(Arc::clone(&self.0), name.to_owned())),
-            env: vec![
-                ("PATH".into(), "/bin".into()),
-                ("KEY".into(), "theirs".into()),
-            ],
-        })
+        Ok(self.scripted(name, false))
+    }
+
+    fn engine_afresh(&self, name: &str) -> Result<Ready, String> {
+        Ok(self.scripted(name, true))
     }
 
     fn unpack(&self, _: &dyn Engine) -> Result<PathBuf, String> {
         Ok(PathBuf::from("/files"))
     }
 
-    fn make_copy(&self, _: &WorksiteKey) -> Result<CopyRecord, String> {
+    fn make_copy(
+        &self,
+        _: &WorksiteKey,
+        job: &str,
+        running: &dyn Fn(bool),
+    ) -> Result<(CopyRecord, Option<Finding>), String> {
+        self.0.set_up(running);
         let mut memory = lock(&self.0.0);
+        memory.copied_for.push(job.to_owned());
         if let Some(why) = memory.no_copy.take() {
             return Err(why);
         }
         // Folders that are there: the crew looks before it starts a program in one.
         let path = std::env::temp_dir().display().to_string();
         memory.copies.push(path.clone());
-        Ok(CopyRecord {
+        let copy = CopyRecord {
             path,
             branch: "job/x".into(),
             base: "refs/heads/main".into(),
             subfolder: None,
-        })
+        };
+        Ok((copy, memory.found.clone()))
     }
 
     fn remove_copy(&self, _: &WorksiteKey, _: &CopyRecord) -> String {
@@ -256,6 +371,7 @@ impl Machine for Shared {
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String> {
         assert!(is_ours(&copy.branch), "it was noted when it was made");
+        self.0.wait_at(|memory| &mut memory.hold_close);
         let line = self.remove_copy(worksite, copy);
         let landed = lock(&self.0.0).landed;
         let deleted = landed.then(|| (copy.branch.clone(), "refs/kept/x".to_owned()));
@@ -322,8 +438,26 @@ impl Machine for Shared {
         Ok(())
     }
 
-    fn floor_folder(&self, worksite: &WorksiteKey, _: &FloorId) -> Result<PathBuf, String> {
-        Ok(PathBuf::from(worksite.as_str()))
+    fn floor_folder(
+        &self,
+        worksite: &WorksiteKey,
+        floor: &FloorId,
+        running: &dyn Fn(bool),
+    ) -> Result<FloorFolder, String> {
+        if !lock(&self.0.0).floors.contains(floor) {
+            self.0.set_up(running);
+        }
+        let mut memory = lock(&self.0.0);
+        let is_new = !memory.floors.contains(floor);
+        if is_new {
+            memory.floors.push(floor.clone());
+        }
+        Ok(FloorFolder {
+            path: PathBuf::from(worksite.as_str()),
+            found: memory.found.clone().filter(|_| is_new),
+            setup_failed: memory.setup_fails.clone().filter(|_| is_new),
+            setup_left_files: memory.setup_leaves_files && is_new,
+        })
     }
 
     fn refresh_floor_folder(
@@ -379,6 +513,7 @@ impl Machine for Shared {
     }
 
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
+        self.0.wait_at(|memory| &mut memory.hold_start);
         let mut memory = self.0.reach()?;
         let key = start.env["KEY"].clone();
         memory.recording.push(start.env["RECORDING"].clone());
@@ -395,12 +530,38 @@ impl Machine for Shared {
     }
 
     fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
-        self.0.reach()?.sessions.remove(session);
-        Ok(())
+        let mut memory = self.0.reach()?;
+        if let Some(why) = memory.will_not_end.take() {
+            return Err(TerminalError::Refused(why));
+        }
+        memory.sessions.remove(session);
+        drop(memory);
+        self.0.wait_at(|memory| &mut memory.hold_end);
+        let mut memory = self.0.reach()?;
+        match memory.not_ended.take() {
+            Some(why) => Err(TerminalError::NotSeenToTheEnd(why)),
+            None => Ok(()),
+        }
+    }
+
+    fn note(&self, session: &SessionId) -> Result<String, TerminalError> {
+        let mut memory = self.0.reach()?;
+        memory.looks += 1;
+        Ok(format!("look {} at {session}", memory.looks))
+    }
+
+    fn end_noted(&self, session: &SessionId, noted: &str) -> Result<(), TerminalError> {
+        self.0.reach()?.recalled.push(noted.to_owned());
+        self.end(session)
     }
 
     fn list(&self) -> Result<Vec<Session>, TerminalError> {
-        Ok(self.0.reach()?.sessions.values().cloned().collect())
+        self.0.wait_at(|memory| &mut memory.hold_list);
+        let memory = self.0.reach()?;
+        if memory.no_list {
+            return Err(TerminalError::CoreUnreachable("no answer".into()));
+        }
+        Ok(memory.sessions.values().cloned().collect())
     }
 
     fn press(&self, _: &SessionId, key: Key) -> Result<(), TerminalError> {
@@ -433,6 +594,7 @@ pub(super) struct World {
     pub(super) store: Arc<Store>,
     pub(super) crew: Arc<Crew>,
     pub(super) stop: watch::Sender<bool>,
+    followers: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl World {
@@ -444,13 +606,14 @@ impl World {
         let store = Arc::new(Store::open(&folder.join("db")).expect("a store"));
         let machine = Arc::new(Pretend::default());
         let (stop, _) = watch::channel(false);
-        let crew = Self::crew(&store, &machine);
+        let crew = Self::crew(&store, &machine, &folder);
         let world = Self {
             folder,
             machine,
             store,
             crew,
             stop,
+            followers: Mutex::default(),
         };
         let worksite = AddWorksite {
             key: world.worksite(),
@@ -461,19 +624,27 @@ impl World {
         world
     }
 
-    pub(super) fn crew(store: &Arc<Store>, machine: &Arc<Pretend>) -> Arc<Crew> {
+    pub(super) fn crew(store: &Arc<Store>, machine: &Arc<Pretend>, folder: &Path) -> Arc<Crew> {
         let machine = Arc::new(Shared(Arc::clone(machine)));
-        Crew::new(Arc::clone(store), machine, "http://here".into()).expect("a crew")
+        let records = Records::new(folder.join("checks"));
+        Crew::new(Arc::clone(store), machine, "http://here".into(), records).expect("a crew")
     }
 
-    /// The server comes back over the same store and the same machine.
+    /// The server comes back over the same store and the same machine. The old one follows the sessions no more by then,
+    /// or it could take the news that is for the new one.
     pub(super) fn restart_server(&mut self) {
-        self.crew = Self::crew(&self.store, &self.machine);
+        self.stop.send_replace(true);
+        for follower in lock(&self.followers).drain(..) {
+            follower.join().expect("the old server follows to its end");
+        }
+        self.stop = watch::channel(false).0;
+        self.crew = Self::crew(&self.store, &self.machine, &self.folder);
     }
 
     pub(super) fn follow(&self) {
         let (crew, stopped) = (Arc::clone(&self.crew), self.stop.subscribe());
-        std::thread::spawn(move || crew.follow(&stopped));
+        let follower = std::thread::spawn(move || crew.follow(&stopped));
+        lock(&self.followers).push(follower);
     }
 
     pub(super) fn worksite(&self) -> WorksiteKey {
@@ -502,19 +673,62 @@ impl World {
         self.memory().news.push_back(news);
     }
 
+    /// Holds the next look at what runs. It goes on when what this returns is dropped.
+    pub(super) fn hold_list(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_list = Some(hold);
+        go_on
+    }
+
+    /// Holds the next start in the same way.
+    pub(super) fn hold_start(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_start = Some(hold);
+        go_on
+    }
+
+    /// Holds the next end in the same way, once the terminal is gone.
+    pub(super) fn hold_end(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_end = Some(hold);
+        go_on
+    }
+
+    /// Holds a job that closes where its checkout is put away.
+    pub(super) fn hold_close(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_close = Some(hold);
+        go_on
+    }
+
+    /// Holds the set-up command of the next checkout in the same way.
+    pub(super) fn hold_setup(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_setup = Some(hold);
+        go_on
+    }
+
     /// Everything the machine has, as a new connection tells it.
     pub(super) fn all(&self) {
         let all = self.memory().sessions.values().cloned().collect();
         self.news(News::All(all));
     }
 
-    /// The session of an agent, once it has one.
+    /// The same, heard at once by a server that does not follow. So its clock tries nothing again in between.
+    pub(super) fn hears_all(&self) {
+        let all = self.memory().sessions.values().cloned().collect();
+        self.crew.hear(News::All(all)).expect("a store");
+    }
+
+    /// The session of an agent, once the start is over. Until then the crew refuses to restart or close it.
     pub(super) fn session(&self, agent: &AgentId) -> SessionId {
-        until("a session", || {
+        let session = until("a session", || {
             let record = self.store.agent(agent).expect("an agent");
             let session = session_of(&record).cloned();
             session.filter(|s| self.memory().sessions.contains_key(s))
-        })
+        });
+        drop(self.crew.locks_of(agent).hold());
+        session
     }
 
     /// Its adapter calls from the conversation `talk`.

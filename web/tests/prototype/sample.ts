@@ -1,5 +1,6 @@
 import type { AgentId, JobLevel, LabelColour, ModelsOffered, Person } from "../../src/wire";
 import type { Workspace } from "../browser/workspace";
+import { CHECKOUT_TICKETS, tellOfCheckout } from "./checkout";
 
 const MINUTE = 60_000;
 const COLOURS: Record<string, LabelColour> = {
@@ -87,6 +88,7 @@ export function fill(workspace: Workspace): void {
   const slow = file("The checkout is slow on Fridays", "It takes nine seconds.", ["bug", "basket"]);
   const sizes = file("Sell tea in larger packets", "250 g and 500 g.", ["product"]);
   const terms = file("Send news once a month", "Only to people who said yes.", ["mail"]);
+  for (const title of CHECKOUT_TICKETS) file(title, "It comes from #checkout.");
 
   for (const { labels } of workspace.tickets) {
     for (const label of labels) label.colour = COLOURS[label.name] ?? "cyan";
@@ -101,6 +103,50 @@ export function fill(workspace: Workspace): void {
   act(SHOP, mail, { action: "claim" }, SWIFT);
   act(SHOP, mail, { action: "block", text: "Which address should receipts come from?" }, SWIFT);
   act(SHOP, prices, { action: "claim" }, WREN);
+  // Kestrel's second step is under its second check.
+  const run = (number: number, ago: number, took: number | null) => {
+    const started_at = Date.now() - ago * 60_000;
+    const ended_at = took === null ? null : started_at + took * 60_000;
+    return { number, used: [], started_at, ended_at, limit_ms: 3_600_000 };
+  };
+  const step = {
+    kind: "build",
+    criteria: ["It works"],
+    looks: 0,
+    look_due: true,
+    items: [],
+    result: null,
+  } as const;
+  workspace.keepBlueprint({
+    id: 1,
+    worksite: SHOP,
+    operator: KESTREL,
+    goals: ["The basket stays when somebody signs in"],
+    tickets: [merge],
+    stage: "checking",
+    check: 3,
+    count: 3,
+    steps: [
+      {
+        ...step,
+        criteria: [...step.criteria],
+        items: [],
+        goal: "Merge the two baskets",
+        ended: { how: "passed" },
+        checks: [run(1, 140, 12)],
+      },
+      {
+        ...step,
+        criteria: [...step.criteria],
+        items: [],
+        goal: "Say what was merged",
+        ended: null,
+        checks: [run(2, 95, 60), run(3, 4.5, null)],
+      },
+    ],
+    created_at: Date.now() - 200 * 60_000,
+    updated_at: Date.now(),
+  });
   const pull = "https://github.com/example/tea-shop/pull/41";
   act(SHOP, prices, { action: "finish", text: "Merged, with the tests green.", pull }, WREN);
   const photoDone = {
@@ -178,6 +224,7 @@ export function fill(workspace: Workspace): void {
 
   sessions(workspace);
   spread(workspace);
+  tellOfCheckout(workspace, SHOP, FOREMAN);
 }
 
 function sessions(workspace: Workspace): void {

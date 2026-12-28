@@ -63,10 +63,27 @@ pub fn make_raw(terminal: &impl AsRawFd) {
 
 impl Terminal {
     /// Runs a command with this environment and nothing else.
+    #[allow(unsafe_code)]
     pub fn run(command: &Command, cwd: &Path, env: Vec<(OsString, OsString)>) -> Self {
         let (ours, theirs) = open();
         let side = || Stdio::from(theirs.try_clone().expect("a second handle"));
-        let child = std::process::Command::new(&command.program)
+        let mut program = std::process::Command::new(&command.program);
+        // SAFETY: `signal`, `setsid` and this `ioctl` may be called between fork and exec, and touch no memory. A shell has
+        // what it runs in the background ignore an interrupt, tests too, and nobody's terminal starts like that.
+        unsafe {
+            program.pre_exec(|| {
+                libc::signal(libc::SIGINT, libc::SIG_DFL);
+                // A run under `nohup` hands this down as ignored.
+                libc::signal(libc::SIGHUP, libc::SIG_DFL);
+                // A session of its own with this as its terminal, as a person's has. What runs in it then hears when the
+                // terminal closes, also when the test is killed, and does not go on to start what nobody would stop.
+                if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let child = program
             .args(&command.args)
             .current_dir(cwd)
             .env_clear()
@@ -76,7 +93,6 @@ impl Terminal {
             .stdin(side())
             .stdout(side())
             .stderr(side())
-            .process_group(0)
             .spawn()
             .unwrap_or_else(|error| panic!("{}: {error}", command.program));
         let keys = File::from(ours);
@@ -107,6 +123,27 @@ impl Terminal {
     pub fn output(&self) -> String {
         let output = self.output.lock().unwrap_or_else(PoisonError::into_inner);
         String::from_utf8_lossy(&output).into_owned()
+    }
+
+    /// Whether it hands on every key as it was pressed. In its usual mode it turns Enter into a line feed.
+    #[allow(unsafe_code)]
+    pub fn is_raw(&self) -> bool {
+        // SAFETY: `mode` is a plain struct that tcgetattr fills before anything reads it, and the descriptor is open.
+        unsafe {
+            let mut mode = std::mem::zeroed::<libc::termios>();
+            libc::tcgetattr(self.keys.as_raw_fd(), &mut mode) == 0
+                && mode.c_iflag & libc::ICRNL == 0
+                && mode.c_lflag & libc::ICANON == 0
+        }
+    }
+
+    /// What Ctrl+C does in a person's terminal, also while that hands on keys as they are pressed.
+    #[allow(unsafe_code)]
+    pub fn interrupt(&mut self) {
+        let group = libc::pid_t::try_from(self.child.id()).expect("a process id");
+        assert!(self.is_running(), "nothing to interrupt");
+        // SAFETY: kill touches no memory. The child leads this group and has not been waited for.
+        unsafe { libc::kill(-group, libc::SIGINT) };
     }
 
     pub fn is_running(&mut self) -> bool {

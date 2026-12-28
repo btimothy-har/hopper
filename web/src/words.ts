@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentId,
+  Blueprint,
   CloseReason,
   Conversation,
   Person,
@@ -149,6 +150,7 @@ export const agentStates: Record<Agent["state"], string> = {
   failed: "Failed",
   unknown: "Unknown",
   ended: "Not running",
+  stopped: "Stopped",
   closed: "Closed",
 };
 
@@ -162,6 +164,8 @@ const waits: Record<WaitsFor, string> = {
 /** What there is to say about its state, or `null`. */
 export function agentLine(agent: Agent): string | null {
   switch (agent.state) {
+    case "starting":
+      return agent.line;
     case "blocked":
       return `${waits[agent.on]} ${agent.line}`.trim();
     case "failed":
@@ -170,6 +174,8 @@ export function agentLine(agent: Agent): string | null {
       return "Nobody can tell what it is doing right now.";
     case "ended":
       return agent.why;
+    case "stopped":
+      return "You stopped it. Restart goes on in the same conversation.";
     case "closed":
       return agent.note;
     default:
@@ -205,14 +211,11 @@ export function agentOffers({ state }: Pick<Agent, "state">): AgentOffer[] {
   switch (state) {
     case "closed":
       return [];
-    case "starting":
-      return ["close"];
-    case "working":
-    case "blocked":
-    case "unknown":
-      return ["stop", "restart", "close"];
-    default:
+    case "ended":
+    case "stopped":
       return ["restart", "close"];
+    default:
+      return ["stop", "restart", "close"];
   }
 }
 
@@ -244,6 +247,77 @@ export function dayName(at: number, now: number): string {
   if (sameDay(at, now)) return "Today";
   if (sameDay(at, midnight(now) - 1)) return "Yesterday";
   return day.format(at);
+}
+
+/** When something was last looked at: the time, and before today the day with it. `short` has the day alone. */
+export function asOf(at: number, now: number): { short: string; whole: string } {
+  if (sameDay(at, now)) return { short: clock(at), whole: clock(at) };
+  const name = dayName(at, now);
+  const short = name === "Yesterday" ? "yesterday" : name;
+  return { short, whole: `${short}, ${clock(at)}` };
+}
+
+export type Spent =
+  | { how: "running" | "took"; ms: number }
+  /** The server ended while it ran, or the check is from before times were kept. */
+  | { how: "cut off" | "not kept" };
+
+/** One run of a check. `run` is its place among all runs of its step, where a look that was cut off has two. */
+export type CheckRun = { step: number; look: number; run: number; spent: Spent };
+
+/**
+ * Every run of every check of a blueprint, as the server counts them too: a run that was cut off and its run again are
+ * the same look. Steps and looks are counted from 1.
+ */
+export function checkRuns(blueprint: Blueprint, now: number): CheckRun[] {
+  const open = blueprint.steps.findIndex((step) => step.ended === null);
+  return blueprint.steps.flatMap(({ checks }, at) => {
+    const numbers = [...new Set(checks.map((run) => run.number))];
+    return checks.map((run, index) => {
+      const running =
+        blueprint.stage === "checking" &&
+        blueprint.check === run.number &&
+        open === at &&
+        index === checks.length - 1;
+      const { started_at: from, ended_at: to } = run;
+      const spent: Spent =
+        from === null
+          ? { how: "not kept" }
+          : to !== null
+            ? { how: "took", ms: Math.max(0, to - from) }
+            : running
+              ? { how: "running", ms: Math.max(0, now - from) }
+              : { how: "cut off" };
+      return { step: at + 1, look: numbers.indexOf(run.number) + 1, run: index + 1, spent };
+    });
+  });
+}
+
+const minutes = (ms: number) => {
+  const count = Math.floor(ms / 60_000);
+  if (count === 0) return "under a minute";
+  return count === 1 ? "1 minute" : `${count} minutes`;
+};
+
+export function spentWords(spent: Spent): string {
+  switch (spent.how) {
+    case "running":
+      return `running for ${minutes(spent.ms)}`;
+    case "took":
+      return `took ${minutes(spent.ms)}`;
+    case "cut off":
+      return "cut off when the server ended";
+    case "not kept":
+      return "its time was not kept";
+  }
+}
+
+/** How long a call took, to the second. */
+export function lengthWords(ms: number): string {
+  const seconds = Math.floor(Math.max(0, ms) / 1000);
+  if (seconds === 0) return "under 1s";
+  const minutes = Math.floor(seconds / 60);
+  return minutes === 0 ? `${seconds}s` : `${minutes}m ${seconds % 60}s`;
 }
 
 /** Labels as typed: separated by commas or spaces. The server says what is wrong with one. */

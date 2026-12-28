@@ -46,14 +46,17 @@ function Fleet({ open }: { open: AgentId | null }) {
   );
 }
 
-function WorksiteAgents({
+export function WorksiteAgents({
   worksite,
   agents,
   open,
+  hrefOf = (agent) => hrefTo({ view: "agents", agent }),
 }: {
   worksite: Worksite;
   agents: Agent[];
   open: AgentId | null;
+  /** Where a row leads. */
+  hrefOf?: (agent: AgentId) => string;
 }) {
   return (
     <section class="worksite-group" aria-label={worksite.label}>
@@ -68,11 +71,7 @@ function WorksiteAgents({
           if (!id) return null;
           return (
             <li key={id}>
-              <a
-                href={hrefTo({ view: "agents", agent: id })}
-                class="row"
-                aria-current={id === open ? "page" : undefined}
-              >
+              <a href={hrefOf(id)} class="row" aria-current={id === open ? "page" : undefined}>
                 <span class="row-name">
                   {personName(one.person)}
                   {one.holds.length > 0 && (
@@ -82,6 +81,9 @@ function WorksiteAgents({
                     </span>
                   )}
                   {one.level && <span class="quiet"> {one.level}</span>}
+                  {one.checking !== null && (
+                    <span class="row-more quiet">Step {one.checking} is being checked</span>
+                  )}
                 </span>
                 <AgentBadge agent={one} />
               </a>

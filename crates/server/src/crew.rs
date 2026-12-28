@@ -1,9 +1,10 @@
-//! Runs the agents: starts, stops, restarts and closes them. `launch` starts one, `follow` hears how they are, `shown`
-//! says it, and `transcript` reads what was said.
+//! Runs the agents: starts, stops, restarts and closes them. `launch` starts one, `asked` ends one, `follow` hears how
+//! they are, `shown` says it, and `transcript` reads what was said.
 //!
 //! The store says which agents there should be, the machine says which there are, and this brings the two together. One
-//! thing at a time happens to an agent: whoever starts, ends or closes it holds its lock.
+//! thing at a time happens to an agent: whoever starts, ends or closes it holds its locks.
 
+mod asked;
 mod follow;
 mod launch;
 mod shown;
@@ -12,18 +13,22 @@ mod transcript;
 use crate::answer::ApiError;
 use crate::engines::Runs;
 use crate::machine::Machine;
+use crate::records::Records;
+use crate::waits::Waits;
 use crate::{now, random};
+use hopper_domain::asked::Wish;
 use hopper_domain::fleet::{JobLevel, Looked};
 use hopper_domain::reminders::Reminders;
 use hopper_domain::tickets::HandIn;
 use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
 use hopper_engine::{Engine, Models};
 use hopper_host::terminals::{End, Key, Session, TerminalError};
-use hopper_protocol::{Agent, AgentTerminal, EngineState, ModelsOffered, OpenJob, Person};
+use hopper_protocol::{Agent, AgentTerminal, EngineState, ModelsOffered, OpenJob};
 use hopper_store::{AgentRecord, Run, Store, StoreError};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
+use std::time::Duration;
 
 /// How the sessions are, as the machine told it last.
 enum Sight {
@@ -41,21 +46,105 @@ impl Sight {
     }
 }
 
+/// The locks of one agent. Whoever starts or closes it holds both, `work` first. Whoever only looks whether its session
+/// is gone holds `look`: others wait for that, and are told that it is being started or closed only while there is work.
+#[derive(Default)]
+struct Locks {
+    work: Mutex<()>,
+    look: Look,
+    /// What Hopper's own try is finishing, for as long as that try holds `work`.
+    again: Mutex<Option<Wish>>,
+}
+
+/// A lock that can be waited for with a limit.
+#[derive(Default)]
+struct Look {
+    is_taken: Mutex<bool>,
+    freed: Condvar,
+}
+
+/// Held by whoever looks. Dropping it lets the next one in.
+struct Looking<'a>(&'a Look);
+
+/// Takes back what `Locks::again` says, before `work` is let go of.
+struct Again<'a>(&'a Mutex<Option<Wish>>);
+
+impl Drop for Again<'_> {
+    fn drop(&mut self) {
+        *lock(self.0) = None;
+    }
+}
+
+/// Held by whoever starts or closes an agent.
+struct Held<'a> {
+    _look: Looking<'a>,
+    _work: MutexGuard<'a, ()>,
+}
+
+impl Look {
+    fn take(&self) -> Looking<'_> {
+        let is_taken = lock(&self.is_taken);
+        let free = self.freed.wait_while(is_taken, |is_taken| *is_taken);
+        *free.unwrap_or_else(PoisonError::into_inner) = true;
+        Looking(self)
+    }
+
+    /// Nothing when it is still taken after `limit`.
+    fn take_within(&self, limit: Duration) -> Option<Looking<'_>> {
+        let is_taken = lock(&self.is_taken);
+        let waited = self
+            .freed
+            .wait_timeout_while(is_taken, limit, |is_taken| *is_taken);
+        let (mut is_taken, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        if *is_taken {
+            return None;
+        }
+        *is_taken = true;
+        Some(Looking(self))
+    }
+}
+
+impl Drop for Looking<'_> {
+    fn drop(&mut self) {
+        *lock(&self.0.is_taken) = false;
+        self.0.freed.notify_all();
+    }
+}
+
+impl Locks {
+    /// Waits until nothing else happens to the agent.
+    fn hold(&self) -> Held<'_> {
+        let work = lock(&self.work);
+        Held {
+            _look: self.look.take(),
+            _work: work,
+        }
+    }
+}
+
 pub(crate) struct Crew {
     pub(crate) store: Arc<Store>,
     pub(crate) machine: Arc<dyn Machine>,
+    /// What the checkers did.
+    pub(crate) records: Arc<Records>,
     /// Where the sessions reach this server.
     address: String,
     sight: Mutex<Sight>,
     /// Held by whoever starts what holds the terminals, so that it is tried once at a time.
     waking: Mutex<()>,
-    busy: Mutex<HashMap<AgentId, Arc<Mutex<()>>>>,
+    busy: Mutex<HashMap<AgentId, Arc<Locks>>>,
+    /// The agents whose start waits for a set-up command right now. Nothing of a command outlasts the server.
+    setting_up: Mutex<HashSet<AgentId>>,
     /// What each foreman was told that a job leaves behind, so that it hears of that once.
     left_open: Mutex<HashMap<AgentId, String>>,
     /// When each foreman's checkout was last looked at, and whether it was told that it stays behind.
     looked: Mutex<HashMap<AgentId, (Looked, bool)>>,
     /// What waits for each foreman. A server that starts again counts from its start.
     reminders: Mutex<HashMap<AgentId, Reminders>>,
+    pub waits: Arc<Waits>,
+    /// The agents with something asked for that nobody is at, since the last server died over it or the last try failed,
+    /// with why it did.
+    unfinished: Mutex<HashMap<AgentId, Option<String>>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -65,7 +154,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 fn session_of(record: &AgentRecord) -> Option<&SessionId> {
     match &record.run {
         Run::Running { session, .. } => Some(session),
-        Run::Preparing | Run::Ended { .. } | Run::Closed { .. } => None,
+        Run::Preparing | Run::Ended { .. } | Run::Stopped { .. } | Run::Closed { .. } => None,
     }
 }
 
@@ -94,6 +183,7 @@ impl From<TerminalError> for ApiError {
             | TerminalError::NoAnswer
             | TerminalError::NoProgram
             | TerminalError::Refused(_)
+            | TerminalError::NotSeenToTheEnd(_)
             | TerminalError::Unintelligible(_) => Self::unavailable(message),
         }
     }
@@ -115,21 +205,30 @@ impl Crew {
         store: Arc<Store>,
         machine: Arc<dyn Machine>,
         address: String,
+        records: Records,
     ) -> Result<Arc<Self>, StoreError> {
+        let waits = Arc::new(Waits::new(machine.answer_times()));
         let crew = Self {
             store,
             machine,
+            records: Arc::new(records),
             address,
             sight: Mutex::new(Sight::Lost(None)),
             waking: Mutex::new(()),
             busy: Mutex::new(HashMap::new()),
+            setting_up: Mutex::new(HashSet::new()),
             left_open: Mutex::new(HashMap::new()),
             looked: Mutex::new(HashMap::new()),
             reminders: Mutex::new(HashMap::new()),
+            waits,
+            unfinished: Mutex::new(HashMap::new()),
         };
         // The first engine is the one there was before a session had a name for it.
         crew.store.name_engine(&crew.machine.first_engine())?;
         crew.settle_starts()?;
+        let mut left = crew.store.agents(None, false)?;
+        left.retain(|record| record.asked.is_some());
+        *lock(&crew.unfinished) = left.into_iter().map(|record| (record.id, None)).collect();
         let crew = Arc::new(crew);
         crew.resume_checks()?;
         Ok(crew)
@@ -197,24 +296,59 @@ impl Crew {
         })
     }
 
-    fn lock_of(&self, agent: &AgentId) -> Arc<Mutex<()>> {
+    fn locks_of(&self, agent: &AgentId) -> Arc<Locks> {
         Arc::clone(lock(&self.busy).entry(agent.clone()).or_default())
     }
 
-    /// Runs `work` alone on an agent, or refuses when something is going on with it.
+    /// Runs `work` alone on an agent. Refuses when it is being started, stopped or closed, or looked at for too long.
     fn alone<T>(
         &self,
         agent: &AgentId,
         work: impl FnOnce() -> Result<T, ApiError>,
     ) -> Result<T, ApiError> {
-        let mine = self.lock_of(agent);
-        let _held = match mine.try_lock() {
+        self.alone_as(agent, false, work)
+    }
+
+    /// `alone`, where `is_again` says that this is Hopper's own try to finish what was asked for.
+    fn alone_as<T>(
+        &self,
+        agent: &AgentId,
+        is_again: bool,
+        work: impl FnOnce() -> Result<T, ApiError>,
+    ) -> Result<T, ApiError> {
+        let mine = self.locks_of(agent);
+        let held = match mine.work.try_lock() {
             Ok(held) => held,
             Err(TryLockError::Poisoned(held)) => held.into_inner(),
             Err(TryLockError::WouldBlock) => {
-                let message = "that agent is just being started or closed: try again shortly";
+                let again = *lock(&mine.again);
+                let message = again.map_or_else(
+                    || {
+                        "that agent is just being started, stopped or closed: try again shortly"
+                            .to_owned()
+                    },
+                    Wish::trying_again,
+                );
                 return Err(Refusal::conflict(message).into());
             }
+        };
+        // Read with the agent to itself, so that no press changes it in between.
+        let _again = if is_again {
+            *lock(&mine.again) = self.store.agent(agent)?.asked.map(|asked| asked.wish);
+            Some(Again(&mine.again))
+        } else {
+            None
+        };
+        // Going on beside a look is not safe: one that ends late could write down the end of what was just started.
+        let Some(look) = mine.look.take_within(self.machine.look_limit()) else {
+            return Err(ApiError::unavailable(
+                "nothing was changed: the terminals take too long to say whether that agent still runs. Try again in \
+                 a minute",
+            ));
+        };
+        let _held = Held {
+            _look: look,
+            _work: held,
         };
         work()
     }
@@ -242,7 +376,7 @@ impl Crew {
         Ok(self.view(record))
     }
 
-    /// Presses a key in an agent's terminal. Escape stops its turn.
+    /// Presses a key in an agent's terminal.
     pub fn press(&self, agent: &AgentId, key: Key) -> Result<(), ApiError> {
         let record = self.store.agent(agent)?;
         let Some(session) = session_of(&record) else {
@@ -279,53 +413,18 @@ impl Crew {
         }
     }
 
-    fn end_last(&self, agent: &AgentId) -> Result<(), ApiError> {
-        match self.store.last_session(agent)? {
-            Some(session) => {
-                self.machine.wake().map_err(ApiError::unavailable)?;
-                Ok(self.machine.end(&session)?)
-            }
-            None => Ok(()),
-        }
-    }
-
-    fn run_again(&self, who: &Caller, agent: &AgentId) -> Result<AgentRecord, ApiError> {
-        // The store refuses a closed one.
-        if !matches!(self.store.agent(agent)?.run, Run::Closed { .. }) {
-            self.end_last(agent)?;
-        }
-        Ok(self.store.run_again(who, agent, now())?)
-    }
-
-    pub fn restart(self: &Arc<Self>, who: &Caller, agent: &AgentId) -> Result<Agent, ApiError> {
-        let record = self.alone(agent, || self.run_again(who, agent))?;
-        self.launch_soon(agent);
-        Ok(self.view(record))
-    }
-
-    /// Starts an agent again whose program ended. One that still runs is reached with a post, and keeps its turn.
-    pub fn reopen(self: &Arc<Self>, who: &Caller, agent: &AgentId) -> Result<Agent, ApiError> {
-        let record = self.alone(agent, || {
-            if matches!(
-                self.store.agent(agent)?.run,
-                Run::Preparing | Run::Running { .. }
-            ) {
-                return Err(Refusal::conflict(
-                    "that operator still runs: write to it in its ticket. If it hangs, close the job and assign the \
-                     ticket to another one",
-                )
-                .into());
-            }
-            self.run_again(who, agent)
-        })?;
-        self.launch_soon(agent);
-        Ok(self.view(record))
-    }
-
     /// Refuses once when closing a job would cut its work off, so that its operator can wrap up first. The same words
     /// are not said twice: whoever asks again wants it closed as it is.
     pub fn check_wrapped_up(&self, operator: &AgentId) -> Result<(), ApiError> {
         let record = self.store.agent(operator)?;
+        // It is too late for that, and asking again only goes on with it.
+        if record
+            .asked
+            .as_ref()
+            .is_some_and(|asked| asked.wish == Wish::Close)
+        {
+            return Ok(());
+        }
         let mut open: Vec<String> = Vec::new();
         for ticket in &record.holds {
             open.push(format!("it holds ticket {}", ticket.number));
@@ -354,32 +453,10 @@ impl Crew {
             return Ok(());
         }
         Err(Refusal::conflict(format!(
-            "not closed yet: {open}. Have its operator commit and say in the ticket where it stands. Call close_job \
+            "not closed yet: {open}. Have its Operator commit and say in the ticket where it stands. Call close_job \
              again to close it as it is"
         ))
         .into())
-    }
-
-    pub fn close(&self, who: &Caller, agent: &AgentId) -> Result<Agent, ApiError> {
-        let record = self.alone(agent, || {
-            let record = self.store.agent(agent)?;
-            if matches!(record.run, Run::Closed { .. }) {
-                return Ok(record);
-            }
-            self.store.check_may_close(who, agent)?;
-            self.end_last(agent)?;
-            let note = match (&record.person, &record.copy) {
-                (Person::Foreman { floor_id, .. }, _) => {
-                    self.close_floor_folder(&record.worksite, floor_id)
-                }
-                (Person::Operator { job, .. }, Some(copy)) => {
-                    Some(self.close_copy(&record.worksite, &job.id, copy))
-                }
-                _ => None,
-            };
-            Ok(self.store.close_agent(who, agent, note.as_deref(), now())?)
-        })?;
-        Ok(self.view(record))
     }
 }
 

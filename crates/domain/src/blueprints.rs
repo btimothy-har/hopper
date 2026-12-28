@@ -3,9 +3,17 @@
 //! One step is open at a time, the first that has not ended. What happens to a blueprint makes a new one from the old.
 //! Only [`look`] can end a step as checked, and it takes what a checker said.
 
+mod account;
+mod handing_in;
+mod later;
 mod notices;
+mod runs;
 
+pub use account::{Account, Call, Ran, Row, ToolTime, Unanswered, account};
+pub use handing_in::{HandedIn, came_of, hand_in};
+pub use later::{Held, LastLook, Owed};
 pub use notices::{Mover, Notices, notices, stop_notice};
+pub use runs::{Look, Spent, begin, record_name};
 
 use crate::text::{at_most, filled};
 use crate::tickets::{TicketNumber, words};
@@ -16,7 +24,6 @@ pub const MAX_TEXT: usize = 4000;
 const MAX_STEPS: usize = 30;
 const MAX_ENTRIES: usize = 30;
 const MAX_BLOCKING: usize = 50;
-const MAX_SUGGESTIONS: usize = 5;
 /// From this look on, a blueprint whose checker still finds something wrong is held.
 const LOOKS_ALONE: u32 = 3;
 
@@ -84,8 +91,20 @@ pub enum Reason {
     NotSettled,
     /// There is no result: the checker failed, or took too long.
     CheckFailed { why: String },
+    /// The checker found nothing wrong, and could not check all of it.
+    NotChecked { what: Vec<Unchecked> },
     /// The operator wants to change what it is measured by.
     ChangeAsked { change: Change },
+}
+
+/// A criterion or a goal that nobody knows about yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Unchecked {
+    /// In its own words.
+    pub criterion: String,
+    /// What the checker would have needed.
+    pub missing: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,23 +118,38 @@ pub struct Step {
     pub result: Option<String>,
     /// How often a checker has looked at it and said something.
     pub looks: u32,
-    /// Something was done that no checker has seen.
+    /// Something was done that no checker has seen, or the last one could not check all of it.
     pub look_due: bool,
+    /// What the last look that was taken found out. None before the first one, which is asked for everything.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub seen: Option<LastLook>,
     pub items: Vec<Item>,
-    /// Every check of it that came to an end, the oldest first. One that failed is among them.
+    /// Every run of a check of it, the oldest first. One that failed is among them, and one that was cut off.
     #[cfg_attr(feature = "serde", serde(default))]
     pub checks: Vec<Check>,
     /// How it ended. Steps after the open one have not.
     pub ended: Option<Ended>,
 }
 
-/// What one check took.
+/// What one run of a check took. A check that a restarted server runs again has a run for each time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Check {
     pub number: u32,
     /// One entry for each model that worked on it. None when the engine did not say.
     pub used: Vec<Used>,
+    /// None for a check from before times were kept.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub started_at: Option<i64>,
+    /// None while it runs, and for a run that was cut off.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub ended_at: Option<i64>,
+    /// How long it was allowed to take.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub limit_ms: Option<i64>,
 }
 
 /// The tokens that one model read and wrote.
@@ -175,19 +209,38 @@ pub struct Evidence {
     pub how: String,
 }
 
-/// Something a checker found. Its id says which kind it is: `B1` must be fixed, `S1` is a suggestion.
+/// Something a checker found, such as `B1`. It must be fixed. An older blueprint may also have suggestions, such as
+/// `S1`, which nobody has to answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Item {
     pub id: ItemId,
     pub text: String,
-    /// Suggestions have none, and neither has what was found before checkers were asked for it.
+    /// The criterion or goal that does not hold, in its own words. `text` is then how the checker knows.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub criterion: Option<String>,
+    /// How to see what the change breaks. Nothing else has any.
     #[cfg_attr(feature = "serde", serde(default))]
     pub evidence: Option<Evidence>,
     /// What a later look said about the fix.
     pub remark: Option<String>,
     #[cfg_attr(feature = "serde", serde(flatten))]
     pub state: ItemState,
+}
+
+impl Item {
+    /// It waits for its operator, and the step cannot end without.
+    pub fn must_be_fixed(&self) -> bool {
+        self.id.is_blocking() && self.state == ItemState::Open
+    }
+
+    /// What was found, with the criterion that it is about.
+    pub fn finding(&self) -> String {
+        match &self.criterion {
+            Some(criterion) => format!("{criterion} ({})", self.text),
+            None => self.text.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,9 +284,7 @@ impl ItemId {
         match (letter, number(digits)) {
             ("B", Some(n)) => Ok(Self::Blocking(n)),
             ("S", Some(n)) => Ok(Self::Suggestion(n)),
-            _ => Err(Refusal::invalid(
-                "that is not an item's id, such as B1 or S1",
-            )),
+            _ => Err(Refusal::invalid("that is not an item's id, such as B1")),
         }
     }
 
@@ -328,13 +379,34 @@ pub struct Finding {
     pub evidence: Evidence,
 }
 
+words!(
+    /// What a checker found out about a criterion.
+    Holding {
+        Holds = "holds",
+        Fails = "fails",
+        Unchecked = "unchecked",
+    }
+);
+
+/// What a checker says of one criterion, or of one goal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Judged {
+    /// Which one, counted from 1.
+    pub number: usize,
+    pub holding: Holding,
+    /// How it knows, or what was missing.
+    pub how: String,
+}
+
 /// What a checker says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
-    /// Newly found, and must be fixed.
-    pub blocking: Vec<Finding>,
-    /// Only the first look may make them.
-    pub suggestions: Vec<String>,
+    /// One for each criterion of the step.
+    pub criteria: Vec<Judged>,
+    /// One for each goal, when the check covers the whole change.
+    pub goals: Vec<Judged>,
+    /// What else is newly found, and must be fixed.
+    pub breaks: Vec<Finding>,
     /// One for each item that the operator says it fixed.
     pub fixes: Vec<Fix>,
 }
@@ -362,7 +434,7 @@ pub fn check_writes(caller: &Caller, job: &JobId) -> Result<(), Refusal> {
     match caller.job() {
         Some(own) if own == job => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only the job's own operator works on its blueprint",
+            "only the Job's own Operator works on its blueprint",
         )),
     }
 }
@@ -373,7 +445,7 @@ pub fn check_judges(caller: &Caller, floor: &FloorId) -> Result<Judge, Refusal> 
         Caller::Human => Ok(Judge::Person),
         Caller::Foreman { floor: own, .. } if own == floor => Ok(Judge::Foreman),
         _ => Err(Refusal::forbidden(
-            "only the person or the job's foreman may do that to a blueprint",
+            "only the person or the Job's Foreman may do that to a blueprint",
         )),
     }
 }
@@ -394,7 +466,7 @@ pub fn file(
     for ticket in tickets {
         if !held.contains(ticket) {
             return Err(Refusal::conflict(format!(
-                "you do not hold ticket {ticket}: claim it before you blueprint for it"
+                "you do not hold ticket {ticket}: claim it before you file a blueprint for it"
             )));
         }
         if !own.contains(ticket) {
@@ -518,7 +590,7 @@ pub fn answer_items(
 }
 
 /// The operator says that the open step is done.
-pub fn end_step(blueprint: &Blueprint, result: &str, files: Files) -> Result<Blueprint, Refusal> {
+fn end_step(blueprint: &Blueprint, result: &str, files: Files) -> Result<Blueprint, Refusal> {
     let mut blueprint = blueprint.clone();
     let step = blueprint.working()?;
     let result = filled(result, MAX_TEXT, || {
@@ -527,7 +599,7 @@ pub fn end_step(blueprint: &Blueprint, result: &str, files: Files) -> Result<Blu
     let open: Vec<String> = step
         .items
         .iter()
-        .filter(|item| item.state == ItemState::Open)
+        .filter(|item| item.must_be_fixed())
         .map(|item| item.id.to_string())
         .collect();
     if !open.is_empty() {
@@ -555,7 +627,8 @@ fn is_declined(item: &Item) -> bool {
     item.id.is_blocking() && matches!(item.state, ItemState::Declined { .. })
 }
 
-/// Takes what came of check number `check`. `None` when the blueprint does not wait for it any more.
+/// Takes what came of check number `check`, at the time `now`. `tree` is how the files were that it was about.
+/// `None` when the blueprint does not wait for it any more.
 ///
 /// A report that leaves anything in doubt counts as no report, and no report ever passes a step.
 pub fn look(
@@ -563,30 +636,44 @@ pub fn look(
     check: u32,
     outcome: &Outcome,
     used: &[Used],
+    tree: &str,
+    now: i64,
 ) -> Option<Blueprint> {
     if blueprint.stage != (Stage::Checking { check }) {
         return None;
     }
     let mut blueprint = blueprint.clone();
     let open = blueprint.open_step()?;
-    blueprint.steps[open].checks.push(Check {
-        number: check,
-        used: used.to_vec(),
-    });
+    let lasted = runs::end(&mut blueprint.steps[open], check, used, now);
     let mut after = blueprint.clone();
     let done = match outcome {
-        Outcome::Reported(report) => take_report(&mut after, report),
+        Outcome::Reported(report) => take_report(&mut after, report, tree),
         Outcome::Failed(why) => Err(why.clone()),
     };
     if let Err(why) = done {
         after = blueprint;
+        let why = match lasted {
+            Some(lasted) => format!("{why} ({lasted})"),
+            None => why,
+        };
         after.hold(Reason::CheckFailed { why });
     }
     Some(after)
 }
 
-fn take_report(blueprint: &mut Blueprint, report: &Report) -> Result<(), String> {
+fn take_report(blueprint: &mut Blueprint, report: &Report, tree: &str) -> Result<(), String> {
+    let whole = blueprint.is_last_build();
+    let goals = blueprint.goals.clone();
+    let owed = blueprint.owed().ok_or("No step is open")?;
+    let own = |all: &[(usize, &str)]| -> Vec<(usize, String)> {
+        all.iter()
+            .map(|(number, words)| (*number, (*words).to_owned()))
+            .collect()
+    };
+    let (asked_criteria, asked_goals) = (own(&owed.criteria), own(&owed.goals));
     let step = blueprint.open().map_err(|e| e.message)?;
+    let goals_now = if whole { goals.clone() } else { Vec::new() };
+    let before = step.seen.take();
     for item in &mut step.items {
         let is_fixed = item.id.is_blocking() && matches!(item.state, ItemState::Fixed { .. });
         let mut said = report.fixes.iter().filter(|fix| fix.item == item.id);
@@ -599,61 +686,127 @@ fn take_report(blueprint: &mut Blueprint, report: &Report) -> Result<(), String>
                 };
                 item.remark = Some(cut(&fix.remark)).filter(|remark| !remark.is_empty());
             }
-            (true, None, _) => return Err(format!("The checker said nothing about {}", item.id)),
+            (true, None, _) => return Err(format!("The Checker said nothing about {}", item.id)),
             (true, Some(_), Some(_)) => {
-                return Err(format!("The checker said two things about {}", item.id));
+                return Err(format!("The Checker said two things about {}", item.id));
             }
             // What it says about anything else was not asked for, and changes nothing.
             (false, ..) => {}
         }
     }
-    let first = step.looks == 0;
-    let suggestions = report.suggestions.iter().take(MAX_SUGGESTIONS);
-    let blocking = report.blocking.iter();
-    let blocking = blocking.map(|found| (&found.wrong, Some(&found.evidence)));
-    let new = blocking.chain(suggestions.filter(|_| first).map(|text| (text, None)));
-    for (text, evidence) in new {
-        let is_blocking = evidence.is_some();
-        let text = cut(text);
-        if text.is_empty() {
-            if is_blocking {
-                return Err("The checker found something and did not say what".to_owned());
+    let mut unchecked = Vec::new();
+    for (what, all, asked, said) in [
+        (
+            "criterion",
+            step.criteria.clone(),
+            &asked_criteria,
+            &report.criteria,
+        ),
+        ("goal", goals_now, &asked_goals, &report.goals),
+    ] {
+        for (at, criterion) in all.into_iter().enumerate() {
+            let number = at + 1;
+            let mut about = said.iter().filter(|one| one.number == number);
+            let judged = match (about.next(), about.next()) {
+                (Some(judged), None) => judged,
+                // What was not asked may go unsaid. A word against it counts all the same.
+                (None, _) if !asked.iter().any(|(one, _)| *one == number) => continue,
+                (None, _) => return Err(format!("The Checker said nothing about {what} {number}")),
+                (Some(_), Some(_)) => {
+                    return Err(format!("The Checker said two things about {what} {number}"));
+                }
+            };
+            // It has an item that is still to be fixed, or somebody let it pass.
+            let is_known = step.items.iter().any(|item| {
+                item.criterion.as_ref() == Some(&criterion)
+                    && matches!(item.state, ItemState::Open | ItemState::Accepted)
+            });
+            if is_known || judged.holding == Holding::Holds {
+                continue;
             }
-            continue;
+            let how = said_of(&judged.how)?;
+            match judged.holding {
+                Holding::Unchecked => unchecked.push(Unchecked {
+                    criterion,
+                    missing: how,
+                }),
+                Holding::Fails | Holding::Holds => step.must_fix(how, Some(criterion), None),
+            }
         }
-        let same = |item: &&Item| item.id.is_blocking() == is_blocking;
-        let number = step.items.iter().filter(same).count() as u32 + 1;
-        step.items.push(Item {
-            id: if is_blocking {
-                ItemId::Blocking(number)
-            } else {
-                ItemId::Suggestion(number)
-            },
+    }
+    for found in &report.breaks {
+        let evidence = Evidence {
+            seen: found.evidence.seen,
+            how: cut(&found.evidence.how),
+        };
+        step.must_fix(said_of(&found.wrong)?, None, Some(evidence));
+    }
+    if step.blocking() > MAX_BLOCKING {
+        return Err(format!("The Checker found more than {MAX_BLOCKING} things"));
+    }
+    step.looks += 1;
+    step.look_due = !unchecked.is_empty();
+    let (criteria_before, goals_before) = before
+        .as_ref()
+        .map_or((&[][..], &[][..]), |last| (&last.criteria, &last.goals));
+    let criteria = later::holding(
+        step,
+        &step.criteria,
+        &asked_criteria,
+        &report.criteria,
+        criteria_before,
+    );
+    let held_goals = if whole {
+        later::holding(step, &goals, &asked_goals, &report.goals, goals_before)
+    } else {
+        Vec::new()
+    };
+    step.seen = Some(LastLook {
+        tree: tree.to_owned(),
+        whole,
+        criteria,
+        goals: held_goals,
+    });
+    let looks = step.looks;
+    if !step.items.iter().any(Item::must_be_fixed) {
+        if unchecked.is_empty() {
+            blueprint.end_open(Ended::Passed).map_err(|e| e.message)?;
+        } else {
+            blueprint.hold(Reason::NotChecked { what: unchecked });
+        }
+    } else if looks >= LOOKS_ALONE {
+        blueprint.hold(Reason::NotSettled);
+    } else {
+        blueprint.stage = Stage::Working;
+    }
+    Ok(())
+}
+
+impl Step {
+    fn blocking(&self) -> usize {
+        let blocking = self.items.iter().filter(|item| item.id.is_blocking());
+        blocking.count()
+    }
+
+    fn must_fix(&mut self, text: String, criterion: Option<String>, evidence: Option<Evidence>) {
+        self.items.push(Item {
+            id: ItemId::Blocking(self.blocking() as u32 + 1),
             text,
-            evidence: evidence.map(|evidence| Evidence {
-                seen: evidence.seen,
-                how: cut(&evidence.how),
-            }),
+            criterion,
+            evidence,
             remark: None,
             state: ItemState::Open,
         });
     }
-    let is_open = |item: &Item| item.state == ItemState::Open;
-    let blocking = |item: &&Item| item.id.is_blocking();
-    if step.items.iter().filter(blocking).count() > MAX_BLOCKING {
-        return Err(format!("The checker found more than {MAX_BLOCKING} things"));
+}
+
+/// The words of a finding, which has to have some.
+fn said_of(text: &str) -> Result<String, String> {
+    let text = cut(text);
+    if text.is_empty() {
+        return Err("The Checker found something and did not say what".to_owned());
     }
-    step.looks += 1;
-    step.look_due = false;
-    let (looks, any_open) = (step.looks, step.items.iter().any(is_open));
-    if step.items.iter().filter(blocking).any(is_open) && looks >= LOOKS_ALONE {
-        blueprint.hold(Reason::NotSettled);
-    } else if any_open {
-        blueprint.stage = Stage::Working;
-    } else {
-        blueprint.end_open(Ended::Passed).map_err(|e| e.message)?;
-    }
-    Ok(())
+    Ok(text)
 }
 
 /// A checker's words, as long as we keep them.
@@ -685,7 +838,7 @@ pub fn answer_hold(
     let is_recheck = matches!(because, Reason::CheckFailed { .. }) && verdict == Verdict::Continue;
     if text.is_empty() && verdict != Verdict::Approve && !is_recheck {
         return Err(Refusal::invalid(
-            "tell the operator what to do next, or why not",
+            "tell the Operator what to do next, or why not",
         ));
     }
     let approved = Ended::Approved {
@@ -716,18 +869,25 @@ pub fn answer_hold(
                     item.state = ItemState::Accepted;
                 }
             }
-            blueprint.end_open(approved)?;
+            // The last look may also have left something unchecked, and nobody has heard of that yet.
+            if step.look_due {
+                blueprint.check();
+            } else {
+                blueprint.end_open(approved)?;
+            }
         }
-        (Reason::CheckFailed { .. }, Verdict::Approve) => {
+        (Reason::CheckFailed { .. } | Reason::NotChecked { .. }, Verdict::Approve) => {
             if judge == Judge::Foreman && text.is_empty() {
                 return Err(Refusal::invalid(
-                    "nothing has checked this step: say why it may pass, or continue has it checked again",
+                    "nothing has checked all of this step: say why it may pass, or answer with continue",
                 ));
             }
             blueprint.end_open(approved)?;
         }
         (Reason::CheckFailed { .. }, Verdict::Continue) => blueprint.check(),
-        (Reason::NotSettled, Verdict::Continue) => blueprint.stage = Stage::Working,
+        (Reason::NotSettled | Reason::NotChecked { .. }, Verdict::Continue) => {
+            blueprint.stage = Stage::Working;
+        }
         (Reason::ChangeAsked { change }, Verdict::Approve) => {
             apply(&mut blueprint, &change)?;
             blueprint.stage = Stage::Working;
@@ -736,7 +896,10 @@ pub fn answer_hold(
         (Reason::Declined | Reason::ChangeAsked { .. }, Verdict::Continue) => {
             return Err(Refusal::conflict("answer this hold with approve or refuse"));
         }
-        (Reason::NotSettled | Reason::CheckFailed { .. }, Verdict::Refuse) => {
+        (
+            Reason::NotSettled | Reason::CheckFailed { .. } | Reason::NotChecked { .. },
+            Verdict::Refuse,
+        ) => {
             return Err(Refusal::conflict(
                 "answer this hold with approve or continue",
             ));
@@ -803,7 +966,7 @@ fn apply(blueprint: &mut Blueprint, wanted: &Change) -> Result<(), Refusal> {
     Ok(())
 }
 
-pub fn stop(blueprint: &Blueprint, why: &str) -> Result<Blueprint, Refusal> {
+pub fn stop(blueprint: &Blueprint, why: &str, now: i64) -> Result<Blueprint, Refusal> {
     if blueprint.is_over() {
         return Err(Refusal::conflict("this blueprint is over already"));
     }
@@ -811,6 +974,10 @@ pub fn stop(blueprint: &Blueprint, why: &str) -> Result<Blueprint, Refusal> {
         format!("say in 1 to {MAX_TEXT} characters why it stops")
     })?;
     let mut blueprint = blueprint.clone();
+    // A check that runs now is given up with it, and what it says later is not taken.
+    if let (Stage::Checking { check }, Some(open)) = (&blueprint.stage, blueprint.open_step()) {
+        runs::close(&mut blueprint.steps[open], *check, now);
+    }
     blueprint.stage = Stage::Stopped { why };
     Ok(blueprint)
 }
@@ -850,6 +1017,7 @@ fn checked_steps(steps: &[NewStep], before: usize) -> Result<Vec<Step>, Refusal>
                 result: None,
                 looks: 0,
                 look_due: step.kind != StepKind::Research,
+                seen: None,
                 items: Vec::new(),
                 checks: Vec::new(),
                 ended: None,

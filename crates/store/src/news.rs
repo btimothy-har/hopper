@@ -3,7 +3,7 @@
 use crate::conversations::{self, Audience, NewPost};
 use crate::{Result, Store, unreadable};
 use hopper_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
-use hopper_domain::fleet::LeftBehind;
+use hopper_domain::fleet::{Finding, LeftBehind, OtherDefault, SETUP_LEFT_FILES, SetupFailed};
 use hopper_domain::{Actor, AgentId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -26,11 +26,34 @@ pub(crate) fn tell(
     text: &str,
     now: i64,
 ) -> Result<()> {
+    say(tx, agent, news, text, None, now)
+}
+
+/// The same, under a key by which the caller can tell that it was said.
+pub(crate) fn tell_once(
+    tx: &Transaction<'_>,
+    agent: &AgentId,
+    news: News,
+    text: &str,
+    key: &str,
+    now: i64,
+) -> Result<()> {
+    say(tx, agent, news, text, Some(key), now)
+}
+
+fn say(
+    tx: &Transaction<'_>,
+    agent: &AgentId,
+    news: News,
+    text: &str,
+    key: Option<&str>,
+    now: i64,
+) -> Result<()> {
     let line = conversations::direct_line(tx, agent)?;
     let post = NewPost {
         text,
         change: None,
-        key: None,
+        key,
         origin: Origin::Told(news),
         audience: Audience {
             addressed: Some(agent),
@@ -38,6 +61,23 @@ pub(crate) fn tell(
         },
     };
     conversations::say(tx, line, &Actor::Program, &post, now).map(drop)
+}
+
+/// Tells a foreman that the remote has another default branch, once for each change from one to another.
+pub(crate) fn tell_other_default(
+    tx: &Transaction<'_>,
+    foreman: &AgentId,
+    other: &OtherDefault,
+    now: i64,
+) -> Result<()> {
+    let OtherDefault { remote, from, to } = other;
+    // No caller's key has a colon, and neither has a name that git takes for a remote or a branch.
+    let key = format!("other-default:{}:{remote}:{from}:{to}", foreman.as_str());
+    if conversations::find_key(tx, &key)?.is_some() {
+        return Ok(());
+    }
+    let text = other.told_foreman();
+    tell_once(tx, foreman, News::Message, &text, &key, now)
 }
 
 /// What a session is to be told of the posts that wait to be read.
@@ -115,6 +155,24 @@ impl Store {
     /// Tells a foreman that its checkout stays behind.
     pub fn folder_left_behind(&self, agent: &AgentId, left: LeftBehind, now: i64) -> Result<()> {
         self.write(|tx| tell(tx, agent, News::Folder, &left.told(), now))
+    }
+
+    /// Tells a foreman what was found out about the remote when its checkout was made.
+    pub fn floor_started(&self, agent: &AgentId, found: &Finding, now: i64) -> Result<()> {
+        self.write(|tx| match found {
+            Finding::Unreached(it) => tell(tx, agent, News::Folder, &it.told_foreman(), now),
+            Finding::OtherDefault(it) => tell_other_default(tx, agent, it, now),
+        })
+    }
+
+    /// Tells a foreman that the set-up command did not succeed in its checkout.
+    pub fn folder_not_set_up(&self, agent: &AgentId, failed: &SetupFailed, now: i64) -> Result<()> {
+        self.write(|tx| tell(tx, agent, News::Folder, &failed.told_foreman(), now))
+    }
+
+    /// Tells a foreman that the set-up command left files that hold its checkout where it is.
+    pub fn folder_holds_setup_files(&self, agent: &AgentId, now: i64) -> Result<()> {
+        self.write(|tx| tell(tx, agent, News::Folder, SETUP_LEFT_FILES, now))
     }
 
     /// Tells a foreman again of what waits for it.

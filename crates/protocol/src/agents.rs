@@ -21,14 +21,20 @@ pub struct Agent {
     pub copy: Option<Copy>,
     /// The level that an operator's job was opened with.
     pub level: Option<JobLevel>,
+    /// The step of an operator's blueprint that is being checked, counted from 1. It works meanwhile when it waits for
+    /// that in a call, and the check goes on when the call was cut off.
+    pub checking: Option<usize>,
 }
 
 /// `Done` is the end of a turn and not of the work, and no state says that a post was read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AgentState {
-    /// Its working copy is being made, or its engine has not called yet.
-    Starting,
+    /// Its working copy is being made, or its engine has not called yet. `line` says what the start waits for, when
+    /// that is something that may take long.
+    Starting {
+        line: Option<String>,
+    },
     Idle,
     Working,
     Done,
@@ -48,6 +54,8 @@ pub enum AgentState {
     Ended {
         why: String,
     },
+    /// The person stopped it. Restarting it goes on with the same conversation, and nothing else starts it.
+    Stopped,
     /// Its work was closed, and it cannot be restarted. `note` says what became of its working copy.
     Closed {
         note: Option<String>,

@@ -1,9 +1,10 @@
-use super::fetch::start_point;
+use super::fetch::start_of_job;
 use super::locks::with_worktree_lock;
 use super::{
     Context, Git, GitError, Repository, TREE_TIMEOUT, first_line, io_error_code, private_dir, real,
 };
 use crate::run::RunOptions;
+use hopper_domain::fleet::Finding;
 use hopper_domain::printable_line;
 use std::fs;
 use std::io::ErrorKind;
@@ -25,30 +26,42 @@ pub struct WorkingCopy {
 }
 
 /// How long a set-up command may take.
-const SETUP_TIMEOUT: Duration = Duration::from_secs(600);
+pub(super) const SETUP_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// What the person wants run in every new copy of a repository, such as installing its packages.
+/// What the person wants run in every new copy of a repository and in every new checkout of a floor, such as installing
+/// its packages.
 ///
-/// `/bin/sh` runs it in the copy. It finds `HOPPER_COPY` (the copy), `HOPPER_WORK_DIR` (the folder in it that the
-/// job works in), `HOPPER_BRANCH` (the branch that the job gets once this has succeeded) and `HOPPER_MAIN` (the
-/// person's own checkout).
-#[derive(Debug, Clone, Copy)]
+/// `/bin/sh` runs it at the top of the copy. It finds `HOPPER_COPY` (the copy), `HOPPER_WORK_DIR` (the folder in it
+/// that is worked in) and `HOPPER_MAIN` (the person's own checkout). In a job's copy `HOPPER_JOB` is the job's name and
+/// `HOPPER_BRANCH` the branch that the job gets once this has succeeded. In a floor's checkout `HOPPER_FOREMAN` is `1`.
+/// Whichever of the three does not apply is empty, so that a script under `set -u` does not break.
+#[derive(Clone, Copy)]
 pub struct Setup<'a> {
     pub command: &'a str,
     /// The environment of the person's login shell, or the command would miss the tools they have.
     pub env: &'a [(String, String)],
+    /// Told `true` when the command begins and `false` when it has ended.
+    pub running: &'a dyn Fn(bool),
+}
+
+/// Who a set-up command runs for.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum RunsFor<'a> {
+    Job { name: &'a str, branch: &'a str },
+    Foreman,
 }
 
 /// Makes a working copy of `repository` for work in `folder`, which is the repository or a folder inside it.
 ///
-/// It is cut from the default branch as the remote has it now, or from local `main` or `master` when there is no
-/// remote. A copy that cannot be finished leaves no folder, no worktree and no branch behind.
+/// It is cut from the default branch as the remote has it now, or from the local one when there is no
+/// remote. Without an answer from the remote it is cut from what is known here. What there is to say of the remote comes
+/// beside it. A copy that cannot be finished leaves no folder, no worktree and no branch behind.
 pub fn make_copy(
     ctx: &Context<'_>,
     repository: &Repository,
     folder: &Path,
-    setup: Option<Setup<'_>>,
-) -> Result<WorkingCopy, GitError> {
+    setup: Option<(Setup<'_>, &str)>,
+) -> Result<(WorkingCopy, Option<Finding>), GitError> {
     make_copy_within(ctx, repository, folder, setup, SETUP_TIMEOUT)
 }
 
@@ -56,28 +69,33 @@ fn make_copy_within(
     ctx: &Context<'_>,
     repository: &Repository,
     folder: &Path,
-    setup: Option<Setup<'_>>,
+    setup: Option<(Setup<'_>, &str)>,
     limit: Duration,
-) -> Result<WorkingCopy, GitError> {
-    let base = start_point(ctx, repository)?;
+) -> Result<(WorkingCopy, Option<Finding>), GitError> {
+    let start = start_of_job(ctx, repository)?;
     let root = ctx.checkouts_for(repository);
     private_dir(&root).map_err(|e| cannot_create(&root, &e))?;
     let (path, branch) = claim_folder(ctx, repository, &root)?;
     let inside = worksite_inside(ctx, folder);
-    let added = add_worktree(ctx, repository, &path, &base, inside.as_deref());
+    let added = add_worktree(ctx, repository, &path, &start.base, inside.as_deref());
     let finished = added.and_then(|()| {
         // A folder that exists only in the person's checkout is not in the copy.
         let copy = WorkingCopy {
             path: real(&path),
             branch,
-            base,
+            base: start.base,
             subfolder: inside.filter(|folder| path.join(folder).is_dir()),
         };
-        if let Some(setup) = setup {
-            set_up(ctx, repository, &copy, setup, limit)?;
+        if let Some((setup, name)) = setup {
+            let branch = &copy.branch;
+            let runs_for = RunsFor::Job { name, branch };
+            let work_dir = work_dir(&copy.path, copy.subfolder.as_deref());
+            let folders = (copy.path.as_path(), work_dir.as_path());
+            let ran = set_up(ctx, repository, folders, runs_for, setup, limit);
+            ran?;
         }
         start_branch(ctx, &copy)?;
-        Ok(copy)
+        Ok((copy, start.found))
     });
     finished.map_err(|error| give_up(ctx, repository, &path, error))
 }
@@ -119,35 +137,48 @@ pub(super) fn add_worktree(
     step(path, &["checkout", "--quiet", "--detach", "HEAD"])
 }
 
-fn set_up(
+pub(super) fn work_dir(copy: &Path, subfolder: Option<&str>) -> PathBuf {
+    match subfolder {
+        Some(folder) => copy.join(folder),
+        None => copy.to_owned(),
+    }
+}
+
+/// Runs the command at the top of `copy`, for work in `work_dir`.
+pub(super) fn set_up(
     ctx: &Context<'_>,
     repository: &Repository,
-    copy: &WorkingCopy,
+    (copy, work_dir): (&Path, &Path),
+    runs_for: RunsFor<'_>,
     setup: Setup<'_>,
     limit: Duration,
 ) -> Result<(), GitError> {
-    let work_dir = match &copy.subfolder {
-        Some(folder) => copy.path.join(folder),
-        None => copy.path.clone(),
+    let (job, branch, foreman) = match runs_for {
+        RunsFor::Job { name, branch } => (name, branch, ""),
+        RunsFor::Foreman => ("", "", "1"),
     };
     let text = |path: &Path| path.to_string_lossy().into_owned();
     let theirs = setup.env.iter().map(|(k, v)| (k.as_str(), v.clone()));
     let env: Vec<(&str, String)> = theirs
         .chain([
-            ("HOPPER_COPY", text(&copy.path)),
-            ("HOPPER_WORK_DIR", text(&work_dir)),
-            ("HOPPER_BRANCH", copy.branch.clone()),
+            ("HOPPER_COPY", text(copy)),
+            ("HOPPER_WORK_DIR", text(work_dir)),
+            ("HOPPER_BRANCH", branch.to_owned()),
             ("HOPPER_MAIN", text(&repository.main)),
+            ("HOPPER_JOB", job.to_owned()),
+            ("HOPPER_FOREMAN", foreman.to_owned()),
         ])
         .collect();
     let options = RunOptions {
-        cwd: Some(&copy.path),
+        cwd: Some(copy),
         env: &env,
         timeout: Some(limit),
         ends_with_us: true,
         ..Default::default()
     };
+    (setup.running)(true);
     let out = ctx.runner.run("/bin/sh", &["-c", setup.command], options);
+    (setup.running)(false);
     if out.code == 0 {
         return Ok(());
     }

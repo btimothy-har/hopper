@@ -4,8 +4,8 @@ use crate::http;
 use hopper_engine::Role;
 use hopper_engine::tools;
 use hopper_engine::wire::{
-    self, Ask, Brief, Delivery, Guard, Key, Mark, Next, Opened, Reminder, Taken, ToolCall,
-    ToolResult, TurnEnded,
+    self, Ask, Brief, Delivery, Key, Mark, Next, Opened, Reminder, Taken, ToolCall, ToolResult,
+    TurnEnded,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -33,13 +33,14 @@ struct State {
     heard: Vec<Heard>,
     posts: Vec<Delivery>,
     taken: Vec<Mark>,
-    guards: Vec<Guard>,
     reminder: Reminder,
     standing: Option<String>,
     without_rules: bool,
     /// Paths whose next request is done but not answered.
     lose: Vec<&'static str>,
     down: bool,
+    /// Paths that were asked for, answered or not.
+    asked: Vec<String>,
     /// Paths that were asked for while it was down.
     missed: Vec<String>,
     ended: bool,
@@ -104,10 +105,6 @@ impl StandIn {
         self.shared.changed.notify_all();
     }
 
-    pub fn guard(&self, guard: Guard) {
-        self.lock().guards.push(guard);
-    }
-
     pub fn remind(&self, text: &str) {
         self.lock().reminder.text = Some(text.to_owned());
     }
@@ -133,11 +130,26 @@ impl StandIn {
         self.shared.changed.notify_all();
     }
 
+    /// Waits until somebody asked for this path, and says whether that happened in time. What is heard of a request
+    /// comes before its answer, so this of a later request is how to know that an earlier answer arrived.
+    pub fn until_asked(&self, path: &str, limit: Duration) -> bool {
+        self.until_among(|state| &state.asked, path, limit)
+    }
+
     /// Waits until somebody asked for this path in vain, and says whether that happened in time.
     pub fn until_missed(&self, path: &str, limit: Duration) -> bool {
+        self.until_among(|state| &state.missed, path, limit)
+    }
+
+    fn until_among(
+        &self,
+        paths: impl Fn(&State) -> &Vec<String>,
+        path: &str,
+        limit: Duration,
+    ) -> bool {
         let deadline = Instant::now() + limit;
         let mut state = self.lock();
-        while !state.missed.iter().any(|missed| missed == path) {
+        while !paths(&state).iter().any(|one| one == path) {
             let Some(left) = deadline.checked_duration_since(Instant::now()) else {
                 return false;
             };
@@ -198,6 +210,8 @@ impl StandIn {
         {
             let mut state = self.lock();
             state.requests += 1;
+            state.asked.push(request.path.clone());
+            self.shared.changed.notify_all();
             if state.down {
                 state.missed.push(request.path);
                 self.shared.changed.notify_all();
@@ -243,7 +257,6 @@ impl StandIn {
                 write(&Brief {
                     rules: (!state.without_rules).then(|| RULES.to_owned()),
                     tools: tools::of(Role::Foreman),
-                    guards: state.guards.clone(),
                     state: state.standing.clone(),
                 })
             }

@@ -1,16 +1,19 @@
 //! Posts on their way to an agent: handed out, taken and answered. A session's adapter sends each report until it is
 //! answered, so every write here can come twice and happens once.
 
-use crate::conversations::{self, Audience, NewPost};
+use crate::conversations;
 use crate::people::{Named, People};
 use crate::sessions::agent_of;
-use crate::{Result, Store, attachments, changes, news, stored, unreadable};
-use hopper_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer};
-use hopper_domain::tickets::UpdateKind;
-use hopper_domain::{Actor, AgentId, SessionId, WorksiteKey};
+use crate::{Result, Store, asked, attachments, changes, news, stored, unreadable};
+use hopper_domain::asked::Door;
+use hopper_domain::deliveries::{
+    Ending, News, READ_AT_ONCE, SILENCES_AMONG_OPERATORS, left_unanswered,
+};
+use hopper_domain::tickets::{TicketNumber, UpdateKind};
+use hopper_domain::{AgentId, SessionId, WorksiteKey};
 use hopper_protocol::{Attachment, ChangeBody, ConversationKind, Person};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 /// A post on its way to an agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +27,8 @@ pub struct Handed {
     pub change: Option<UpdateKind>,
     pub text: String,
     pub attachments: Vec<Attachment>,
+    /// Whether a running operator that holds the ticket got it as well.
+    pub operator_answers: bool,
 }
 
 /// What a session gets next.
@@ -46,7 +51,6 @@ pub struct Ended<'a> {
     /// The marks of the posts that the agent read in it.
     pub posts: &'a [&'a str],
     pub how: Ending,
-    pub last_words: Option<&'a str>,
 }
 
 impl Store {
@@ -62,6 +66,10 @@ impl Store {
         let holding = serde_json::to_string(holding).map_err(|_| unreadable("a mark"))?;
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
+            // It would start a turn that is about to be cut off. The post waits for the next session.
+            if asked::check(tx, &agent, Door::Post).is_err() {
+                return Ok(Next::Nothing);
+            }
             let found: Option<(i64, Option<String>)> = tx
                 .prepare_cached(
                     "SELECT post_id, mark FROM deliveries
@@ -176,6 +184,11 @@ impl Store {
         })
     }
 
+    /// Whether a running operator that holds the post's ticket got the post.
+    pub fn operator_answers(&self, post: i64) -> Result<bool> {
+        self.read(|db| operator_answers(db, post))
+    }
+
     /// Notes that a post entered a turn. A mark nobody knows is passed over: the store may have been put back to before
     /// it was minted, and the session would otherwise report it for ever.
     pub fn take(&self, session: &SessionId, mark: &str, now: i64) -> Result<()> {
@@ -198,83 +211,82 @@ impl Store {
         })
     }
 
-    /// Takes the end of a turn. What the agent said answers each post that it read in it.
+    /// Takes the end of a turn. An agent that finished without a word in a ticket where it was written to is told so, once
+    /// for each time. What it says in its own chat is posted nowhere.
     pub fn end_turn(&self, session: &SessionId, ended: &Ended<'_>, now: i64) -> Result<()> {
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
+            if ended.how != Ending::Finished {
+                return Ok(());
+            }
+            // By the ticket, so that several posts in one bring one message.
+            let mut left = BTreeMap::new();
             for mark in ended.posts {
-                answer_post(tx, session, &agent, mark, ended, now)?;
+                if let Some((post, ticket)) = left_in_ticket(tx, &agent, mark)? {
+                    left.insert(ticket, post);
+                }
+            }
+            for (ticket, post) in left {
+                // A report can come twice.
+                let key = told_of_silence(post, &agent);
+                if conversations::find_key(tx, &key)?.is_none() {
+                    let text = left_unanswered(TicketNumber(ticket));
+                    news::tell_once(tx, &agent, News::Message, &text, &key, now)?;
+                }
             }
             Ok(())
         })
     }
 }
 
-/// Says so when words were cut.
-fn marked(words: &str, cut: bool) -> Cow<'_, str> {
-    if cut {
-        Cow::Owned(format!("{words}\n\n[Cut here. The session has the rest.]"))
-    } else {
-        Cow::Borrowed(words)
-    }
+/// The key of the message to an agent that it left a post without a word. No caller's key has a colon.
+fn told_of_silence(post: i64, agent: &AgentId) -> String {
+    format!("unanswered:{post}:{}", agent.as_str())
 }
 
-/// Answers a post with the end of a turn, and with it whatever else the session took in that conversation before the
-/// answer was written.
-fn answer_post(
-    tx: &Transaction<'_>,
-    session: &SessionId,
-    agent: &AgentId,
-    mark: &str,
-    ended: &Ended<'_>,
-    now: i64,
-) -> Result<()> {
+/// The post with its ticket, when the agent read it and wrote nothing there since, the ticket is open, and somebody may
+/// wait for an answer.
+fn left_in_ticket(tx: &Transaction<'_>, agent: &AgentId, mark: &str) -> Result<Option<(i64, u32)>> {
     // Without `taken`, which comes first, there is nothing to answer.
-    let open: Option<(i64, i64)> = tx
+    let found: Option<(i64, u32, Option<Named>)> = tx
         .prepare_cached(
-            "SELECT s.conversation_id, d.taken_after FROM deliveries d JOIN posts s ON s.id = d.post_id
-             WHERE d.mark = ?1 AND d.agent_id = ?2 AND d.taken_at IS NOT NULL AND d.answer IS NULL",
+            "SELECT s.id, t.number, s.author_kind, s.author_agent
+             FROM deliveries d JOIN posts s ON s.id = d.post_id
+             JOIN conversations c ON c.id = s.conversation_id JOIN tickets t ON t.id = c.ticket_id
+             WHERE d.mark = ?1 AND d.agent_id = ?2 AND d.taken_at IS NOT NULL AND d.answer IS NULL
+               AND t.state <> 'closed'",
         )?
-        .query_row(params![mark, agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_row(params![mark, agent.as_str()], |r| {
+            Ok((r.get(0)?, r.get(1)?, Named::from_row(r, 2)?))
+        })
         .optional()?;
-    let Some((conversation, after)) = open else {
-        return Ok(());
+    let Some((post, ticket, Some(author))) = found else {
+        return Ok(None);
     };
-    let own: Option<i64> = tx
-        .prepare_cached(
-            "SELECT MAX(id) FROM posts
-             WHERE conversation_id = ?1 AND id > ?2 AND author_agent = ?3 AND text <> ''",
-        )?
-        .query_row(params![conversation, after, agent.as_str()], |r| r.get(0))?;
-    let by = match answer(ended.how, ended.last_words, own) {
-        Answer::None => return Ok(()),
-        Answer::Posted(own) => own,
-        Answer::Say { words, cut } => {
-            let post = NewPost {
-                text: &marked(words, cut),
-                change: None,
-                key: None,
-                origin: Origin::Captured,
-                audience: Audience::default(),
-            };
-            conversations::say(tx, conversation, &Actor::Agent(agent.clone()), &post, now)?
+    let may_wait = match People::load(tx, [Some(&author)])?.get(&author)? {
+        Person::Human | Person::Foreman { .. } => true,
+        Person::Operator { .. } => silences(tx, agent, post)? < SILENCES_AMONG_OPERATORS,
+        Person::Program => false,
+    };
+    Ok(may_wait.then_some((post, ticket)))
+}
+
+/// How often the agent was told of its silence in the post's conversation since the person or a foreman last wrote there.
+fn silences(tx: &Transaction<'_>, agent: &AgentId, post: i64) -> Result<u32> {
+    let mut left = tx.prepare_cached(
+        "SELECT s.id FROM deliveries d JOIN posts s ON s.id = d.post_id
+         WHERE d.agent_id = ?1 AND s.conversation_id = (SELECT conversation_id FROM posts WHERE id = ?2)
+           AND s.id > (SELECT coalesce(max(p.id), 0) FROM posts p LEFT JOIN agents a ON a.id = p.author_agent
+                       WHERE p.conversation_id = s.conversation_id
+                         AND (p.author_kind = 'human' OR a.kind = 'foreman'))",
+    )?;
+    let mut told = 0;
+    for post in left.query_map(params![agent.as_str(), post], |r| r.get(0))? {
+        if conversations::find_key(tx, &told_of_silence(post?, agent))?.is_some() {
+            told += 1;
         }
-    };
-    let answered: Vec<i64> = tx
-        .prepare_cached(
-            "UPDATE deliveries SET answer = ?4
-             WHERE agent_id = ?1 AND taken_by = ?2 AND answer IS NULL AND taken_after < ?4
-               AND post_id IN (SELECT id FROM posts WHERE conversation_id = ?3)
-             RETURNING post_id",
-        )?
-        .query_map(
-            params![agent.as_str(), session.as_str(), conversation, by],
-            |r| r.get(0),
-        )?
-        .collect::<rusqlite::Result<_>>()?;
-    answered
-        .into_iter()
-        .try_for_each(|post| announce(tx, post, now))
+    }
+    Ok(told)
 }
 
 fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
@@ -303,7 +315,24 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
         attachments: attachments::of_posts(db, &[post])?
             .remove(&post)
             .unwrap_or_default(),
+        operator_answers: operator_answers(db, post)?,
     })
+}
+
+/// Whether an operator got a post that runs and holds the post's ticket. One that finished the ticket gets it too, and
+/// may be gone for good.
+fn operator_answers(db: &Connection, post: i64) -> Result<bool> {
+    Ok(db
+        .prepare_cached(
+            "SELECT EXISTS (
+                 SELECT 1 FROM posts p JOIN conversations c ON c.id = p.conversation_id
+                 JOIN tickets t ON t.id = c.ticket_id
+                 JOIN agents a ON a.id = t.holder_agent AND a.kind = 'operator'
+                 JOIN deliveries d ON d.post_id = p.id AND d.agent_id = a.id
+                 JOIN sessions s ON s.agent_id = a.id AND s.ended_at IS NULL
+                 WHERE p.id = ?1)",
+        )?
+        .query_row([post], |r| r.get(0))?)
 }
 
 /// An agent has the post now, and was told of its files.

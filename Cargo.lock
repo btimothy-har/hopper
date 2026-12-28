@@ -228,7 +228,7 @@ dependencies = [
 
 [[package]]
 name = "hopper"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "hopper-claude-code",
  "hopper-domain",
@@ -237,6 +237,7 @@ dependencies = [
  "hopper-host",
  "hopper-omp",
  "hopper-protocol",
+ "hopper-rig",
  "hopper-server",
  "hopper-store",
  "libc",
@@ -247,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "hopper-claude-code"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "hopper-domain",
  "hopper-engine",
@@ -259,14 +260,14 @@ dependencies = [
 
 [[package]]
 name = "hopper-domain"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "hopper-engine"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "hopper-domain",
  "hopper-protocol",
@@ -276,7 +277,7 @@ dependencies = [
 
 [[package]]
 name = "hopper-fake-engine"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "hopper-domain",
  "hopper-engine",
@@ -287,7 +288,7 @@ dependencies = [
 
 [[package]]
 name = "hopper-host"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "getrandom",
  "hopper-domain",
@@ -298,7 +299,7 @@ dependencies = [
 
 [[package]]
 name = "hopper-omp"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "hopper-domain",
  "hopper-engine",
@@ -310,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "hopper-protocol"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "hopper-domain",
  "serde",
@@ -319,16 +320,17 @@ dependencies = [
 
 [[package]]
 name = "hopper-rig"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "hopper-engine",
  "hopper-fake-engine",
+ "hopper-host",
  "serde_json",
 ]
 
 [[package]]
 name = "hopper-server"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "futures-util",
@@ -347,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "hopper-store"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "hopper-domain",
  "hopper-protocol",

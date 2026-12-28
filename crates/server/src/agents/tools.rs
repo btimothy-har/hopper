@@ -4,15 +4,15 @@
 use super::{ONLY_SOME_FOLDERS, posts};
 use crate::answer::ApiError;
 use crate::{App, now, random};
-use hopper_domain::blueprints::{ItemAnswer, Stage};
+use hopper_domain::blueprints::{ItemAnswer, Spent, Stage};
 use hopper_domain::fleet::Status;
 use hopper_domain::tickets::BlueprintDuty;
 use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
 use hopper_engine::tools::{self as offered, Call, HoldReply, Reply, Where};
 use hopper_engine::wire::ToolResult;
 use hopper_protocol::{
-    ActOnBlueprint, Agent, AssignTicket, Blueprint, FileTicket, OpenJob, Person, TicketAction,
-    WritePost,
+    ActOnBlueprint, Agent, AgentState, AssignTicket, Blueprint, FileTicket, OpenJob, Person,
+    TicketAction, WritePost,
 };
 use hopper_store::{AgentRecord, EntrySearch, Store, TicketFilter, WriteEntry, call_key};
 use serde::Serialize;
@@ -74,7 +74,6 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
             | Call::ReopenJob(_)
             | Call::CloseJob(_)
             | Call::FileBlueprint(_)
-            | Call::EndStep(_)
             | Call::ChangeBlueprint(_)
             | Call::AnswerHold(_)
             | Call::StopBlueprint(_)
@@ -178,6 +177,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             store.write_post(caller, id, &post, now())?;
             Ok("Posted.".to_owned())
         }
+        Call::ListChannels => Ok(text(&store.open_channels(caller, &worksite)?)),
         Call::ListJobs => {
             let all = crew.jobs(&worksite)?;
             let blueprints = store.blueprints(Some(&worksite), None, false)?;
@@ -236,7 +236,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             let done =
                 store.assign_ticket(caller, &worksite, wanted.number, &to, hand_in, now())?;
             Ok(if done.sent_back {
-                "Assigned. The job had this ticket before, so its operator gets your note alone, without rules and \
+                "Assigned. The Job had this ticket before, so its Operator gets your note alone, without rules and \
                  limits. Post in the ticket what else it has to know."
             } else if done.response.assigned {
                 "Assigned. You hear of what happens to it."
@@ -290,11 +290,15 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 (None, Caller::Operator { agent, .. }) => store.blueprint_of(caller, agent)?,
                 (None, _) => return Err(ApiError::internal("a blueprint of nobody")),
             };
-            // What the checks took is for the person.
+            let looks = crew.looks(caller, &blueprint);
+            // The runs in the blueprint itself say what tokens they took, which is for the person.
             for step in &mut blueprint.blueprint.steps {
                 step.checks.clear();
             }
-            Ok(text(&blueprint))
+            Ok(text(&ReadBlueprint {
+                blueprint: &blueprint,
+                looks,
+            }))
         }
         Call::FileBlueprint(wanted) => {
             crew.file_blueprint(caller, (&wanted.goals, &wanted.tickets, &wanted.steps))?;
@@ -314,7 +318,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             crew.answer_items(caller, &answers)?;
             Ok("Noted. End the step again once every item has an answer.".to_owned())
         }
-        Call::EndStep(result) => Ok(goes_on(&crew.end_step(caller, &result)?)),
+        Call::EndStep(_) => Err(ApiError::internal("a step that nobody waits for")),
         Call::ChangeBlueprint(wanted) => Ok(goes_on(&crew.change_blueprint(caller, &wanted)?)),
         Call::AnswerHold(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
@@ -326,7 +330,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 HoldReply::Refuse => ActOnBlueprint::Refuse { hold, text: words },
             };
             crew.act_on_blueprint(caller, blueprint.id, &act)?;
-            Ok("Answered. The operator hears of it.".to_owned())
+            Ok("Answered. The Operator hears of it.".to_owned())
         }
         Call::StopBlueprint(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
@@ -335,9 +339,28 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 text: wanted.reason,
             };
             crew.act_on_blueprint(caller, blueprint.id, &stop)?;
-            Ok("Stopped. The operator hears of it.".to_owned())
+            Ok("Stopped. The Operator hears of it.".to_owned())
         }
     }
+}
+
+/// A blueprint as an agent reads it.
+#[derive(Serialize)]
+struct ReadBlueprint<'a> {
+    #[serde(flatten)]
+    blueprint: &'a Blueprint,
+    /// How long each run of a check took, or has taken. For a foreman also the longest calls, and
+    /// the file that says what was done in it.
+    looks: Vec<serde_json::Value>,
+}
+
+/// The check of a blueprint that runs now, in words.
+fn looking(blueprint: &Blueprint) -> Option<String> {
+    let looks = blueprint.blueprint.looks(now()).into_iter();
+    let mut running = looks.filter(|look| matches!(look.spent, Spent::Running(_)));
+    let look = running.next()?;
+    let (step, number, time) = (look.step, look.look, look.spent.words());
+    Some(format!("step {step}, look {number}, {time}"))
 }
 
 /// What an operator has to do now that its blueprint is where it is.
@@ -347,11 +370,9 @@ fn goes_on(blueprint: &Blueprint) -> String {
             let open = blueprint.blueprint.open_step().map_or(0, |open| open + 1);
             format!("Step {open} is open.")
         }
-        Stage::Checking { .. } => {
-            "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
-        }
+        Stage::Checking { .. } => "The open step is being checked.".to_owned(),
         Stage::Held { .. } => {
-            "The blueprint is held until your foreman answers. It was told, so do not ask it as well. End your turn: \
+            "The blueprint is held until your Foreman answers. It was told, so do not ask it as well. End your turn: \
              the answer starts the next one."
                 .to_owned()
         }
@@ -365,22 +386,29 @@ fn job(agent: &Agent, status: Status, blueprints: &[Blueprint]) -> Option<serde_
     let Person::Operator { job, .. } = &agent.person else {
         return None;
     };
-    // With what goes with the state, such as the line that a dialog shows.
-    let mut operator = json!(agent.state);
+    // With what goes with the state, such as the line that a dialog shows. What a start waits for is for the person.
+    let mut operator = match &agent.state {
+        AgentState::Starting { .. } => json!({}),
+        state => json!(state),
+    };
     operator["state"] = json!(status.as_str());
     if let Some(since) = agent.since {
         operator["for_minutes"] = json!((now() - since).max(0) / 60_000);
     }
     let mut its = blueprints.iter().filter(|one| one.operator == agent.person);
-    let stage = its.next().map(|one| &one.blueprint.stage);
-    Some(json!({
+    let its = its.next();
+    let mut line = json!({
         "job": job.name,
         "level": agent.level,
         "operator": operator,
         "holds": agent.holds,
         "working_copy": agent.copy,
-        "blueprint": stage,
-    }))
+        "blueprint": its.map(|one| &one.blueprint.stage),
+    });
+    if let Some(looking) = its.and_then(looking) {
+        line["check"] = json!(looking);
+    }
+    Some(line)
 }
 
 fn operator(store: &Store, worksite: &WorksiteKey, name: &str) -> Result<AgentRecord, ApiError> {
@@ -388,7 +416,7 @@ fn operator(store: &Store, worksite: &WorksiteKey, name: &str) -> Result<AgentRe
     match found.person {
         Person::Operator { .. } => Ok(found),
         _ => Err(ApiError::invalid(
-            "that names the foreman: name one of its jobs",
+            "that names the Foreman: name one of its Jobs",
         )),
     }
 }
@@ -421,8 +449,47 @@ pub(super) fn text(value: &impl Serialize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hopper_domain::{AgentId, JobId};
+    use hopper_protocol::JobRef;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;
+
+    #[test]
+    fn what_a_start_waits_for_is_not_told_to_a_foreman() {
+        let agent = |state| Agent {
+            person: Person::Operator {
+                agent_id: AgentId::mint(2),
+                floor_id: FloorId::mint(1),
+                job: JobRef {
+                    id: JobId::mint(1),
+                    name: "kestrel".into(),
+                },
+            },
+            worksite: WorksiteKey::parse("/work/repo").expect("a worksite"),
+            conversation_id: 1,
+            state,
+            since: None,
+            holds: Vec::new(),
+            copy: None,
+            level: None,
+            checking: None,
+        };
+        let told = |state, status| {
+            let line = job(&agent(state), status, &[]).expect("a job");
+            line["operator"].clone()
+        };
+        for line in [Some("Running a command.".to_owned()), None] {
+            let state = AgentState::Starting { line };
+            let said = told(state, Status::Starting);
+            assert_eq!(said, json!({ "state": "starting" }));
+        }
+        // What an engine says at its terminal still goes with its state.
+        let state = AgentState::Failed {
+            line: "No sign-in".into(),
+        };
+        let said = told(state, Status::Error);
+        assert_eq!(said, json!({ "state": "error", "line": "No sign-in" }));
+    }
 
     #[test]
     fn a_call_that_comes_again_waits_for_the_first_and_gets_its_answer() {

@@ -25,6 +25,7 @@ pub enum Call {
     ActOnTicket(TicketNumber, ActOnTicket),
     ReadPosts(ReadPosts),
     Post(Post),
+    ListChannels,
     ListJobs,
     ReadScreen(String),
     OpenJob(OpenJob),
@@ -40,7 +41,7 @@ pub enum Call {
     ReadBlueprint(Option<String>),
     FileBlueprint(FileBlueprint),
     AnswerItems(Vec<ItemReply>),
-    EndStep(String),
+    EndStep(StepResult),
     ChangeBlueprint(Change),
     AnswerHold(AnswerHold),
     StopBlueprint(StopBlueprint),
@@ -186,6 +187,11 @@ pub struct Post {
     pub mentions: Vec<String>,
 }
 
+/// For an operator that cannot repair it by itself: its engine may leave out a field that its session does not know.
+const FROM_BEFORE_STEPS: &str = "This session began before Hopper's last upgrade and cannot name the step, so nothing \
+                                 was handed in. Calling end_step again will not help. Post in your ticket that the \
+                                 person has to press Restart on this Job, then end your turn.";
+
 /// Reads a call as this role may make it. The error is for the agent that made the call.
 pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
     let known = of(role).into_iter().find(|tool| tool.name == call.name);
@@ -199,6 +205,11 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         ));
     }
     let arguments = without_blanks(&tool, call.arguments.clone());
+    // A session keeps the tools that it began with, and up to 0.2 this one had no step.
+    let is_old = arguments.get("result").is_some() && arguments.get("step").is_none();
+    if tool.name == END_STEP && is_old {
+        return Err(FROM_BEFORE_STEPS.to_owned());
+    }
     match tool.name.as_str() {
         LIST_TICKETS => fits(arguments).map(Call::ListTickets),
         READ_TICKET => numbered::<Nothing>(arguments).map(|(number, _)| Call::ReadTicket(number)),
@@ -232,6 +243,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
                 mentions: raw.mentions,
             }))
         }
+        LIST_CHANNELS => fits::<Nothing>(arguments).map(|_| Call::ListChannels),
         LIST_JOBS => fits::<Nothing>(arguments).map(|_| Call::ListJobs),
         READ_SCREEN => fits(arguments).map(|OneJob { job }| Call::ReadScreen(job)),
         OPEN_JOB => fits(arguments).map(Call::OpenJob),
@@ -256,7 +268,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         READ_BLUEPRINT => fits(arguments).map(|OneJob { job }| Call::ReadBlueprint(Some(job))),
         FILE_BLUEPRINT => fits(arguments).map(Call::FileBlueprint),
         ANSWER_ITEMS => fits(arguments).map(|Replies { answers }| Call::AnswerItems(answers)),
-        END_STEP => fits(arguments).map(|StepResult { result }| Call::EndStep(result)),
+        END_STEP => fits(arguments).map(Call::EndStep),
         CHANGE_BLUEPRINT => fits(arguments).map(Call::ChangeBlueprint),
         ANSWER_HOLD => fits(arguments).map(Call::AnswerHold),
         STOP_BLUEPRINT => fits(arguments).map(Call::StopBlueprint),
@@ -306,10 +318,12 @@ struct Replies {
     answers: Vec<ItemReply>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct StepResult {
-    result: String,
+pub struct StepResult {
+    /// Counted from 1.
+    pub step: usize,
+    pub result: String,
 }
 
 /// Takes out the blank fields that a call does not need. Models fill in what they mean to leave out, and a
@@ -360,6 +374,7 @@ const EDIT_TICKET: &str = "edit_ticket";
 const ACT_ON_TICKET: &str = "act_on_ticket";
 const READ_POSTS: &str = "read_posts";
 const POST: &str = "post";
+const LIST_CHANNELS: &str = "list_channels";
 const LIST_JOBS: &str = "list_jobs";
 const READ_SCREEN: &str = "read_screen";
 const OPEN_JOB: &str = "open_job";
@@ -418,6 +433,34 @@ mod tests {
             }
             Some(other) => panic!("no sample for {other}"),
         }
+    }
+
+    #[test]
+    fn a_blueprint_is_asked_for_narrow_tests_wherever_it_is_written() {
+        let tools = of(Role::Operator);
+        let find = |name| tools.iter().find(|tool| tool.name == name).expect(name);
+        let wanted = "How somebody else can tell that the step is done, in the ticket's own words where it has them. \
+                      Name the narrowest test that shows it, not the whole suite. The Checker sees your working copy \
+                      and nothing else, so never name a ticket, a post or a link. Only research may have none.";
+        for (tool, steps) in [(FILE_BLUEPRINT, "steps"), (CHANGE_BLUEPRINT, "later_steps")] {
+            let steps = &find(tool).parameters["properties"][steps];
+            let criteria = &steps["items"]["properties"]["criteria"];
+            assert_eq!(criteria["description"], wanted, "{tool}");
+        }
+    }
+
+    #[test]
+    fn a_session_that_cannot_name_its_step_reads_what_to_do() {
+        let ends = |arguments| read(Role::Operator, &call(END_STEP, arguments));
+        let old = ends(json!({"result": "I added"})).expect_err("no step");
+        assert_eq!(
+            old,
+            "This session began before Hopper's last upgrade and cannot name the step, so nothing was handed in. \
+             Calling end_step again will not help. Post in your ticket that the person has to press Restart on this \
+             Job, then end your turn."
+        );
+        let empty = ends(json!({})).expect_err("nothing");
+        assert!(empty.starts_with("end_step was not called:"), "{empty}");
     }
 
     #[test]
@@ -492,6 +535,7 @@ mod tests {
         assert!(refused(READ_TICKET, json!({})).contains("the ticket's number"));
         assert!(refused(POST, json!({"text": "hi"})).contains("either a ticket or a channel"));
         for tool in [
+            LIST_CHANNELS,
             LIST_JOBS,
             OPEN_JOB,
             ASSIGN_TICKET,

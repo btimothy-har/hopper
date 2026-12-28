@@ -5,14 +5,19 @@ use crate::support::model::Model;
 use hopper_fake_engine::contract;
 use hopper_fake_engine::{Script, Step};
 use hopper_omp::Recipe;
-use hopper_rig::{AfterStop, Binary, Rig, own_folders, server_tests, two_engines, until};
+use hopper_rig::{
+    AfterStop, Binary, Rig, gone, is_running, own_folders, programs_in, server_tests, two_engines,
+    until,
+};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
+use std::sync::Arc;
+use std::time::Duration;
 
-/// What has to outlive the server: omp's model, and its own folder.
-type Own = (Model, contract::Rig);
+/// omp's model, and its own folder.
+type Own = (Model, Arc<contract::Rig>);
 
 fn rig() -> Option<(Rig, Own)> {
     rig_with(Binary::AsItShips, "")
@@ -22,7 +27,10 @@ fn rig_with(binary: Binary, settings: &str) -> Option<(Rig, Own)> {
     let (omp, model) = support::set_up(settings)?;
     let text = |value: &std::ffi::OsStr| value.to_str().expect("text").to_owned();
     let env: Vec<_> = omp.env.iter().map(|(k, v)| (text(k), text(v))).collect();
-    let rig = Rig::new(binary, Recipe::NAME, &env)?;
+    let omp = Arc::new(omp);
+    let rig = Rig::new(binary, Recipe::NAME, &env, omp.clone())?;
+    // omp asks gh for the repository's address when it starts. The second name is gh's when Nix has wrapped it.
+    let rig = rig.comes_and_goes(&["gh", ".gh-wrapped"]);
     Some((rig, (model, omp)))
 }
 
@@ -48,6 +56,59 @@ fn shell(command: &str) -> Step {
     Step::Call {
         tool: "bash".into(),
         arguments: json!({"command": command}),
+    }
+}
+
+/// The person's Stop in the middle of a command that ends for no polite signal, and between turns.
+#[test]
+fn a_stopped_agent_leaves_nothing_running_and_goes_on_in_its_conversation() {
+    let Some((rig, _own)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    job.answers("before");
+
+    for during in [true, false] {
+        let mut pids = Vec::new();
+        if during {
+            let file = rig.folder.join("deaf");
+            // Its children are deaf too, since a signal that is ignored stays so.
+            let deaf = format!(
+                "trap '' HUP TERM; echo $$ > '{}'; sleep 300; true",
+                file.display()
+            );
+            job.tell(&Script::then_say([shell(&deaf)], "never said"));
+            pids.push(until("a process id", || {
+                fs::read_to_string(&file).ok()?.trim().parse().ok()
+            }));
+        }
+        let stay = rig.that_stay(&job.folder());
+        assert!(!stay.is_empty(), "no program of the agent");
+        assert!(gone(&stay).is_empty(), "{:?} of {stay:?}", gone(&stay));
+        assert!(pids.iter().all(|pid| is_running(*pid)), "{pids:?}");
+        // After the Stop one that only passes through has to be gone too.
+        pids.extend(programs_in(&job.folder()));
+
+        assert_eq!(job.act("/stop")["state"], "stopped");
+        let left: Vec<_> = pids.iter().filter(|pid| is_running(**pid)).collect();
+        assert!(left.is_empty(), "{left:?} of {pids:?}");
+
+        let after = format!("after the stop {during}");
+        let waits = job.tell(&Script::say(&after));
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(job.now()["state"], "stopped");
+        job.progress(waits, "posted");
+        job.act("/restart");
+        job.progress(waits, "taken");
+        job.said_once(&after);
+        let entries = job.transcript();
+        assert!(
+            entries.iter().any(|entry| entry["text"] == "before"),
+            "the same conversation"
+        );
     }
 }
 
@@ -136,8 +197,7 @@ fn nothing_waits_for_a_person() {
         },
         shell("echo LAST"),
     ];
-    let post = job.tell(&Script::then_say(steps, "nothing asked"));
-    job.progress(post, "answered");
+    job.tell(&Script::then_say(steps, "nothing asked"));
     job.said_once("nothing asked");
     let whole = serde_json::to_string(&job.transcript()).expect("JSON");
     for words in ["RAN", "LAST"] {
@@ -194,6 +254,6 @@ fn an_agent_without_a_model_says_so_and_its_post_waits_for_one() {
     );
     fs::rename(&away, &models).expect("a model");
     floor.act("/restart");
-    floor.progress(post, "answered");
+    floor.progress(post, "taken");
     floor.said_once("at last");
 }

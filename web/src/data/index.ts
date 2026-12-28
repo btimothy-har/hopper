@@ -6,7 +6,7 @@ import { Cache, type Held } from "./cache";
 import { Connection, type FeedStatus } from "./connection";
 import { SharedFeed, type TabChannel } from "./feed";
 
-export { mayBeLost, queries } from "./api";
+export { isUnreachable, mayBeLost, queries } from "./api";
 export type { FeedStatus } from "./connection";
 
 /** A value that components can follow. */
@@ -91,15 +91,26 @@ export async function checkSignIn(): Promise<void> {
   }
 }
 
+/** Signs this browser in with a code from a terminal. */
+export async function signInWith(code: string): Promise<void> {
+  await api.signIn({ code });
+  signIn.set("in");
+}
+
 export async function signOut(): Promise<void> {
   await api.signOut();
   signIn.set("out");
 }
 
-/** Saves, and shows what the server then has. When somebody else was faster, it reads what they left. */
-export async function saveSettings(change: EditSettings): Promise<void> {
+/**
+ * Saves, and shows what the server then has. Answers with the version of that. When somebody else was faster, it reads
+ * what they left.
+ */
+export async function saveSettings(change: EditSettings): Promise<string> {
   try {
-    cache.put(queries.settings(), await api.editSettings(change));
+    const now = await api.editSettings(change);
+    cache.put(queries.settings(), now);
+    return now.version;
   } catch (error) {
     if (isLate(error)) cache.again(queries.settings().path);
     throw error;

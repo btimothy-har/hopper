@@ -14,7 +14,11 @@ import type {
   Blueprint,
   BlueprintsResponse,
   Change,
+  ChannelSummary,
+  ChannelSummaryResponse,
+  CheckAccount,
   CloseReason,
+  CodeResponse,
   Conversation,
   ConversationsResponse,
   EditChannel,
@@ -41,6 +45,7 @@ import type {
   Screen,
   SeenHolder,
   SettingsResponse,
+  SignIn,
   StartForeman,
   StepKind,
   TerminalKey,
@@ -153,6 +158,14 @@ export const me = {
 export const link = {
   "path": "/sign-in?t=0123456789abcdef"
 } satisfies LinkResponse;
+
+export const code = {
+  "code": "012345"
+} satisfies CodeResponse;
+
+export const signIn = {
+  "code": "012 345"
+} satisfies SignIn;
 
 export const worksites = {
   "worksites": [
@@ -271,6 +284,10 @@ export const settings = {
   },
   "waits_for_restart": [
     "port"
+  ],
+  "known_engines": [
+    "one",
+    "two"
   ]
 } satisfies SettingsResponse;
 
@@ -361,6 +378,9 @@ export const editSettings = {
         "libs/shared"
       ]
     }
+  },
+  "setup": {
+    "/work/repo": "make"
   },
   "check_minutes": 90,
   "leftover_days": 0,
@@ -877,6 +897,7 @@ export const conversations = [
     "number": 4,
     "title": "Show the queue",
     "state": "new",
+    "parent": 1,
     "unread": 2,
     "unanswered": 1,
     "read_through": 0
@@ -925,6 +946,7 @@ export const conversationList = {
       "number": 4,
       "title": "Show the queue",
       "state": "new",
+      "parent": 1,
       "unread": 2,
       "unanswered": 1,
       "read_through": 0
@@ -949,6 +971,62 @@ export const conversationList = {
   ]
 } satisfies ConversationsResponse;
 
+export const channelSummary = {
+  "context": "The next release is being put together.",
+  "waiting": [
+    {
+      "text": "Shall the release wait for the banner?",
+      "post": 12
+    }
+  ],
+  "recap": [
+    {
+      "text": "The build is green on both systems.",
+      "post": 19
+    }
+  ],
+  "decided": [
+    {
+      "text": "Releases are made on Mondays.",
+      "post": 7
+    }
+  ],
+  "through": 20,
+  "as_of": 1800000000000,
+  "posts_since": 2
+} satisfies ChannelSummary;
+
+export const summaryOfAChannel = {
+  "summary": {
+    "context": "The next release is being put together.",
+    "waiting": [
+      {
+        "text": "Shall the release wait for the banner?",
+        "post": 12
+      }
+    ],
+    "recap": [
+      {
+        "text": "The build is green on both systems.",
+        "post": 19
+      }
+    ],
+    "decided": [
+      {
+        "text": "Releases are made on Mondays.",
+        "post": 7
+      }
+    ],
+    "through": 20,
+    "as_of": 1800000000000,
+    "posts_since": 2
+  }
+} satisfies ChannelSummaryResponse;
+
+export const noSummaryOfAChannel = {
+  "summary": null
+} satisfies ChannelSummaryResponse;
+
 export const posts = {
   "conversation": {
     "id": 9,
@@ -957,6 +1035,7 @@ export const posts = {
     "number": 4,
     "title": "Show the queue",
     "state": "new",
+    "parent": 1,
     "unread": 2,
     "unanswered": 1,
     "read_through": 0
@@ -1093,6 +1172,7 @@ export const agents = [
     "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "starting",
+    "line": null,
     "since": 1800000000000,
     "holds": [
       {
@@ -1106,7 +1186,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1134,7 +1215,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1162,7 +1244,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1190,7 +1273,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1220,7 +1304,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1249,7 +1334,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1277,7 +1363,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1306,7 +1393,37 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
+  },
+  {
+    "person": {
+      "kind": "operator",
+      "agent_id": "ag_0000000000000002",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "worksite": "/work/repo",
+    "conversation_id": 12,
+    "state": "stopped",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "job/kestrel"
+    },
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1335,7 +1452,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1364,7 +1482,8 @@ export const agents = [
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   {
     "person": {
@@ -1378,7 +1497,8 @@ export const agents = [
     "since": null,
     "holds": [],
     "copy": null,
-    "level": null
+    "level": null,
+    "checking": null
   }
 ] satisfies Agent[];
 
@@ -1390,6 +1510,7 @@ export const agentsForms = {
   failed: true,
   idle: true,
   starting: true,
+  stopped: true,
   unknown: true,
   working: true,
 } satisfies Record<Agent["state"], true>;
@@ -1471,10 +1592,22 @@ export const waiting = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -1485,6 +1618,7 @@ export const waiting = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -1496,6 +1630,7 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -1503,6 +1638,7 @@ export const waiting = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -1511,6 +1647,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -1519,7 +1656,10 @@ export const waiting = {
           "checks": [
             {
               "number": 1,
-              "used": []
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
             },
             {
               "number": 2,
@@ -1531,7 +1671,10 @@ export const waiting = {
                   "cache_read": 240000,
                   "cache_write": 8000
                 }
-              ]
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
             }
           ],
           "ended": null
@@ -1634,10 +1777,22 @@ export const waiting = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -1648,6 +1803,7 @@ export const waiting = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -1659,6 +1815,7 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -1666,6 +1823,7 @@ export const waiting = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -1674,6 +1832,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -1682,7 +1841,10 @@ export const waiting = {
           "checks": [
             {
               "number": 1,
-              "used": []
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
             },
             {
               "number": 2,
@@ -1694,7 +1856,10 @@ export const waiting = {
                   "cache_read": 240000,
                   "cache_write": 8000
                 }
-              ]
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
             }
           ],
           "ended": null
@@ -1797,10 +1962,22 @@ export const waiting = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -1811,6 +1988,7 @@ export const waiting = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -1822,6 +2000,7 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -1829,6 +2008,7 @@ export const waiting = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -1837,6 +2017,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -1845,7 +2026,10 @@ export const waiting = {
           "checks": [
             {
               "number": 1,
-              "used": []
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
             },
             {
               "number": 2,
@@ -1857,7 +2041,10 @@ export const waiting = {
                   "cache_read": 240000,
                   "cache_write": 8000
                 }
-              ]
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
             }
           ],
           "ended": null
@@ -1961,10 +2148,22 @@ export const waiting = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -1975,6 +2174,7 @@ export const waiting = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -1986,6 +2186,7 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -1993,6 +2194,7 @@ export const waiting = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -2001,6 +2203,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -2009,7 +2212,10 @@ export const waiting = {
           "checks": [
             {
               "number": 1,
-              "used": []
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
             },
             {
               "number": 2,
@@ -2021,7 +2227,201 @@ export const waiting = {
                   "cache_read": 240000,
                   "cache_write": 8000
                 }
-              ]
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
+            }
+          ],
+          "ended": null
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": null
+        }
+      ],
+      "stage": "held",
+      "hold": 3,
+      "because": {
+        "kind": "not_checked",
+        "what": [
+          {
+            "criterion": "It prints on paper",
+            "missing": "A printer"
+          }
+        ]
+      },
+      "count": 3,
+      "created_at": 1800000000000,
+      "updated_at": 1800000060000
+    },
+    {
+      "id": 6,
+      "worksite": "/work/repo",
+      "operator": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "goals": [
+        "The board shows what comes next"
+      ],
+      "tickets": [
+        4
+      ],
+      "steps": [
+        {
+          "kind": "research",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "unchecked"
+          }
+        },
+        {
+          "kind": "design",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "passed"
+          }
+        },
+        {
+          "kind": "spec",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "approved",
+            "by": "person",
+            "text": "Good enough"
+          }
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": "The board reads the ranks",
+          "looks": 2,
+          "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
+          "items": [
+            {
+              "id": "B1",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
+              "remark": "It still does",
+              "state": "open"
+            },
+            {
+              "id": "B2",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
+              "remark": "It still does",
+              "state": "fixed",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "B3",
+              "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
+              "evidence": null,
+              "remark": "It still does",
+              "state": "resolved"
+            },
+            {
+              "id": "S1",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": null,
+              "remark": "It still does",
+              "state": "declined",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "S2",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": null,
+              "remark": "It still does",
+              "state": "accepted"
+            }
+          ],
+          "checks": [
+            {
+              "number": 1,
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
             }
           ],
           "ended": null
@@ -2093,7 +2493,8 @@ export const waiting = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     }
   ]
 } satisfies WaitingResponse;
@@ -2174,10 +2575,22 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2188,6 +2601,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2199,6 +2613,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2206,6 +2621,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2214,6 +2630,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2222,7 +2639,10 @@ export const blueprints = [
         "checks": [
           {
             "number": 1,
-            "used": []
+            "used": [],
+            "started_at": null,
+            "ended_at": null,
+            "limit_ms": null
           },
           {
             "number": 2,
@@ -2234,7 +2654,10 @@ export const blueprints = [
                 "cache_read": 240000,
                 "cache_write": 8000
               }
-            ]
+            ],
+            "started_at": 1800000000000,
+            "ended_at": 1800000060000,
+            "limit_ms": 3600000
           }
         ],
         "ended": null
@@ -2337,10 +2760,22 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2351,6 +2786,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2362,6 +2798,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2369,6 +2806,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2377,6 +2815,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2385,7 +2824,10 @@ export const blueprints = [
         "checks": [
           {
             "number": 1,
-            "used": []
+            "used": [],
+            "started_at": null,
+            "ended_at": null,
+            "limit_ms": null
           },
           {
             "number": 2,
@@ -2397,7 +2839,10 @@ export const blueprints = [
                 "cache_read": 240000,
                 "cache_write": 8000
               }
-            ]
+            ],
+            "started_at": 1800000000000,
+            "ended_at": 1800000060000,
+            "limit_ms": 3600000
           }
         ],
         "ended": null
@@ -2496,10 +2941,22 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2510,6 +2967,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2521,6 +2979,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2528,6 +2987,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2536,6 +2996,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2544,7 +3005,10 @@ export const blueprints = [
         "checks": [
           {
             "number": 1,
-            "used": []
+            "used": [],
+            "started_at": null,
+            "ended_at": null,
+            "limit_ms": null
           },
           {
             "number": 2,
@@ -2556,7 +3020,10 @@ export const blueprints = [
                 "cache_read": 240000,
                 "cache_write": 8000
               }
-            ]
+            ],
+            "started_at": 1800000000000,
+            "ended_at": 1800000060000,
+            "limit_ms": 3600000
           }
         ],
         "ended": null
@@ -2656,10 +3123,22 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2670,6 +3149,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2681,6 +3161,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2688,6 +3169,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2696,6 +3178,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2704,7 +3187,10 @@ export const blueprints = [
         "checks": [
           {
             "number": 1,
-            "used": []
+            "used": [],
+            "started_at": null,
+            "ended_at": null,
+            "limit_ms": null
           },
           {
             "number": 2,
@@ -2716,7 +3202,10 @@ export const blueprints = [
                 "cache_read": 240000,
                 "cache_write": 8000
               }
-            ]
+            ],
+            "started_at": 1800000000000,
+            "ended_at": 1800000060000,
+            "limit_ms": 3600000
           }
         ],
         "ended": null
@@ -2815,10 +3304,22 @@ export const blueprints = [
         "result": "The board reads the ranks",
         "looks": 2,
         "look_due": false,
+        "seen": {
+          "tree": "a1b2c3d",
+          "whole": true,
+          "criteria": [
+            {
+              "words": "The first ticket is on top",
+              "look": 1
+            }
+          ],
+          "goals": []
+        },
         "items": [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2829,6 +3330,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2840,6 +3342,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2847,6 +3350,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2855,6 +3359,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2863,7 +3368,10 @@ export const blueprints = [
         "checks": [
           {
             "number": 1,
-            "used": []
+            "used": [],
+            "started_at": null,
+            "ended_at": null,
+            "limit_ms": null
           },
           {
             "number": 2,
@@ -2875,7 +3383,10 @@ export const blueprints = [
                 "cache_read": 240000,
                 "cache_write": 8000
               }
-            ]
+            ],
+            "started_at": 1800000000000,
+            "ended_at": 1800000060000,
+            "limit_ms": 3600000
           }
         ],
         "ended": null
@@ -2987,10 +3498,22 @@ export const heldBlueprints = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -3001,6 +3524,7 @@ export const heldBlueprints = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -3012,6 +3536,7 @@ export const heldBlueprints = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -3019,6 +3544,7 @@ export const heldBlueprints = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -3027,6 +3553,7 @@ export const heldBlueprints = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -3035,7 +3562,10 @@ export const heldBlueprints = {
           "checks": [
             {
               "number": 1,
-              "used": []
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
             },
             {
               "number": 2,
@@ -3047,7 +3577,10 @@ export const heldBlueprints = {
                   "cache_read": 240000,
                   "cache_write": 8000
                 }
-              ]
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
             }
           ],
           "ended": null
@@ -3150,10 +3683,22 @@ export const heldBlueprints = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -3164,6 +3709,7 @@ export const heldBlueprints = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -3175,6 +3721,7 @@ export const heldBlueprints = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -3182,6 +3729,7 @@ export const heldBlueprints = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -3190,6 +3738,7 @@ export const heldBlueprints = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -3198,7 +3747,10 @@ export const heldBlueprints = {
           "checks": [
             {
               "number": 1,
-              "used": []
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
             },
             {
               "number": 2,
@@ -3210,7 +3762,10 @@ export const heldBlueprints = {
                   "cache_read": 240000,
                   "cache_write": 8000
                 }
-              ]
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
             }
           ],
           "ended": null
@@ -3313,10 +3868,22 @@ export const heldBlueprints = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -3327,6 +3894,7 @@ export const heldBlueprints = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -3338,6 +3906,7 @@ export const heldBlueprints = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -3345,6 +3914,7 @@ export const heldBlueprints = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -3353,6 +3923,7 @@ export const heldBlueprints = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -3361,7 +3932,10 @@ export const heldBlueprints = {
           "checks": [
             {
               "number": 1,
-              "used": []
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
             },
             {
               "number": 2,
@@ -3373,7 +3947,10 @@ export const heldBlueprints = {
                   "cache_read": 240000,
                   "cache_write": 8000
                 }
-              ]
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
             }
           ],
           "ended": null
@@ -3477,10 +4054,22 @@ export const heldBlueprints = {
           "result": "The board reads the ranks",
           "looks": 2,
           "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
           "items": [
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -3491,6 +4080,7 @@ export const heldBlueprints = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -3502,6 +4092,7 @@ export const heldBlueprints = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -3509,6 +4100,7 @@ export const heldBlueprints = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -3517,6 +4109,7 @@ export const heldBlueprints = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -3525,7 +4118,10 @@ export const heldBlueprints = {
           "checks": [
             {
               "number": 1,
-              "used": []
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
             },
             {
               "number": 2,
@@ -3537,7 +4133,201 @@ export const heldBlueprints = {
                   "cache_read": 240000,
                   "cache_write": 8000
                 }
-              ]
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
+            }
+          ],
+          "ended": null
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": null
+        }
+      ],
+      "stage": "held",
+      "hold": 3,
+      "because": {
+        "kind": "not_checked",
+        "what": [
+          {
+            "criterion": "It prints on paper",
+            "missing": "A printer"
+          }
+        ]
+      },
+      "count": 3,
+      "created_at": 1800000000000,
+      "updated_at": 1800000060000
+    },
+    {
+      "id": 6,
+      "worksite": "/work/repo",
+      "operator": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "goals": [
+        "The board shows what comes next"
+      ],
+      "tickets": [
+        4
+      ],
+      "steps": [
+        {
+          "kind": "research",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "unchecked"
+          }
+        },
+        {
+          "kind": "design",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "passed"
+          }
+        },
+        {
+          "kind": "spec",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "approved",
+            "by": "person",
+            "text": "Good enough"
+          }
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": "The board reads the ranks",
+          "looks": 2,
+          "look_due": false,
+          "seen": {
+            "tree": "a1b2c3d",
+            "whole": true,
+            "criteria": [
+              {
+                "words": "The first ticket is on top",
+                "look": 1
+              }
+            ],
+            "goals": []
+          },
+          "items": [
+            {
+              "id": "B1",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
+              "remark": "It still does",
+              "state": "open"
+            },
+            {
+              "id": "B2",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
+              "remark": "It still does",
+              "state": "fixed",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "B3",
+              "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
+              "evidence": null,
+              "remark": "It still does",
+              "state": "resolved"
+            },
+            {
+              "id": "S1",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": null,
+              "remark": "It still does",
+              "state": "declined",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "S2",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": null,
+              "remark": "It still does",
+              "state": "accepted"
+            }
+          ],
+          "checks": [
+            {
+              "number": 1,
+              "used": [],
+              "started_at": null,
+              "ended_at": null,
+              "limit_ms": null
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ],
+              "started_at": 1800000000000,
+              "ended_at": 1800000060000,
+              "limit_ms": 3600000
             }
           ],
           "ended": null
@@ -3645,6 +4435,7 @@ export const agentList = {
       "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "starting",
+      "line": null,
       "since": 1800000000000,
       "holds": [
         {
@@ -3658,7 +4449,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3686,7 +4478,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3714,7 +4507,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3742,7 +4536,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3772,7 +4567,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3801,7 +4597,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3829,7 +4626,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3858,7 +4656,37 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
+    },
+    {
+      "person": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "worksite": "/work/repo",
+      "conversation_id": 12,
+      "state": "stopped",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "job/kestrel"
+      },
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3887,7 +4715,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3916,7 +4745,8 @@ export const agentList = {
         "path": "/work/copies/repo/kestrel",
         "branch": "job/kestrel"
       },
-      "level": "high"
+      "level": "high",
+      "checking": 2
     },
     {
       "person": {
@@ -3930,7 +4760,8 @@ export const agentList = {
       "since": null,
       "holds": [],
       "copy": null,
-      "level": null
+      "level": null,
+      "checking": null
     }
   ]
 } satisfies AgentsResponse;
@@ -3959,6 +4790,7 @@ export const agentTerminal = {
     "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "starting",
+    "line": null,
     "since": 1800000000000,
     "holds": [
       {
@@ -3972,7 +4804,8 @@ export const agentTerminal = {
       "path": "/work/copies/repo/kestrel",
       "branch": "job/kestrel"
     },
-    "level": "high"
+    "level": "high",
+    "checking": 2
   },
   "session": "run_0000000000000001",
   "socket": "/run/core.sock"
@@ -4097,6 +4930,55 @@ export const transcriptPage = {
   "fresh": true
 } satisfies TranscriptResponse;
 
+export const checkAccount = {
+  "calls": 5,
+  "longest": [
+    {
+      "tool": "shell",
+      "about": "cargo test --workspace",
+      "is_command": true,
+      "calls": 2,
+      "ms": 1800000,
+      "beside_others": true
+    },
+    {
+      "tool": "read",
+      "about": "src/sum.rs",
+      "is_command": false,
+      "calls": 1,
+      "ms": 400,
+      "beside_others": true
+    }
+  ],
+  "tools": [
+    {
+      "tool": "shell",
+      "calls": 2,
+      "ms": 1800000
+    },
+    {
+      "tool": "read",
+      "calls": 1,
+      "ms": 400
+    }
+  ],
+  "unanswered": [
+    {
+      "tool": "shell",
+      "about": "make lint",
+      "is_command": true,
+      "before_end_ms": 720000
+    },
+    {
+      "tool": "shell",
+      "about": "ls",
+      "is_command": true,
+      "before_end_ms": null
+    }
+  ],
+  "overlaps": true
+} satisfies CheckAccount;
+
 export const changes = [
   {
     "id": 41,
@@ -4201,6 +5083,13 @@ export const changes = [
     "worksite": "/work/repo",
     "type": "blueprint_changed",
     "blueprint_id": 6
+  },
+  {
+    "id": 55,
+    "at": 1800000000000,
+    "worksite": "/work/repo",
+    "type": "summary_changed",
+    "conversation_id": 1
   }
 ] satisfies Change[];
 
@@ -4212,6 +5101,7 @@ export const changesForms = {
   read: true,
   receipt: true,
   scratchpad_changed: true,
+  summary_changed: true,
   ticket_assigned: true,
   ticket_edited: true,
   ticket_filed: true,

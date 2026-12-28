@@ -1,5 +1,6 @@
 use crate::Person;
 use hopper_domain::attachments::AttachmentType;
+use hopper_domain::channel_summaries::Parts;
 use hopper_domain::tickets::{TicketNumber, TicketState, UpdateKind};
 use hopper_domain::{AgentId, AttachmentId, WorksiteKey};
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,8 @@ pub enum ConversationKind {
         number: TicketNumber,
         title: String,
         state: TicketState,
+        /// The ticket it is under, if any: so a dot can be shown on that one too.
+        parent: Option<TicketNumber>,
     },
     /// The person and one agent.
     Direct { agent: Person },
@@ -26,7 +29,7 @@ pub struct Conversation {
     pub worksite: WorksiteKey,
     #[serde(flatten)]
     pub about: ConversationKind,
-    /// Posts by others that the person has not read.
+    /// Posts by others that the person has not read. A change of state on a ticket is not one of them.
     pub unread: u32,
     /// Posts by the person that no agent has answered. In a channel also those that no Foreman has had yet.
     pub unanswered: u32,
@@ -94,6 +97,26 @@ pub struct PostsResponse {
     pub posts: Vec<Post>,
     /// There are posts before the first one here. Ask again with `before` set to its id.
     pub older: bool,
+}
+
+/// What the person sees on top of a channel when they come back to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelSummary {
+    /// Its four parts, each in the order in which it is shown.
+    #[serde(flatten)]
+    pub says: Parts,
+    /// The newest post that is in it.
+    pub through: i64,
+    /// When the posts were read for it. Every post until then is in it.
+    pub as_of: i64,
+    /// How many posts there are after `through`, whoever wrote them.
+    pub posts_since: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelSummaryResponse {
+    /// Absent while the channel has none.
+    pub summary: Option<ChannelSummary>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

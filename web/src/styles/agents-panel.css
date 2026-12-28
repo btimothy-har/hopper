@@ -1,0 +1,184 @@
+/* The agents of a worksite, docked on the right of Channels and the Board. */
+.agents-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
+}
+
+.agents-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.board-tools,
+.channel-tools {
+  display: flex;
+  align-items: center;
+  gap: calc(0.5rem * var(--room));
+}
+
+/* A channel's name comes first: its tools move under it only when the name needs their room. */
+.page-head:has(.channel-tools) h1 {
+  flex-basis: auto;
+  /* What stands before the name stays beside it, however long it is. */
+  max-width: calc(100% - 4.75rem * var(--text-scale));
+}
+
+/* Beside an open ticket the Board is narrow. */
+.board-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.agents-panel[hidden] {
+  display: none;
+}
+
+.agents-panel .sidebar {
+  padding-top: 0;
+}
+
+.agents-panel .worksite-group:first-of-type {
+  border-top: 0;
+}
+
+/* Here the worksite is known. */
+.agents-panel .page-head .worksite {
+  display: none;
+}
+
+/* What lies on top of the list leads back to it. */
+.agents-panel .page-back {
+  display: grid;
+  place-items: center;
+  width: calc(2rem * var(--text-scale));
+  height: calc(2rem * var(--text-scale));
+  margin-left: calc(-0.5rem * var(--room));
+  color: var(--text);
+}
+
+.agents-panel button.page-close {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.agents-panel button.page-close:hover {
+  background: var(--hover);
+}
+
+.agents-panel .page-tools {
+  display: flex;
+  align-items: center;
+}
+
+/* The tabs of a session get a row of their own, or there is no room for the agent's name. */
+.agents-panel .page-head:has(.tabs) {
+  flex-wrap: wrap;
+}
+
+.agents-panel .page-head:has(.tabs) .page-tools {
+  display: contents;
+}
+
+.agents-panel .page-head:has(.tabs) h1 {
+  flex: 1;
+}
+
+.agents-panel .tabs {
+  order: 1;
+  width: 100%;
+}
+
+/* No room for three columns: the list of channels gives way, so that the panel never covers the channel. */
+@media (min-width: 48rem) and (max-width: 68rem) {
+  .channels-split.open.with-agents {
+    grid-template-columns: minmax(0, 1fr) var(--beside-docked);
+  }
+
+  .channels-split.with-agents > .beside {
+    position: relative;
+    width: auto;
+  }
+
+  .channels-split.with-agents > .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .channels-split.with-agents .split-list {
+    display: none;
+  }
+
+  /* A chosen width. No list stands beside the conversation here. */
+  :root[data-panel-width] .channels-split.open.with-agents {
+    grid-template-columns:
+      minmax(0, 1fr)
+      clamp(var(--panel-least), var(--panel-width), 100% - var(--main-least));
+  }
+
+  :root[data-panel-width] .channels-split.with-agents > .beside {
+    width: auto;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .agents-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The channel's name comes first: the toggle is its icon, with the number on a corner of it. */
+  .channel-tools {
+    gap: calc(0.5rem * var(--room));
+  }
+
+  .agents-toggle {
+    position: relative;
+    justify-content: center;
+    width: calc(2.75rem * var(--text-scale));
+    min-height: calc(2.75rem * var(--text-scale));
+    padding: 0;
+  }
+
+  .agents-toggle .unread {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+
+  /* The icon steps out from under the number. */
+  .agents-toggle:has(.unread) svg {
+    translate: calc(-0.25rem * var(--text-scale)) calc(0.25rem * var(--text-scale));
+  }
+
+  /* The panel fills the screen, so it has its own way out. */
+  .agents-panel .page-back,
+  .agents-panel .page-close {
+    display: grid;
+    width: calc(2.75rem * var(--text-scale));
+    height: calc(2.75rem * var(--text-scale));
+  }
+}
+
+/* Narrower still, the Foreman's state is its dot, and only a screen reader gets the word. */
+@media (max-width: 23.99rem) {
+  /* A dot alone is too small to tap, so the room around it counts, without moving anything. */
+  .channel-tools a.presence {
+    margin: calc(-1rem * var(--room)) calc(-0.5rem * var(--room));
+    padding: calc(1rem * var(--room)) calc(0.5rem * var(--room));
+  }
+
+  .channel-tools .presence-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

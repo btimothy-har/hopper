@@ -5,8 +5,8 @@ mod used;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Models, OfferedModel,
-    Once, Page, Position, Role, rules, skill_files, skills,
+    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, ModelChoice, Models,
+    OfferedModel, Once, Page, Position, Role, rules, skill_files, skills,
 };
 use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
@@ -20,6 +20,8 @@ const ADAPTER: &str = "omp/adapter.ts";
 const SESSION: &str = "omp/session.yml";
 const FOREMAN: &str = "omp/foreman.yml";
 const FOREMAN_PROMPT: &str = "omp/foreman-prompt.md";
+/// The folder with the skills that only a Foreman gets.
+const FOREMAN_SKILLS: &str = "omp/foreman";
 const SUBAGENTS: &str = "omp/subagents.ts";
 const SUBAGENTS_CODE: &str = include_str!("../../adapter/subagents.ts");
 const SUBAGENT_EFFORT: &str = "omp/subagent-effort.yml";
@@ -46,6 +48,9 @@ const EFFORTS: &[&str] = &[
 const SESSION_SETTINGS: &str = include_str!("../session.yml");
 const FOREMAN_SETTINGS: &str = include_str!("../foreman.yml");
 const ONCE_SETTINGS: &str = include_str!("../once.yml");
+/// A rule that omp puts into the system prompt of every agent that reads it, its subagents too.
+const TEMPORARY_FILES: &str = "code/rules/hopper-temporary-files.md";
+const TEMPORARY_FILES_RULE: &str = include_str!("../temporary-files.md");
 
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
 const OLDEST: [u32; 3] = [19, 8, 11];
@@ -183,7 +188,6 @@ impl Engine for Recipe {
     fn can(&self) -> Can {
         Can {
             deliver_while_busy: true,
-            guards: true,
             tell_subagents_apart: true,
             efforts: EFFORTS,
             subagent_model: true,
@@ -262,11 +266,15 @@ impl Engine for Recipe {
                 contents: SUBAGENT_EFFORT_SETTINGS.as_bytes(),
             },
             File {
+                path: TEMPORARY_FILES,
+                contents: TEMPORARY_FILES_RULE.as_bytes(),
+            },
+            File {
                 path: "code/agents/devils-advocate.md",
                 contents: DEVILS_ADVOCATE.as_bytes(),
             },
         ];
-        let skills = skill_files!("code", include_bytes!("../driving.md"));
+        let skills = skill_files!(every: "code", foreman: "omp/foreman", driving: include_bytes!("../driving.md"));
         own.into_iter()
             .chain(skills)
             .chain(rules::files())
@@ -298,6 +306,8 @@ impl Engine for Recipe {
                 file(FOREMAN),
                 "--system-prompt-template".to_owned(),
                 file(FOREMAN_PROMPT),
+                "--plugin-dir".to_owned(),
+                file(FOREMAN_SKILLS),
             ]),
             Role::Operator => {}
         }
@@ -328,8 +338,17 @@ impl Engine for Recipe {
         })
     }
 
+    /// What it makes for a subagent is a repository of its own, and no worktree.
+    fn subagents_branch(&self, _: &Path) -> Option<String> {
+        None
+    }
+
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
         transcript::read(Path::new(&conversation.0), from)
+    }
+
+    fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
+        transcript::newest(Path::new(&conversation.0))
     }
 
     fn run_once(&self, once: &Once) -> Answered {
@@ -342,7 +361,17 @@ impl Engine for Recipe {
             let settings = folder.write("once.yml", ONCE_SETTINGS)?;
             let code = folder.write("subagents.ts", SUBAGENTS_CODE)?;
             let effort = folder.write("subagent-effort.yml", SUBAGENT_EFFORT_SETTINGS)?;
-            let chosen = flags(&once.models, &code, &effort);
+            let mut chosen = flags(&once.models, &code, &effort);
+            // One that can work in files is told what a session is told about its temporary ones.
+            if once.cwd.is_some() {
+                let rule = folder.path().join(TEMPORARY_FILES);
+                if let Some(rules) = rule.parent() {
+                    std::fs::create_dir_all(rules)?;
+                }
+                std::fs::write(rule, TEMPORARY_FILES_RULE)?;
+                let plugin = folder.path().join(rules::PARENT).display().to_string();
+                chosen.extend(["--plugin-dir".to_owned(), plugin]);
+            }
             Ok((folder, prompt, [schema, session, settings], chosen))
         };
         let (folder, prompt, [schema, session, settings], chosen) = match write() {
@@ -353,7 +382,7 @@ impl Engine for Recipe {
                 return EngineError::Failed(why).into();
             }
         };
-        // omp says what it used only in its record of the conversation.
+        // omp says what it used and did only in its record of the conversation.
         let record = folder.path().join("record");
         let record_arg = record.display().to_string();
         let mut args = vec![
@@ -405,6 +434,7 @@ impl Engine for Recipe {
         Answered {
             answer,
             used: used::read(&record),
+            record: transcript::whole(&record),
         }
     }
 }
@@ -424,21 +454,21 @@ mod tests {
     /// A server that starts at login has a `PATH` of its own, which has next to nothing on it.
     #[test]
     fn the_program_is_found_on_the_path_of_the_persons_shell() {
-        let folder = std::env::temp_dir().join(format!("hopper-path-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let temporary = hopper_host::PrivateFolder::new().expect("a folder");
+        let folder = temporary.path().to_owned();
         let program = folder.join("omp");
         // Written by another process: Linux runs no file that is open for writing, and a program that another test
         // starts at that moment would hold it open.
         let script = "printf '#!/bin/sh\\necho omp/99.1.2\\n' >\"$0\" && chmod 755 \"$0\"";
-        let written = std::process::Command::new("/bin/sh")
+        let written = hopper_rig::Apart::new(&[&folder], &folder.join("hopper"), &[])
+            .command("/bin/sh")
             .args(["-c", script])
             .arg(&program)
-            .status();
-        assert!(written.unwrap().success());
+            .output();
+        assert!(written.unwrap().status.success());
         let env = |path: &Path| [("PATH".to_owned(), path.display().to_string())];
         let found = Recipe::from_env(&env(&folder)).installed();
         let missing = Recipe::from_env(&env(&folder.join("none"))).installed();
-        std::fs::remove_dir_all(&folder).unwrap();
         assert!(found.unwrap().contains("99.1.2"));
         assert!(matches!(missing, Err(EngineError::NotInstalled(_))));
     }

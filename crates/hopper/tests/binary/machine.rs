@@ -1,11 +1,12 @@
 //! A Hopper of its own in a temporary folder, and a client that sends exactly what a test says.
 
+pub use hopper_rig::example;
+use hopper_rig::{Apart, Keeper, Program};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
-use std::path::PathBuf;
-use std::process::{Child, Command, Output, Stdio};
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -13,27 +14,6 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// For what comes by itself. A foreman hears of updates only every ten seconds, so ten are not enough.
 const COMES_WITHIN: Duration = Duration::from_secs(30);
 static NEXT: AtomicU32 = AtomicU32::new(0);
-
-/// The path of one of this crate's examples. They are built here, once: cargo builds them only when all of a crate's tests
-/// are asked for, so one that is there could be missing or old.
-pub fn example(name: &str) -> PathBuf {
-    static BUILT: OnceLock<PathBuf> = OnceLock::new();
-    let build = || {
-        let binary = PathBuf::from(env!("CARGO_BIN_EXE_hopper"));
-        let folder = binary.parent().expect("a folder");
-        let mut cargo = Command::new(env!("CARGO"));
-        cargo.args(["build", "--quiet", "--locked", "-p", "hopper", "--examples"]);
-        cargo
-            .arg("--target-dir")
-            .arg(folder.parent().expect("the target folder"));
-        if !cfg!(debug_assertions) {
-            cargo.arg("--release");
-        }
-        assert!(cargo.status().expect("run cargo").success());
-        folder.join("examples")
-    };
-    BUILT.get_or_init(build).join(name)
-}
 
 pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
     let waiting = Instant::now();
@@ -46,10 +26,29 @@ pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+/// Where a program is that the person finds by its name.
+fn on_the_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let mut all = std::env::split_paths(&path).map(|folder| folder.join(name));
+    all.find(|program| program.is_file())
+}
+
+/// Goes when the test does, also when something of the test's own is refused.
+struct Folder(PathBuf);
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Where one Hopper keeps its files. Outlives the servers started on it.
 pub struct Home {
-    folder: PathBuf,
+    /// Only for a home that is installed from.
+    keeper: Option<Keeper>,
+    folder: Folder,
     program: PathBuf,
+    apart: Apart,
 }
 
 impl Home {
@@ -58,11 +57,42 @@ impl Home {
     }
 
     pub fn with(settings: &str) -> Self {
+        Self::at(settings, false)
+    }
+
+    /// For a test that installs. What it installed and its folder go when the test does, also when the test is killed,
+    /// at whatever moment. Such a test runs its programs through `runs`, `run`, `say` or `fail`, so that the keeper
+    /// knows of them.
+    pub fn kept() -> Self {
+        Self::kept_with(r#"{"port": 0}"#)
+    }
+
+    pub fn kept_with(settings: &str) -> Self {
+        Self::at(settings, true)
+    }
+
+    fn at(settings: &str, is_kept: bool) -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!("hopper-run-{}-{n}", std::process::id()));
+        let folder = Folder(path.clone());
+        let tools = format!("{}/tools:/usr/bin:/bin", path.display());
+        let env = [
+            ("PATH".to_owned(), tools),
+            ("HOME".to_owned(), path.display().to_string()),
+        ];
+        // The keeper makes the folder, so it comes before anything is written there.
+        let (apart, keeper) = if is_kept {
+            let apart = Apart::unmade(&[&path], &path, &env).with_services();
+            let keeper = Keeper::making(&apart, &path);
+            (apart, Some(keeper))
+        } else {
+            (Apart::new(&[&path], &path, &env).with_services(), None)
+        };
+        // An `Apart` that made nothing has no folder for temporary files yet.
+        std::fs::create_dir_all(&apart.vars()["TMPDIR"]).expect("make a folder");
         std::fs::create_dir_all(path.join("config")).expect("make a folder");
         std::fs::write(path.join("config/settings.json"), settings).expect("write settings");
-        // The login shell finds this one first, so that no test ever starts a core.
+        // Found before any other, so that no test ever starts a core.
         std::fs::create_dir_all(path.join("tools")).expect("make a folder");
         let core = path
             .join("tools")
@@ -72,10 +102,18 @@ impl Home {
         std::fs::write(&core, refuses).expect("write a program");
         let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
         std::fs::set_permissions(&core, mode).expect("make it run");
-        std::fs::write(path.join(".profile"), "PATH=\"$HOME/tools:$PATH\"\n").expect("write");
+        // Not the person's engines either: one that the server asks something may outlive it, and then writes into a
+        // home that is gone. Their git may be anywhere.
+        if let Some(git) = on_the_path("git") {
+            std::os::unix::fs::symlink(git, path.join("tools/git")).expect("a link");
+        }
+        let profile = format!("PATH='{}'\n", apart.vars()["PATH"]);
+        std::fs::write(path.join(".profile"), profile).expect("write");
         Self {
+            apart,
             program: env!("CARGO_BIN_EXE_hopper").into(),
-            folder: path,
+            keeper,
+            folder,
         }
     }
 
@@ -86,23 +124,41 @@ impl Home {
         home
     }
 
-    pub fn path(&self, name: &str) -> PathBuf {
-        self.folder.join(name)
+    pub fn folder(&self) -> &Path {
+        &self.folder.0
     }
 
-    pub fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(&self.program);
-        command.args(args).env("HOPPER_HOME", &self.folder);
-        // Never the terminals, the shell or the settings of the person who runs these tests.
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.folder.0.join(name)
+    }
+
+    pub fn command(&self, args: &[&str]) -> Program {
+        self.command_of(&self.program, args)
+    }
+
+    /// The same of another program, such as a newer Hopper.
+    pub fn command_of(&self, program: &Path, args: &[&str]) -> Program {
+        let mut command = self.apart.command(program);
+        command.args(args);
         command
-            .env("HC_SOCKET", self.path("no-core.sock"))
-            .env("SHELL", "/bin/sh")
-            .env("HOME", &self.folder);
-        command
+    }
+
+    /// One of the system's programs: a service manager by its name, any other by its path.
+    pub fn system(&self, program: &str) -> Program {
+        self.apart.command(program)
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        self.command(args).output().expect("run hopper")
+        self.runs(&mut self.command(args))
+    }
+
+    /// Runs a program of this home to its end. A kept home's keeper waits for it before it takes anything away, so it
+    /// knows of one at a time.
+    pub fn runs(&self, program: &mut Program) -> Output {
+        match &self.keeper {
+            Some(keeper) => keeper.runs(program),
+            None => program.output().expect("run a program of the test"),
+        }
     }
 
     /// The output of a command that has to work.
@@ -157,7 +213,13 @@ impl Home {
 
 impl Drop for Home {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.folder);
+        let Some(keeper) = &mut self.keeper else {
+            return;
+        };
+        let has_ended = keeper.finish();
+        if !std::thread::panicking() {
+            assert!(has_ended, "the keeper did not finish");
+        }
     }
 }
 
@@ -262,7 +324,8 @@ impl Answer {
     }
 }
 
-fn open(
+/// Asks, and leaves the answer to whoever reads on. Dropping it hangs up.
+pub fn open(
     host: &str,
     method: &str,
     path: &str,

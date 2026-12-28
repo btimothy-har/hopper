@@ -1,45 +1,39 @@
 import { useEffect, useState } from "preact/hooks";
-import { type Answer, isLate, queries, saveSettings, useQuery } from "../data";
-import { Failure, Field, useSending } from "../ui/Dialog";
+import { isLate, queries, saveSettings, useQuery } from "../data";
+import { go, hrefTo, type SettingsTab } from "../route";
+import { Failure, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
-import type { EditSettings, EngineChoice, EnginesResponse, SettingsResponse } from "../wire";
-import { EngineField, EngineList, ROLES } from "./Engines";
-import { ModelFields, type ModelsByEngine } from "./Models";
-import { WorksiteSettings } from "./WorksiteSettings";
+import type { EditSettings, EnginesResponse, SettingsResponse } from "../wire";
+import { AreaFields } from "./AreaFields";
+import { AREAS, type Chosen, isApart, sameEngines, sameModels } from "./areas";
+import { EngineList } from "./Engines";
+import { Look } from "./Look";
+import {
+  NUMBERS,
+  type NumberName,
+  type Numbers,
+  Upkeep,
+  type WrongNumber,
+  wrongNumber,
+} from "./Upkeep";
+import { type NamedWorksite, WorksiteDialog, WorksiteList, worksitesOf } from "./WorksiteSettings";
 
-type NumberName = "check_minutes" | "leftover_days" | "backups" | "log_days";
-
-const NUMBERS: { name: NumberName; label: string; least: number; hint: string }[] = [
-  {
-    name: "check_minutes",
-    label: "Minutes a check may take",
-    least: 1,
-    hint: "A check of a Blueprint's step that takes longer is given up, and the blueprint waits for an answer.",
-  },
-  {
-    name: "leftover_days",
-    label: "Days a leftover branch or worktree stays",
-    least: 0,
-    hint: "Counted from when an agent's branch or worktree was last used. 0 keeps them all.",
-  },
-  {
-    name: "backups",
-    label: "Daily backups to keep",
-    least: 0,
-    hint: "A lower number removes the oldest ones. 0 makes no new ones and leaves those there are.",
-  },
-  {
-    name: "log_days",
-    label: "Days of the request log to keep",
-    least: 1,
-    hint: "A lower number removes the oldest days.",
-  },
+const TABS: [SettingsTab, string][] = [
+  ["agents", "Agents"],
+  ["worksites", "Worksites"],
+  ["look", "Look"],
+  ["upkeep", "Upkeep"],
 ];
 
-export function SettingsView() {
+/** The form that Save sends from the foot of the page, and Enter in one of its fields. */
+const FORM = "settings-form";
+
+/** The settings in tabs. What was changed in one waits there while the person looks at another. */
+export function SettingsView({ tab }: { tab: SettingsTab }) {
   const settings = useQuery(queries.settings());
   const engines = useQuery(queries.engines());
+  const worksites = useQuery(queries.worksites());
   // The feed does not tell of a change in the file, so what is still held from an earlier visit may be old.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the page opens
   useEffect(() => {
@@ -47,19 +41,251 @@ export function SettingsView() {
     if (engines.data) engines.retry();
   }, []);
 
+  const [worksite, setWorksite] = useState<NamedWorksite | null>(null);
+  const [draft, setDraft] = useState<Pick<Chosen, "engines" | "models"> | null>(null);
+  const [numbers, setNumbers] = useState<Numbers>({});
+  // The file that the first change was made from. What is saved must not hide a newer one.
+  const [version, setVersion] = useState<string | null>(null);
+  const [wrong, setWrong] = useState<WrongNumber | null>(null);
+  const [saved, setSaved] = useState(false);
+  /** Whether something was changed since saving failed, so that the reason may no longer hold. */
+  const [movedOn, setMovedOn] = useState(false);
+
+  const held = settings.data;
+  const newEngines = draft && held && !sameEngines(draft.engines, held.engines);
+  const newModels = draft && held && !sameModels(draft.models, held.models);
+  const newNumbers = NUMBERS.filter(({ name }) => {
+    const text = numbers[name];
+    return held && text !== undefined && text !== `${held[name]}`;
+  });
+  const waiting: Record<SettingsTab, boolean> = {
+    agents: !!newEngines || !!newModels,
+    worksites: false,
+    look: false,
+    upkeep: newNumbers.length > 0,
+  };
+  const changed = TABS.filter(([id]) => waiting[id]).map(([, name]) => name);
+
+  const reset = () => {
+    setDraft(null);
+    setNumbers({});
+    setVersion(null);
+    setWrong(null);
+    setMovedOn(true);
+  };
+  const touched = (now: SettingsResponse) => {
+    setVersion((from) => from ?? now.version);
+    setWrong(null);
+    setSaved(false);
+    setMovedOn(true);
+  };
+  const saving = useSending(async () => {
+    if (!held) return;
+    const change: EditSettings = { version: version ?? held.version };
+    if (newEngines) change.engines = draft.engines;
+    if (newModels) change.models = draft.models;
+    for (const { name } of newNumbers) change[name] = Number(numbers[name]);
+    try {
+      await saveSettings(change);
+    } catch (error) {
+      if (isLate(error)) reset();
+      setMovedOn(false);
+      throw error;
+    }
+    reset();
+    setSaved(true);
+  });
+  const save = () => {
+    const found = wrongNumber(numbers);
+    setWrong(found);
+    if (found) go({ view: "settings", tab: "upkeep" });
+    else void saving.send();
+  };
+
+  const locked = saving.sending || !!held?.problem;
+  const failure = wrong?.why ?? (movedOn ? null : saving.failure);
+  const foot = (changed.length > 0 || failure || saved) && (
+    <div class="settings-foot">
+      <Failure message={failure} />
+      {changed.length > 0 && (
+        <div class="buttons">
+          <button type="submit" form={FORM} class="button strong" disabled={locked}>
+            Save
+          </button>
+          <button type="button" class="button" disabled={locked} onClick={reset}>
+            Discard
+          </button>
+          <span class="quiet">Not saved yet: {changed.join(", ")}</span>
+        </div>
+      )}
+      {saved && changed.length === 0 && (
+        <p class="quiet" role="status">
+          Saved. It counts from now on.
+        </p>
+      )}
+    </div>
+  );
+
   return (
-    <Page title="Settings">
+    <Page title="Settings" foot={foot}>
+      <nav class="settings-tabs" aria-label="Settings">
+        {TABS.map(([id, name]) => (
+          <a
+            key={id}
+            href={hrefTo({ view: "settings", tab: id })}
+            aria-current={id === tab ? "page" : undefined}
+          >
+            {name}
+            {waiting[id] && <span class="settings-dot" role="img" aria-label="not saved yet" />}
+          </a>
+        ))}
+      </nav>
+      {/* A browser keeps its look by itself, so that waits for no settings. */}
+      {tab === "look" && (
+        <div class="settings">
+          <Look />
+        </div>
+      )}
       <Loaded answer={settings}>
-        {(held) => (
-          <div class="settings">
-            <Notices settings={held} />
-            <General settings={held} engines={engines} />
-            <WorksiteSettings settings={held} engines={engines.data} />
-            <OnlyInTheFile settings={held} />
-          </div>
-        )}
+        {(held) => {
+          const all = worksitesOf(held, worksites.data);
+          return (
+            <form
+              id={FORM}
+              class="settings"
+              hidden={tab === "look"}
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                save();
+              }}
+            >
+              <Notices settings={held} />
+              {tab === "agents" && (
+                <>
+                  <Agents
+                    set={{ ...held, ...draft }}
+                    saved={held}
+                    names={held.known_engines}
+                    engines={engines.data}
+                    worksites={all}
+                    locked={locked}
+                    onOpen={setWorksite}
+                    onChange={({ engines, models }) => {
+                      touched(held);
+                      setDraft({ engines, models });
+                    }}
+                  />
+                  <EngineList engines={engines} />
+                </>
+              )}
+              {tab === "worksites" && (
+                <Loaded answer={worksites}>
+                  {() => (
+                    <WorksiteList
+                      settings={held}
+                      engines={engines}
+                      worksites={all}
+                      onOpen={setWorksite}
+                    />
+                  )}
+                </Loaded>
+              )}
+              {tab === "upkeep" && (
+                <Upkeep
+                  settings={held}
+                  numbers={numbers}
+                  wrong={wrong}
+                  locked={locked}
+                  onChange={(name: NumberName, text) => {
+                    touched(held);
+                    setNumbers((all) => ({ ...all, [name]: text }));
+                  }}
+                />
+              )}
+            </form>
+          );
+        }}
       </Loaded>
+      {worksite && held && (
+        <WorksiteDialog
+          worksite={worksite}
+          settings={held}
+          engines={engines}
+          onClose={() => setWorksite(null)}
+          // What waits in the tabs was made from the file that this has just replaced. When it was made from an older
+          // one, saving it still has to be refused.
+          onSaved={(from, to) => setVersion((mine) => (mine === from ? to : mine))}
+        />
+      )}
     </Page>
+  );
+}
+
+function Agents({
+  set,
+  saved,
+  names,
+  engines,
+  worksites,
+  locked,
+  onOpen,
+  onChange,
+}: {
+  set: Chosen;
+  saved: Chosen;
+  names: string[];
+  /** Adds the choices once they have answered. Nothing that is set waits for it. */
+  engines: EnginesResponse | undefined;
+  worksites: NamedWorksite[];
+  locked: boolean;
+  onOpen: (worksite: NamedWorksite) => void;
+  onChange: (set: Chosen) => void;
+}) {
+  const first = names[0] ?? "";
+  return (
+    <>
+      {AREAS.map((area) => {
+        const others = worksites.filter(({ key }) => isApart(saved, key, area, first));
+        return (
+          <fieldset key={area.name} class="settings-group area" disabled={locked}>
+            <legend>{area.title}</legend>
+            <p class="quiet">{area.lead}</p>
+            <AreaFields
+              area={area}
+              set={set}
+              worksite={null}
+              names={names}
+              engines={engines}
+              onChange={(next) => {
+                // Back on the engine that works while none is set is no change.
+                const engine = next.engines[area.name];
+                const isBack = engine === first && saved.engines[area.name] === null;
+                const engines = { ...next.engines, [area.name]: isBack ? null : engine };
+                onChange({ ...next, engines });
+              }}
+            />
+            {others.length > 0 && (
+              <p>
+                Different in{" "}
+                {others.map((one, index) => (
+                  <span key={one.key}>
+                    {index > 0 && ", "}
+                    <button type="button" class="link" onClick={() => onOpen(one)}>
+                      {one.label}
+                    </button>
+                  </span>
+                ))}
+              </p>
+            )}
+          </fieldset>
+        );
+      })}
+      <p class="quiet">
+        A change counts the next time an agent starts or a check runs. An agent that has begun stays
+        with its engine.
+      </p>
+    </>
   );
 }
 
@@ -82,168 +308,5 @@ function Notices({ settings }: { settings: SettingsResponse }) {
         </p>
       )}
     </>
-  );
-}
-
-function General({
-  settings,
-  engines,
-}: {
-  settings: SettingsResponse;
-  engines: Answer<EnginesResponse>;
-}) {
-  const [choice, setChoice] = useState<Partial<EngineChoice>>({});
-  const [models, setModels] = useState<ModelsByEngine>({});
-  const [numbers, setNumbers] = useState<Partial<Record<NumberName, string>>>({});
-  // The file that the first change was made from. What is saved must not hide a newer one.
-  const [version, setVersion] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-
-  const reset = () => {
-    setChoice({});
-    setModels({});
-    setNumbers({});
-    setVersion(null);
-  };
-  const touched = () => {
-    setVersion((held) => held ?? settings.version);
-    setSaved(false);
-  };
-
-  const saving = useSending(async () => {
-    const change: EditSettings = { version: version ?? settings.version };
-    if (Object.keys(choice).length > 0) change.engines = { ...settings.engines, ...choice };
-    if (Object.keys(models).length > 0) change.models = { ...settings.models, ...models };
-    for (const { name } of NUMBERS) {
-      const text = numbers[name];
-      if (text !== undefined) change[name] = Number(text);
-    }
-    try {
-      await saveSettings(change);
-    } catch (error) {
-      if (isLate(error)) reset();
-      throw error;
-    }
-    reset();
-    setSaved(true);
-  });
-
-  const first = engines.data?.engines[0]?.name;
-  const locked = saving.sending || settings.problem !== null;
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void saving.send();
-      }}
-    >
-      <fieldset class="settings-group" disabled={locked}>
-        <legend>Engines</legend>
-        <p class="quiet">
-          Which engine works in each role. A change counts for new agents and the next check. An
-          agent that has begun stays with its engine.
-        </p>
-        {ROLES.map(([role, name]) => (
-          <EngineField
-            key={role}
-            label={name}
-            unset={first ? `Not set: ${first}` : "Not set"}
-            value={{ ...settings.engines, ...choice }[role]}
-            engines={engines.data}
-            onChange={(engine) => {
-              touched();
-              setChoice((held) => ({ ...held, [role]: engine }));
-            }}
-          />
-        ))}
-      </fieldset>
-      <EngineList engines={engines} />
-      {engines.data?.engines.map((engine) => (
-        <fieldset key={engine.name} class="settings-group" disabled={locked}>
-          <legend>Models for {engine.name}</legend>
-          <p class="quiet">
-            The Foreman picks the level of a job. A change counts the next time an agent starts or a
-            check runs.
-          </p>
-          <ModelFields
-            engine={engine}
-            choice={models[engine.name] ?? settings.models[engine.name]}
-            onChange={(choice) => {
-              touched();
-              setModels((held) => ({ ...held, [engine.name]: choice }));
-            }}
-          />
-        </fieldset>
-      ))}
-
-      <fieldset class="settings-group" disabled={locked}>
-        <legend>Upkeep</legend>
-        {NUMBERS.map(({ name, label, least, hint }) => (
-          <Field key={name} label={label} hint={hint}>
-            <input
-              type="number"
-              inputMode="numeric"
-              required
-              min={least}
-              step={1}
-              value={numbers[name] ?? settings[name]}
-              onInput={(event) => {
-                const { value } = event.currentTarget;
-                touched();
-                setNumbers((held) => ({ ...held, [name]: value }));
-              }}
-            />
-          </Field>
-        ))}
-      </fieldset>
-      <Failure message={saving.failure} />
-      <div class="buttons settings-save">
-        <button type="submit" class="button strong" disabled={locked || version === null}>
-          Save
-        </button>
-        {saved && (
-          <span class="quiet" role="status">
-            Saved. It counts from now on.
-          </span>
-        )}
-      </div>
-    </form>
-  );
-}
-
-function OnlyInTheFile({ settings }: { settings: SettingsResponse }) {
-  return (
-    <section class="settings-group" aria-labelledby="settings-file">
-      <h2 id="settings-file">Only in the file</h2>
-      <p>
-        These are changed in <code>{settings.file}</code> on the machine that Hopper runs on. A
-        wrong port or name would lock you out of this page, and a set-up command runs on that
-        machine.
-      </p>
-      <dl class="facts">
-        <div>
-          <dt>
-            Port (<code>port</code>)
-          </dt>
-          <dd>{settings.port}. A change needs a restart</dd>
-        </div>
-        <div>
-          <dt>
-            Other names it is reached under (<code>hosts</code>)
-          </dt>
-          <dd>{settings.hosts.join(", ") || "None"}. A change needs a restart</dd>
-        </div>
-        <div>
-          <dt>
-            Set-up commands (<code>setup</code>)
-          </dt>
-          <dd>
-            {Object.keys(settings.setup).length > 0
-              ? "Shown with their worksites. A change counts for the next working copy"
-              : "None"}
-          </dd>
-        </div>
-      </dl>
-    </section>
   );
 }

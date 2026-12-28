@@ -1,12 +1,14 @@
 //! The life of an agent: opened, run, ended, run again and closed. What it is doing right now is not kept here, since
 //! only the machine it runs on knows.
 
+use crate::asked::Asked;
 use crate::tickets::{refs, release_held, withdraw_all};
-use crate::{Result, Store, changes, fleet, news, sessions, stored, unreadable, worksites};
+use crate::{Result, Store, asked, changes, fleet, news, sessions, stored, unreadable, worksites};
 use crate::{blueprints, people};
+use hopper_domain::asked::Door;
 use hopper_domain::deliveries::News;
 use hopper_domain::fleet::{
-    FOREMAN, JobLevel, Post, Trouble, check_floor_may_close, check_runs, job_name,
+    FOREMAN, Finding, JobLevel, Post, Trouble, check_floor_may_close, check_runs, job_name,
 };
 use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
 use hopper_protocol::{ChangeBody, Person, TicketRef};
@@ -37,6 +39,10 @@ pub enum Run {
         why: String,
         at: i64,
     },
+    /// The person ended it, and it stays so until somebody starts it again.
+    Stopped {
+        at: i64,
+    },
     Closed {
         note: Option<String>,
         at: i64,
@@ -50,10 +56,14 @@ pub struct AgentRecord {
     pub worksite: WorksiteKey,
     pub conversation_id: i64,
     pub run: Run,
+    /// What somebody asked to be done with it, while that is under way. Never of a closed one.
+    pub asked: Option<Asked>,
     pub holds: Vec<TicketRef>,
     pub copy: Option<CopyRecord>,
     /// Of an operator's job.
     pub level: Option<JobLevel>,
+    /// The step of its blueprint that is being checked, counted from 1.
+    pub checking: Option<usize>,
 }
 
 const RECORD: &str = "
@@ -61,7 +71,7 @@ SELECT a.id, d.worksite, c.id,
     b.copy_path, b.copy_branch, b.copy_base, b.copy_subfolder,
     COALESCE(b.closed_at, d.ended_at), a.closed_note,
     s.id, s.started_at, s.opened_at IS NOT NULL,
-    a.ended_why, a.ended_at, b.level
+    a.ended_why, a.ended_at, b.level, a.stopped_at
 FROM agents a
 JOIN floors d ON d.id = a.floor_id
 JOIN conversations c ON c.agent_id = a.id
@@ -95,6 +105,9 @@ fn run(r: &Row<'_>) -> Result<Run> {
             opened: r.get(11)?,
         });
     }
+    if let Some(at) = r.get(15)? {
+        return Ok(Run::Stopped { at });
+    }
     match r.get(12)? {
         Some(why) => Ok(Run::Ended {
             why,
@@ -113,12 +126,19 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Agent
         let id = stored::agent_id(&raw)?;
         let worksite: String = r.get(1)?;
         let level: Option<String> = r.get(14)?;
+        let person = people::find(db, &id)?.ok_or_else(|| unreadable("an agent"))?;
+        let checking = match &person {
+            Person::Operator { job, .. } => blueprints::checking_of(db, &job.id)?,
+            _ => None,
+        };
         found.push(AgentRecord {
-            person: people::find(db, &id)?.ok_or_else(|| unreadable("an agent"))?,
+            person,
+            checking,
             worksite: stored::worksite_key(&worksite)?,
             conversation_id: r.get(2)?,
             copy: copy(r)?,
             run: run(r)?,
+            asked: asked::of(db, &id)?,
             level: level.as_deref().map(stored::job_level).transpose()?,
             holds: refs(db, "WHERE t.holder_agent = ?1", [id.as_str()])?,
             id,
@@ -133,7 +153,12 @@ pub(crate) fn one(db: &Connection, agent: &AgentId) -> Result<AgentRecord> {
         .ok_or_else(|| Refusal::not_found("there is no such agent").into())
 }
 
-fn announce(tx: &Transaction<'_>, worksite: &WorksiteKey, agent: &AgentId, now: i64) -> Result<()> {
+pub(crate) fn announce(
+    tx: &Transaction<'_>,
+    worksite: &WorksiteKey,
+    agent: &AgentId,
+    now: i64,
+) -> Result<()> {
     let body = ChangeBody::AgentChanged {
         agent_id: agent.clone(),
     };
@@ -192,10 +217,11 @@ impl Store {
         let name = job_name(name)?;
         self.write(|tx| {
             worksites::check_exists(tx, worksite)?;
-            let Some((floor, _)) = open_floor_of(tx, worksite)? else {
-                return Err(Refusal::conflict("this worksite has no foreman: start one first").into());
+            let Some((floor, foreman)) = open_floor_of(tx, worksite)? else {
+                return Err(Refusal::conflict("this worksite has no Foreman: start one first").into());
             };
             check_runs(caller, Post::Operator(&floor))?;
+            asked::check(tx, &foreman, Door::OpenJob)?;
             let taken: bool = tx
                 .prepare_cached(
                     "SELECT EXISTS (SELECT 1 FROM jobs
@@ -204,7 +230,7 @@ impl Store {
                 .query_row(params![floor.as_str(), name], |r| r.get(0))?;
             if taken {
                 return Err(Refusal::conflict(
-                    "an open job in this worksite has that name already: choose another",
+                    "an open Job in this worksite has that name already: choose another",
                 )
                 .into());
             }
@@ -241,7 +267,7 @@ impl Store {
                 known.eq_ignore_ascii_case(name.trim())
             });
         found.ok_or_else(|| {
-            Refusal::not_found("no open job here has that name: list_jobs shows them").into()
+            Refusal::not_found("no open Job here has that name: list_jobs shows them").into()
         })
     }
 
@@ -249,23 +275,45 @@ impl Store {
         self.read(|db| one(db, agent))
     }
 
-    /// Keeps where an operator's working copy is.
-    pub fn keep_copy(&self, job: &JobId, copy: &CopyRecord, now: i64) -> Result<()> {
+    /// Keeps where an operator's working copy is, and tells what was found out about the remote when it was made: the
+    /// operator that it may be behind, or the foreman that the remote has another default branch.
+    pub fn keep_copy(
+        &self,
+        job: &JobId,
+        copy: &CopyRecord,
+        found: Option<&Finding>,
+        now: i64,
+    ) -> Result<()> {
         self.write(|tx| {
             tx.execute(
                 "UPDATE jobs SET copy_path = ?2, copy_branch = ?3, copy_base = ?4, copy_subfolder = ?5 WHERE id = ?1",
                 params![job.as_str(), copy.path, copy.branch, copy.base, copy.subfolder],
             )?;
-            changed(tx, &fleet::operator_of(tx, job)?, now)
+            let operator = fleet::operator_of(tx, job)?;
+            match found {
+                Some(Finding::Unreached(it)) => {
+                    news::tell(tx, &operator, News::Folder, &it.told_operator(), now)?;
+                }
+                Some(Finding::OtherDefault(it)) => {
+                    if let Some(foreman) = fleet::foreman_over(tx, &operator)? {
+                        news::tell_other_default(tx, &foreman, it, now)?;
+                    }
+                }
+                None => {}
+            }
+            changed(tx, &operator, now)
         })
     }
 
     /// Notes that an agent does not run any more, or could not be started, and ends its session and credential. A
-    /// closed agent stays closed.
+    /// closed agent stays closed, and one that the person stopped stays stopped. While something else is under way with
+    /// it, that is why it does not run, and that has the last word.
     pub fn agent_ended(&self, agent: &AgentId, why: &str, now: i64) -> Result<()> {
         self.write(|tx| {
             let record = one(tx, agent)?;
-            if matches!(record.run, Run::Closed { .. }) {
+            if record.asked.is_some()
+                || matches!(record.run, Run::Closed { .. } | Run::Stopped { .. })
+            {
                 return Ok(());
             }
             sessions::end_of(tx, agent, now)?;
@@ -278,6 +326,21 @@ impl Store {
         })
     }
 
+    /// Notes that the person stopped an agent that ran, and ends its session and credential.
+    pub fn stop_agent(&self, caller: &Caller, agent: &AgentId, now: i64) -> Result<()> {
+        self.write(|tx| {
+            let record = may_stop(tx, caller, agent)?;
+            asked::done(tx, agent)?;
+            sessions::end_of(tx, agent, now)?;
+            tx.execute(
+                "UPDATE agents SET stopped_at = ?2 WHERE id = ?1",
+                params![agent.as_str(), now],
+            )?;
+            tell_trouble(tx, &record, Trouble::Stopped, "", now)?;
+            announce(tx, &record.worksite, agent, now)
+        })
+    }
+
     /// Ends whatever run an agent has, so that it can be started again.
     pub fn run_again(&self, caller: &Caller, agent: &AgentId, now: i64) -> Result<AgentRecord> {
         self.write(|tx| {
@@ -286,22 +349,15 @@ impl Store {
             if matches!(record.run, Run::Closed { .. }) {
                 return Err(Refusal::conflict("that agent was closed: open a new one").into());
             }
+            asked::done(tx, agent)?;
             sessions::end_of(tx, agent, now)?;
             tx.execute(
-                "UPDATE agents SET ended_why = NULL, ended_at = NULL, told_of = NULL WHERE id = ?1",
+                "UPDATE agents SET ended_why = NULL, ended_at = NULL, stopped_at = NULL, told_of = NULL
+                 WHERE id = ?1",
                 [agent.as_str()],
             )?;
             announce(tx, &record.worksite, agent, now)?;
             one(tx, agent)
-        })
-    }
-
-    /// Whether an agent may be closed now. Asked before anything on the machine is taken away.
-    pub fn check_may_close(&self, caller: &Caller, agent: &AgentId) -> Result<()> {
-        self.read(|db| {
-            let record = one(db, agent)?;
-            check_runs(caller, post(&record)?)?;
-            may_close(db, &record)
         })
     }
 
@@ -321,6 +377,7 @@ impl Store {
                 return Ok(record);
             }
             may_close(tx, &record)?;
+            asked::done(tx, agent)?;
             release_held(tx, agent, now)?;
             sessions::end_of(tx, agent, now)?;
             match &record.person {
@@ -405,7 +462,7 @@ fn tell_trouble(
     Ok(())
 }
 
-fn post(record: &AgentRecord) -> Result<Post<'_>> {
+pub(crate) fn post(record: &AgentRecord) -> Result<Post<'_>> {
     match &record.person {
         Person::Foreman { .. } => Ok(Post::Foreman),
         Person::Operator { floor_id, .. } => Ok(Post::Operator(floor_id)),
@@ -413,7 +470,18 @@ fn post(record: &AgentRecord) -> Result<Post<'_>> {
     }
 }
 
-fn may_close(db: &Connection, record: &AgentRecord) -> Result<()> {
+fn may_stop(db: &Connection, caller: &Caller, agent: &AgentId) -> Result<AgentRecord> {
+    if !matches!(caller, Caller::Human) {
+        return Err(Refusal::forbidden("only the person stops an agent").into());
+    }
+    let record = one(db, agent)?;
+    if !matches!(record.run, Run::Running { .. }) {
+        return Err(Refusal::conflict("that agent does not run").into());
+    }
+    Ok(record)
+}
+
+pub(crate) fn may_close(db: &Connection, record: &AgentRecord) -> Result<()> {
     let Person::Foreman { floor_id, .. } = &record.person else {
         return Ok(());
     };

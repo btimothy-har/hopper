@@ -1,10 +1,10 @@
 .posts {
-  padding: 0.5rem 0;
+  padding: calc(0.5rem * var(--room)) 0;
 }
 
 .posts > .quiet,
 .older {
-  padding: 0.5rem 1.25rem;
+  padding: calc(0.5rem * var(--room)) calc(1.25rem * var(--room));
 }
 
 .post-list {
@@ -15,13 +15,13 @@
 
 .post {
   display: grid;
-  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
-  gap: 0 0.625rem;
-  padding: 0.375rem 1.25rem;
+  grid-template-columns: calc(2.25rem * var(--text-scale)) minmax(0, 1fr) auto;
+  gap: 0 calc(0.625rem * var(--room));
+  padding: calc(0.375rem * var(--room)) calc(1.25rem * var(--room));
 }
 
 .post.joins {
-  padding-block: 0.125rem;
+  padding-block: calc(0.125rem * var(--room));
 }
 
 .post:hover {
@@ -35,8 +35,8 @@
 
 .post.joins .post-side time {
   margin: 0;
-  padding-top: 0.1875rem;
-  font-size: 0.6875rem;
+  padding-top: calc(0.1875rem * var(--text-scale));
+  font-size: var(--text-small);
   opacity: 0;
 }
 
@@ -50,15 +50,15 @@
 }
 
 .post time {
-  margin-left: 0.25rem;
+  margin-left: calc(0.25rem * var(--room));
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--text-small);
 }
 
 .change {
   margin: 0;
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: var(--text-detail);
 }
 
 .change strong {
@@ -69,8 +69,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: calc(2.25rem * var(--text-scale));
+  height: calc(2.25rem * var(--text-scale));
   border-radius: 50%;
   background: var(--avatar, #4a5c60);
   color: #fff;
@@ -78,9 +78,9 @@
 }
 
 .avatar.small {
-  width: 1.25rem;
-  height: 1.25rem;
-  font-size: 0.6875rem;
+  width: calc(1.25rem * var(--text-scale));
+  height: calc(1.25rem * var(--text-scale));
+  font-size: var(--text-small);
 }
 
 .avatar-human {
@@ -93,7 +93,7 @@
 
 .ticks {
   align-self: end;
-  height: 1.375rem;
+  height: calc(1.375rem * var(--text-scale));
   color: var(--muted);
 }
 
@@ -102,22 +102,22 @@
 }
 
 .ticks .icon {
-  width: 1.125rem;
-  height: 1.375rem;
+  width: calc(1.125rem * var(--text-scale));
+  height: calc(1.375rem * var(--text-scale));
 }
 
 .divider {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin: 0.5rem 1.25rem;
+  gap: calc(0.75rem * var(--room));
+  margin: calc(0.5rem * var(--room)) calc(1.25rem * var(--room));
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-detail);
   font-weight: 600;
 }
 
 .divider > span {
-  padding: 0.125rem 0.75rem;
+  padding: calc(0.125rem * var(--room)) calc(0.75rem * var(--room));
   border: 1px solid var(--border);
   border-radius: 1rem;
 }
@@ -147,7 +147,7 @@
   justify-content: center;
   position: sticky;
   z-index: 1;
-  bottom: 0.75rem;
+  bottom: calc(0.75rem * var(--room));
   height: 0;
 }
 
@@ -158,13 +158,13 @@
 }
 
 .posts-end {
-  height: 0.5rem;
+  height: calc(0.5rem * var(--room));
 }
 
 .link.comment {
-  margin: 0 1.25rem 1rem;
+  margin: 0 calc(1.25rem * var(--room)) calc(1rem * var(--room));
 }
 
 div.comment {
-  padding-bottom: 0.5rem;
+  padding-bottom: calc(0.5rem * var(--room));
 }

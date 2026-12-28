@@ -1,4 +1,4 @@
-use crate::{Rig, Server, lasting_programs_in, programs_in, until, until_or};
+use crate::{Rig, Server, programs_in, until, until_or};
 use hopper_fake_engine::real::is_required;
 use hopper_fake_engine::{Script, Step};
 use serde_json::json;
@@ -6,13 +6,17 @@ use std::process::Command;
 
 const READY: &[&str] = &["idle", "done"];
 
+/// Where launchd keeps this user's services.
+pub(crate) fn domain() -> String {
+    let user = Command::new("id").arg("-u").output().expect("run id");
+    let user = String::from_utf8(user.stdout).expect("text");
+    format!("gui/{}", user.trim())
+}
+
 /// Whether the system can keep a server running for this user. `HOPPER_REQUIRE_SERVICE=1` makes a no a failure.
-fn has_service(rig: &Rig) -> bool {
+pub(crate) fn has_service(rig: &Rig) -> bool {
     let asked = if cfg!(target_os = "macos") {
-        let user = Command::new("id").arg("-u").output().expect("run id");
-        let user = String::from_utf8(user.stdout).expect("text");
-        let domain = format!("gui/{}", user.trim());
-        rig.command("launchctl").args(["print", &domain]).output()
+        rig.command("launchctl").args(["print", &domain()]).output()
     } else {
         rig.command("systemctl")
             .args(["--user", "show-environment"])
@@ -34,15 +38,15 @@ struct Installed<'a>(&'a Rig);
 
 impl Drop for Installed<'_> {
     fn drop(&mut self) {
+        let mut command = self.0.command(&self.0.program);
         let _ = self
             .0
-            .command(&self.0.program)
-            .args(["uninstall", "--stop-agents"])
-            .output();
+            .keeper
+            .runs(command.args(["uninstall", "--stop-agents"]));
     }
 }
 
-/// What docs/plan.md asks of an upgrade: installs, works on a ticket, upgrades meanwhile, loses
+/// What references/releasing.md asks of an upgrade: installs, works on a ticket, upgrades meanwhile, loses
 /// nothing, and uninstalls.
 pub fn upgrade(rig: &Rig) {
     if !has_service(rig) {
@@ -52,11 +56,7 @@ pub fn upgrade(rig: &Rig) {
     let newer = std::env::var_os("HOPPER_TEST_UPGRADE").map(std::path::PathBuf::from);
     let newer = newer.as_deref().unwrap_or(&rig.program);
     let run = |program: &std::path::Path, args: &[&str]| {
-        let out = rig
-            .command(program)
-            .args(args)
-            .output()
-            .expect("run hopper");
+        let out = rig.keeper.runs(rig.command(program).args(args));
         let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
         (out.status.success(), said.into_owned())
     };
@@ -91,7 +91,7 @@ pub fn upgrade(rig: &Rig) {
     };
     let folder = job.folder();
     // Before the turn, whose own commands come and go.
-    let running = lasting_programs_in(&folder);
+    let running = rig.lasting_programs(&folder).staying;
     assert!(!running.is_empty());
     let steps = [
         act("claim", ""),
@@ -99,7 +99,7 @@ pub fn upgrade(rig: &Rig) {
         Step::Wait(3000),
         act("finish", "It is done."),
     ];
-    let post = job.tell(&Script::then_say(steps, "worked through"));
+    job.tell(&Script::then_say(steps, "worked through"));
     let state = |server: &Server| {
         let found = server.get(&format!("{path}?worksite={worksite}"));
         found["state"].as_str().expect("a state").to_owned()
@@ -112,12 +112,11 @@ pub fn upgrade(rig: &Rig) {
     assert!(is_done && said.contains("is up to date"), "{said}");
     let server = Server::installed(&rig.home);
     let job = server.agent(&id);
-    job.progress(post, "answered");
     job.said_once("worked through");
     assert_eq!(state(&server), "done");
     // A git of the server may still be there for a moment.
     until("the programs that ran before, and no others", || {
-        (programs_in(&folder) == running).then_some(())
+        (rig.programs(&folder).staying == running).then_some(())
     });
     job.answers("after the upgrade");
 

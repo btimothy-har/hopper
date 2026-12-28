@@ -1,4 +1,4 @@
-//! Every route. `docs/api.md` describes them.
+//! Every route. `references/api.md` describes them.
 
 use crate::answer::{ApiError, Asked, Body, Number, Reason, Which};
 use crate::crew::Crew;
@@ -17,11 +17,12 @@ use hopper_domain::{AgentId, Refusal, WorksiteKey};
 use hopper_host::terminals::Key;
 use hopper_protocol::{
     ActOnBlueprint, ActOnTicket, AddWorksite, Agent, AgentTerminal, AgentsResponse, AssignResponse,
-    AssignTicket, Blueprint, BlueprintsResponse, Conversation, ConversationsResponse, EditChannel,
-    EditSettings, EditTicket, EnginesResponse, EntriesResponse, FileTicket, LabelsResponse,
-    MarkRead, OpenChannel, OpenJob, Person, Post, PostsResponse, PressKey, Screen,
-    SettingsResponse, StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse,
-    TranscriptResponse, WaitingResponse, Worksite, WorksitesResponse, WritePost,
+    AssignTicket, Blueprint, BlueprintsResponse, ChannelSummaryResponse, CheckAccount,
+    Conversation, ConversationsResponse, EditChannel, EditSettings, EditTicket, EnginesResponse,
+    EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenJob, Person, Post,
+    PostsResponse, PressKey, Screen, SettingsResponse, StartForeman, TerminalKey, Ticket,
+    TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse, Worksite,
+    WorksitesResponse, WritePost,
 };
 use hopper_store::TicketFilter;
 use serde::Deserialize;
@@ -37,6 +38,8 @@ pub(crate) fn router(app: App) -> Router {
         ("/health", get(health)),
         ("/me", get(sign_in::me)),
         ("/sign-in-links", post(sign_in::make_link)),
+        ("/sign-in-codes", post(sign_in::make_code)),
+        ("/sign-in", post(sign_in::use_code)),
         ("/sign-out", post(sign_in::sign_out)),
         ("/worksites", get(worksites).post(add_worksite)),
         ("/tickets", get(tickets).post(file_ticket)),
@@ -48,6 +51,7 @@ pub(crate) fn router(app: App) -> Router {
         ("/conversations", get(conversations)),
         ("/channels", post(open_channel)),
         ("/channels/{id}", patch(edit_channel)),
+        ("/channels/{id}/summary", get(channel_summary)),
         ("/conversations/{id}/posts", get(posts).post(write_post)),
         ("/conversations/{id}/read", post(mark_read)),
         (
@@ -64,9 +68,17 @@ pub(crate) fn router(app: App) -> Router {
         ("/blueprints", get(blueprints)),
         ("/blueprints/{id}", get(blueprint)),
         ("/blueprints/{id}/act", post(act_on_blueprint)),
+        (
+            "/blueprints/{id}/steps/{step}/checks/{run}/record",
+            get(record_of_check),
+        ),
+        (
+            "/blueprints/{id}/steps/{step}/checks/{run}/account",
+            get(account_of_check),
+        ),
         ("/foremen", post(start_foreman)),
         ("/jobs", post(open_job)),
-        ("/agents/{id}/stop", post(stop_turn)),
+        ("/agents/{id}/stop", post(stop_agent)),
         ("/agents/{id}/restart", post(restart_agent)),
         ("/agents/{id}/terminal", get(terminal)),
         ("/agents/{id}/close", post(close_agent)),
@@ -341,6 +353,16 @@ async fn edit_channel(
         .map(Json)
 }
 
+async fn channel_summary(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+) -> Answer<ChannelSummaryResponse> {
+    app.store(move |store| store.channel_summary(&who.caller, id))
+        .await
+        .map(Json)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WhichPosts {
@@ -463,6 +485,29 @@ async fn blueprint(
         .map(Json)
 }
 
+async fn record_of_check(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(which): Number<(i64, usize, usize)>,
+    Asked(asked): Asked<FromWhere>,
+) -> Answer<TranscriptResponse> {
+    crew(app, move |crew| {
+        crew.record_of_check(&who.caller, which, asked.from.as_deref())
+    })
+    .await
+    .map(Json)
+}
+
+async fn account_of_check(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(which): Number<(i64, usize, usize)>,
+) -> Answer<CheckAccount> {
+    crew(app, move |crew| crew.account_of_check(&who.caller, which))
+        .await
+        .map(Json)
+}
+
 async fn act_on_blueprint(
     State(app): State<App>,
     Human(who): Human,
@@ -502,13 +547,10 @@ async fn open_job(
         .map(Json)
 }
 
-async fn stop_turn(
-    State(app): State<App>,
-    Human(_): Human,
-    Which(id): Which,
-) -> Result<StatusCode, ApiError> {
-    crew(app, move |crew| crew.press(&id, Key::Escape)).await?;
-    Ok(StatusCode::NO_CONTENT)
+async fn stop_agent(State(app): State<App>, Human(who): Human, Which(id): Which) -> Answer<Agent> {
+    crew(app, move |crew| crew.stop(&who.caller, &id))
+        .await
+        .map(Json)
 }
 
 async fn restart_agent(
@@ -582,7 +624,7 @@ async fn scratchpad(
 ) -> Answer<EntriesResponse> {
     app.store(move |store| match store.agent(&id)?.person {
         Person::Foreman { floor_id, .. } => store.all_entries(&who.caller, &floor_id),
-        _ => Err(Refusal::conflict("only a foreman has a scratchpad").into()),
+        _ => Err(Refusal::conflict("only a Foreman has a scratchpad").into()),
     })
     .await
     .map(Json)

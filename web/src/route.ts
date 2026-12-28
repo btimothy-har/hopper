@@ -5,11 +5,17 @@ import type { AgentId, TicketNumber, WorksiteKey } from "./wire";
 
 export type Section = "channels" | "board" | "agents" | "settings";
 
+export const SETTINGS_TABS = ["agents", "worksites", "look", "upkeep"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
 /** Which ticket is open beside something else. */
 export interface OpenTicket {
   worksite: WorksiteKey;
   number: TicketNumber;
 }
+
+/** What the panel of agents shows: their list, or the session of one. */
+export type OpenAgents = AgentId | "list";
 
 export type Route =
   | {
@@ -17,6 +23,8 @@ export type Route =
       conversation: number | null;
       /** A ticket that is open beside the conversation. */
       ticket?: OpenTicket;
+      /** The panel of agents beside the conversation. A wide screen also remembers it, and leaves the list out. */
+      agents?: OpenAgents;
     }
   | {
       view: "board";
@@ -26,11 +34,14 @@ export type Route =
       /** Only the tickets under this one. */
       under: TicketNumber | null;
       closed: boolean;
+      agents?: OpenAgents;
     }
-  | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber }
+  /** Beside the board, or on a page of its own with `alone`. */
+  | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber; alone?: true }
   | { view: "file"; worksite: WorksiteKey | null }
   | { view: "agents"; agent: AgentId | null }
-  | { view: "settings" }
+  /** Without a tab it is the first one. */
+  | { view: "settings"; tab?: SettingsTab }
   | { view: "unknown" };
 
 export type KnownRoute = Exclude<Route, { view: "unknown" }>;
@@ -59,6 +70,9 @@ export function parseRoute(hash: string): Route {
   if (rest.length > 0) return UNKNOWN;
   const query = new URLSearchParams(search);
   const worksite = query.get("worksite") || null;
+  const panel = query.get("agents");
+  const shown = panel === "list" ? panel : agentIn(panel);
+  const agents = shown ? { agents: shown } : {};
 
   if (first === "channels") {
     if (!second) return { view: "channels", conversation: null };
@@ -66,7 +80,7 @@ export function parseRoute(hash: string): Route {
     if (!conversation) return UNKNOWN;
     const number = count(query.get("ticket") ?? "");
     const ticket = worksite && number ? { ticket: { worksite, number } } : {};
-    return { view: "channels", conversation, ...ticket };
+    return { view: "channels", conversation, ...ticket, ...agents };
   }
   if (first === "agents") {
     if (!second) return { view: "agents", agent: null };
@@ -75,7 +89,12 @@ export function parseRoute(hash: string): Route {
   }
   if (first === "tickets") {
     const number = count(second);
-    return number && worksite ? { view: "ticket", worksite, number } : UNKNOWN;
+    const alone = query.get("alone") === "1" ? { alone: true as const } : {};
+    return number && worksite ? { view: "ticket", worksite, number, ...alone } : UNKNOWN;
+  }
+  if (first === "settings" && second) {
+    const tab = SETTINGS_TABS.find((one) => one === second);
+    return tab ? { view: "settings", tab } : UNKNOWN;
   }
   if (second) return UNKNOWN;
   switch (first) {
@@ -88,6 +107,7 @@ export function parseRoute(hash: string): Route {
         // A number means nothing without its worksite.
         under: worksite ? count(query.get("under") ?? "") : null,
         closed: query.get("closed") === "1",
+        ...agents,
       };
     case "file":
       return { view: "file", worksite };
@@ -107,8 +127,15 @@ export function hrefTo(route: KnownRoute): string {
     query.set("ticket", `${route.ticket.number}`);
     query.set("worksite", route.ticket.worksite);
   }
+  if ((route.view === "channels" || route.view === "board") && route.agents) {
+    query.set("agents", route.agents);
+  }
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
-  if (route.view === "ticket") path = `tickets/${route.number}`;
+  if (route.view === "settings" && route.tab) path = `settings/${route.tab}`;
+  if (route.view === "ticket") {
+    path = `tickets/${route.number}`;
+    if (route.alone) query.set("alone", "1");
+  }
   if (route.view === "board") {
     for (const label of route.labels) query.append("label", label);
     if (route.under) query.set("under", `${route.under}`);
@@ -120,6 +147,38 @@ export function hrefTo(route: KnownRoute): string {
 
 export function go(route: KnownRoute): void {
   location.hash = hrefTo(route);
+}
+
+/**
+ * The addresses behind this one in the browser's history, oldest first. Each entry is given its own as soon as it is
+ * seen, so that one without is new.
+ */
+const behind = (): string[] => {
+  const state: unknown = history.state;
+  return Array.isArray(state) ? state : [];
+};
+
+/** The address that this one was reached from in this tab, if there is one. */
+export const cameFrom = (): string | undefined => behind().at(-1);
+
+/**
+ * Closes what lies on top, to the address under it. Where that is behind this one in the history it goes back there, so
+ * that the browser's own back button does not open again what was just closed.
+ */
+export function retreat(href: string): void {
+  const trail = behind();
+  const found = trail.lastIndexOf(href);
+  if (found >= 0) {
+    history.go(found - trail.length);
+    return;
+  }
+  swap(href);
+}
+
+/** Puts another address in the place of this one. Not `location.replace`, which leaves an entry that looks new. */
+export function swap(href: string): void {
+  history.replaceState(history.state, "", href);
+  dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
 /** The section that a view belongs to, for the navigation. */
@@ -139,9 +198,29 @@ export function useRoute(): Route {
   const [hash, setHash] = useState(() => location.hash);
   // Not `useEffect`: that listens only after the first paint and misses an address that changes before it.
   useLayoutEffect(() => {
-    const read = () => setHash(location.hash);
+    // The first entry of a tab has none yet.
+    if (history.state === null) history.replaceState([], "");
+    let trail = behind();
+    let shown = location.href;
+    const read = (event: HashChangeEvent) => {
+      // An entry that is new has no state yet. One that the browser went back or forward to has its own.
+      if (history.state === null && event.oldURL) {
+        history.replaceState([...trail, new URL(event.oldURL).hash].slice(-20), "");
+      }
+      trail = behind();
+      shown = location.href;
+      setHash(location.hash);
+    };
+    // A link to the address that is open takes the entry's state away, and changes no hash.
+    const restore = () => {
+      if (history.state === null && location.href === shown) history.replaceState(trail, "");
+    };
     window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
+    window.addEventListener("popstate", restore);
+    return () => {
+      window.removeEventListener("hashchange", read);
+      window.removeEventListener("popstate", restore);
+    };
   }, []);
   return useMemo(() => parseRoute(hash), [hash]);
 }
