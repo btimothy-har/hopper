@@ -861,15 +861,12 @@ export function register(on: On): void {
     if (event.provider.plugin.startsWith("cc-plugin-")) return { isOffered: false };
     const tool = brief?.tools.find((each) => PREFIX + each.name === event.tool);
     if (event.agentId !== undefined && tool && !tool.for_subagents) return { isOffered: false };
-    if (event.agentId === undefined && event.for === "list") {
-      heldBack.delete(event.tool);
-      if (late.delete(event.tool) && !turn?.hasAsked) {
-        heldBack.add(event.tool);
-        return { isOffered: false };
-      }
-    }
-    const offer = await next(event);
-    return tool ? { ...offer, breakPromptCache: true } : offer;
+    if (event.agentId !== undefined || event.for !== "list") return next(event);
+    // Only this answer may cost the conversation its prompt cache.
+    if (heldBack.delete(event.tool)) return { ...(await next(event)), breakPromptCache: true };
+    if (!late.delete(event.tool) || turn?.hasAsked) return next(event);
+    heldBack.add(event.tool);
+    return { isOffered: false };
   });
 
   on("tool.call", async ($, event, next) => {
