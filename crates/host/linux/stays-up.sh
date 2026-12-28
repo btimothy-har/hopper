@@ -64,7 +64,8 @@ sudo systemctl stop "user@$uid"
 ! curl -fsS "$health" >/dev/null 2>&1 || fail "the server still answers with the user's manager stopped"
 sudo systemctl restart systemd-logind
 wait_for curl -fsS "$health"
-sessions=$(loginctl list-sessions --no-legend | awk -v user="$user" '$3 == user')
+# Newer systemd lists the user's manager as a session too, of the class `manager`, which is nobody's login.
+sessions=$(loginctl list-sessions --no-legend | awk -v user="$user" '$3 == user && $6 !~ /^manager/')
 [[ -z $sessions ]] || fail "somebody is logged in as $user, so this shows nothing: $sessions"
 echo "stays-up: the server answers with nobody logged in"
 
