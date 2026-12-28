@@ -4,6 +4,7 @@
 use crate::Folders;
 use crate::engines::{Engines, Runs, Work};
 use crate::settings::SettingsFile;
+use crate::waits::Times;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
@@ -48,6 +49,11 @@ pub(crate) trait Machine: Send + Sync {
     fn engines(&self) -> Vec<String>;
     /// How long the check of a blueprint's step may take.
     fn check_limit(&self) -> Duration;
+
+    /// How long an answer to a call is waited for and looked for.
+    fn answer_times(&self) -> Times {
+        Times::default()
+    }
     /// How long whoever closes or restarts an agent waits while it is looked whether its session is gone.
     fn look_limit(&self) -> Duration;
     /// The name of the engine that is to do this work in a worksite.

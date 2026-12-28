@@ -7,7 +7,8 @@ areas: [crates/server, crates/host/src/git]
 
 A check is one question to the engine whose answer comes back to the server, so it needs none, and there is nothing that
 an agent could use to post a verdict. It works in the Job's own copy, where the tests can run without another set-up.
-The Operator is at rest meanwhile.
+The Operator waits meanwhile, in the call that handed the step in, and that call answers with the result. The result is
+a post only when no call waits for it (decision 118).
 
 No guard holds a checker back. It may read outside the copy, since code only works in context, and it may change files
 in it to show that something does not hold. When it is done, however it ended, the server puts the files back as they

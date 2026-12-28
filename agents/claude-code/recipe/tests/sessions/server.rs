@@ -553,7 +553,7 @@ fn a_step_does_not_end_while_something_still_runs() {
     let criterion = Script::say(&passes.to_string()).words();
     let step = json!({"kind": "build", "goal": "Build it", "criteria": [criterion]});
     let blueprint = json!({"goals": ["It works"], "tickets": [number], "steps": [step]});
-    let end = || ours("end_step", json!({"result": "Built it"}));
+    let end = || ours("end_step", json!({"step": 1, "result": "Built it"}));
     let steps = [
         ours(
             "act_on_ticket",
@@ -584,5 +584,17 @@ fn a_step_does_not_end_while_something_still_runs() {
     job.tell(&Script::then_say([end()], "handed over"));
     until("a third try", || (step_ends(&job).len() == 3).then_some(()));
     let last = &step_ends(&job)[2];
-    assert!(!last.1 && last.0.contains("being checked"), "{last:?}");
+    assert!(!last.1 && last.0.contains("passed its check"), "{last:?}");
+
+    // One that forgets the number is not taken for a session from before there was one.
+    let forgets = ours("end_step", json!({"result": "Built it"}));
+    job.tell(&Script::then_say([forgets], "forgot"));
+    until("a fourth try", || {
+        (step_ends(&job).len() == 4).then_some(())
+    });
+    let last = &step_ends(&job)[3];
+    assert!(
+        last.1 && last.0.contains("missing field `step`"),
+        "{last:?}"
+    );
 }

@@ -60,6 +60,8 @@ pub struct AgentRecord {
     pub copy: Option<CopyRecord>,
     /// Of an operator's job.
     pub level: Option<JobLevel>,
+    /// The step of its blueprint that is being checked, counted from 1.
+    pub checking: Option<usize>,
 }
 
 const RECORD: &str = "
@@ -123,8 +125,14 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Agent
         let id = stored::agent_id(&raw)?;
         let worksite: String = r.get(1)?;
         let level: Option<String> = r.get(14)?;
+        let person = people::find(db, &id)?.ok_or_else(|| unreadable("an agent"))?;
+        let checking = match &person {
+            Person::Operator { job, .. } => blueprints::checking_of(db, &job.id)?,
+            _ => None,
+        };
         found.push(AgentRecord {
-            person: people::find(db, &id)?.ok_or_else(|| unreadable("an agent"))?,
+            person,
+            checking,
             worksite: stored::worksite_key(&worksite)?,
             conversation_id: r.get(2)?,
             copy: copy(r)?,
