@@ -258,6 +258,15 @@ fn an_install_that_does_not_succeed_keeps_the_store_from_before_the_upgrade() {
         );
     }
 
+    // A store file that cannot be copied stands for a disk that is full.
+    home.0.say(&["off"]);
+    let in_the_way = home.0.path("state/hopper.db-wal");
+    std::fs::create_dir(&in_the_way).expect("a folder");
+    let said = home.0.fail(&["install"]);
+    std::fs::remove_dir(&in_the_way).expect("remove");
+    assert!(kept() == old, "{said}");
+    assert_eq!(names(&home.0.path("bin"), ""), ["hopper"], "{said}");
+
     home.0.say(&["off"]);
     let now = std::fs::read(home.0.path("state/hopper.db")).expect("the store");
     home.0.say(&["install"]);

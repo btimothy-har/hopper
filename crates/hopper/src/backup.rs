@@ -3,7 +3,8 @@
 //!
 //! An attempt copies into `before-upgrade.part`, names that `before-upgrade.new` once it is whole, and lets it take the
 //! folder's place only when the new version runs. So a `.part` is rubbish. A `.new` that is found was left by an attempt
-//! that was cut off, maybe after it had changed the store, and is then the only copy of the store from before it.
+//! that was cut off, maybe after it had changed the store, and is then the only copy of the store from before it. It is
+//! kept beside the others as `before-upgrade.cut-off`.
 
 use crate::install::{copy, make_folder};
 use std::fs::{self, File};
@@ -39,8 +40,7 @@ pub(crate) fn take(store: &Path, backups: &Path) -> Result<Taken, String> {
     };
     let (part, new) = (taken.folder("part"), taken.copy());
     if new.exists() {
-        let aside = taken.folder("cut-off");
-        remove_folder(&aside)?;
+        let aside = taken.free_name();
         rename(&new, &aside)?;
         taken.cut_off = Some(aside);
     }
@@ -86,6 +86,18 @@ impl Taken {
         // Renamed first, so that half of it is never taken for a whole one.
         rename(&self.copy(), &part)?;
         remove_folder(&part)
+    }
+
+    /// Where a cut-off attempt's copy goes. One that is there already may be the only one from before an upgrade, so
+    /// none of them is ever written over.
+    fn free_name(&self) -> PathBuf {
+        let mut name = self.folder("cut-off");
+        let mut n = 2;
+        while name.exists() {
+            name = self.folder(&format!("cut-off-{n}"));
+            n += 1;
+        }
+        name
     }
 
     fn folder(&self, ending: &str) -> PathBuf {
@@ -231,6 +243,24 @@ mod tests {
                 ("before-upgrade.cut-off/hopper.db", "cut off"),
                 ("before-upgrade.cut-off/hopper.db-wal", "cut off too"),
                 ("before-upgrade/hopper.db", "store"),
+            ])
+        );
+    }
+
+    #[test]
+    fn a_later_cut_off_attempt_does_not_take_the_place_of_an_earlier_one() {
+        let state = State::new();
+        for store in ["first", "second", "third"] {
+            state.write("hopper.db", store);
+            state.take().expect("a copy");
+        }
+        assert_eq!(
+            state.backups(),
+            files(&[
+                ("before-upgrade.cut-off-2/hopper.db", "second"),
+                ("before-upgrade.cut-off/hopper.db", "first"),
+                ("before-upgrade.new/hopper.db", "third"),
+                ("before-upgrade/hopper.db", "backup"),
             ])
         );
     }

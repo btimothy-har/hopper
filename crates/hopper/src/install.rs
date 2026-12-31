@@ -326,6 +326,8 @@ fn replace(
         Ok(before) => before,
         // Nothing has changed yet, so there is nothing to put back.
         Err(why) => {
+            // The second name of the old program, if it got that far.
+            let _ = remove_file(&place.beside_program(".hopper.old"));
             drop(running);
             if place.service.is_installed() {
                 place.start()?;
