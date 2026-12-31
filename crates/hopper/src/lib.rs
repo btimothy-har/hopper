@@ -207,9 +207,7 @@ fn web() -> Result<(), String> {
         .status()
         .is_ok_and(|status| status.success());
     if !opened {
-        say!(
-            "No browser opened. Follow this link, which works once and for ten minutes:\n{link}"
-        );
+        say!("No browser opened. Follow this link, which works once and for ten minutes:\n{link}");
     }
     Ok(())
 }
