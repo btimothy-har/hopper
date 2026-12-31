@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
-    /// Shown as `S12`. Numbers are never used again.
+    /// Shown as `S12`. It counts by worksite, and no number is used again.
     pub id: i64,
     /// The floor that wrote it. Later floors at the same worksite read it too.
     pub floor_id: FloorId,

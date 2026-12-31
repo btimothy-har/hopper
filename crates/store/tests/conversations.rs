@@ -505,3 +505,89 @@ fn a_ticket_line_says_the_ticket_it_is_under() {
     assert_eq!(parent_of(&line(child)), Some(parent));
     assert_eq!(parent_of(&line(parent)), None);
 }
+
+#[test]
+fn posts_are_numbered_by_worksite_and_found_by_number() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let there = store
+        .channel(&Human, &other(), "general")
+        .expect("a channel");
+    let here = general(&store).id;
+    let write = |id, text: &str| {
+        store
+            .write_post(&Human, id, &say(text, None), 5)
+            .expect("post")
+    };
+    // The other worksite writes first, so that no id here is the number.
+    for text in ["x", "y", "z"] {
+        write(there, text);
+    }
+    let first = write(here, "a");
+    file(&store, "t");
+    let last = write(here, "b");
+    assert_eq!(
+        (first.number, last.number),
+        (1, 3),
+        "filing a ticket is a post too"
+    );
+    assert!(first.id > 3 && last.id > first.id);
+    assert_eq!(write(there, "again").number, 4);
+
+    let read = |worksite, number| store.post(&foreman(1), &worksite, number);
+    assert_eq!(read(repo(), 1).expect("the post"), first);
+    assert_eq!(read(repo(), 3).expect("the post"), last);
+    assert_eq!(
+        refused(read(repo(), 4)),
+        NotFound,
+        "only the other worksite has it"
+    );
+    assert_eq!(refused(store.post(&operator(1), &other(), 4)), Forbidden);
+
+    let before = |number| {
+        let page = store.posts_before_number(&foreman(1), here, number, None);
+        let posts = page.expect("read").posts;
+        posts.iter().map(|post| post.number).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        [before(None), before(Some(3)), before(Some(1))],
+        [vec![1, 3], vec![1], vec![]]
+    );
+    // One that is in another conversation still says where to go on from.
+    assert_eq!([before(Some(2)), before(Some(99))], [vec![1], vec![1, 3]]);
+}
+
+#[test]
+fn posts_written_at_the_same_moment_get_a_number_each() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let line = |worksite, name| store.channel(&Human, &worksite, name).expect("a channel");
+    let (here, there) = (line(repo(), "general"), line(other(), "general"));
+    let ticket = line_of(&store, file(&store, "t")).id;
+    // Each has the file open for itself, as two programs would.
+    let together = std::sync::Barrier::new(6);
+    std::thread::scope(|scope| {
+        for conversation in [here, ticket, there].repeat(2) {
+            let (together, store) = (&together, folder.open());
+            scope.spawn(move || {
+                together.wait();
+                for _ in 0..20 {
+                    let post = store.write_post(&Human, conversation, &say("hi", None), 5);
+                    post.expect("post");
+                }
+            });
+        }
+    });
+    let numbers = |worksite: &str| -> Vec<i64> {
+        let db = folder.raw();
+        let sql = "SELECT s.number FROM posts s JOIN conversations c ON c.id = s.conversation_id
+                   WHERE c.worksite = ?1 ORDER BY s.id";
+        let mut query = db.prepare(sql).expect("a query");
+        let found = query.query_map([worksite], |r| r.get(0)).expect("reads");
+        found.collect::<Result<_, _>>().expect("numbers")
+    };
+    assert_eq!(numbers("/work/repo"), (1..=81).collect::<Vec<_>>());
+    assert_eq!(numbers("/work/other"), (1..=40).collect::<Vec<_>>());
+}

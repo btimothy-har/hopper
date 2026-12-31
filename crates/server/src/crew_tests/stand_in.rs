@@ -213,6 +213,12 @@ pub(super) struct Memory {
     /// Each time a foreman's checkout was to be brought up to date, and whether it might be moved.
     pub(super) refreshed: Vec<bool>,
     pub(super) left_behind: Option<LeftBehind>,
+    /// Keeps the next refresh waiting until the other end is dropped.
+    pub(super) hold_refresh: Option<Receiver<()>>,
+    /// How many of the next refreshes get no answer from the remote.
+    pub(super) refresh_fails: usize,
+    /// How long a routine waits for a refresh, where a test wants less.
+    pub(super) refresh_limit: Option<Duration>,
     pub(super) news: VecDeque<News>,
     /// Why the next copy cannot be made.
     pub(super) no_copy: Option<String>,
@@ -344,6 +350,11 @@ impl Machine for Shared {
 
     fn look_limit(&self) -> Duration {
         let set = lock(&self.0.0).look_limit;
+        set.unwrap_or(Duration::from_secs(60))
+    }
+
+    fn refresh_limit(&self) -> Duration {
+        let set = lock(&self.0.0).refresh_limit;
         set.unwrap_or(Duration::from_secs(60))
     }
 
@@ -508,6 +519,14 @@ impl Machine for Shared {
         _: &FloorId,
         may_move: &dyn Fn() -> bool,
     ) -> Result<Option<LeftBehind>, String> {
+        self.0.wait_at(|memory| &mut memory.hold_refresh);
+        {
+            let mut memory = lock(&self.0.0);
+            if memory.refresh_fails > 0 {
+                memory.refresh_fails -= 1;
+                return Err("the remote gives no answer".into());
+            }
+        }
         let may = may_move();
         let mut memory = lock(&self.0.0);
         memory.refreshed.push(may);
@@ -747,6 +766,13 @@ impl World {
     pub(super) fn hold_close(&self) -> Sender<()> {
         let (go_on, hold) = channel();
         self.memory().hold_close = Some(hold);
+        go_on
+    }
+
+    /// Holds the next refresh of a checkout in the same way.
+    pub(super) fn hold_refresh(&self) -> Sender<()> {
+        let (go_on, hold) = channel();
+        self.memory().hold_refresh = Some(hold);
         go_on
     }
 

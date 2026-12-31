@@ -1,4 +1,5 @@
-//! Conversations and their posts. A ticket's changes are posts too, so one id sequence orders everything.
+//! Conversations and their posts. A ticket's changes are posts too, so one id sequence orders everything. Agents know a
+//! post by its number, which counts by worksite.
 
 mod read;
 mod say;
@@ -239,7 +240,31 @@ impl Store {
         })
     }
 
-    /// The newest page of posts, or the page before the post `before`.
+    /// The page before the post with this number, or the newest one, for a caller that knows posts by their numbers.
+    pub fn posts_before_number(
+        &self,
+        caller: &Caller,
+        id: i64,
+        number: Option<i64>,
+        limit: Option<usize>,
+    ) -> Result<PostsResponse> {
+        let before = match number {
+            None => None,
+            // Within a conversation both go up together. Without a post from there on, it is the newest page.
+            Some(number) => self.read(|db| {
+                find(db, caller, id)?;
+                let found: Option<i64> = db
+                    .prepare_cached(
+                        "SELECT MIN(id) FROM posts WHERE conversation_id = ?1 AND number >= ?2",
+                    )?
+                    .query_row([id, number], |r| r.get(0))?;
+                Ok(found)
+            })?,
+        };
+        self.posts(caller, id, before, limit)
+    }
+
+    /// The newest page of posts, or the page before the post with the id `before`.
     pub fn posts(
         &self,
         caller: &Caller,
@@ -263,12 +288,17 @@ impl Store {
         })
     }
 
-    /// One post by its number, whichever conversation it is in.
-    pub fn post(&self, caller: &Caller, id: i64) -> Result<Post> {
+    /// One post of a worksite by its number, whichever conversation it is in.
+    pub fn post(&self, caller: &Caller, worksite: &WorksiteKey, number: i64) -> Result<Post> {
         self.read(|db| {
-            let conversation = db
-                .prepare_cached("SELECT conversation_id FROM posts WHERE id = ?1")?
-                .query_row([id], |r| r.get(0))
+            let (conversation, id) = db
+                .prepare_cached(
+                    "SELECT s.conversation_id, s.id FROM conversations c JOIN posts s ON s.conversation_id = c.id
+                     WHERE c.worksite = ?1 AND s.number = ?2",
+                )?
+                .query_row(params![worksite.as_str(), number], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
                 .optional()?
                 .ok_or_else(|| Refusal::not_found("there is no post with that number"))?;
             find(db, caller, conversation)?;

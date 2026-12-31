@@ -115,9 +115,15 @@ fn insert_post(
     now: i64,
 ) -> Result<i64> {
     let (kind, agent) = people::columns(author);
+    let number: i64 = tx
+        .prepare_cached(
+            "UPDATE worksites SET last_post = last_post + 1
+             WHERE key = (SELECT worksite FROM conversations WHERE id = ?1) RETURNING last_post",
+        )?
+        .query_row([conversation], |r| r.get(0))?;
     tx.prepare_cached(
-        "INSERT INTO posts (conversation_id, author_kind, author_agent, at, text, change, key)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO posts (conversation_id, author_kind, author_agent, at, text, change, key, number)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     )?
     .execute(params![
         conversation,
@@ -126,7 +132,8 @@ fn insert_post(
         now,
         post.text,
         post.change.map(UpdateKind::as_str),
-        post.key
+        post.key,
+        number
     ])?;
     Ok(tx.last_insert_rowid())
 }

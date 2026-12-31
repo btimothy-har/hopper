@@ -111,7 +111,7 @@ pub(crate) fn posts(
     limit: usize,
 ) -> Result<Vec<Post>> {
     let mut query = db.prepare_cached(
-        "SELECT s.id, s.at, s.text, s.change, s.author_kind, s.author_agent
+        "SELECT s.id, s.at, s.text, s.change, s.author_kind, s.author_agent, s.number
          FROM posts s
          WHERE s.conversation_id = ?1 AND s.id < ?2 ORDER BY s.id DESC LIMIT ?3",
     )?;
@@ -122,6 +122,7 @@ pub(crate) fn posts(
             r.get(2)?,
             r.get::<_, Option<String>>(3)?,
             Named::from_row(r, 4)?,
+            r.get(6)?,
         ))
     })?;
     let mut rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -131,9 +132,10 @@ pub(crate) fn posts(
     let mut receipts = receipts(db, &ids)?;
     let mut files = attachments::of_posts(db, &ids)?;
     rows.into_iter()
-        .map(|(id, at, text, change, author)| {
+        .map(|(id, at, text, change, author, number)| {
             Ok(Post {
                 id,
+                number,
                 author: people
                     .maybe(author.as_ref())?
                     .ok_or_else(|| unreadable("a post"))?,
@@ -150,8 +152,9 @@ pub(crate) fn posts(
 fn receipts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<Receipt>>> {
     let posts = serde_json::to_string(posts).map_err(|_| unreadable("a post"))?;
     let mut query = db.prepare_cached(
-        "SELECT post_id, taken_at, answer, 'agent', agent_id FROM deliveries
-         WHERE post_id IN (SELECT value FROM json_each(?1)) ORDER BY post_id, agent_id",
+        "SELECT d.post_id, d.taken_at, a.number, 'agent', d.agent_id
+         FROM deliveries d LEFT JOIN posts a ON a.id = d.answer
+         WHERE d.post_id IN (SELECT value FROM json_each(?1)) ORDER BY d.post_id, d.agent_id",
     )?;
     let rows = query
         .query_map([posts], |r| {

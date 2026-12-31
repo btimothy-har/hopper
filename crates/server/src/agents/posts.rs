@@ -78,8 +78,13 @@ impl<'a> Shown<'a> {
     fn words(&self, app: &App) -> Value {
         let post = self.post;
         let mut shown = json!(post);
-        if post.attachments.is_empty() {
-            shown.as_object_mut().map(|post| post.remove("attachments"));
+        // An agent knows a post by its number alone, and calls that its id.
+        shown["id"] = json!(post.number);
+        if let Some(shown) = shown.as_object_mut() {
+            shown.remove("number");
+            if post.attachments.is_empty() {
+                shown.remove("attachments");
+            }
         }
         for (at, file) in post.attachments.iter().enumerate() {
             if file.removed_at.is_none() {
@@ -196,16 +201,16 @@ pub(super) fn read(
                 None if is_channel => {
                     let found = store.read_channel(caller, id)?;
                     let cut = Shown::with_cuts(&found.posts);
-                    let through = found.summary.as_ref().map(|summary| summary.through);
+                    let has_summary = found.summary.is_some();
                     let mut page = Map::new();
                     if let Some(summary) = found.summary {
                         page.insert("summary".into(), json!(summary.text));
-                        page.insert("summary_through".into(), json!(summary.through));
+                        page.insert("summary_through".into(), json!(summary.through_number));
                     }
-                    let older = through.is_some() || found.missing > 0;
-                    let first = found.posts.first().map(|post| post.id);
+                    let older = has_summary || found.missing > 0;
+                    let first = found.posts.first().map(|post| post.number);
                     let mut said = in_place(app, from, &cut, older, page)?;
-                    if through.is_some() {
+                    if has_summary {
                         said.push_str(SUMMARY);
                     }
                     if let (Some(first), 1..) = (first, found.missing) {
@@ -219,7 +224,7 @@ pub(super) fn read(
                 }
                 before => {
                     let most = is_channel.then_some(summaries::KEPT);
-                    let page = store.posts(caller, id, before, most)?;
+                    let page = store.posts_before_number(caller, id, before, most)?;
                     let posts = if is_channel {
                         Shown::with_cuts(&page.posts)
                     } else {
@@ -229,8 +234,8 @@ pub(super) fn read(
                 }
             }
         }
-        ReadPosts::One(id) => {
-            let post = store.post(caller, id)?;
+        ReadPosts::One(number) => {
+            let post = store.post(caller, worksite, number)?;
             in_place(app, from, &[Shown::whole(&post)], false, Map::new())
         }
     }
