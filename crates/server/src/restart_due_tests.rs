@@ -3,6 +3,7 @@
 use super::super::restart_due::mark;
 use super::*;
 use hopper_engine::{File, Role};
+use hopper_host::terminals::Carries;
 
 const fn file(path: &'static str, contents: &'static [u8]) -> File {
     File { path, contents }
@@ -82,6 +83,23 @@ fn a_command_line_that_is_still_empty_is_read_again_later() {
     let (mut world, floor, job) = two_running();
     let carried = world.memory().carries.clone();
     world.memory().carries.clear();
+    upgrade(&mut world, |memory| {
+        memory.engine_files[0] = file("adapter", b"new")
+    });
+    assert!(!outdated(&world, &floor) && !outdated(&world, &job));
+
+    world.memory().carries = carried;
+    assert!(outdated(&world, &floor) && outdated(&world, &job));
+}
+
+/// Just after a start the line can still be that of the one that started the program, with neither a mark nor an
+/// engine's folder on it. That tells nothing of the session, so it is read again too.
+#[test]
+fn a_command_line_that_is_still_the_starters_is_read_again_later() {
+    let (mut world, floor, job) = two_running();
+    let carried = world.memory().carries.clone();
+    let starters = |one: &mut Carries| *one = Carries::default();
+    world.memory().carries.values_mut().for_each(starters);
     upgrade(&mut world, |memory| {
         memory.engine_files[0] = file("adapter", b"new")
     });

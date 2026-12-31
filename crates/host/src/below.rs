@@ -205,7 +205,9 @@ fn running() -> Result<Running, String> {
     Ok(out.stdout.lines().filter_map(of_ps).collect())
 }
 
-/// The whole command line of a program that runs, its arguments joined by spaces.
+/// The whole command line of a program that runs, its arguments joined by spaces. Just after a start, Linux can still
+/// give the line of the one that started it: it lets that one go on before the new program's memory is in place. Then
+/// for a moment there is none, and then the program's own.
 pub(crate) fn command_line(pid: libc::pid_t) -> Option<String> {
     if cfg!(target_os = "linux") {
         let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
@@ -220,8 +222,8 @@ pub(crate) fn command_line(pid: libc::pid_t) -> Option<String> {
     (out.code == 0).then_some(out.stdout)
 }
 
-/// The bytes that `/proc/<pid>/cmdline` gave, joined by spaces. Empty bytes are no line yet: the system has not finished
-/// setting up a program that has only just started, so nothing is known until it has.
+/// The bytes that `/proc/<pid>/cmdline` gave, joined by spaces. Empty bytes are no line: the new program's memory is in
+/// place and its arguments are not noted there yet, so nothing is known until they are.
 fn of_proc(raw: &[u8]) -> Option<String> {
     (!raw.is_empty()).then(|| String::from_utf8_lossy(raw).replace('\0', " "))
 }
@@ -287,18 +289,19 @@ mod tests {
             .spawn()
             .expect("sleep");
         let id = libc::pid_t::try_from(child.id()).expect("an id");
-        // The system may not have set the program up yet, so an empty line is not known until it is.
+        // The system may not have set the program up yet. Until it has, the line is this test's own or none.
         let end = Instant::now() + Duration::from_secs(10);
-        let said = loop {
-            match command_line(id) {
-                Some(line) => break Some(line),
-                None if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
-                None => break None,
+        let (came, last) = loop {
+            let said = command_line(id);
+            let came = said.as_ref().is_some_and(|line| line.contains(&long));
+            if came || Instant::now() >= end {
+                break (came, said);
             }
+            std::thread::sleep(Duration::from_millis(10));
         };
         child.kill().expect("our own");
         child.wait().expect("an end");
-        assert!(said.expect("its line came").contains(&long));
+        assert!(came, "the last line read: {last:?}");
     }
 
     #[test]
