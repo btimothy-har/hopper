@@ -645,17 +645,17 @@ fn nothing_that_lets_somebody_in_is_in_the_file() {
     .expect("a code");
     let file = String::from_utf8_lossy(&export(&store, &repo())).into_owned();
     let mut looked = 0;
-    for secret in [
+    for query in [
         "SELECT id FROM tokens",
         "SELECT hash FROM tokens",
         "SELECT hash FROM sign_in_code",
         "SELECT reference FROM sessions",
     ] {
-        for row in table(&db, secret, None) {
-            let [Value::Text(secret)] = &row[..] else {
-                panic!("not a text: {row:?}");
+        for row in table(&db, query, None) {
+            let [Value::Text(held)] = &row[..] else {
+                panic!("{query} gave something else than a text");
             };
-            assert!(!file.contains(secret.as_str()), "{secret} is in the file");
+            assert!(!file.contains(held.as_str()), "{query} is in the file");
             looked += 1;
         }
     }
