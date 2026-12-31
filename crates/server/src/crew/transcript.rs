@@ -9,6 +9,7 @@ use hopper_engine::{EngineError, Entry, EntryKind, Position};
 use hopper_protocol::{Blueprint, CheckAccount, Said, TranscriptEntry, TranscriptResponse};
 use serde_json::{Value, json};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::PathBuf;
 
 impl Crew {
     pub fn transcript(
@@ -46,6 +47,21 @@ impl Crew {
             next: format!("{name}.{}", page.next.0),
             fresh: known.is_none(),
         })
+    }
+
+    /// The file of the latest conversation of an agent, as its engine names it. None when it has had none, or the file
+    /// is not there.
+    pub(crate) fn conversation_file(&self, agent: &AgentId) -> Result<Option<PathBuf>, ApiError> {
+        let Some(last) = self.store.last_talk(agent)? else {
+            return Ok(None);
+        };
+        let ready = self.machine.engine(&last.engine);
+        let ready = ready.map_err(ApiError::unavailable)?;
+        match ready.engine.conversation_file(&Reference(last.reference)) {
+            Ok(file) => Ok(Some(file)),
+            Err(EngineError::NoConversation) => Ok(None),
+            Err(e) => Err(ApiError::unavailable(e.to_string())),
+        }
     }
 
     /// Whether an agent's conversation has the answer to this call. An engine writes down that it gave up on one, too,

@@ -3,6 +3,7 @@
 mod transcript;
 mod used;
 
+use hopper_engine::lines;
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
     Answered, Can, Carried, Command, Engine, EngineError, Entry, File, Launch, ModelChoice, Models,
@@ -379,6 +380,10 @@ impl Engine for Recipe {
 
     fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
         transcript::newest(Path::new(&conversation.0))
+    }
+
+    fn conversation_file(&self, conversation: &Reference) -> Result<PathBuf, EngineError> {
+        lines::file(Path::new(&conversation.0))
     }
 
     fn run_once(&self, once: &Once) -> Answered {

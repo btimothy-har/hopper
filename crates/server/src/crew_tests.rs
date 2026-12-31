@@ -30,6 +30,8 @@ mod channel_summaries;
 mod checks;
 #[path = "engines_tests.rs"]
 mod engines;
+#[path = "history_tests.rs"]
+mod history;
 #[path = "leftovers_tests.rs"]
 mod leftovers;
 #[path = "restart_due_tests.rs"]
