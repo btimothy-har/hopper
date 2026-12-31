@@ -39,7 +39,8 @@ main() {
   tar -xzf "$file"
   version=$(./hopper version) || fail "this release does not run on this machine"
   if [ "$version" = "hopper $known" ]; then
-    printf 'Hopper %s is the newest there is.\n' "$known"
+    # Only for the person to read. A reader that has gone must neither stop the check nor kill this shell with SIGPIPE.
+    (trap '' PIPE; printf 'Hopper %s is the newest there is.\n' "$known") 2>/dev/null || :
     return
   fi
   ./hopper install
