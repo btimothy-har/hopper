@@ -61,3 +61,10 @@ fn a_job_whose_server_died_while_its_copy_was_put_away_is_closed_and_never_start
         dies_while_a_copy_is_put_away(&rig);
     }
 }
+
+#[test]
+fn an_upgrade_names_the_agents_that_a_restart_would_change() {
+    if let Some((rig, ())) = rig() {
+        hopper_rig::upgrade_names(&rig);
+    }
+}

@@ -64,8 +64,13 @@ impl Engine for Fake {
         }])
     }
 
+    /// A test makes this another build by putting a file beside the program, with `.next` in place of its ending.
     fn files(&self) -> Vec<File> {
-        Vec::new()
+        let is_next = self.program.with_extension("next").exists();
+        vec![File {
+            path: "fake/adapter",
+            contents: if is_next { b"next" } else { b"first" },
+        }]
     }
 
     fn carried(&self, _: Role) -> Carried {
