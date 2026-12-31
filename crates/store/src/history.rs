@@ -149,6 +149,10 @@ fn found(
     let mut planned = None;
     for (_, blueprint) in blueprints.iter().filter(|(of, _)| of == job.agent.as_str()) {
         told.extend(blueprint.goals.iter().cloned());
+        for step in &blueprint.steps {
+            told.push(step.goal.clone());
+            told.extend(step.criteria.iter().cloned());
+        }
         let results = blueprint
             .steps
             .iter()

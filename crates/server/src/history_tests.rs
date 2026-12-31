@@ -90,8 +90,8 @@ impl Past {
         );
         let steps = [NewStep {
             kind: StepKind::Build,
-            goal: "a parser".into(),
-            criteria: vec!["it parses".into()],
+            goal: "a quokka parser".into(),
+            criteria: vec!["a zebrafish parses".into()],
         }];
         let wanted = (
             &["porpoises stay dry".to_owned()][..],
@@ -184,7 +184,14 @@ fn find_jobs_looks_through_open_and_closed_jobs_of_its_worksite() {
     let past = Past::new();
     for who in [&past.foreman, &past.operator] {
         // By a word of its ticket, of its blueprint, and of what it said when it let go.
-        for word in ["walruses", "tusks", "porpoises", "flamingo"] {
+        for word in [
+            "walruses",
+            "tusks",
+            "porpoises",
+            "quokka",
+            "zebrafish",
+            "flamingo",
+        ] {
             let found = past.jobs(who, word);
             assert_eq!(found.len(), 1, "{word}: {found:?}");
             let one = &found[0];
