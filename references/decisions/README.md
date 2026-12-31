@@ -287,6 +287,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 125. [Nothing refuses or remarks on where an agent changes a file](125-nothing-refuses-or-remarks-on-where-an-agent-changes.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
+- 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
 
 ### crates/store
 
@@ -309,6 +310,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
+- 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
 
 ### scripts
 
@@ -335,6 +337,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
+- 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
 
 ### No one area
 
