@@ -17,7 +17,10 @@ import type {
   EditTicket,
   EngineState,
   Entry,
+  Export,
+  ExportWorksite,
   FileTicket,
+  Import,
   JobLevel,
   Person,
   Post,
@@ -25,6 +28,7 @@ import type {
   Receipt,
   Routine,
   SettingsResponse,
+  TakeIn,
   Ticket,
   TicketDetail,
   TicketRef,
@@ -111,6 +115,23 @@ export class Workspace {
   private lastConversation = 0;
 
   constructor(private readonly tell: (change: ChangeBody & { worksite: string }) => void) {}
+
+  /** What the next file from another machine has in it, and what was asked for with it. */
+  arrives: Import = {
+    id: "2",
+    name: "Shop",
+    folder: "/old/shop",
+    made_at: Date.UTC(2026, 11, 31, 12, 0),
+    channels: 2,
+    tickets: 14,
+    posts: 2300,
+    notes: 9,
+    routines: 1,
+    open_jobs: [],
+    setup: null,
+    had_copies_folder: false,
+  };
+  readonly takenIn: TakeIn[] = [];
 
   addWorksite(key: string, label = key.split("/").at(-1) ?? key): Worksite {
     const known = this.worksites.find((worksite) => worksite.key === key);
@@ -502,6 +523,14 @@ export class Workspace {
     return this.setSettings(change as Partial<SettingsResponse>);
   }
 
+  /** What a file says is in it. Only one that begins as they do is one. */
+  lookInto(file: string): Import {
+    if (!file.startsWith("hopper-worksite 1")) {
+      throw new Refused("invalid", "this is not a worksite that Hopper exported");
+    }
+    return this.arrives;
+  }
+
   /** Answers a request, or `null` when it is about something else. */
   route(call: Call): { answer: unknown } | null {
     const { method, path, query, body } = call;
@@ -558,6 +587,22 @@ export class Workspace {
         this.routines = this.routines.filter((one) => one !== gone);
         this.tell({ type: "routines_changed", worksite: gone.worksite });
         return answer(undefined);
+      }
+      case "POST exports": {
+        const { worksite } = body as ExportWorksite;
+        const own = this.agents.filter(({ agent }) => agent.worksite === worksite);
+        const open_jobs = own.flatMap(({ agent: { person } }) =>
+          person.kind === "operator" ? [person.job.name] : [],
+        );
+        return answer({ id: "1", size: 12_345, open_jobs } satisfies Export);
+      }
+      case "POST imports/id": {
+        const { folder, with_setup } = body as TakeIn;
+        if (folder.includes("plain")) throw new Refused("invalid", "that is no git repository");
+        this.takenIn.push({ folder, with_setup });
+        const worksite = this.addWorksite(folder, this.arrives.name);
+        this.file({ worksite: folder, title: "Came along", body: "From there." });
+        return answer(worksite);
       }
       case "GET worksites":
         return answer({ worksites: this.worksites });

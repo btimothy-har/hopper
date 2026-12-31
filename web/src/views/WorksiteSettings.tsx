@@ -12,6 +12,7 @@ import type {
 } from "../wire";
 import { AreaFields } from "./AreaFields";
 import { AREAS, areaInWords, type Chosen, giveUp, isApart, ownInWords } from "./areas";
+import { ExportWorksite } from "./Moving";
 import { RoutineList } from "./Routines";
 
 export interface NamedWorksite {
@@ -62,15 +63,20 @@ export function WorksiteList({
           <h3>{one.label}</h3>
           {one.label !== one.key && <p class="quiet">{one.key}</p>}
           <WorksiteFacts settings={settings} worksite={one.key} engines={engines.data} />
-          <button
-            type="button"
-            class="button small"
-            aria-label={`Change ${one.label}`}
-            disabled={settings.problem !== null}
-            onClick={() => onOpen(one)}
-          >
-            Change
-          </button>
+          <div class="buttons">
+            <button
+              type="button"
+              class="button small"
+              aria-label={`Change ${one.label}`}
+              disabled={settings.problem !== null}
+              onClick={() => onOpen(one)}
+            >
+              Change
+            </button>
+            {known.worksites.some(({ key }) => key === one.key) && (
+              <ExportWorksite worksite={one} />
+            )}
+          </div>
           {known.worksites.some(({ key }) => key === one.key) && (
             <RoutineList worksite={one.key} onRemove={onRemoveRoutine} />
           )}

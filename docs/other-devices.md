@@ -21,6 +21,7 @@ location / {
 
 The page updates live without any further nginx setting. nginx does refuse uploads over 1 MB unless told otherwise, so
 to attach files up to Hopper's limit of 10 MB, also add `client_max_body_size 10m;`.
+[Moving a worksite](moving-a-worksite.md) to this machine needs more.
 
 Use HTTPS. Over plain HTTP from another machine, a proxy that changes the host name or the port, as the lines above do,
 lets you see pages but not change anything.

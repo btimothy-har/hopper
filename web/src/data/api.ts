@@ -21,7 +21,10 @@ import type {
   EntriesResponse,
   ErrorKind,
   ErrorResponse,
+  Export,
+  ExportWorksite,
   FileTicket,
+  Import,
   OpenChannel,
   Post,
   PostsResponse,
@@ -33,6 +36,7 @@ import type {
   SignIn,
   SignInByLink,
   StartForeman,
+  TakeIn,
   Ticket,
   TicketDetail,
   TicketNumber,
@@ -141,11 +145,13 @@ export interface Query<T> {
 const aboutTickets = (change: Change) => change.type.startsWith("ticket_");
 const within = (worksite: WorksiteKey | null, change: Change) =>
   worksite === null || change.worksite === worksite;
+/** One that comes from another machine brings its tickets, agents and conversations along at once. */
+const comes = (change: Change) => change.type === "worksite_added";
 
 export const queries = {
   worksites: (): Query<WorksitesResponse> => ({
     path: "/api/v1/worksites",
-    touchedBy: (change) => change.type === "worksite_added",
+    touchedBy: comes,
   }),
 
   /** By name. Archiving a channel puts its routines to rest. */
@@ -171,7 +177,8 @@ export const queries = {
       worksite: filter.worksite,
       state: filter.states?.join(","),
     }),
-    touchedBy: (change) => aboutTickets(change) && within(filter.worksite, change),
+    touchedBy: (change) =>
+      (aboutTickets(change) || comes(change)) && within(filter.worksite, change),
   }),
 
   // Tickets around it are part of the answer, so any ticket in the worksite counts.
@@ -184,7 +191,6 @@ export const queries = {
     path: withQuery("/api/v1/conversations", { archived: archived || null }),
     touchedBy: (change) =>
       change.type !== "scratchpad_changed" &&
-      change.type !== "worksite_added" &&
       change.type !== "blueprint_changed" &&
       change.type !== "routines_changed" &&
       change.type !== "summary_changed",
@@ -194,7 +200,8 @@ export const queries = {
   agents: (filter: { worksite: WorksiteKey | null; closed?: boolean }): Query<AgentsResponse> => ({
     path: withQuery("/api/v1/agents", { worksite: filter.worksite, closed: filter.closed || null }),
     touchedBy: (change) =>
-      (change.type === "agent_changed" || aboutTickets(change)) && within(filter.worksite, change),
+      (change.type === "agent_changed" || aboutTickets(change) || comes(change)) &&
+      within(filter.worksite, change),
   }),
 
   agent: (id: AgentId): Query<Agent> => ({
@@ -255,6 +262,11 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     signInByLink: (body: SignInByLink) => request<void>("POST", "/api/v1/sign-in-by-link", body),
     signOut: () => request<void>("POST", "/api/v1/sign-out"),
     addWorksite: (body: AddWorksite) => request<Worksite>("POST", "/api/v1/worksites", body),
+    /** Answers when the file is ready to be saved. */
+    exportWorksite: (body: ExportWorksite) => request<Export>("POST", "/api/v1/exports", body),
+    /** Sends such a file, and answers with what is in it. */
+    sendWorksite: (file: File) => request<Import>("POST", "/api/v1/imports", file),
+    takeIn: (id: string, body: TakeIn) => request<Worksite>("POST", `/api/v1/imports/${id}`, body),
     editSettings: (body: EditSettings) =>
       request<SettingsResponse>("PATCH", "/api/v1/settings", body),
     editRoutine: (id: number, body: EditRoutine) =>
