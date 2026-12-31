@@ -59,6 +59,10 @@ pub(crate) trait Machine: Send + Sync {
     fn answer_times(&self) -> Times {
         Times::default()
     }
+    /// How long a routine waits for its foreman's checkout to be brought up to date.
+    fn refresh_limit(&self) -> Duration {
+        Duration::from_secs(20)
+    }
     /// How long whoever closes or restarts an agent waits while it is looked whether its session is gone.
     fn look_limit(&self) -> Duration;
     /// The name of the engine that is to do this work in a worksite.

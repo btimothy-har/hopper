@@ -56,6 +56,8 @@ struct Locks {
     look: Look,
     /// What Hopper's own try is finishing, for as long as that try holds `work`.
     again: Mutex<Option<Wish>>,
+    /// Held by whoever brings a foreman's checkout up to date.
+    checkout: Mutex<()>,
 }
 
 /// A lock that can be waited for with a limit.
@@ -141,6 +143,8 @@ pub(crate) struct Crew {
     left_open: Mutex<HashMap<AgentId, String>>,
     /// When each foreman's checkout was last looked at, and whether it was told that it stays behind.
     looked: Mutex<HashMap<AgentId, (Looked, bool)>>,
+    /// The foremen whose due routines wait for their checkout.
+    bringing: Mutex<HashSet<AgentId>>,
     /// What waits for each foreman. A server that starts again counts from its start.
     reminders: Mutex<HashMap<AgentId, Reminders>>,
     pub waits: Arc<Waits>,
@@ -225,6 +229,7 @@ impl Crew {
             setting_up: Mutex::new(HashSet::new()),
             left_open: Mutex::new(HashMap::new()),
             looked: Mutex::new(HashMap::new()),
+            bringing: Mutex::default(),
             reminders: Mutex::new(HashMap::new()),
             waits,
             unfinished: Mutex::new(HashMap::new()),
