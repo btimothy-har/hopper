@@ -333,3 +333,35 @@ fn transcript_of_the_foreman_is_given_and_of_past_ones() {
     assert!(past.closed != past.open);
     assert_eq!(past.jobs(&who, "walruses").len(), 1);
 }
+
+#[test]
+fn find_jobs_tells_what_a_job_said_last_whatever_its_tickets_are_numbered() {
+    let past = Past::new();
+    let worksite = past.world.worksite();
+    let heron = past.world.job("heron");
+    past.world.opened(&heron, "heron-talk");
+    let who = past.world.store.caller_for_agent(&heron).expect("a caller");
+    let [lower, higher] = ["Weigh the walnuts", "Sort the walnuts"]
+        .map(|title| file(&past.world, &worksite, title, "Now."));
+    for number in [lower, higher] {
+        act(
+            &past.world,
+            &worksite,
+            number,
+            &who,
+            TicketAction::Claim,
+            "",
+        );
+    }
+    for (number, text) in [(higher, "Sorted them."), (lower, "Weighed them last.")] {
+        act(
+            &past.world,
+            &worksite,
+            number,
+            &who,
+            TicketAction::Block,
+            text,
+        );
+    }
+    assert_eq!(past.jobs(&who, "walnuts")[0]["did"], "Weighed them last.");
+}

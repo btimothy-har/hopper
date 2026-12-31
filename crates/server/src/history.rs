@@ -146,8 +146,7 @@ fn file(crew: &Crew, agent: &AgentId, who: &str) -> Result<String, ApiError> {
             path.display()
         ),
         None => format!(
-            "There is no file of the latest conversation of {who}: nothing was written yet, or it is gone. Hopper \
-             deletes none, but the program that ran the agent may clear its own away."
+            "There is no file of the latest conversation of {who}: nothing was written yet, or it was cleared away."
         ),
     })
 }
