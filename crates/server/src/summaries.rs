@@ -150,7 +150,7 @@ pub(crate) fn told(post: &Post) -> String {
         Person::Foreman { .. } => "the Foreman",
         Person::Operator { .. } => "an Operator",
     };
-    let mut told = format!("[post {}, from {who}, {}]", post.id, day(post.at));
+    let mut told = format!("[post {}, from {who}, {}]", post.number, day(post.at));
     for line in post.text.lines() {
         write!(told, "\n  {line}").expect("a string");
     }

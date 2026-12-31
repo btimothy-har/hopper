@@ -10,7 +10,7 @@
 | Blueprint | How an Operator does its work: the steps, and what has to hold after each. Not an engine's plan mode |
 | Checker | The agent that checks a Job's work |
 | Routine | What the person wants the Foreman to do on certain days at a certain time, without asking again |
-| Scratchpad | The notes of a worksite's Foremen, kept from one to the next |
+| Scratchpad | The notes of a worksite's Foremen, kept from one to the next. Each has a number that counts by worksite, shown as `S12` |
 | Human | You, on the wire |
 
 You may meet older names in decisions, in the history, and in migrations and their tests:

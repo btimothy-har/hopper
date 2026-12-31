@@ -27,7 +27,8 @@ one summary and the newest posts as they are, where it got the last 50 whole, ho
 - **When the posts are long:** one read shows 30,000 characters of posts whole, the newest first. Of each other post it
   shows the first 500 characters and says so. 10 posts of the full length would otherwise be 80,000. The page before a
   post, which `before` asks for, has 10 posts and the same limit.
-- **`post` opens one post whole by its number,** however old it is.
+- **`post` opens one post whole by its number,** however old it is. Numbers count by worksite (decision 5), so a
+  summary still leads to its posts after the worksite moved to another machine.
 - **What a Foreman has not read still reaches it whole.** Only a post that was shown whole counts as read, not one that
   was cut, is missing or stands only in the summary. A read says how many of those wait, and `read_posts` without a
   channel brings them. What a subagent reads counts for nobody, or it would take the post from its Foreman.

@@ -18,6 +18,7 @@ struct Channel {
 impl Channel {
     fn new() -> Self {
         let world = World::new();
+        super::summaries::write_elsewhere(&world);
         let id = world
             .store
             .channel(&Caller::Human, &world.worksite(), "general");
@@ -93,8 +94,8 @@ fn a_channel_gets_its_summary_when_it_was_quiet_and_the_next_one_does_not_see_th
     let once = channel.asked().remove(0);
     assert_eq!(once.cwd, None, "it needs no files, and gets no tool");
     assert_eq!(once.models.own.model.as_deref(), Some("tiny"));
-    let part = format!("[post {last}, from the person, 1970-01-01]\n  post 14\n");
-    assert!(once.prompt.contains(&part), "{}", once.prompt);
+    let part = "[post 15, from the person, 1970-01-01]\n  post 14\n";
+    assert!(once.prompt.contains(part), "{}", once.prompt);
 
     let new = channel.say("Green.", QUIET_MS + 1);
     channel.answer(Ok(says("Green tea.")));

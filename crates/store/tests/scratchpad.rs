@@ -45,10 +45,16 @@ fn floors_in_one_worksite_share_their_notes() {
     crew(&store);
     let order = write(&store, 1, "Propose the landing order");
     let retry = write(&store, 2, "Raise the retry limit");
-    let there = write(&store, 3, "Another worksite's order");
+    let [_, _, there] =
+        ["one", "two", "Another worksite's order"].map(|text| write(&store, 3, text));
+    assert_eq!(
+        [order, retry, there],
+        [1, 2, 3],
+        "each worksite counts its own"
+    );
     let everything = EntrySearch::default();
     assert_eq!(found(&store, 1, &everything), [retry, order]);
-    assert_eq!(found(&store, 3, &everything), [there]);
+    assert_eq!(found(&store, 3, &everything), [3, 2, 1]);
     let rough = EntrySearch {
         text: Some("limt".into()),
         ..EntrySearch::default()
@@ -131,4 +137,25 @@ fn a_note_that_is_sent_twice_is_written_once() {
     assert_eq!(write(1), Ok(first));
     assert_eq!(refused(write(2)), Conflict);
     assert_eq!(found(&store, 1, &EntrySearch::default()).len(), 1);
+}
+
+#[test]
+fn a_note_gets_the_number_after_the_highest_of_its_worksite() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    assert_eq!([write(&store, 1, "a"), write(&store, 1, "b")], [1, 2]);
+    assert_eq!(write(&store, 3, "another worksite's"), 1);
+    // A struck one keeps its number.
+    let strike = store.strike_entry(&foreman(1), &FloorId::mint(1), 2, "done", 6);
+    strike.expect("strike");
+    assert_eq!([write(&store, 2, "c"), write(&store, 3, "d")], [3, 2]);
+    let twice =
+        "INSERT INTO scratchpad_entries (worksite, number, floor_id, text, standing_rule, at)
+                 SELECT worksite, number, floor_id, text, 0, 1 FROM scratchpad_entries";
+    let refused = folder
+        .raw()
+        .execute(twice, [])
+        .expect_err("the same number");
+    assert!(refused.to_string().contains("UNIQUE"), "{refused}");
 }

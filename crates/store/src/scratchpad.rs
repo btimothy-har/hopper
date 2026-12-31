@@ -44,7 +44,7 @@ type RawEntry = (
 
 fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Entry>> {
     let mut query = db.prepare_cached(&format!(
-        "SELECT id, floor_id, text, evidence, standing_rule, at, struck_at, struck_reason
+        "SELECT number, floor_id, text, evidence, standing_rule, at, struck_at, struck_reason
          FROM scratchpad_entries {which}"
     ))?;
     let rows = query.query_map(params, |r| -> rusqlite::Result<RawEntry> {
@@ -78,7 +78,7 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Entry
 fn one(db: &Connection, worksite: &WorksiteKey, id: i64) -> Result<Entry> {
     select(
         db,
-        "WHERE worksite = ?1 AND id = ?2",
+        "WHERE worksite = ?1 AND number = ?2",
         params![worksite.as_str(), id],
     )?
     .pop()
@@ -118,7 +118,7 @@ impl Store {
             let worksite = fleet::worksite_of(tx, floor)?;
             if let Some(key) = &key {
                 let used: Option<(i64, String)> = tx
-                    .prepare_cached("SELECT id, floor_id FROM scratchpad_entries WHERE key = ?1")?
+                    .prepare_cached("SELECT number, floor_id FROM scratchpad_entries WHERE key = ?1")?
                     .query_row([key], |r| Ok((r.get(0)?, r.get(1)?)))
                     .optional()?;
                 match used {
@@ -133,9 +133,12 @@ impl Store {
                 )?
                 .query_row([worksite.as_str()], |r| r.get(0))?;
             check_room(standing)?;
-            tx.execute(
-                "INSERT INTO scratchpad_entries (worksite, floor_id, text, evidence, standing_rule, at, key)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            // No note is ever removed, so the number after the highest was never given out.
+            let entry: i64 = tx.query_row(
+                "INSERT INTO scratchpad_entries (worksite, number, floor_id, text, evidence, standing_rule, at, key)
+                 SELECT ?1, COALESCE(MAX(number), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7
+                 FROM scratchpad_entries WHERE worksite = ?1
+                 RETURNING number",
                 params![
                     worksite.as_str(),
                     floor.as_str(),
@@ -145,8 +148,8 @@ impl Store {
                     now,
                     key
                 ],
+                |r| r.get(0),
             )?;
-            let entry = tx.last_insert_rowid();
             changes::record(tx, now, &worksite, &ChangeBody::ScratchpadChanged { entry })?;
             one(tx, &worksite, entry)
         })
@@ -165,7 +168,7 @@ impl Store {
         let mut entries = self.read(|db| {
             select(
                 db,
-                "WHERE worksite = ?1 AND (?2 OR struck_at IS NULL) AND (NOT ?3 OR standing_rule = 1) ORDER BY id DESC",
+                "WHERE worksite = ?1 AND (?2 OR struck_at IS NULL) AND (NOT ?3 OR standing_rule = 1) ORDER BY number DESC",
                 params![
                     fleet::worksite_of(db, floor)?.as_str(),
                     search.with_struck,
@@ -207,7 +210,7 @@ impl Store {
             for id in wanted {
                 entries.extend(select(
                     db,
-                    "WHERE worksite = ?1 AND id = ?2",
+                    "WHERE worksite = ?1 AND number = ?2",
                     params![worksite.as_str(), id],
                 )?);
             }
@@ -220,7 +223,11 @@ impl Store {
         may_read_all(caller, floor)?;
         self.read(|db| {
             let worksite = fleet::worksite_of(db, floor)?;
-            let entries = select(db, "WHERE worksite = ?1 ORDER BY id", [worksite.as_str()])?;
+            let entries = select(
+                db,
+                "WHERE worksite = ?1 ORDER BY number",
+                [worksite.as_str()],
+            )?;
             Ok(EntriesResponse { entries, more: 0 })
         })
     }
@@ -239,13 +246,13 @@ impl Store {
             let worksite = fleet::worksite_of(tx, floor)?;
             let struck: Option<bool> = tx
                 .prepare_cached(
-                    "SELECT struck_at IS NOT NULL FROM scratchpad_entries WHERE worksite = ?1 AND id = ?2",
+                    "SELECT struck_at IS NOT NULL FROM scratchpad_entries WHERE worksite = ?1 AND number = ?2",
                 )?
                 .query_row(params![worksite.as_str(), id], |r| r.get(0))
                 .optional()?;
             check_not_struck(id, struck.unwrap_or(false))?;
             tx.execute(
-                "UPDATE scratchpad_entries SET struck_at = ?3, struck_reason = ?4 WHERE worksite = ?1 AND id = ?2",
+                "UPDATE scratchpad_entries SET struck_at = ?3, struck_reason = ?4 WHERE worksite = ?1 AND number = ?2",
                 params![worksite.as_str(), id, now, reason],
             )?;
             // Refuses, and so undoes everything, when there is no such entry.
