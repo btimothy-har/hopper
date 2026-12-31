@@ -316,24 +316,34 @@ fn an_agent_works_in_the_home_folder_when_its_worksite_is_there() {
 
 #[test]
 fn a_question_without_a_folder_gets_no_tool() {
-    let Some((rig, model)) = support::set_up("") else {
-        return;
+    // The person's settings for subagents go with every question, also with one that can call none.
+    let subagents = ModelChoice {
+        model: Some("standin/small".into()),
+        effort: Some("low".into()),
     };
-    let asked = rig.engine.run_once(&Once {
-        prompt: Script::say("{}").words(),
-        schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
-        cwd: None,
-        limit: rig.patience,
-        models: Models::default(),
-    });
-    assert_eq!(asked.answer, Ok(json!({})));
-    let requests = model.requests();
-    let offered = requests.iter().filter_map(|one| one["tools"].as_array());
-    let offered: Vec<_> = offered
-        .flatten()
-        .map(|tool| &tool["function"]["name"])
-        .collect();
-    assert_eq!(offered, ["yield"], "only the one that it answers with");
+    for subagents in [ModelChoice::default(), subagents] {
+        let Some((rig, model)) = support::set_up("") else {
+            return;
+        };
+        let asked = rig.engine.run_once(&Once {
+            prompt: Script::say("{}").words(),
+            schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            cwd: None,
+            limit: rig.patience,
+            models: Models {
+                subagents,
+                ..Models::default()
+            },
+        });
+        assert_eq!(asked.answer, Ok(json!({})));
+        let requests = model.requests();
+        let offered = requests.iter().filter_map(|one| one["tools"].as_array());
+        let offered: Vec<_> = offered
+            .flatten()
+            .map(|tool| &tool["function"]["name"])
+            .collect();
+        assert_eq!(offered, ["yield"], "only the one that it answers with");
+    }
 }
 
 fn openings(run: &Run) -> usize {
@@ -843,11 +853,14 @@ fn the_devils_advocate_only_reads_and_works_with_what_is_set_for_subagents() {
         model: Some(format!("standin/{model}")),
         effort: Some(effort.into()),
     };
-    for (subagents, expected) in [
-        (choice("small", "low"), ["small", "low"]),
-        (ModelChoice::default(), own),
+    // omp 19.9.0 no longer holds a new subagent to its parent's effort. The older ones do not with this setting.
+    let uncapped = "task: {capEffortAtParent: false}";
+    for (settings, subagents, expected) in [
+        ("", choice("small", "low"), ["small", "low"]),
+        ("", ModelChoice::default(), own),
+        (uncapped, ModelChoice::default(), own),
     ] {
-        let Some((mut rig, model)) = support::set_up("") else {
+        let Some((mut rig, model)) = support::set_up(settings) else {
             return;
         };
         rig.models = Models {
