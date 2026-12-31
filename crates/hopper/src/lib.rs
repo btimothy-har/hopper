@@ -1,5 +1,22 @@
 //! Everything the one binary does, for whichever engine it is given.
 
+/// A line for the person. It is not an error when nobody reads it any more (`| head -1`), so a failed write does not
+/// stop the work that is left, as `println!` would by panicking.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+
+/// The same for a line on the error output.
+macro_rules! say_err {
+    ($($arg:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 mod backup;
 mod client;
 mod install;
@@ -95,7 +112,7 @@ pub fn run_with(engines: Engines, upgrade_store: UpgradeStore) -> ExitCode {
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
-            eprintln!("hopper: {why}");
+            say_err!("hopper: {why}");
             ExitCode::FAILURE
         }
     }

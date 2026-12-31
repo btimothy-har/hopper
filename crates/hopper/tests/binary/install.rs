@@ -196,6 +196,46 @@ fn an_install_that_may_not_turn_lingering_on_ends_with_the_one_command() {
 }
 
 #[test]
+fn an_install_whose_output_is_closed_early_still_succeeds() {
+    if !has_service() {
+        return;
+    }
+    let home = Installed::new();
+    // Nobody reads what this run prints, so its first line already fails, as it does after `| head -1`.
+    let mut run = home.0.command_of(&home.program(), &["install"]);
+    let mut child = run
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("start the install");
+    drop(child.stdout.take());
+    let status = child.wait().expect("wait for the install");
+    assert!(status.success(), "the install ended with {status}");
+    assert!(home.0.say(&["status"]).starts_with("running at "));
+}
+
+#[test]
+fn an_upgrade_to_the_version_there_is_whose_output_is_closed_early_still_succeeds() {
+    let home = Home::kept();
+    release(&home, env!("CARGO_PKG_VERSION"));
+    let mut upgrade = home.command(&["upgrade"]);
+    upgrade
+        .env(
+            "HOPPER_RELEASES",
+            format!("file://{}", home.path("releases").display()),
+        )
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = upgrade.spawn().expect("start the upgrade");
+    drop(child.stdout.take());
+    let status = child.wait().expect("wait for the upgrade");
+    let mut said = String::new();
+    if let Some(mut err) = child.stderr.take() {
+        std::io::Read::read_to_string(&mut err, &mut said).expect("read its errors");
+    }
+    assert!(status.success(), "the upgrade ended with {status}: {said}");
+}
+
+#[test]
 fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
     if !has_service() {
         return;

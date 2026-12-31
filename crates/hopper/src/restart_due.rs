@@ -12,8 +12,8 @@ const HEARING: Duration = Duration::from_secs(5);
 /// server that cannot be asked is no reason to fail an upgrade that is done.
 pub(crate) fn tell(address: &str, key: &str) {
     match ask(address, key) {
-        Ok(agents) => lines(&agents).iter().for_each(|line| println!("{line}")),
-        Err(why) => println!(
+        Ok(agents) => lines(&agents).iter().for_each(|line| say!("{line}")),
+        Err(why) => say!(
             "Which agents still run the old version could not be asked ({why}). The web app marks them."
         ),
     }
