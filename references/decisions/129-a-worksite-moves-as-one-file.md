@@ -43,8 +43,8 @@ the files between them:
 
 ### What goes along
 
-`crates/store/src/moving.rs` names every table and every column, and a test fails when the store has one that is not
-named there. So whoever adds one has to say what becomes of it.
+`crates/store/src/moving/rows.rs` names every table and every column, and what each reference points at. A test fails
+when the store has one that is not named there. So whoever adds one has to say what becomes of it.
 
 | Table | Goes along | Why, or what of it stays |
 | --- | --- | --- |
@@ -65,6 +65,11 @@ named there. So whoever adds one has to say what becomes of it.
 | `leftovers` | No | Branches and worktrees on the old machine |
 | `tokens`, `sign_in_code` | No | They let somebody in |
 | `meta` | No | About the store and no worksite |
+
+**A Foreman of another worksite may have filed or written here.** It stays with its worksite, and its words need an
+author. One closed Foreman stands in for all of those, and says so on its page. Its id is worked out from the old
+folder, so each worksite of a machine has another one. Weighed: taking those Foremen along as they are. Their own
+worksite could then not be moved to the same machine, as it would look as if it were there already.
 
 | In `settings.json` | Goes along | Why |
 | --- | --- | --- |
@@ -133,4 +138,4 @@ nothing removes a worksite today. Weighed: settings after the commit. A crash th
 settings, and it could not be imported again.
 
 What it costs: a second Foreman on the old machine is the person's to stop, and a table added later needs a line in
-`moving.rs`, and a thought about whether older files have it.
+`moving/rows.rs`, and a thought about whether older files have it.
