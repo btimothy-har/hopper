@@ -158,7 +158,9 @@ test("the same file can be chosen again when the server no longer has it", async
   await open(page);
   const picker = dialog(page).getByLabel(/^File/);
   await picker.setInputFiles(file());
-  await dialog(page).getByLabel(/^Folder/).fill("/work/shop");
+  await dialog(page)
+    .getByLabel(/^Folder/)
+    .fill("/work/shop");
   const gone = "that file is not here any more: choose it again";
   await page.route(
     "**/api/v1/imports/*",

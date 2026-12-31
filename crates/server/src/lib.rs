@@ -14,6 +14,7 @@ mod crew;
 mod engines;
 mod feed;
 mod folders;
+mod history;
 mod hosts;
 mod leftovers;
 mod log;

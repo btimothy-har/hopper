@@ -446,6 +446,26 @@ pub fn is_outdated(mark: Option<&str>, folder: Option<&str>, now: &HandedOut) ->
     }
 }
 
+/// How many Jobs one search answers with, unless it asks for fewer or more.
+pub const JOBS_FOUND: usize = 5;
+pub const MAX_JOBS_FOUND: usize = 20;
+pub const MAX_JOB_SEARCH: usize = 200;
+
+/// Checks a search for Jobs, and says how many it wants.
+pub fn check_job_search(words: Option<&str>, limit: Option<usize>) -> Result<usize, Refusal> {
+    if words.is_some_and(|words| words.chars().count() > MAX_JOB_SEARCH) {
+        return Err(Refusal::invalid(format!(
+            "search with at most {MAX_JOB_SEARCH} characters of words"
+        )));
+    }
+    match limit.unwrap_or(JOBS_FOUND) {
+        limit @ 1..=MAX_JOBS_FOUND => Ok(limit),
+        _ => Err(Refusal::invalid(format!(
+            "a limit is 1 to {MAX_JOBS_FOUND}"
+        ))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

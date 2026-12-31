@@ -17,6 +17,15 @@ fn failed(error: io::Error) -> EngineError {
     }
 }
 
+/// The file of a conversation that is kept in one, if it is there.
+pub fn file(path: &Path) -> Result<std::path::PathBuf, EngineError> {
+    match std::fs::metadata(path) {
+        Ok(found) if found.is_file() => Ok(path.to_owned()),
+        Ok(_) => Err(EngineError::NoConversation),
+        Err(error) => Err(failed(error)),
+    }
+}
+
 /// What the whole lines say, and how long they are together. A line without an end is still being written.
 fn entries(bytes: &[u8], add: impl Fn(&Value, &mut Vec<Entry>)) -> (Vec<Entry>, usize) {
     let end = bytes.iter().rposition(|byte| *byte == b'\n');

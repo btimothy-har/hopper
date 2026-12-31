@@ -3,6 +3,7 @@
 mod code_rules;
 mod transcript;
 
+use hopper_engine::lines;
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
     Answered, Can, Carried, Command, Engine, EngineError, Entry, File, Launch, ModelChoice,
@@ -12,7 +13,7 @@ use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
 use serde_json::{Value, json};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -396,6 +397,10 @@ impl Engine for Recipe {
 
     fn newest(&self, conversation: &Reference) -> Result<Vec<Entry>, EngineError> {
         transcript::newest(Path::new(&conversation.0))
+    }
+
+    fn conversation_file(&self, conversation: &Reference) -> Result<PathBuf, EngineError> {
+        lines::file(Path::new(&conversation.0))
     }
 
     fn run_once(&self, once: &Once) -> Answered {

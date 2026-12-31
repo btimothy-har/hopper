@@ -27,6 +27,9 @@ pub enum Call {
     ReadPosts(ReadPosts),
     Post(Post),
     ListChannels,
+    FindJobs(FindJobs),
+    /// Of the one that is named.
+    GetTranscript(String),
     ListRoutines,
     SetRoutine(SetRoutine),
     /// By its name.
@@ -50,6 +53,13 @@ pub enum Call {
     ChangeBlueprint(Change),
     AnswerHold(AnswerHold),
     StopBlueprint(StopBlueprint),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct FindJobs {
+    pub words: Option<String>,
+    pub limit: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -261,6 +271,8 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
             }))
         }
         LIST_CHANNELS => fits::<Nothing>(arguments).map(|_| Call::ListChannels),
+        FIND_JOBS => fits(arguments).map(Call::FindJobs),
+        GET_TRANSCRIPT => fits(arguments).map(|Transcript { of }| Call::GetTranscript(of)),
         LIST_ROUTINES => fits::<Nothing>(arguments).map(|_| Call::ListRoutines),
         SET_ROUTINE => fits(arguments).map(Call::SetRoutine),
         REMOVE_ROUTINE => fits(arguments).map(|OneName { name }| Call::RemoveRoutine(name)),
@@ -324,6 +336,12 @@ struct RawPost {
 #[serde(deny_unknown_fields)]
 struct OneJob {
     job: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Transcript {
+    of: String,
 }
 
 #[derive(Deserialize)]
@@ -401,6 +419,8 @@ const ACT_ON_TICKET: &str = "act_on_ticket";
 const READ_POSTS: &str = "read_posts";
 const POST: &str = "post";
 const LIST_CHANNELS: &str = "list_channels";
+const FIND_JOBS: &str = "find_jobs";
+const GET_TRANSCRIPT: &str = "get_transcript";
 const LIST_ROUTINES: &str = "list_routines";
 const SET_ROUTINE: &str = "set_routine";
 const REMOVE_ROUTINE: &str = "remove_routine";
@@ -659,7 +679,7 @@ mod tests {
     #[test]
     fn a_subagent_reads_and_never_writes() {
         for tool in of(Role::Foreman) {
-            let reads = ["list_", "read_", "search_"]
+            let reads = ["list_", "read_", "search_", "find_", "get_"]
                 .iter()
                 .any(|verb| tool.name.starts_with(verb));
             assert_eq!(tool.for_subagents, reads, "{}", tool.name);

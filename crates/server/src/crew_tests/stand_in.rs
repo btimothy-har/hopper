@@ -130,6 +130,13 @@ impl Engine for Scripted {
         Ok(self.transcript(conversation, Position(0))?.entries)
     }
 
+    fn conversation_file(&self, conversation: &Reference) -> Result<PathBuf, EngineError> {
+        if ["unwritten", "gone"].contains(&conversation.0.as_str()) {
+            return Err(EngineError::NoConversation);
+        }
+        Ok(PathBuf::from(format!("/talks/{}", conversation.0)))
+    }
+
     /// Waits for an answer that a test puts there, and changes the files when the test says so.
     fn run_once(&self, once: &Once) -> Answered {
         assert!(self.is_fresh, "the engine runs in an old environment");
