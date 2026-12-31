@@ -1,5 +1,6 @@
 //! Everything the one binary does, for whichever engine it is given.
 
+mod backup;
 mod client;
 mod install;
 mod terminal;

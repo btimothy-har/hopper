@@ -2,7 +2,7 @@
 
 use crate::machine::Home;
 
-const OLD: &str = concat!(
+pub const OLD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/binary/older/store-0.1.0.db"
 );
