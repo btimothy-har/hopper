@@ -5,8 +5,8 @@ areas: [crates/store, crates/server, web]
 
 ## 129. A worksite moves to another machine as one file
 
-The owner asked for it, to move a worksite to another machine, "and export things about that worksite". The person gets
-one file in the settings. On the other machine they add a worksite with that file and the folder of their clone.
+The owner asked for it, to move a worksite to another machine, "and export things about that worksite". The person
+gets one file in the settings. On the other machine they add a worksite with that file and the folder of their clone.
 
 - **A copy, and no sync.** From then on the two are two worksites. Keeping them alike would need an answer to two
   Foremen that hand out the same ticket, and nobody asked for it. Nothing locks the old side: the person stops its
@@ -22,24 +22,24 @@ one file in the settings. On the other machine they add a worksite with that fil
 
 ### The file
 
-Its first line is `hopper-worksite 1`, the number being that of this form. Then come lines of JSON, and the bytes of the
-files between them:
+Its first line is `hopper-worksite 1`, the number being that of this form. Then come lines of JSON, and the bytes of
+the files between them:
 
-1. **The head:** the version of Hopper, the version of the store, when it was made, the worksite's name and old folder,
-   and its entries of `settings.json`.
+1. **The head:** the version of Hopper, the version of the store, when it was made, the worksite's name and old
+   folder, and its entries of `settings.json`.
 2. **The rows,** a line for each, with the name of its table and its values by column.
 3. **The files of posts,** each as a line with its id and size, and then its bytes.
-4. **The end:** the SHA-256 of everything before it. Without that line the file is cut off. The sum finds an accident and
-   proves nothing about who wrote the file.
+4. **The end:** the SHA-256 of everything before it. Without that line the file is cut off. The sum finds an accident
+   and proves nothing about who wrote the file.
 
 - **Numbers that only the store uses are counted from 1 in the file,** in their old order, and given out anew on the
   other side. So a worksite that is exported again says the same, however many others are in the store.
-- **An older file** is put into a store of its own at the version that it names, in a temporary folder, and that store is
-  brought up to date by the migrations that an upgrade runs. So there is one way to bring something up to date. **A newer
-  file** is refused by the version of the store, with the version of Hopper to install.
-- **Weighed:** a SQLite file, which would need the same care and would have SQLite open what a stranger may have made. A
-  copy of the whole store with the rest deleted has every token in it until then. An archive such as a tar needs a crate,
-  and brings paths that we do not want.
+- **An older file** is put into a store of its own at the version that it names, in a temporary folder, and that store
+  is brought up to date by the migrations that an upgrade runs. So there is one way to bring something up to date. **A
+  newer file** is refused by the version of the store, with the version of Hopper to install.
+- **Weighed:** a SQLite file, which would need the same care and would have SQLite open what a stranger may have made.
+  A copy of the whole store with the rest deleted has every token in it until then. An archive such as a tar needs a
+  crate, and brings paths that we do not want.
 
 ### What goes along
 
@@ -76,13 +76,13 @@ named there. So whoever adds one has to say what becomes of it.
 
 ### Open Jobs
 
-An export with open Jobs is possible. It names them first and says that what they did not push stays behind. The file has
-them as they are. The import closes them in the store that it prepares, with the same code that closes a Job at any other
-time: tickets go back to the queue, assignments end, and an open blueprint is stopped. Then it closes the Foremen. So one
-place knows what closing means.
+An export with open Jobs is possible. It names them first and says that what they did not push stays behind. The file
+has them as they are. The import closes them in the store that it prepares, with the same code that closes a Job at
+any other time: tickets go back to the queue, assignments end, and an open blueprint is stopped. Then it closes the
+Foremen. So one place knows what closing means.
 
-What the person wrote that no Foreman has read yet waits, and the first Foreman over there gets it. A routine keeps its
-time and its zone, and one whose time passed without a Foreman waits for the next (decision 128).
+What the person wrote that no Foreman has read yet waits, and the first Foreman over there gets it. A routine keeps
+its time and its zone. A time that passes while there is no Foreman over there is not made up for (decision 128).
 
 ### What is trusted in it: nothing
 
@@ -93,18 +93,19 @@ A file from another machine may be anybody's, so its content is checked as if a 
   named goes through the rules for new names: a channel, a title, a label, a link, a Job, a routine.
 - **No path in it is used.** A file's place on the disk is made from its id, which has one plain form, and its type is
   read from its bytes again. The old folder is only shown.
-- **Sizes have a ceiling:** 2 GiB for the file, 10 MiB for each file of a post as ever, 16 MiB for a line and 512 MiB for
-  all lines together. It goes to the disk as it arrives and never into memory whole. An export that would be larger is
-  refused, since nobody could import it.
+- **Sizes have a ceiling:** 2 GiB for the file, 10 MiB for each file of a post as ever, 16 MiB for a line and 512 MiB
+  for all lines together. It goes to the disk as it arrives and never into memory whole. An export that would be
+  larger is refused, since nobody could import it.
 - **Numbers have a ceiling** of 1,000,000,000, so that none can use up what is left to count.
 - **The set-up command is shown before the import,** and taken over only when the person says so for that import.
-- **The words in it are not checked, and cannot be.** Posts in it speak in the person's name to the next Foreman, and a
-  routine asks for something every day. So the import tells the person to take only a file that they exported themselves.
+- **The words in it are not checked, and cannot be.** Posts in it speak in the person's name to the next Foreman, and
+  a routine asks for something every day. So the import tells the person to take only a file that they exported
+  themselves.
 
 ### One step
 
-The file arrives first, and is checked whole into a store of its own beside the real one. The person sees what is in it.
-Only then do they say yes, and what follows touches three places in this order:
+The file arrives first, and is checked whole into a store of its own beside the real one. The person sees what is in
+it. Only then do they say yes, and what follows touches three places in this order:
 
 1. **The files of posts** are written into the attachments folder, under ids that the store does not know yet.
 2. **The rows** go into the store in one transaction, which stays open.
