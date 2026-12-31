@@ -74,6 +74,11 @@ const FLAGS: [&str; 3] = [
     "--allow-home",
 ];
 
+/// What every session is started with, each before one of its files.
+const FILE_FLAGS: [&str; 3] = ["--config", "--extension", "--plugin-dir"];
+/// Before the file for subagents, which every session gets too.
+const SUBAGENTS_FLAG: &str = "--extension";
+
 /// What a Foreman is started with besides, each before one of its files.
 const FOREMAN_FLAGS: [&str; 3] = ["--config", "--system-prompt-template", "--plugin-dir"];
 
@@ -176,7 +181,7 @@ fn flags(set: &Models, code: Option<&str>, effort: &str) -> Vec<String> {
     let all = [
         ("--model", set.own.model.as_deref()),
         ("--thinking", set.own.effort.as_deref()),
-        ("--extension", code),
+        (SUBAGENTS_FLAG, code),
         ("--config", has_effort.then_some(effort)),
     ];
     let given = all
@@ -303,25 +308,25 @@ impl Engine for Recipe {
             Role::Foreman => &FOREMAN_FLAGS,
             Role::Operator => &[],
         };
-        let flags = FLAGS.iter().chain(own).map(|&flag| flag.to_owned());
+        let every = FILE_FLAGS.iter().chain([&SUBAGENTS_FLAG]).chain(&FLAGS);
+        let flags = every.chain(own).map(|&flag| flag.to_owned());
+        let efforts = format!("HOPPER_EFFORTS={}", EFFORTS.join(","));
         Carried {
             files,
-            start: flags.chain(quiet).collect(),
+            start: flags.chain(quiet).chain([efforts]).collect(),
         }
     }
 
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
         let file = |path: &str| launch.files.join(path).display().to_string();
-        let mut args = vec![
-            "--config".to_owned(),
-            file(SESSION),
-            "--extension".to_owned(),
-            file(ADAPTER),
-            // Only for the rules, the skills and the subagent in it. Of two rules or skills with one name the agent has
-            // one: the person's own, or this one before a plugin's. For skills session.yml sees to it.
-            "--plugin-dir".to_owned(),
-            file(rules::PARENT),
-        ];
+        // Only for the rules, the skills and the subagent in the last one. Of two rules or skills with one name the
+        // agent has one: the person's own, or this one before a plugin's. For skills session.yml sees to it.
+        let every = FILE_FLAGS
+            .into_iter()
+            .zip([SESSION, ADAPTER, rules::PARENT]);
+        let mut args: Vec<String> = every
+            .flat_map(|(flag, path)| [flag.to_owned(), file(path)])
+            .collect();
         args.extend(FLAGS.map(str::to_owned));
         // The last one wins.
         match launch.role {
@@ -498,6 +503,36 @@ mod tests {
         let missing = Recipe::from_env(&env(&folder.join("none"))).installed();
         assert!(found.unwrap().contains("99.1.2"));
         assert!(matches!(missing, Err(EngineError::NotInstalled(_))));
+    }
+
+    /// Or a flag that a start gains or loses would leave the agents that run without their mark.
+    #[test]
+    fn what_a_session_carries_has_every_flag_of_its_start() {
+        let recipe = Recipe::new("omp", Vec::new());
+        for role in [Role::Foreman, Role::Operator] {
+            let launch = Launch {
+                session: hopper_domain::SessionId::mint(1),
+                role,
+                cwd: PathBuf::from("/work"),
+                files: PathBuf::from("/files"),
+                resume: None,
+                server: String::new(),
+                key: hopper_engine::wire::Key::new("key"),
+                models: Models::default(),
+            };
+            let flags = |words: Vec<String>| {
+                let mut flags: Vec<String> =
+                    words.into_iter().filter(|w| w.starts_with("--")).collect();
+                flags.sort();
+                flags
+            };
+            let started = recipe.command(&launch).expect("a command").args;
+            assert_eq!(
+                flags(recipe.carried(role).start),
+                flags(started),
+                "{role:?}"
+            );
+        }
     }
 
     #[test]

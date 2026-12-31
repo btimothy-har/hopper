@@ -1,17 +1,19 @@
 # Upgrading
 
-`hopper upgrade` downloads the newest release and installs it. Your agents go on while it does.
+`hopper upgrade` downloads the newest release and installs it. Your agents go on working while it does.
 
 ## Agents that still run the old version
 
-An agent keeps what it was started with until it starts again, also one that did nothing the whole time. When an
-upgrade changed something of that, a fix there reaches a running agent with its Restart alone.
+An agent keeps the version it was started with. After an upgrade, one that was already running goes on with the old one
+until you restart it, even if it sat idle the whole time.
 
-- The upgrade ends by naming those agents.
-- The web app says of each, in the list of agents and on its page: "Started before the last upgrade. Restart it to get
-  the new version." It is no fault, and the agent goes on working.
-- **Restart** is on the agent's page. It goes on with the same conversation, and a turn that runs then is cut off, so
-  pick a moment that suits you.
+You only need to restart an agent when the upgrade changed something it uses, and Hopper tells you which those are:
 
-Only an agent that a Restart would give something new is named. Hopper restarts none by itself. A model or an effort
-that you changed in the settings counts from the next start as well, and does not mark an agent.
+- `hopper upgrade` names them when it is done.
+- The web app marks them, in the list of agents and on their page: "Started before the last upgrade. Restart it to get
+  the new version." Nothing is wrong with such an agent, and it keeps working.
+
+**Restart** is on the agent's page. The agent carries on with the same conversation, but whatever it is doing at that
+moment is cut off, so pick a good time. Hopper never restarts an agent by itself.
+
+Changing a model or an effort in the settings does not mark an agent. It applies from the agent's next start.
