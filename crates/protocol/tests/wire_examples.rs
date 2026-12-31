@@ -512,7 +512,6 @@ fn changes() -> Vec<Change> {
         },
         ChangeBody::ScratchpadChanged { entry: 3 },
         ChangeBody::WorksiteAdded,
-        ChangeBody::RoutinesChanged,
         ChangeBody::Posted {
             conversation_id: 1,
             post_id: 20,
@@ -534,6 +533,7 @@ fn changes() -> Vec<Change> {
         },
         ChangeBody::BlueprintChanged { blueprint_id: 6 },
         ChangeBody::SummaryChanged { conversation_id: 1 },
+        ChangeBody::RoutinesChanged,
     ]
     .into_iter()
     .zip(41..)
