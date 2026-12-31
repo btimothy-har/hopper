@@ -1058,6 +1058,7 @@ export const posts = {
   "posts": [
     {
       "id": 18,
+      "number": 12,
       "author": {
         "kind": "human"
       },
@@ -1069,6 +1070,7 @@ export const posts = {
     },
     {
       "id": 21,
+      "number": 14,
       "author": {
         "kind": "operator",
         "agent_id": "ag_0000000000000002",
@@ -1107,7 +1109,7 @@ export const posts = {
           },
           "progress": "answered",
           "at": 1800000020000,
-          "by": 22
+          "by": 15
         }
       ],
       "attachments": [

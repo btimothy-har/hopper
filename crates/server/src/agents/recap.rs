@@ -55,7 +55,7 @@ fn channels(store: &Store, caller: &Caller) -> Result<Option<String>, StoreError
     let all = store.summaries(&store.agent(agent)?.worksite)?;
     let all: Vec<_> = all
         .into_iter()
-        .map(|(name, summary)| (name, summary.through, summary.text))
+        .map(|(name, summary)| (name, summary.through_number, summary.text))
         .collect();
     Ok(summaries::told(&all).map(|said| format!("{IN_CHANNELS}\n\n{said}")))
 }

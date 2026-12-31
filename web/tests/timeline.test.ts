@@ -10,6 +10,7 @@ const MINUTE = 60_000;
 
 const post = (id: number, more: Partial<Post> = {}): Post => ({
   id,
+  number: id,
   author: HUMAN,
   at: NOON,
   text: `${id}`,

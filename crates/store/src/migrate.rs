@@ -28,6 +28,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0018_asked.sql"),
     include_str!("../migrations/0019_plain_summaries.sql"),
     include_str!("../migrations/0020_routines.sql"),
+    include_str!("../migrations/0021_numbers_by_worksite.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -198,6 +199,7 @@ mod tests {
             "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, ?1, 2, '')";
         assert!(db.execute(empty, ["human"]).is_err());
         migrate(&mut db).expect("upgrade");
+        let empty = "INSERT INTO posts (conversation_id, author_kind, at, text, number) VALUES (1, ?1, 2, '', 2)";
         db.execute(empty, ["human"]).expect("a file alone");
         assert!(db.execute(empty, ["program"]).is_err());
         let kept: String = db
@@ -243,17 +245,19 @@ mod tests {
         let columns = one("SELECT group_concat(name) FROM pragma_table_info('posts')");
         assert_eq!(
             columns.expect("the columns"),
-            "id,conversation_id,author_kind,author_agent,at,text,change,key"
+            "id,conversation_id,author_kind,author_agent,at,text,change,key,number"
         );
         assert_eq!(one("PRAGMA integrity_check").expect("a check"), "ok");
         let broken = "SELECT COUNT(*) FROM pragma_foreign_key_check";
         assert_eq!(db.query_row(broken, [], |r| r.get(0)), Ok(0_i64));
         // The other checks of the table still hold.
         for wrong in [
-            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, 'agent', 1, 'x')",
-            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, 'program', 1, '')",
-            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (9, 'human', 1, 'x')",
-            "INSERT INTO posts (conversation_id, author_kind, at, text, key) VALUES (1, 'human', 1, 'x', 'k')",
+            "INSERT INTO posts (conversation_id, author_kind, at, text, number) VALUES (1, 'agent', 1, 'x', 3)",
+            "INSERT INTO posts (conversation_id, author_kind, at, text, number) VALUES (1, 'program', 1, '', 3)",
+            "INSERT INTO posts (conversation_id, author_kind, at, text, number) VALUES (9, 'human', 1, 'x', 3)",
+            "INSERT INTO posts (conversation_id, author_kind, at, text, key, number) VALUES (1, 'human', 1, 'x', 'k', 3)",
+            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, 'human', 1, 'x')",
+            "INSERT INTO posts (conversation_id, author_kind, at, text, number) VALUES (1, 'human', 1, 'x', 2)",
         ] {
             assert!(db.execute(wrong, []).is_err(), "{wrong}");
         }
@@ -358,6 +362,100 @@ mod tests {
             written.push(id);
         }
         assert_eq!(written, [1, 2]);
+        drop(store);
+        std::fs::remove_dir_all(&folder).expect("clean up");
+    }
+
+    /// What a query says, with a line for each row and each value as SQLite quotes it.
+    fn rows(db: &Connection, table: &str, columns: &str) -> String {
+        let quoted: Vec<String> = columns.split(", ").map(|c| format!("quote({c})")).collect();
+        let line = quoted.join(" || ' ' || ");
+        let all = format!(
+            "SELECT COALESCE(group_concat({line}, char(10) ORDER BY {line}), '') FROM {table}"
+        );
+        db.query_row(&all, [], |r| r.get(0)).expect(table)
+    }
+
+    #[test]
+    fn notes_and_posts_keep_their_numbers_and_go_on_by_worksite() {
+        let folder = std::env::temp_dir().join(format!("hopper-numbers-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let path = folder.join("hopper.db");
+        let mut db = connect(&path).expect("open");
+        migrate_with(&mut db, &MIGRATIONS[..20]).expect("the older store");
+        let [floor, elsewhere] = [1, 2].map(hopper_domain::FloorId::mint);
+        let [agent, other] = [1, 2].map(hopper_domain::AgentId::mint);
+        // Two worksites that wrote by turns: the odd posts and notes are of the first, the even ones of the second.
+        // The third has nothing yet.
+        db.execute_batch(&format!(
+            "INSERT INTO worksites (key, label, added_at)
+             VALUES ('/work/a', 'a', 1), ('/work/b', 'b', 1), ('/work/c', 'c', 1);
+             INSERT INTO floors (id, worksite, created_at) VALUES ('{floor}', '/work/a', 1), ('{elsewhere}', '/work/b', 1);
+             INSERT INTO agents (id, kind, floor_id, created_at)
+             VALUES ('{agent}', 'foreman', '{floor}', 1), ('{other}', 'foreman', '{elsewhere}', 1);
+             INSERT INTO sessions (id, agent_id, engine, started_at) VALUES ('ss_1', '{agent}', 'one', 1);
+             INSERT INTO conversations (id, worksite, channel, created_at)
+             VALUES (1, '/work/b', 'general', 1), (2, '/work/a', 'general', 1), (3, '/work/a', 'more', 1),
+                    (4, '/work/c', 'general', 1);
+             WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12)
+             INSERT INTO posts (id, conversation_id, author_kind, at, text, key)
+             SELECT i, CASE WHEN i % 2 = 0 THEN 1 WHEN i < 6 THEN 2 ELSE 3 END, 'human', i, 'post ' || i, 'k' || i FROM n;
+             INSERT INTO deliveries (post_id, agent_id, mark) VALUES (11, '{agent}', 'm');
+             INSERT INTO summaries (conversation_id, through, text, written_at) VALUES (2, 3, 'Tea (post 3).', 9);
+             WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5)
+             INSERT INTO scratchpad_entries (id, worksite, floor_id, text, evidence, standing_rule, at, struck_at, struck_reason, key)
+             SELECT i, iif(i % 2, '/work/a', '/work/b'), iif(i % 2, '{floor}', '{elsewhere}'), 'note ' || i, 'said', i = 1, i,
+                    iif(i = 3, 9, NULL), iif(i = 3, 'done', NULL), 'n' || i FROM n;"
+        ))
+        .expect("what it had");
+        let posts = "id, conversation_id, author_kind, author_agent, at, text, change, key";
+        let note =
+            "worksite, floor_id, text, evidence, standing_rule, at, struck_at, struck_reason, key";
+        let same = [
+            ("posts", posts),
+            ("worksites", "key, label, store, last_ticket, added_at"),
+            ("conversations", "id, worksite, channel, read_through"),
+            ("deliveries", "post_id, agent_id, mark, taken_at"),
+            ("summaries", "conversation_id, through, text, written_at"),
+            ("sessions", "id, agent_id, ended_at"),
+            ("scratchpad_entries", note),
+        ];
+        let read = |db: &Connection| same.map(|(table, columns)| rows(db, table, columns));
+        let (before, notes) = (read(&db), rows(&db, "scratchpad_entries", "id, text"));
+        migrate(&mut db).expect("upgrade");
+        assert_eq!(read(&db), before);
+        assert_eq!(rows(&db, "scratchpad_entries", "number, text"), notes);
+        let last = rows(&db, "worksites", "key, last_post");
+        assert_eq!(last, "'/work/a' 11\n'/work/b' 12\n'/work/c' 0");
+        assert_eq!(
+            rows(&db, "pragma_foreign_key_check", "\"table\"").as_str(),
+            ""
+        );
+        drop(db);
+
+        // What an agent quoted before the upgrade opens the same post for it now, and none of another worksite.
+        let store = crate::Store::open(&path).expect("open");
+        let foreman = |agent: &hopper_domain::AgentId, floor: &hopper_domain::FloorId| {
+            hopper_domain::Caller::Foreman {
+                agent: agent.clone(),
+                floor: floor.clone(),
+            }
+        };
+        let [a, b] = ["/work/a", "/work/b"]
+            .map(|raw| hopper_domain::WorksiteKey::parse(raw).expect("a worksite"));
+        for number in 1..=12 {
+            let (here, there) = (
+                store.post(&foreman(&agent, &floor), &a, number),
+                store.post(&foreman(&other, &elsewhere), &b, number),
+            );
+            let (found, none) = if number % 2 == 1 {
+                (here, there)
+            } else {
+                (there, here)
+            };
+            assert_eq!(found.expect("the post").text, format!("post {number}"));
+            assert!(none.is_err(), "{number}");
+        }
         drop(store);
         std::fs::remove_dir_all(&folder).expect("clean up");
     }

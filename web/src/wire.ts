@@ -391,6 +391,8 @@ export interface ConversationsResponse {
 /** One entry in a conversation. A ticket's changes stand between the posts, in the order they happened. */
 export interface Post {
   id: number;
+  /** What agents know it by and quote. It counts by worksite, and the app shows it nowhere. */
+  number: number;
   author: Person;
   at: Millis;
   /** May be empty when it records a change that needed no words. */
@@ -429,7 +431,7 @@ export type Receipt = { agent: Person } & (
   | { progress: "posted" }
   /** It entered a turn of the agent. */
   | { progress: "taken"; at: Millis }
-  /** The agent answered with the post `by`. */
+  /** The agent answered with the post that has the number `by`. */
   | { progress: "answered"; at: Millis; by: number }
 );
 
@@ -860,7 +862,7 @@ export interface FeedPosition {
 // Scratchpad
 
 export interface Entry {
-  /** Shown as `S12`. */
+  /** Shown as `S12`. It counts by worksite. */
   id: number;
   floor_id: FloorId;
   text: string;

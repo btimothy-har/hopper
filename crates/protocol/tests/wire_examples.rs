@@ -935,6 +935,7 @@ fn examples() -> String {
             posts: vec![
                 Post {
                     id: 18,
+                    number: 12,
                     author: Person::Human,
                     at: 1_800_000_000_000,
                     text: String::new(),
@@ -944,6 +945,7 @@ fn examples() -> String {
                 },
                 Post {
                     id: 21,
+                    number: 14,
                     author: operator(),
                     at: 1_800_000_010_000,
                     text: "Which order?".into(),
@@ -955,7 +957,7 @@ fn examples() -> String {
                         },
                         Progress::Answered {
                             at: 1_800_000_020_000,
-                            by: 22,
+                            by: 15,
                         },
                     ]
                     .map(|progress| Receipt {
