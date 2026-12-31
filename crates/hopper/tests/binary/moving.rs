@@ -202,7 +202,11 @@ fn shown(server: &Server, worksite: &str) -> Value {
 /// Every file under a folder with its bytes, but the store, the logs and what tells of the running server.
 fn files_of(home: &Home) -> BTreeMap<String, Vec<u8>> {
     fn look(folder: &Path, found: &mut BTreeMap<String, Vec<u8>>) {
-        for entry in std::fs::read_dir(folder).expect("list").flatten() {
+        // The server may be taking a folder away just now.
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            return;
+        };
+        for entry in entries.flatten() {
             let (path, name) = (entry.path(), entry.path().display().to_string());
             let is_the_servers = [
                 "/hopper.db",
@@ -399,6 +403,65 @@ fn the_set_up_command_comes_along_only_when_the_person_says_so() {
         settings["setup"],
         json!({"/work/theirs": "true", clone: SETUP})
     );
+}
+
+/// Whatever no import would take is said while the worksite is still where it was, and there is no file to fetch.
+#[test]
+fn an_export_gives_out_only_what_an_import_takes() {
+    let (home, folder) = first();
+    let server = home.serve();
+    let title = "This title is put wrong by hand";
+    let ticket = json!({"worksite": folder, "title": title, "body": "Do it."});
+    assert_eq!(server.post("/api/v1/tickets", &ticket)["number"], 3);
+    assert!(server.stop());
+    // Something that no rule lets through today, in the store itself and as long as what was there.
+    let put = |what: &str, instead: &str| {
+        assert_eq!(what.len(), instead.len());
+        // Whoever closes a store last puts all of it into the one file.
+        drop(store(&home));
+        let path = home.path("state/hopper.db");
+        let mut bytes = std::fs::read(&path).expect("the store");
+        let places: Vec<usize> = (0..bytes.len() - what.len())
+            .filter(|at| bytes[*at..].starts_with(what.as_bytes()))
+            .collect();
+        assert!(!places.is_empty(), "it is not in the store");
+        for at in places {
+            bytes[at..at + what.len()].copy_from_slice(instead.as_bytes());
+        }
+        std::fs::write(&path, bytes).expect("the store");
+    };
+    let wrong = title.replace("This", "Odd\n");
+    put(title, &wrong);
+    let server = home.serve();
+    let before = files_of(&home);
+    let ask = |server: &Server| server.ask("POST", EXPORTS, Some(&json!({"worksite": folder})));
+    let refused = |server: &Server, named: &str| {
+        let why = ask(server).refused(400, "invalid");
+        assert!(why.starts_with(named), "{named}: {why}");
+        assert!(why.contains("put that right"), "{why}");
+        assert!(!why.contains("Odd"), "{why}");
+        assert_eq!(files_of(&home).len(), before.len(), "no file is left");
+    };
+    refused(&server, "the title of ticket 3 ");
+    assert!(server.stop());
+    put(&wrong, title);
+    let server = home.serve();
+
+    let config = home.path("config/settings.json");
+    let right = std::fs::read_to_string(&config).expect("settings");
+    let wrong = right.replace(SETUP, r"Odd\u202e");
+    assert_ne!(right, wrong);
+    std::fs::write(&config, wrong).expect("settings");
+    refused(&server, "the set-up command");
+    std::fs::write(&config, right).expect("settings");
+
+    // Put right, it goes out, and only the file itself waits.
+    let export = ask(&server);
+    assert_eq!(export.status, 200);
+    let mut after = files_of(&home);
+    after.retain(|name, _| !before.contains_key(name));
+    assert_eq!(after.len(), 1, "{:?}", after.keys());
+    assert!(after.keys().all(|name| name.ends_with("worksite.hopper")));
 }
 
 /// The file with one text in it changed, and the sum that is right for that.

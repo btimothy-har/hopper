@@ -89,6 +89,8 @@ One file holds all of a worksite but its repository, its transcripts and whateve
 | `POST /api/v1/imports` | The bytes of such a file as the body, with any `Content-Type` or none | `Import`: what is in it. Nothing is taken in yet |
 | `POST /api/v1/imports/{id}` | `TakeIn` | `Worksite`, with all of it, or a refusal, and then nothing has changed |
 
+- An export is read the way an import would read it before it is answered. `400` says what no import would take, such as
+  "the title of ticket 12", and then there is no file.
 - `open_jobs` names the Jobs that were open when the file was made. They are closed on the other side.
 - Show `setup` before the person says yes: it is a command that this machine would run. Without `with_setup` it is left
   out.

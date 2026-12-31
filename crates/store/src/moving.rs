@@ -11,6 +11,7 @@ use file::{Line, Reader, Writer};
 use hopper_domain::conversations::GENERAL;
 use hopper_domain::{Caller, Refusal, WorksiteKey};
 use hopper_protocol::{Attachment, ChangeBody, Worksite};
+use rows::Ids;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -97,20 +98,27 @@ fn only_the_person(caller: &Caller) -> Result<()> {
     }
 }
 
-/// Something in a file is not as Hopper writes it. It never says what, since that may be anybody's text.
-fn wrong() -> crate::StoreError {
-    Refusal::invalid(
-        "this file has something in it that Hopper would not have written: export the worksite again",
-    )
+/// The file is not one that an export wrote like this.
+fn damaged() -> crate::StoreError {
+    Refusal::invalid("this file was damaged or changed: export the worksite again").into()
+}
+
+/// Something of the worksite breaks a rule, and does so in every file of it. `what` says which thing it is, and never
+/// has anybody's text in it. The export and the import both say this, so it fits on either machine.
+fn not_ours(what: &str) -> crate::StoreError {
+    Refusal::invalid(format!(
+        "{what} is not as Hopper would have written it: put that right in the Hopper that has this worksite, and then \
+         export it again"
+    ))
     .into()
 }
 
 /// The store would not have a row out of a file, unless it was the machine that failed.
-fn not_taken(error: rusqlite::Error) -> crate::StoreError {
+fn not_taken(error: rusqlite::Error, what: &str) -> crate::StoreError {
     use rusqlite::ErrorCode::{CannotOpen, DiskFull, OutOfMemory, ReadOnly, SystemIoFailure};
     match error.sqlite_error_code() {
         Some(CannotOpen | DiskFull | OutOfMemory | ReadOnly | SystemIoFailure) => error.into(),
-        _ => wrong(),
+        _ => not_ours(what),
     }
 }
 
@@ -199,10 +207,11 @@ fn export_with(
     let mut out = Writer::new(out, limits);
     out.head(head)?;
     rows::each(db, worksite, |table, row| {
-        out.line(&Line::Row {
-            table: table.name.to_owned(),
-            row: rows::to_json(row)?,
-        })
+        let lead = table.lead_of(&row);
+        let called = || table.name(db, lead, Ids::OfTheFile);
+        let row = rows::to_json(row).ok_or_else(|| not_ours(&called()))?;
+        let table = table.name.to_owned();
+        out.line(&Line::Row { table, row }, called)
     })?;
     // `rows::each` has just listed the posts that are of the worksite.
     for file in check::files_of(db, "post_id IN (SELECT old FROM temp.own_posts)")? {
@@ -241,7 +250,7 @@ fn unpack_with(
         .into());
     }
     if head.store < FIRST {
-        return Err(wrong());
+        return Err(damaged());
     }
     let path = folder.join("worksite.db");
     let files = folder.join("files");
@@ -259,15 +268,18 @@ fn unpack_with(
     loop {
         match from.line()? {
             Line::Row { table, row } => {
-                let table = rows::known(&table).ok_or_else(wrong)?;
-                let row = rows::from_json(table, row).ok_or_else(wrong)?;
-                rows::insert(&tx, table, row, &worksite, &none, now).map_err(not_taken)?;
+                let table = rows::known(&table).ok_or_else(damaged)?;
+                let lead = table.leads().and_then(|leads| row.get(leads)?.as_i64());
+                let called = || table.name(&tx, lead, Ids::OfTheStore);
+                let row = rows::from_json(table, row).ok_or_else(|| not_ours(&called()))?;
+                rows::insert(&tx, table, row, &worksite, &none, now)
+                    .map_err(|e| not_taken(e, &called()))?;
             }
             Line::File { file, size } => {
-                let id = check::file_id(&file).ok_or_else(wrong)?;
+                let id = check::file_id(&file).ok_or_else(damaged)?;
                 let content = from.bytes(size)?;
                 if !arrived.insert(id.clone()) {
-                    return Err(wrong());
+                    return Err(damaged());
                 }
                 check::arrived(&tx, &id, &content)?;
                 std::fs::write(files.join(id.as_str()), content)
@@ -277,13 +289,15 @@ fn unpack_with(
         }
     }
     check::the_rest_was_cleared_away(&tx, &arrived, now)?;
-    tx.commit().map_err(not_taken)?;
+    check::references(&tx)?;
+    tx.commit().map_err(|e| not_taken(e, "something"))?;
 
-    migrate::migrate_with(&mut db, migrations).map_err(|_| wrong())?;
+    migrate::migrate_with(&mut db, migrations).map_err(|_| not_ours("something"))?;
     let store = Store::of(path, db);
-    let contents = store.read(contents).map_err(|_| wrong())?;
-    close_all(&store, now).map_err(|_| wrong())?;
-    check::all(&store, &worksite).map_err(|_| wrong())?;
+    check::all(&store, &worksite)?;
+    let contents = store.read(contents)?;
+    close_all(&store, now).map_err(|_| not_ours("a Job or a Foreman that is still open"))?;
+    check::is_closed(&store)?;
     Ok(Unpacked {
         store,
         worksite,

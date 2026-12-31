@@ -99,6 +99,22 @@ on one machine too:
 **A routine** keeps its time and its zone. A time that passes while there is no Foreman over there is not made up for
 (decision 128).
 
+### What Export gives out, Import takes
+
+The export reads its own file the way an import does, settings too, before it offers it: the same code unpacks it into a
+store of its own beside the real one, and that goes again. If something is refused, there is no file. The person hears it
+on the old machine, where nothing is lost. They may have wiped that machine by the time an import tells them.
+
+- **A refusal says what kind of thing is wrong,** on both sides, with its number where it has one: "the title of ticket
+  12", "note 40", "the name of a file of post 7". It never repeats the text. So somebody can put it right.
+  `moving/rows.rs` says for each table what its rows are called and where their number comes from.
+- **"Export it again" alone** is said only of a file that is cut off, damaged or changed.
+- **Weighed:** leaving out or mending what breaks a rule. The worksite over there would then not be the same, and nobody
+  would know.
+
+It costs a few seconds for a large worksite, and room on the disk for a second copy until the check is over. No other
+request waits for it.
+
 ### What is trusted in it: nothing
 
 A file from another machine may be anybody's, so its content is checked as if a stranger had made it.

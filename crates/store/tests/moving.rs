@@ -939,6 +939,94 @@ fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
     assert_eq!(dump(&to), before);
 }
 
+/// Each breaks a rule of today in a way that the store itself lets through, as something old might.
+#[test]
+fn what_no_import_would_take_is_named_and_never_quoted() {
+    let odd = "Odd\nwords of somebody";
+    let rows = [
+        (
+            "UPDATE tickets SET title = ?1 WHERE worksite = '/work/repo' AND number = 2",
+            "the title of ticket 2 ",
+        ),
+        (
+            "UPDATE tickets SET body = '  ' || ?1 WHERE worksite = '/work/repo' AND number = 3",
+            "the text of ticket 3 ",
+        ),
+        (
+            "UPDATE ticket_links SET value = ?1 WHERE kind = 'pull'",
+            "a link of ticket 4 ",
+        ),
+        (
+            "UPDATE scratchpad_entries SET text = '  ' || ?1 WHERE worksite = '/work/repo' AND number = 2",
+            "note 2 ",
+        ),
+        (
+            "UPDATE conversations SET channel = ?1 WHERE channel = 'ideas'",
+            "the name of a channel ",
+        ),
+        (
+            "UPDATE worksites SET label = ?1 WHERE key = '/work/repo'",
+            "the name of the worksite ",
+        ),
+        (
+            "UPDATE jobs SET name = ?1 WHERE name = 'job-1'",
+            "the name of a Job ",
+        ),
+        (
+            "UPDATE routines SET name = ?1 WHERE worksite = '/work/repo'",
+            "the name of a routine ",
+        ),
+        (
+            "UPDATE deliveries SET news = ?1, mark = NULL WHERE agent_id IN (SELECT id FROM agents WHERE kind = 'operator')",
+            "a receipt of post ",
+        ),
+        (
+            "UPDATE worksites SET last_ticket = 3 WHERE key = '/work/repo' AND ?1 <> ''",
+            "the count of tickets ",
+        ),
+        // The numbers in a file have a ceiling that the store does not have.
+        (
+            "UPDATE posts SET at = 9007199254740993 WHERE text = 'with files' AND ?1 <> ''",
+            "post ",
+        ),
+    ];
+    for (change, named) in rows {
+        let folder = Folder::new();
+        let store = folder.open();
+        full(&store);
+        let changed = folder
+            .raw()
+            .execute(change, [odd])
+            .expect("changed by hand");
+        assert!(changed > 0, "{named}: nothing to change");
+        let result = unpack(&export(&store, &repo()));
+        assert!(result.is_err(), "{named}: it was taken");
+        let refused = refusal(result);
+        assert!(refused.message.starts_with(named), "{named}: {refused}");
+        assert!(!refused.message.contains("Odd"), "{refused}");
+        assert!(refused.message.contains("put that right"), "{refused}");
+    }
+
+    // The name of a file, by the number of its post, which is not its id here.
+    let folder = Folder::new();
+    let store = folder.open();
+    full(&store);
+    let db = folder.raw();
+    db.execute(
+        "UPDATE attachments SET name = '../' || name WHERE name = '1.png'",
+        [],
+    )
+    .expect("changed by hand");
+    let post = "SELECT s.number, s.id FROM attachments f JOIN posts s ON s.id = f.post_id LIMIT 1";
+    let (number, id): (i64, i64) = db
+        .query_row(post, [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .expect("its post");
+    assert_ne!(number, id);
+    let refused = refusal(unpack(&export(&store, &repo())));
+    let named = format!("the name of a file of post {number} ");
+    assert!(refused.message.starts_with(&named), "{refused}");
+}
+
 #[test]
 fn a_file_without_its_bytes_counts_as_cleared_away() {
     let (from, to) = (Folder::new(), Folder::new());

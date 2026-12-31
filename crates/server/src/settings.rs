@@ -175,22 +175,27 @@ pub(crate) struct Along {
 }
 
 impl Along {
-    /// Why these cannot be set here. They came from outside.
-    pub fn wrong(&self) -> Option<String> {
+    /// Which of these cannot be set, in words that repeat nothing of it: it may have come from outside.
+    pub fn wrong(&self) -> Option<&'static str> {
         let copies = CopiesChoice {
             only: self.only.clone(),
             ..CopiesChoice::default()
         };
-        wrong_copies(&copies)
-            .or_else(|| self.models.values().find_map(wrong_word))
-            .or_else(|| {
-                let setup = self.setup.as_deref()?;
-                let hides = |line: &str| printable_line(line) != line.replace('\t', " ");
-                wrong_setup(setup).map(str::to_owned).or_else(|| {
-                    let hidden = "the set-up command has characters in it that do not show";
-                    setup.split('\n').any(hides).then(|| hidden.to_owned())
-                })
-            })
+        if wrong_copies(&copies).is_some() {
+            return Some("a folder that working copies have");
+        }
+        if self.models.values().any(|set| wrong_word(set).is_some()) {
+            return Some("a model or an effort");
+        }
+        let setup = self.setup.as_deref()?;
+        if wrong_setup(setup).is_some() {
+            return Some("the set-up command, which is blank or has a NUL character,");
+        }
+        let hides = |line: &str| printable_line(line) != line.replace('\t', " ");
+        setup
+            .split('\n')
+            .any(hides)
+            .then_some("the set-up command, which has characters that do not show,")
     }
 }
 

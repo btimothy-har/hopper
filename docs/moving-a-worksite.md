@@ -15,6 +15,9 @@ afterwards, with the same ticket, note and post numbers. You can do all of it in
 Open **Settings**, **Worksites**, and press **Export** under the worksite. If Jobs are still open, Hopper names them and
 waits for you to save the file. Otherwise your browser saves it at once.
 
+Hopper first checks that the other machine will take the file. If something is in the way, it says what, and you get no
+file until that is put right.
+
 What is written there after the export does not come along.
 
 The file holds everything that was written in the worksite, attachments too, so keep it to yourself.

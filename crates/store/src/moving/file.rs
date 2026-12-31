@@ -1,7 +1,7 @@
 //! The form of the file: a first line that says what it is, lines of JSON, the bytes of files between them, and a sum
 //! at the end. Whatever is read is counted before it is kept.
 
-use super::{Head, Limits, wrong};
+use super::{Head, Limits, damaged};
 use crate::{Result, StoreError};
 use hopper_domain::Refusal;
 use serde::{Deserialize, Serialize};
@@ -66,37 +66,43 @@ impl<W: Write> Writer<W> {
             .map_err(|e| broken("write the file", &e))
     }
 
-    fn json(&mut self, what: &impl Serialize) -> Result<()> {
+    /// `called` says what it is in words for the person, for when it is too large.
+    fn json(&mut self, what: &impl Serialize, called: impl FnOnce() -> String) -> Result<()> {
         let mut line = serde_json::to_vec(what).map_err(|e| broken("write a line", &e))?;
         line.push(b'\n');
         self.lines += line.len() as u64;
         if line.len() as u64 > self.limits.line {
-            return Err(Refusal::conflict("this worksite has a text too large for a file").into());
+            let called = called();
+            return Err(Refusal::conflict(format!(
+                "{called} is too large for a worksite's file: make it shorter, and then export again"
+            ))
+            .into());
         }
         self.put(&line)
     }
 
     pub fn head(&mut self, head: &Head) -> Result<()> {
         self.put(FIRST_LINE)?;
-        self.json(head)
+        self.json(head, || "what is set for this worksite".to_owned())
     }
 
-    pub fn line(&mut self, line: &Line) -> Result<()> {
-        self.json(line)
+    pub fn line(&mut self, line: &Line, called: impl FnOnce() -> String) -> Result<()> {
+        self.json(line, called)
     }
 
     pub fn file(&mut self, id: &str, content: &[u8]) -> Result<()> {
-        self.json(&Line::File {
+        let line = Line::File {
             file: id.to_owned(),
             size: content.len() as u64,
-        })?;
+        };
+        self.json(&line, || "a file".to_owned())?;
         self.put(content)?;
         self.put(b"\n")
     }
 
     pub fn end(mut self) -> Result<()> {
         let end = sum(self.sum.clone());
-        self.json(&Line::End { end })?;
+        self.json(&Line::End { end }, || "the end".to_owned())?;
         self.out.flush().map_err(|e| broken("write the file", &e))
     }
 }
@@ -173,13 +179,13 @@ impl<R: BufRead> Reader<R> {
     pub fn head(&mut self) -> Result<Head> {
         let line = self.raw()?;
         self.count(&line)?;
-        serde_json::from_slice(&line).map_err(|_| wrong())
+        serde_json::from_slice(&line).map_err(|_| damaged())
     }
 
     /// The next line. The last one has been held against what came before it, and nothing may come after it.
     pub fn line(&mut self) -> Result<Line> {
         let raw = self.raw()?;
-        let line = serde_json::from_slice(&raw).map_err(|_| wrong())?;
+        let line = serde_json::from_slice(&raw).map_err(|_| damaged())?;
         if let Line::End { end } = &line {
             let mut after = [0];
             let more = self

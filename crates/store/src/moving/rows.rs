@@ -39,8 +39,20 @@ pub(super) enum Col {
 
 use Col::{Agent, Now, Number, Own, Same, Stays, To, UpTo, Worksite};
 
+/// The number that people know a row by.
+pub(super) enum Numbered {
+    No,
+    /// Its own.
+    Own,
+    /// That of the row in another table that a column names.
+    Of(&'static str, &'static str),
+}
+
 pub(super) struct Table {
     pub name: &'static str,
+    /// What people call one of its rows.
+    called: &'static str,
+    numbered: Numbered,
     /// Which rows are the worksite's, `t` being the row and `?1` the folder.
     which: &'static str,
     order: &'static str,
@@ -56,6 +68,8 @@ const SENDER: &str = "it keeps a sender from writing twice, and nobody sends aga
 pub(super) const GOES: &[Table] = &[
     Table {
         name: "worksites",
+        called: "worksite",
+        numbered: Numbered::No,
         which: "t.key = ?1",
         order: "t.key",
         columns: &[
@@ -70,6 +84,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "floors",
+        called: "Foreman",
+        numbered: Numbered::No,
         which: "t.worksite = ?1",
         order: "t.rowid",
         columns: &[
@@ -81,6 +97,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "jobs",
+        called: "Job",
+        numbered: Numbered::No,
         which: OF_THE_FLOORS,
         order: "t.rowid",
         columns: &[
@@ -98,6 +116,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "agents",
+        called: "Foreman or Job",
+        numbered: Numbered::No,
         which: OF_THE_FLOORS,
         order: "t.rowid",
         columns: &[
@@ -115,6 +135,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "sessions",
+        called: "run of an agent",
+        numbered: Numbered::No,
         which: "t.agent_id IN (SELECT a.id FROM agents a JOIN floors d ON d.id = a.floor_id WHERE d.worksite = ?1)",
         order: "t.rowid",
         columns: &[
@@ -129,6 +151,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "tickets",
+        called: "ticket",
+        numbered: Numbered::Own,
         which: "t.worksite = ?1",
         order: "t.id",
         columns: &[
@@ -156,24 +180,32 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "ticket_waits",
+        called: "wait",
+        numbered: Numbered::Of("ticket_id", "tickets"),
         which: OF_THE_TICKETS,
         order: "t.ticket_id, t.waits_for",
         columns: &[("ticket_id", To("tickets")), ("waits_for", To("tickets"))],
     },
     Table {
         name: "labels",
+        called: "label",
+        numbered: Numbered::No,
         which: "t.worksite = ?1",
         order: "t.name",
         columns: &[("worksite", Worksite), ("name", Same), ("colour", Same)],
     },
     Table {
         name: "ticket_labels",
+        called: "label",
+        numbered: Numbered::Of("ticket_id", "tickets"),
         which: OF_THE_TICKETS,
         order: "t.ticket_id, t.name",
         columns: &[("ticket_id", To("tickets")), ("name", Same)],
     },
     Table {
         name: "ticket_links",
+        called: "link",
+        numbered: Numbered::Of("ticket_id", "tickets"),
         which: OF_THE_TICKETS,
         order: "t.id",
         columns: &[
@@ -188,6 +220,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "conversations",
+        called: "conversation",
+        numbered: Numbered::Of("ticket_id", "tickets"),
         which: "t.worksite = ?1",
         order: "t.id",
         columns: &[
@@ -203,6 +237,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "posts",
+        called: "post",
+        numbered: Numbered::Own,
         which: OF_THE_CONVERSATIONS,
         order: "t.id",
         columns: &[
@@ -219,6 +255,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "deliveries",
+        called: "receipt",
+        numbered: Numbered::Of("post_id", "posts"),
         // Another worksite's Foreman may have been named in a post. It stays with its worksite.
         which: "t.post_id IN (SELECT old FROM temp.own_posts)
             AND t.agent_id IN (SELECT a.id FROM agents a JOIN floors d ON d.id = a.floor_id WHERE d.worksite = ?1)",
@@ -237,6 +275,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "attachments",
+        called: "file",
+        numbered: Numbered::Of("post_id", "posts"),
         which: "t.post_id IN (SELECT old FROM temp.own_posts)",
         order: "t.post_id, t.position",
         columns: &[
@@ -253,6 +293,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "summaries",
+        called: "summary of a channel",
+        numbered: Numbered::No,
         which: OF_THE_CONVERSATIONS,
         order: "t.conversation_id",
         columns: &[
@@ -264,6 +306,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "channel_summaries",
+        called: "summary of a channel",
+        numbered: Numbered::No,
         which: OF_THE_CONVERSATIONS,
         order: "t.conversation_id",
         columns: &[
@@ -275,6 +319,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "blueprints",
+        called: "blueprint",
+        numbered: Numbered::No,
         which: "t.job_id IN (SELECT b.id FROM jobs b JOIN floors d ON d.id = b.floor_id WHERE d.worksite = ?1)",
         order: "t.id",
         columns: &[
@@ -292,6 +338,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "scratchpad_entries",
+        called: "note",
+        numbered: Numbered::Own,
         which: "t.worksite = ?1",
         order: "t.number",
         columns: &[
@@ -309,6 +357,8 @@ pub(super) const GOES: &[Table] = &[
     },
     Table {
         name: "routines",
+        called: "routine",
+        numbered: Numbered::No,
         which: "t.worksite = ?1",
         order: "t.id",
         columns: &[
@@ -349,6 +399,55 @@ pub(super) const STAYS: &[(&str, &str)] = &[
     ("tokens", "they let somebody in"),
     ("sign_in_code", "it lets somebody in"),
 ];
+
+impl Table {
+    /// The column that leads to a row's number.
+    pub fn leads(&self) -> Option<&'static str> {
+        match self.numbered {
+            Numbered::No => None,
+            Numbered::Own => Some("number"),
+            Numbered::Of(column, _) => Some(column),
+        }
+    }
+
+    /// What `leads` has in a row.
+    pub fn lead_of(&self, row: &Row) -> Option<i64> {
+        let leads = self.leads()?;
+        row.iter().find_map(|(name, _, value)| match value {
+            Value::Integer(n) if *name == leads => Some(*n),
+            _ => None,
+        })
+    }
+
+    /// A row in words that people can find it by, such as "ticket 12" or "a file of post 7". Nothing that somebody wrote
+    /// is in them.
+    pub fn name(&self, db: &Connection, lead: Option<i64>, ids: Ids) -> String {
+        let called = self.called;
+        let named = lead.and_then(|lead| match self.numbered {
+            Numbered::No => None,
+            Numbered::Own => Some(format!("{called} {lead}")),
+            Numbered::Of(_, other) => {
+                let sql = match ids {
+                    Ids::OfTheStore => format!("SELECT number FROM {other} WHERE id = ?1"),
+                    Ids::OfTheFile => format!(
+                        "SELECT o.number FROM {other} o JOIN temp.own_{other} i ON i.old = o.id WHERE i.new = ?1"
+                    ),
+                };
+                let number: i64 = db.query_row(&sql, [lead], |r| r.get(0)).ok()?;
+                Some(format!("a {called} of {} {number}", known(other)?.called))
+            }
+        });
+        named.unwrap_or_else(|| format!("a {called}"))
+    }
+}
+
+/// Whose ids a row has while it is named.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Ids {
+    OfTheStore,
+    /// Those that `each` counts from 1, while the store is still the one that it reads.
+    OfTheFile,
+}
 
 pub(super) fn known(name: &str) -> Option<&'static Table> {
     GOES.iter().find(|table| table.name == name)
@@ -424,10 +523,22 @@ pub(super) fn each(
             _ => query.query([worksite.as_str()])?,
         };
         while let Some(r) = rows.next()? {
-            let row = along.iter().enumerate();
-            let row = row
-                .map(|(at, (name, col))| Ok((*name, *col, r.get(at)?)))
-                .collect::<rusqlite::Result<Row>>()?;
+            let mut row = Row::with_capacity(along.len());
+            let mut is_whole = true;
+            for (at, (name, col)) in along.iter().enumerate() {
+                match r.get(at) {
+                    Ok(value) => row.push((*name, *col, value)),
+                    // A text that is none.
+                    Err(_) => is_whole = false,
+                }
+            }
+            if !is_whole {
+                return Err(super::not_ours(&table.name(
+                    db,
+                    table.lead_of(&row),
+                    Ids::OfTheFile,
+                )));
+            }
             give(table, row)?;
         }
         if let Some(row) = stand_in.as_ref().and_then(|it| it.row(table)) {
@@ -604,16 +715,17 @@ pub(super) fn insert(
     Ok(())
 }
 
-pub(super) fn to_json(row: Row) -> Result<Map<String, Json>> {
+/// Nothing when it has a value that no column has.
+pub(super) fn to_json(row: Row) -> Option<Map<String, Json>> {
     row.into_iter()
         .map(|(name, _, value)| {
             let value = match value {
                 Value::Null => Json::Null,
                 Value::Integer(n) => n.into(),
                 Value::Text(text) => text.into(),
-                Value::Real(_) | Value::Blob(_) => return Err(crate::unreadable("a value")),
+                Value::Real(_) | Value::Blob(_) => return None,
             };
-            Ok((name.to_owned(), value))
+            Some((name.to_owned(), value))
         })
         .collect()
 }

@@ -16,7 +16,7 @@ use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use futures_util::{StreamExt, stream};
 use hopper_domain::{Caller, Refusal, WorksiteKey};
-use hopper_protocol::{Export, ExportWorksite, Import, Person, TakeIn, Worksite};
+use hopper_protocol::{Export, ExportWorksite, Import, TakeIn, Worksite};
 use hopper_store::{MAX_MOVED, Store, StoreError, Unpacked};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, ErrorKind, Read, Write};
@@ -42,6 +42,31 @@ impl Drop for Temporary {
 impl Temporary {
     fn file(&self) -> PathBuf {
         self.0.join("worksite.hopper")
+    }
+
+    /// Where what is in the file is unpacked.
+    fn inside(&self) -> PathBuf {
+        self.0.join("inside")
+    }
+
+    /// Reads the file, and holds everything in it against what an import takes.
+    fn read(&self) -> Result<(Unpacked, Along), ApiError> {
+        let file = File::open(self.file())
+            .map_err(|e| ApiError::internal(format!("read a worksite's file: {e}")))?;
+        make_folder(&self.inside()).map_err(ApiError::internal)?;
+        let unpacked = Store::unpack(BufReader::new(file), &self.inside(), now())?;
+        let along: Along = serde_json::from_value(unpacked.head.settings.clone()).map_err(|_| {
+            ApiError::invalid(
+                "this Hopper cannot read the settings in this file: upgrade it to the version of the other machine",
+            )
+        })?;
+        if let Some(what) = along.wrong() {
+            return Err(ApiError::invalid(format!(
+                "{what} cannot be used as it is set for this worksite: put that right in the settings of the Hopper \
+                 that has this worksite, and then export it again"
+            )));
+        }
+        Ok((unpacked, along))
     }
 
     fn create(&self) -> Result<File, ApiError> {
@@ -140,20 +165,19 @@ impl Moving {
         let bytes = |file: &_| attachments.bytes(file);
         let out = BufWriter::new(folder.create()?);
         store.export(caller, worksite, (HOPPER, along), bytes, out, now())?;
+        // What no import would take is said here, where nothing is lost yet, and such a file is never given out.
+        let (unpacked, _) = folder.read()?;
+        let open_jobs = unpacked.contents.open_jobs.clone();
+        drop(unpacked);
+        fs::remove_dir_all(folder.inside())
+            .map_err(|e| ApiError::internal(format!("clear up after a worksite's file: {e}")))?;
         let size = fs::metadata(folder.file())
             .map_err(|e| ApiError::internal(format!("look at a worksite's file: {e}")))?
             .len();
-        let open = store.agents(Some(worksite), false)?;
         let export = Export {
             id: id.clone(),
             size,
-            open_jobs: open
-                .into_iter()
-                .filter_map(|agent| match agent.person {
-                    Person::Operator { job, .. } => Some(job.name),
-                    _ => None,
-                })
-                .collect(),
+            open_jobs,
         };
         *lock(&self.ready) = Some(Arc::new(Ready {
             id,
@@ -166,25 +190,11 @@ impl Moving {
 
     /// Reads the file that arrived in `folder`, and keeps what is in it until the person says yes.
     fn look_into(&self, id: String, folder: Temporary) -> Result<Import, ApiError> {
-        let broken = |e| ApiError::internal(format!("read a worksite's file: {e}"));
-        let file = File::open(folder.file()).map_err(broken)?;
-        let inside = folder.0.join("inside");
-        make_folder(&inside).map_err(ApiError::internal)?;
-        let unpacked = Store::unpack(BufReader::new(file), &inside, now())?;
+        let (unpacked, along) = folder.read()?;
         // All of it is in the other folder now.
-        fs::remove_file(folder.file()).map_err(broken)?;
+        fs::remove_file(folder.file())
+            .map_err(|e| ApiError::internal(format!("clear up a worksite's file: {e}")))?;
         let head = &unpacked.head;
-        let along: Along = serde_json::from_value(head.settings.clone()).map_err(|_| {
-            ApiError::invalid(
-                "this Hopper cannot read the settings in this file: upgrade it to the version of the other machine",
-            )
-        })?;
-        if along.wrong().is_some() {
-            // Not in its words, since they are about what somebody else wrote.
-            return Err(ApiError::invalid(
-                "the settings in this file cannot be used: put them right on the other machine, and export it again",
-            ));
-        }
         let contents = &unpacked.contents;
         let shown = hopper_domain::printable_line;
         let import = Import {
