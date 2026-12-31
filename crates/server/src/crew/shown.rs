@@ -37,7 +37,7 @@ impl Crew {
             Person::Operator { .. } => Role::Operator,
             _ => Role::Foreman,
         };
-        // Before the lock, since the first look at a session asks the terminals.
+        // Before the lock, since the first look at a session asks the system.
         let outdated = session_of(&record).is_some_and(|session| self.is_outdated(session, role));
         let sight = lock(&self.sight);
         let seen = session_of(&record).and_then(|session| sight.of(session));

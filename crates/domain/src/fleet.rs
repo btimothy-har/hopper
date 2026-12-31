@@ -450,6 +450,8 @@ pub fn is_outdated(mark: Option<&str>, folder: Option<&str>, now: &HandedOut) ->
 mod tests {
     use super::*;
 
+    use crate::{AgentId, JobId, RefusalKind};
+
     #[test]
     fn the_mark_says_whether_a_restart_changes_something_and_the_folder_stands_in() {
         let now = HandedOut {
@@ -463,7 +465,6 @@ mod tests {
         // Nothing to go by names nobody.
         assert!(!is_outdated(None, None, &now));
     }
-    use crate::{AgentId, JobId, RefusalKind};
 
     #[test]
     fn a_remote_without_an_answer_is_asked_three_times_and_never_after_fifteen_seconds() {

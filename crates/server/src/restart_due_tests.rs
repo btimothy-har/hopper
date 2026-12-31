@@ -33,12 +33,18 @@ fn two_running() -> (World, AgentId, AgentId) {
     (world, floor, job)
 }
 
-/// The program is another one from now on, and its server starts again over what runs.
+/// The program is another one from now on, and its server starts again over what runs. It has heard of all of it by
+/// the time this returns.
 fn upgrade(world: &mut World, change: impl FnOnce(&mut Memory)) {
-    change(&mut world.memory());
+    {
+        let mut memory = world.memory();
+        change(&mut memory);
+        // What the old server did not get to hear is older than what the new one hears first.
+        memory.news.clear();
+    }
     world.restart_server();
+    world.hears_all();
     world.follow();
-    world.all();
 }
 
 #[test]
@@ -57,6 +63,8 @@ fn an_upgrade_that_changes_what_agents_carry_names_them_until_they_restart() {
     until("a new session", || {
         (world.session(&job) != old).then_some(())
     });
+    // Or nothing is known of the new one, which names it no more than a mark that is the same.
+    world.hears_all();
     assert!(!outdated(&world, &job));
     assert!(outdated(&world, &floor));
 
@@ -137,9 +145,6 @@ fn listing_the_agents_asks_nothing_of_the_terminals() {
     let (mut world, _, job) = two_running();
     upgrade(&mut world, |memory| {
         memory.engine_files[0] = file("adapter", b"new")
-    });
-    until("all heard", || {
-        matches!(*lock(&world.crew.sight), Sight::Clear(_)).then_some(())
     });
     world.memory().unreachable = true;
     assert!(outdated_in_the_list(&world, &job));

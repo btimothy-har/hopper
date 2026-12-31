@@ -98,7 +98,7 @@ pub struct Start<'a> {
     pub program: &'a [String],
     pub cwd: &'a Path,
     pub env: &'a BTreeMap<String, String>,
-    /// Noted on the command line of the program that holds the session, where [`Terminals::carries`] finds it again.
+    /// Noted on the command line of the program that holds the session, where [`carries_of`] finds it again.
     pub mark: &'a str,
 }
 
