@@ -221,23 +221,23 @@ pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), Str
     } else {
         "is installed"
     };
-    println!("Hopper {version} {what} and runs at {address}");
+    say!("Hopper {version} {what} and runs at {address}");
     if has_screen() {
-        println!("Sign a browser in with `hopper web`.");
+        say!("Sign a browser in with `hopper web`.");
     } else {
         print_way_in(&address);
     }
-    println!("Talk to a Foreman with `hopper open`, in the folder it is to work on.");
+    say!("Talk to a Foreman with `hopper open`, in the folder it is to work on.");
     let folder = place.program.parent().unwrap_or(Path::new("/"));
     let path = std::env::var_os("PATH").unwrap_or_default();
     if !std::env::split_paths(&path).any(|known| known == folder) {
-        println!("It is in {}, which is not on your PATH.", folder.display());
+        say!("It is in {}, which is not on your PATH.", folder.display());
     }
     if place.is_apart && cfg!(target_os = "macos") {
-        println!("HOPPER_HOME is set, so it runs now but does not start at login.");
+        say!("HOPPER_HOME is set, so it runs now but does not start at login.");
     }
     if let Err(why) = ready_for_agents(&place, &settings, engines) {
-        println!("Agents cannot start yet: {why}");
+        say!("Agents cannot start yet: {why}");
     }
     stay_up(&place);
     // Last, since it is what the person has to act on.
@@ -245,7 +245,7 @@ pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), Str
         match place.folders.read_key() {
             Ok(key) => restart_due::tell(&address, &key),
             Err(why) => {
-                println!("Which agents still run the old version could not be asked: {why}")
+                say!("Which agents still run the old version could not be asked: {why}")
             }
         }
     }
@@ -259,15 +259,15 @@ fn has_screen() -> bool {
 }
 
 fn print_way_in(address: &str) {
-    println!("This machine has no screen, and Hopper answers only here. From another device:");
-    println!(
+    say!("This machine has no screen, and Hopper answers only here. From another device:");
+    say!(
         "  1. Put something in front that passes an HTTPS address on to {address}, such as `tailscale serve`."
     );
-    println!(
+    say!(
         "  2. Run `hopper link ADDRESS` here, with that HTTPS address. Hopper then answers to it, and prints a"
     );
-    println!("     link that signs the other device in.");
-    println!(
+    say!("     link that signs the other device in.");
+    say!(
         "  3. Or open the address there, and type the code that `hopper code` prints here instead of the link."
     );
 }
@@ -278,11 +278,11 @@ fn stay_up(place: &Place) {
     if place.service.linger(&SystemRunner) != Some(false) {
         return;
     }
-    println!(
+    say!(
         "It stops when you log out and does not start after a reboot, and you may not change that \
          yourself here. This does, with an administrator's right:"
     );
-    println!("  {}", place.service.linger_command(&SystemRunner));
+    say!("  {}", place.service.linger_command(&SystemRunner));
 }
 
 fn ready_for_agents(place: &Place, settings: &Settings, engines: &Engines) -> Result<(), String> {
@@ -351,14 +351,17 @@ fn replace(
     let is_upgrade = before.program.is_some() && before.service.is_some();
     match done {
         Ok(address) => {
-            if let Some(old) = &before.program {
-                remove_file(old)?;
+            // Hopper runs already, so a second name that stays is said, and is no reason to fail.
+            if let Some(old) = &before.program
+                && let Err(why) = remove_file(old)
+            {
+                say_err!("Hopper runs, but its old program was not removed: {why}.");
             }
             // Hopper runs, so this is no reason to say that it was not installed.
             if let Some(taken) = &before.store
                 && let Err(why) = taken.keep()
             {
-                eprintln!(
+                say_err!(
                     "The store from before is in {}, since it could not be moved: {why}.",
                     taken.copy().display()
                 );
@@ -413,7 +416,7 @@ fn keep(place: &Place) -> Result<Before, String> {
     if store.exists() {
         let taken = backup::take(&store, &place.folders.backups())?;
         if let Some(aside) = &taken.cut_off {
-            println!(
+            say!(
                 "An attempt before this one was cut off. The store as it was before that one is in {}.",
                 aside.display()
             );
@@ -505,17 +508,17 @@ pub fn uninstall(stop_agents: bool) -> Result<(), String> {
     running.end_for_good();
     remove_file(&place.program)?;
     let settings = place.folders.settings_file();
-    println!("Hopper is gone from this machine. What stays is yours:");
-    println!(
+    say!("Hopper is gone from this machine. What stays is yours:");
+    say!(
         "  {}  tickets, conversations and their files, backups and working copies",
         state.display()
     );
-    println!(
+    say!(
         "  {}  your key and settings",
         settings.parent().unwrap_or(&settings).display()
     );
     if place.service.lingers(&SystemRunner) == Some(true) {
-        println!(
+        say!(
             "Lingering stays on, since other services of yours may need it. \
              `loginctl disable-linger` turns it off."
         );
@@ -529,7 +532,7 @@ pub fn on() -> Result<(), String> {
     if !place.service.is_installed() {
         return Err("Hopper is not installed: run `hopper install`".to_owned());
     }
-    println!("running at {}", place.start()?);
+    say!("running at {}", place.start()?);
     Ok(())
 }
 
@@ -540,7 +543,7 @@ pub fn off() -> Result<(), String> {
         return Err("Hopper is not installed, so stop it where it was started".to_owned());
     }
     place.stop().map(drop)?;
-    println!("stopped. Agents go on, and `hopper on` starts the server again");
+    say!("stopped. Agents go on, and `hopper on` starts the server again");
     Ok(())
 }
 
