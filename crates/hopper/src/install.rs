@@ -4,7 +4,7 @@
 //! new store looks like. Until its server answers, everything it replaced can be put back.
 
 use crate::backup::{self, Taken};
-use crate::client;
+use crate::{client, restart_due};
 use hopper_domain::last_words;
 use hopper_host::run::SystemRunner;
 use hopper_host::service::{Mark, Program, Service};
@@ -240,6 +240,15 @@ pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), Str
         println!("Agents cannot start yet: {why}");
     }
     stay_up(&place);
+    // Last, since it is what the person has to act on.
+    if is_upgrade {
+        match place.folders.read_key() {
+            Ok(key) => restart_due::tell(&address, &key),
+            Err(why) => {
+                println!("Which agents still run the old version could not be asked: {why}")
+            }
+        }
+    }
     Ok(())
 }
 

@@ -3,6 +3,7 @@
 mod backup;
 mod client;
 mod install;
+mod restart_due;
 mod terminal;
 
 pub use install::{UpgradeStore, upgrade_store};

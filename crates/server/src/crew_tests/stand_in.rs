@@ -9,11 +9,11 @@ use hopper_domain::blueprints::Used;
 use hopper_domain::fleet::SetupFailed;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
-    Answered, Can, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel, Page,
-    Position,
+    Answered, Can, Carried, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel,
+    Page, Position, Role,
 };
 use hopper_host::git::{FloorFolder, Removed};
-use hopper_host::terminals::Start;
+use hopper_host::terminals::{Carries, Start};
 use hopper_protocol::AddWorksite;
 use hopper_store::CopyRecord;
 use std::path::{Path, PathBuf};
@@ -74,8 +74,19 @@ impl Engine for Scripted {
         }])
     }
 
+    fn carried(&self, role: Role) -> Carried {
+        let mut files = self.files();
+        if role == Role::Operator {
+            files.retain(|file| file.path != "foreman");
+        }
+        Carried {
+            files,
+            start: vec![lock(&self.pretend.0).start_word.clone()],
+        }
+    }
+
     fn files(&self) -> Vec<File> {
-        Vec::new()
+        lock(&self.pretend.0).engine_files.clone()
     }
 
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
@@ -142,6 +153,12 @@ impl Engine for Scripted {
     }
 }
 
+/// The name of the folder that these files are unpacked into.
+pub(super) fn folder_of(files: &[File]) -> String {
+    let files: Vec<_> = files.iter().map(|f| (f.path, f.contents)).collect();
+    hopper_host::unpack::name(&files)
+}
+
 pub(super) type Play =
     Box<dyn FnOnce(&mut Memory) -> Result<serde_json::Value, EngineError> + Send>;
 
@@ -154,6 +171,11 @@ pub(super) struct Memory {
     /// What each session was to work with.
     pub(super) models: Vec<Models>,
     pub(super) sessions: HashMap<SessionId, Session>,
+    /// The engines' files, as this program has them, and the fixed word they are started with.
+    pub(super) engine_files: Vec<File>,
+    pub(super) start_word: String,
+    /// What the command line of each session says of its start.
+    pub(super) carries: HashMap<i32, Carries>,
     /// What each session was started with: its arguments, its folder and its key.
     pub(super) started: Vec<(Vec<String>, PathBuf, String)>,
     pub(super) pressed: Vec<Key>,
@@ -329,6 +351,14 @@ impl Machine for Shared {
 
     fn engine_afresh(&self, name: &str) -> Result<Ready, String> {
         Ok(self.scripted(name, true))
+    }
+
+    fn engine_unasked(&self, name: &str) -> Option<Arc<dyn Engine>> {
+        Some(self.scripted(name, false).engine)
+    }
+
+    fn carries(&self, pid: i32) -> Option<Carries> {
+        lock(&self.0.0).carries.get(&pid).cloned()
     }
 
     fn unpack(&self, _: &dyn Engine) -> Result<PathBuf, String> {
@@ -520,11 +550,18 @@ impl Machine for Shared {
         memory
             .started
             .push((start.program.to_vec(), start.cwd.to_owned(), key));
+        let pid = i32::try_from(memory.started.len()).expect("few");
         let session = Session {
             id: start.session.clone(),
             state: State::Unknown,
             since_ms: None,
+            pid: Some(pid),
         };
+        let carries = Carries {
+            files: Some(folder_of(&memory.engine_files)),
+            mark: Some(start.mark.to_owned()),
+        };
+        memory.carries.insert(pid, carries);
         memory.sessions.insert(session.id.clone(), session);
         Ok(())
     }
@@ -741,12 +778,14 @@ impl World {
     }
 
     pub(super) fn becomes(&self, session: &SessionId, state: State) {
+        let mut memory = self.memory();
+        let pid = memory.sessions.get(session).and_then(|seen| seen.pid);
         let session = Session {
             id: session.clone(),
             state,
             since_ms: Some(7),
+            pid,
         };
-        let mut memory = self.memory();
         memory.sessions.insert(session.id.clone(), session.clone());
         memory.news.push_back(News::One(session));
     }

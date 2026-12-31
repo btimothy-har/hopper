@@ -129,6 +129,11 @@
   text-overflow: ellipsis;
 }
 
+/* A line that says what to do is read to its end. */
+.sidebar .row-more.row-whole {
+  white-space: normal;
+}
+
 .has-unread .row-name {
   font-weight: 700;
 }

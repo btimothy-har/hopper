@@ -22,6 +22,8 @@ pub use keys::KeysAsPressed;
 pub use wake::{CORE_PROGRAM, can_start_core};
 pub use window::{APP_PROGRAM, View, Window, has_pressed_enter, mark_trouble};
 
+use crate::hold::MARK;
+
 use crate::below::{Patience, Tree};
 use crate::handover::{FROM, Handover};
 use hopper_domain::SessionId;
@@ -96,6 +98,38 @@ pub struct Start<'a> {
     pub program: &'a [String],
     pub cwd: &'a Path,
     pub env: &'a BTreeMap<String, String>,
+    /// Noted on the command line of the program that holds the session, where [`carries_of`] finds it again.
+    pub mark: &'a str,
+}
+
+/// What the command line of a running session tells about its start.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Carries {
+    /// The name of the folder that its engine's files were unpacked into.
+    pub files: Option<String>,
+    /// [`Start::mark`]. A session of 0.4.1 or earlier has none.
+    pub mark: Option<String>,
+}
+
+/// What the program of a session was started with, by [`Session::pid`]. It asks the system and never the core, so a core
+/// that does not answer keeps nobody waiting. Nothing when the program is gone.
+pub fn carries_of(pid: i32, unpacked: &Path) -> Option<Carries> {
+    let line = crate::below::command_line(pid)?;
+    Some(carried_in(&line, unpacked))
+}
+
+/// Reads them out of a whole command line. `unpacked` is the folder that holds the folders of the engines' files.
+fn carried_in(line: &str, unpacked: &Path) -> Carries {
+    let named = |rest: &str| {
+        let name: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
+        (name.len() == 16).then_some(name)
+    };
+    let after = |before: &str| line.split_once(before).and_then(|(_, rest)| named(rest));
+    Carries {
+        files: after(&format!("{}/", unpacked.display())),
+        // Ours comes first, before anything the engine is given.
+        mark: after(&format!(" {MARK}")),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +138,8 @@ pub struct Session {
     pub state: State,
     /// When it got into this state, in milliseconds since 1970.
     pub since_ms: Option<u64>,
+    /// The program that holds it, while that runs.
+    pub pid: Option<i32>,
 }
 
 /// What an engine says it is doing. It never means more than that: `Done` is the end of a turn and not of the work, and
@@ -247,7 +283,13 @@ impl Terminals {
         if self.find(&mut line, start.session)?.is_some() {
             return Err(TerminalError::AlreadyStarted);
         }
-        let argv: Vec<&String> = self.launcher.iter().chain(start.program).collect();
+        let mark = format!("{MARK}{}", start.mark);
+        let argv: Vec<&String> = self
+            .launcher
+            .iter()
+            .chain([&mark])
+            .chain(start.program)
+            .collect();
         let no_env = |what: &str, why: std::io::Error| {
             TerminalError::CannotStart(format!("{what} its environment: {why}"))
         };
@@ -470,4 +512,35 @@ pub fn core_socket(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| set("HOME").map(|home| Path::new(&home).join(".local/state")))?;
     Some(state.join("herdr-core").join(session).join(file))
+}
+
+#[cfg(test)]
+mod carried_tests {
+    use super::*;
+
+    #[test]
+    fn the_command_line_of_a_session_says_what_it_was_started_with() {
+        let unpacked = Path::new("/home/a b/state/engines");
+        let said = |line: &str| {
+            let carries = carried_in(line, unpacked);
+            (carries.files, carries.mark)
+        };
+        let (files, mark) = ("0123456789abcdef", "fedcba9876543210");
+        let started = format!(
+            "/bin/hopper hold --carries={mark} engine --plugin-dir /home/a b/state/engines/{files}/x/adapter"
+        );
+        assert_eq!(
+            said(&started),
+            (Some(files.to_owned()), Some(mark.to_owned()))
+        );
+        // As 0.4.1 starts it.
+        let old = format!(
+            "/bin/hopper hold engine --config /home/a b/state/engines/{files}/x/session.yml"
+        );
+        assert_eq!(said(&old), (Some(files.to_owned()), None));
+        assert_eq!(
+            said("sleep 60 /elsewhere/engines/0123456789abcdef/x"),
+            (None, None)
+        );
+    }
 }

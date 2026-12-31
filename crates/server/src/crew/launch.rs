@@ -1,6 +1,6 @@
 //! Starts an agent: its folder, its engine, its session and its terminal.
 
-use super::{Crew, Held, lock, words};
+use super::{Crew, Held, lock, restart_due, words};
 use crate::engines::{Runs, Work};
 use crate::{now, random, secret};
 use hopper_domain::fleet::terminal_name;
@@ -165,12 +165,14 @@ impl Crew {
             .start_session(&session, agent, &engine, &token, now())
             .map_err(store)?;
         let name = terminal_name(&record.worksite, job.map(|job| job.name.as_str()));
+        let mark = restart_due::mark(ready.engine.as_ref(), launch.role);
         let start = Start {
             name: &name,
             session: &session,
             program: &program,
             cwd: &cwd,
             env: &env,
+            mark: &mark,
         };
         self.machine.start(&start).map_err(|e| {
             // It may have started without saying so.

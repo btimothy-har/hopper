@@ -240,6 +240,7 @@ impl Terminal {
             id,
             state,
             since_ms,
+            pid: self.pid.filter(|_| !self.has_ended()),
         })
     }
 }

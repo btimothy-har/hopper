@@ -522,6 +522,8 @@ export type Agent = AgentState & {
   level: JobLevel | null;
   /** The step of its blueprint that is being checked, counted from 1. It is `working` while it waits for that. */
   checking: number | null;
+  /** It runs, and a restart would start it with other files, tools or flags than it has. */
+  outdated: boolean;
 };
 
 export interface AgentsResponse {

@@ -1,8 +1,8 @@
 use crate::script::{Script, Step};
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, OfferedModel,
-    Once, Page, Position, Used, lines,
+    Answered, Can, Carried, Command, Engine, EngineError, Entry, EntryKind, File, Launch,
+    OfferedModel, Once, Page, Position, Role, Used, lines,
 };
 use serde_json::Value;
 use std::fs;
@@ -64,8 +64,20 @@ impl Engine for Fake {
         }])
     }
 
+    /// A test makes this another build by putting a file beside the program, with `.next` in place of its ending.
     fn files(&self) -> Vec<File> {
-        Vec::new()
+        let is_next = self.program.with_extension("next").exists();
+        vec![File {
+            path: "fake/adapter",
+            contents: if is_next { b"next" } else { b"first" },
+        }]
+    }
+
+    fn carried(&self, _: Role) -> Carried {
+        Carried {
+            files: self.files(),
+            start: Vec::new(),
+        }
     }
 
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {

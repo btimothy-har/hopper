@@ -6,7 +6,7 @@ import { Toggle } from "../ui/Dialog";
 import { Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
 import type { Agent, AgentId, Worksite } from "../wire";
-import { agentId, personName } from "../words";
+import { agentId, outdatedLine, personName } from "../words";
 import { SessionPage } from "./Session";
 import { AddWorksite, ByWorksite, WorksiteMark } from "./worksites";
 
@@ -69,6 +69,7 @@ export function WorksiteAgents({
         {agents.map((one) => {
           const id = agentId(one.person);
           if (!id) return null;
+          const outdated = outdatedLine(one);
           return (
             <li key={id}>
               <a href={hrefOf(id)} class="row" aria-current={id === open ? "page" : undefined}>
@@ -84,6 +85,7 @@ export function WorksiteAgents({
                   {one.checking !== null && (
                     <span class="row-more quiet">Step {one.checking} is being checked</span>
                   )}
+                  {outdated && <span class="row-more row-whole quiet">{outdated}</span>}
                 </span>
                 <AgentBadge agent={one} />
               </a>

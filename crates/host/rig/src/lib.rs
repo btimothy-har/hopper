@@ -43,7 +43,7 @@ pub use phase_3::{AfterStop, phase_3};
 pub use port::Port;
 pub use server::{Agent, Answer, Server};
 pub use two_engines::two_engines;
-pub use upgrade::upgrade;
+pub use upgrade::{upgrade, upgrade_names};
 
 use hopper_fake_engine::real::is_required;
 use serde_json::json;

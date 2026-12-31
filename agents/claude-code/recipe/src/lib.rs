@@ -5,8 +5,8 @@ mod transcript;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, ModelChoice, OfferedModel,
-    Once, Page, Position, Role, Used, skill_files, skills,
+    Answered, Can, Carried, Command, Engine, EngineError, Entry, File, Launch, ModelChoice,
+    OfferedModel, Once, Page, Position, Role, Used, skill_files, skills,
 };
 use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
@@ -63,6 +63,28 @@ fn flags(set: &ModelChoice) -> Vec<String> {
 const TOOLS: &str = "Agent,Bash,Edit,Glob,Grep,LSP,NotebookEdit,Read,Skill,TaskCreate,TaskGet,\
                      TaskList,TaskStop,TaskUpdate,TodoWrite,WebFetch,WebSearch,Write";
 const CHECKER_TOOLS: &str = "Bash,Read,Edit,Write";
+
+/// What every session is started with, whatever it works on.
+const FLAGS: [&str; 4] = [
+    "--permission-mode",
+    "dontAsk",
+    // A form from a server waits for ever.
+    "--strict-mcp-config",
+    "--no-chrome",
+];
+
+/// What a Foreman is started with besides, before the folder of its skills.
+const FOREMAN_FLAG: &str = "--plugin-dir";
+
+/// The settings of every session and check, before the person's own plugins are turned off.
+fn fixed_settings() -> Value {
+    let allowed: Vec<&str> = TOOLS.split(',').chain(["mcp__hopper"]).collect();
+    json!({
+        "permissions": {"defaultMode": "dontAsk", "allow": allowed},
+        "worktree": {"baseRef": "head"},
+        "promptSuggestionEnabled": false,
+    })
+}
 
 #[derive(Debug, Clone)]
 pub struct Recipe {
@@ -124,13 +146,9 @@ impl Recipe {
             let stays = id.ends_with("@builtin") || plugin["projectEnabled"] == true;
             (!stays).then(|| (id.to_owned(), Value::Bool(false)))
         });
-        let allowed: Vec<&str> = TOOLS.split(',').chain(["mcp__hopper"]).collect();
-        json!({
-            "permissions": {"defaultMode": "dontAsk", "allow": allowed},
-            "enabledPlugins": Value::Object(theirs.collect()),
-            "worktree": {"baseRef": "head"},
-            "promptSuggestionEnabled": false,
-        })
+        let mut settings = fixed_settings();
+        settings["enabledPlugins"] = Value::Object(theirs.collect());
+        settings
     }
 
     /// Only when it says so itself: an answer that cannot be read is left to the session, which then says what is
@@ -306,6 +324,22 @@ impl Engine for Recipe {
         own.into_iter().chain(skills).collect()
     }
 
+    fn carried(&self, role: Role) -> Carried {
+        let mut files = self.files();
+        if role == Role::Operator {
+            files.retain(|file| !file.path.starts_with("claude-code/foreman"));
+        }
+        let quiet = QUIET.map(|(name, value)| format!("{name}={value}"));
+        let own = (role == Role::Foreman).then_some(FOREMAN_FLAG);
+        let flags = FLAGS.into_iter().chain([TOOLS]).chain(own);
+        let flags = flags.map(str::to_owned);
+        let settings = fixed_settings().to_string();
+        Carried {
+            files,
+            start: flags.chain(quiet).chain([settings]).collect(),
+        }
+    }
+
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
         let file = |path: &str| launch.files.join(path).display().to_string();
         let mut args = vec![
@@ -315,12 +349,8 @@ impl Engine for Recipe {
             self.settings(&launch.cwd).to_string(),
             "--tools".to_owned(),
             TOOLS.to_owned(),
-            "--permission-mode".to_owned(),
-            "dontAsk".to_owned(),
-            // A form from a server waits for ever.
-            "--strict-mcp-config".to_owned(),
-            "--no-chrome".to_owned(),
         ];
+        args.extend(FLAGS.map(str::to_owned));
         args.extend(flags(&launch.models.own));
         if let Some(conversation) = &launch.resume {
             let path = Path::new(&conversation.0);
@@ -340,7 +370,7 @@ impl Engine for Recipe {
         env.push((SUBAGENT_EFFORT.to_owned(), effort.unwrap_or_default()));
         let prompt = match launch.role {
             Role::Foreman => {
-                args.extend(["--plugin-dir".to_owned(), file(FOREMAN_SKILLS)]);
+                args.extend([FOREMAN_FLAG.to_owned(), file(FOREMAN_SKILLS)]);
                 file(FOREMAN_PROMPT)
             }
             Role::Operator => String::new(),

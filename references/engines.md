@@ -36,6 +36,18 @@ subagents can have a model or an effort of their own (decision 82). `models` lis
 
 To add one, implement `Engine` in `agents/<engine>/`, and add `.and(NAME, make)` in `main.rs`.
 
+## What a running agent keeps
+
+An agent keeps the engine files, the tools and the flags of its start until it starts again, also over a restart of the
+server. `Engine::carried` says which files a role reads and the fixed words of its start. A start writes a mark of
+those and of the role's tools on the command line of the process that holds the session, `--carries=…`, before the
+engine's own command. The server reads the command line back and compares the mark with what it would hand out now,
+so the store keeps nothing of it. A session that 0.4.1 or earlier started has no mark. It is judged by the folder of
+the engine's files, which its command line names too.
+
+Put into `carried` what a change of would reach an agent with its next start alone. What the person set, and what
+differs from start to start, stays out.
+
 ## What an adapter sends
 
 Every request is a `POST` of JSON with the session's key as `Authorization: Bearer`. The key says which session is

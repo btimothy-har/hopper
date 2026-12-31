@@ -153,6 +153,7 @@ export class Workspace {
         conversation_id,
         since: now,
         copy,
+        outdated: false,
         level: agent.kind === "operator" ? level : null,
         checking: null,
         state: "idle",
@@ -267,6 +268,7 @@ export class Workspace {
         return this.seen(this.agent(id));
       case "POST agents/id/restart":
         this.agent(id).asked.push("restart");
+        this.agent(id).agent.outdated = false;
         this.setState(id as AgentId, { state: "starting", line: null });
         return this.seen(this.agent(id));
       case "POST agents/id/close":

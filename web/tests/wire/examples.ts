@@ -1159,7 +1159,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1188,7 +1189,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1217,7 +1219,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1246,7 +1249,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1277,7 +1281,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1307,7 +1312,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1336,7 +1342,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1366,7 +1373,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1395,7 +1403,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1425,7 +1434,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1455,7 +1465,8 @@ export const agents = [
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   {
     "person": {
@@ -1470,7 +1481,8 @@ export const agents = [
     "holds": [],
     "copy": null,
     "level": null,
-    "checking": null
+    "checking": null,
+    "outdated": false
   }
 ] satisfies Agent[];
 
@@ -2466,7 +2478,8 @@ export const waiting = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     }
   ]
 } satisfies WaitingResponse;
@@ -4422,7 +4435,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4451,7 +4465,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4480,7 +4495,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4509,7 +4525,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4540,7 +4557,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4570,7 +4588,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4599,7 +4618,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4629,7 +4649,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4658,7 +4679,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4688,7 +4710,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4718,7 +4741,8 @@ export const agentList = {
         "branch": "job/kestrel"
       },
       "level": "high",
-      "checking": 2
+      "checking": 2,
+      "outdated": true
     },
     {
       "person": {
@@ -4733,7 +4757,8 @@ export const agentList = {
       "holds": [],
       "copy": null,
       "level": null,
-      "checking": null
+      "checking": null,
+      "outdated": false
     }
   ]
 } satisfies AgentsResponse;
@@ -4777,7 +4802,8 @@ export const agentTerminal = {
       "branch": "job/kestrel"
     },
     "level": "high",
-    "checking": 2
+    "checking": 2,
+    "outdated": true
   },
   "session": "run_0000000000000001",
   "socket": "/run/core.sock"

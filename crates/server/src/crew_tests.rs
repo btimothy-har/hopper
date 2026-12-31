@@ -32,6 +32,8 @@ mod checks;
 mod engines;
 #[path = "leftovers_tests.rs"]
 mod leftovers;
+#[path = "restart_due_tests.rs"]
+mod restart_tests;
 #[path = "crew_tests/stand_in.rs"]
 mod stand_in;
 #[path = "summaries_tests.rs"]
@@ -717,6 +719,7 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
         id: session,
         state: State::Gone(End::Killed),
         since_ms: None,
+        pid: None,
     }));
     assert_eq!(
         world.crew.close(&Caller::Human, &job).expect("again").state,

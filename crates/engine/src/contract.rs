@@ -25,6 +25,10 @@ pub trait Engine: Send + Sync {
     /// upgrade never changes them under a running session.
     fn files(&self) -> Vec<File>;
 
+    /// What an agent of this role takes with it when it starts, and keeps until its next start. Where this is not what
+    /// it was, a Restart gives the agent something new, and the person is told so. The server adds the tools.
+    fn carried(&self, role: Role) -> Carried;
+
     /// How to start or resume a session. The host runs it.
     fn command(&self, launch: &Launch) -> Result<Command, EngineError>;
 
@@ -77,6 +81,15 @@ pub enum Role {
 pub struct File {
     pub path: &'static str,
     pub contents: &'static [u8],
+}
+
+/// What a session of one role is started with, apart from what the person set and what differs from start to start.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Carried {
+    /// Those of [`Engine::files`] that the role reads.
+    pub files: Vec<File>,
+    /// The fixed words of how it is started: flags, variables and settings.
+    pub start: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

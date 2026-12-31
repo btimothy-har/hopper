@@ -205,6 +205,21 @@ fn running() -> Result<Running, String> {
     Ok(out.stdout.lines().filter_map(of_ps).collect())
 }
 
+/// The whole command line of a program that runs, its arguments joined by spaces.
+pub(crate) fn command_line(pid: libc::pid_t) -> Option<String> {
+    if cfg!(target_os = "linux") {
+        let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+        return Some(String::from_utf8_lossy(&raw).replace('\0', " "));
+    }
+    let out = SystemRunner.run(
+        "/bin/ps",
+        // Twice, or it cuts a long line short.
+        &["-ww", "-o", "args=", "-p", &pid.to_string()],
+        RunOptions::default(),
+    );
+    (out.code == 0).then_some(out.stdout)
+}
+
 /// From a line of Linux. The program's name stands in brackets and can hold anything.
 fn of_stat(stat: &str) -> Option<Program> {
     let (_, rest) = stat.rsplit_once(')')?;
@@ -233,6 +248,7 @@ fn of_ps(line: &str) -> Option<(libc::pid_t, Program)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::process::CommandExt;
     use std::process::{Child, Command};
 
     const SHORT: Patience = Patience {
@@ -246,6 +262,21 @@ mod tests {
         let child = Command::new("sleep").arg("60").spawn().expect("sleep");
         let id = libc::pid_t::try_from(child.id()).expect("an id");
         (child, id)
+    }
+
+    #[test]
+    fn the_command_line_of_a_program_is_read_whole() {
+        let long = "x".repeat(3000);
+        // Its own name is the long part, since `sleep` takes no other words.
+        let mut child = Command::new("sleep")
+            .arg0(&long)
+            .arg("60")
+            .spawn()
+            .expect("sleep");
+        let said = command_line(libc::pid_t::try_from(child.id()).expect("an id"));
+        child.kill().expect("our own");
+        child.wait().expect("an end");
+        assert!(said.expect("it runs").contains(&long));
     }
 
     #[test]

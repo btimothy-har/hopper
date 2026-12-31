@@ -5,6 +5,8 @@ use serde_json::json;
 use std::process::Command;
 
 const READY: &[&str] = &["idle", "done"];
+/// What an upgrade says before it names the agents that a restart would change.
+const OLD_VERSION: &str = "Still on the old version";
 
 /// Where launchd keeps this user's services.
 pub(crate) fn domain() -> String {
@@ -110,6 +112,10 @@ pub fn upgrade(rig: &Rig) {
 
     let (is_done, said) = run(newer, &["install"]);
     assert!(is_done && said.contains("is up to date"), "{said}");
+    // A newer release may well carry something else.
+    if std::env::var_os("HOPPER_TEST_UPGRADE").is_none() {
+        assert!(!said.contains(OLD_VERSION), "{said}");
+    }
     let server = Server::installed(&rig.home);
     let job = server.agent(&id);
     job.said_once("worked through");
@@ -149,5 +155,76 @@ pub fn upgrade(rig: &Rig) {
     assert!(
         folder.join("unsaved.txt").exists(),
         "what nobody saved is still there"
+    );
+}
+
+/// Upgrades to a build whose fake engine has other files, with a Foreman and a Job running: both are named, by the
+/// command and by the API, until they are restarted. With the same build nobody is named. For the fake engine alone,
+/// whose files a test can change.
+pub fn upgrade_names(rig: &Rig) {
+    if !has_service(rig) {
+        return;
+    }
+    let run = |args: &[&str]| {
+        let out = rig.keeper.runs(rig.command(&rig.program).args(args));
+        let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{said}");
+        said.into_owned()
+    };
+    let _installed = Installed(rig);
+    let bin = rig.home.join("bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let engine = rig.program.with_file_name("fake-engine");
+    std::os::unix::fs::symlink(engine, bin.join("fake-engine")).expect("a link");
+    let said = run(&["install"]);
+    assert!(!said.contains(OLD_VERSION), "{said}");
+
+    let server = Server::installed(&rig.home);
+    let foreman = server.open_floor(&rig.repository);
+    foreman.reaches(READY);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(READY);
+    let (foreman, job) = (foreman.id.clone(), job.id.clone());
+    let outdated = |server: &Server, id: &str| {
+        let page = server.get(&format!("/api/v1/agents/{id}/terminal"));
+        page["agent"]["outdated"].as_bool().expect("a flag")
+    };
+    assert!(!outdated(&server, &foreman) && !outdated(&server, &job));
+    let worksite = rig
+        .repository
+        .file_name()
+        .expect("a name")
+        .to_string_lossy();
+    let (its_foreman, its_job) = (
+        format!("the Foreman of {worksite}"),
+        format!("avocet, a Job of {worksite}"),
+    );
+
+    let said = run(&["install"]);
+    assert!(
+        said.contains("is up to date") && !said.contains(OLD_VERSION),
+        "{said}"
+    );
+
+    std::fs::write(bin.join("fake-engine.next"), "").expect("another build");
+    let said = run(&["install"]);
+    let (_, named) = said.split_once(OLD_VERSION).expect("it names them");
+    assert!(
+        named.contains(&its_foreman) && named.contains(&its_job),
+        "{said}"
+    );
+    let server = Server::installed(&rig.home);
+    assert!(outdated(&server, &foreman) && outdated(&server, &job));
+
+    server.agent(&job).act("/restart");
+    server.agent(&job).reaches(READY);
+    until("the restarted one is up to date", || {
+        (!outdated(&server, &job)).then_some(())
+    });
+    assert!(outdated(&server, &foreman));
+    let said = run(&["install"]);
+    assert!(
+        said.contains(&its_foreman) && !said.contains(&its_job),
+        "{said}"
     );
 }
