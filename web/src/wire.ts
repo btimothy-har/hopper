@@ -194,6 +194,45 @@ export interface AddWorksite {
   label?: string | null;
 }
 
+export interface ExportWorksite {
+  worksite: WorksiteKey;
+}
+
+/** A worksite's file, ready to be fetched for an hour. */
+export interface Export {
+  id: string;
+  /** In bytes. */
+  size: number;
+  /** The Jobs that are open. They do not come along, and what they did not push stays behind. */
+  open_jobs: string[];
+}
+
+/** What is in a worksite's file that was sent. Nothing of it is taken in yet. */
+export interface Import {
+  id: string;
+  name: string;
+  /** Where the worksite was on the other machine. */
+  folder: string;
+  made_at: number;
+  channels: number;
+  tickets: number;
+  posts: number;
+  notes: number;
+  routines: number;
+  /** The Jobs that were open when the file was made. */
+  open_jobs: string[];
+  /** The command that ran in every new working copy there. It runs here only when `TakeIn` says so. */
+  setup: string | null;
+  /** Whether the other machine had a folder of its own for working copies. That one stays there. */
+  had_copies_folder: boolean;
+}
+
+export interface TakeIn {
+  /** The clone of its repository on this machine. */
+  folder: WorksiteKey;
+  with_setup?: boolean;
+}
+
 // Tickets
 
 export type TicketState = "new" | "ready" | "claimed" | "blocked" | "done" | "closed";

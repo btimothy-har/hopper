@@ -5,6 +5,7 @@ import { hue } from "../ui/bits";
 import { Field, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import type { Worksite, WorksiteKey } from "../wire";
+import { ImportDialog } from "./Moving";
 
 /** Something from every worksite, in a group for each. */
 export function ByWorksite<T>({
@@ -58,18 +59,20 @@ export function WorksiteMark({
 
 /** The button that adds one, with its form. */
 export function AddWorksite({ look }: { look: "button small" | "button strong" | "link" }) {
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"new" | "moved" | null>(null);
+  const close = () => setAdding(null);
   return (
     <>
-      <button type="button" class={look} onClick={() => setAdding(true)}>
+      <button type="button" class={look} onClick={() => setAdding("new")}>
         Add a worksite
       </button>
-      {adding && <AddDialog onClose={() => setAdding(false)} />}
+      {adding === "new" && <AddDialog onClose={close} onMoved={() => setAdding("moved")} />}
+      {adding === "moved" && <ImportDialog onClose={close} />}
     </>
   );
 }
 
-function AddDialog({ onClose }: { onClose: () => void }) {
+function AddDialog({ onClose, onMoved }: { onClose: () => void; onMoved: () => void }) {
   const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
   return (
@@ -86,6 +89,11 @@ function AddDialog({ onClose }: { onClose: () => void }) {
       <p>
         A worksite is a repository, or a folder in one. It has its own tickets, channels and
         Foreman, which comes online with your first message.
+      </p>
+      <p>
+        <button type="button" class="link" onClick={onMoved}>
+          Bring one from another machine
+        </button>
       </p>
       <Field label="Folder" hint="The full path on the machine that Hopper runs on.">
         <input

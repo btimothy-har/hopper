@@ -4,7 +4,7 @@ use hopper_domain::{Refusal, WorksiteKey, printable_line};
 use hopper_protocol::{
     CopiesChoice, EditSettings, EngineChoice, ModelChoice, ModelsChoice, SettingsResponse,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -162,6 +162,49 @@ pub(crate) struct SettingsFile {
     last: Mutex<Settings>,
 }
 
+/// The settings of one worksite that go along when it moves to another machine.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Along {
+    pub engines: EngineChoice,
+    pub models: BTreeMap<String, ModelsChoice>,
+    pub only: Option<Vec<String>>,
+    pub setup: Option<String>,
+    /// The folder for copies itself stays, being one of the old machine.
+    pub had_copies_folder: bool,
+}
+
+impl Along {
+    /// Which of these cannot be set, in words that repeat nothing of it: it may have come from outside.
+    pub fn wrong(&self) -> Option<&'static str> {
+        let copies = CopiesChoice {
+            only: self.only.clone(),
+            ..CopiesChoice::default()
+        };
+        if wrong_copies(&copies).is_some() {
+            return Some("a folder that working copies have");
+        }
+        if self.models.values().any(|set| wrong_word(set).is_some()) {
+            return Some("a model or an effort");
+        }
+        let setup = self.setup.as_deref()?;
+        if wrong_setup(setup).is_some() {
+            return Some("the set-up command, which is blank or has a NUL character,");
+        }
+        let hides = |line: &str| printable_line(line) != line.replace('\t', " ");
+        setup
+            .split('\n')
+            .any(hides)
+            .then_some("the set-up command, which has characters that do not show,")
+    }
+}
+
+/// What the file was before a worksite's settings came, and which one that made of it.
+pub(crate) struct Before {
+    raw: Option<String>,
+    after: String,
+}
+
 impl SettingsFile {
     pub fn new(path: PathBuf, started: Settings, known_engines: Vec<String>) -> Self {
         Self {
@@ -308,6 +351,86 @@ impl SettingsFile {
         Settings::parse(&self.path, Some(&text)).map_err(ApiError::invalid)?;
         replace_file(&self.path, &text).map_err(ApiError::unavailable)?;
         Ok(self.look(&mut last))
+    }
+
+    /// What goes along with a worksite.
+    pub fn of(&self, worksite: &WorksiteKey) -> Along {
+        let now = self.now();
+        let copies = now.copies.get(worksite).cloned().unwrap_or_default();
+        Along {
+            engines: now
+                .worksite_engines
+                .get(worksite)
+                .cloned()
+                .unwrap_or_default(),
+            models: now
+                .worksite_models
+                .get(worksite)
+                .cloned()
+                .unwrap_or_default(),
+            only: copies.only,
+            setup: now.setup.get(worksite).cloned(),
+            had_copies_folder: copies.folder.is_some(),
+        }
+    }
+
+    /// Sets what came with a worksite, as if the person had set it here. What the file says nothing of stays.
+    pub fn put(
+        &self,
+        worksite: &WorksiteKey,
+        along: Along,
+        with_setup: bool,
+    ) -> Result<Before, ApiError> {
+        let shown = self.show();
+        let raw = raw(&self.path).map_err(ApiError::unavailable)?;
+        let mut edit = EditSettings {
+            version: shown.version,
+            ..EditSettings::default()
+        };
+        if along.engines != EngineChoice::default() {
+            let mut all = shown.worksite_engines;
+            all.insert(worksite.clone(), along.engines);
+            edit.worksite_engines = Some(all);
+        }
+        if !along.models.is_empty() {
+            let mut all = shown.worksite_models;
+            all.insert(worksite.clone(), along.models);
+            edit.worksite_models = Some(all);
+        }
+        if along.only.is_some() {
+            let mut all = shown.copies;
+            all.entry(worksite.clone()).or_default().only = along.only;
+            edit.copies = Some(all);
+        }
+        if let Some(setup) = along.setup.filter(|_| with_setup) {
+            let mut all = shown.setup;
+            all.insert(worksite.clone(), setup);
+            edit.setup = Some(all);
+        }
+        let says_something = edit
+            != EditSettings {
+                version: edit.version.clone(),
+                ..EditSettings::default()
+            };
+        let after = match says_something {
+            true => self.edit(edit)?.version,
+            false => edit.version,
+        };
+        Ok(Before { raw, after })
+    }
+
+    /// Takes that back, unless somebody changed the file since.
+    pub fn put_back(&self, before: Before) -> Result<(), String> {
+        let _last = self.lock();
+        let now = raw(&self.path)?;
+        if now == before.raw || version(now.as_deref()) != before.after {
+            return Ok(());
+        }
+        match before.raw {
+            Some(text) => replace_file(&self.path, &text),
+            None => std::fs::remove_file(&self.path)
+                .map_err(|e| format!("remove {}: {e}", self.path.display())),
+        }
     }
 }
 

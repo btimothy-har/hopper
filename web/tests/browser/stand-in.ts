@@ -148,6 +148,13 @@ export class StandIn {
         this.workspace.keep(url.searchParams.get("name") ?? "", sent),
       );
     }
+    if (method === "GET" && url.pathname.startsWith("/api/v1/exports/")) {
+      response.writeHead(200, { "Content-Disposition": "attachment" }).end("a worksite");
+      return;
+    }
+    if (url.pathname === "/api/v1/imports") {
+      return this.json(response, 200, this.workspace.lookInto(sent.toString()));
+    }
     const text = sent.toString();
     const body = text ? JSON.parse(text) : undefined;
     const answer = this.route({ method, path: url.pathname, query: url.searchParams, body });

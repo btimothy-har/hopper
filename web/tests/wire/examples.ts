@@ -29,8 +29,11 @@ import type {
   EntriesResponse,
   ErrorKind,
   ErrorResponse,
+  Export,
+  ExportWorksite,
   FeedPosition,
   FileTicket,
+  Import,
   Judge,
   LabelColour,
   LabelsResponse,
@@ -51,6 +54,7 @@ import type {
   SignInByLink,
   StartForeman,
   StepKind,
+  TakeIn,
   TerminalKey,
   TicketDetail,
   TicketState,
@@ -187,6 +191,40 @@ export const addWorksite = {
   "key": "/work/repo",
   "label": "Main"
 } satisfies AddWorksite;
+
+export const exportWorksite = {
+  "worksite": "/work/repo"
+} satisfies ExportWorksite;
+
+export const exportedFile = {
+  "id": "00000000000000a1",
+  "size": 52000,
+  "open_jobs": [
+    "kestrel"
+  ]
+} satisfies Export;
+
+export const importedFile = {
+  "id": "00000000000000a2",
+  "name": "repo",
+  "folder": "/old/repo",
+  "made_at": 1800000000000,
+  "channels": 2,
+  "tickets": 14,
+  "posts": 230,
+  "notes": 9,
+  "routines": 1,
+  "open_jobs": [
+    "kestrel"
+  ],
+  "setup": "make ready",
+  "had_copies_folder": true
+} satisfies Import;
+
+export const takeIn = {
+  "folder": "/work/repo",
+  "with_setup": true
+} satisfies TakeIn;
 
 export const settings = {
   "file": "/home/me/.config/hopper/settings.json",

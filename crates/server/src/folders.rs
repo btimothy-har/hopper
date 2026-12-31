@@ -84,6 +84,11 @@ impl Folders {
         self.state.join("attachments")
     }
 
+    /// Worksites on their way to or from another machine. Whatever is in it goes when the server starts.
+    pub(crate) fn moving(&self) -> PathBuf {
+        self.state.join("moving")
+    }
+
     /// What the checkers did.
     pub(crate) fn records(&self) -> PathBuf {
         self.state.join("checks")

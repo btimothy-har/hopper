@@ -12,18 +12,18 @@ const POSTS: &str = "/api/v1/conversations/1/posts";
 const LARGEST: usize = 10 * 1024 * 1024;
 
 /// An answer with a body of any bytes.
-struct Got {
-    status: u16,
+pub struct Got {
+    pub status: u16,
     head: String,
-    body: Vec<u8>,
+    pub body: Vec<u8>,
 }
 
 impl Got {
-    fn json(&self) -> Value {
+    pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).expect("JSON")
     }
 
-    fn header(&self, name: &str) -> String {
+    pub fn header(&self, name: &str) -> String {
         let line = self.head.lines().find_map(|line| {
             let (known, value) = line.split_once(": ")?;
             known.eq_ignore_ascii_case(name).then(|| value.to_owned())
@@ -32,7 +32,7 @@ impl Got {
     }
 }
 
-fn ask(server: &Server, method: &str, path: &str, credential: &str, body: &[u8]) -> Got {
+pub fn ask(server: &Server, method: &str, path: &str, credential: &str, body: &[u8]) -> Got {
     let mut stream = TcpStream::connect(&server.host).expect("connect");
     let patience = Some(Duration::from_secs(10));
     stream.set_read_timeout(patience).expect("set");
@@ -63,7 +63,7 @@ fn ask(server: &Server, method: &str, path: &str, credential: &str, body: &[u8])
     }
 }
 
-fn key(server: &Server) -> String {
+pub fn key(server: &Server) -> String {
     format!("Authorization: Bearer {}", server.key)
 }
 
@@ -72,7 +72,7 @@ fn send(server: &Server, name: &str, body: &[u8]) -> Got {
     ask(server, "POST", &path, &key(server), body)
 }
 
-fn sent(server: &Server, name: &str, body: &[u8]) -> Value {
+pub fn sent(server: &Server, name: &str, body: &[u8]) -> Value {
     let got = send(server, name, body);
     assert_eq!(got.status, 200, "{}", String::from_utf8_lossy(&got.body));
     got.json()

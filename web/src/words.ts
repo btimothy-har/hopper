@@ -391,3 +391,7 @@ export function routinePaused(
   if (foreman === null) return "Paused while there is no Foreman";
   return foreman?.state === "stopped" ? "Paused while the Foreman is stopped" : null;
 }
+
+/** `1 ticket`, `14 tickets`. */
+export const counted = (count: number, what: string) =>
+  `${count.toLocaleString("en-GB")} ${what}${count === 1 ? "" : "s"}`;

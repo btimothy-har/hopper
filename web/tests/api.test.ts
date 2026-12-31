@@ -71,7 +71,17 @@ test("each change is read again by the answers it can alter", () => {
   expect(agents.length).toBeGreaterThan(0);
   const tickets = touching(queries.ticket("/work/repo", 7), ticketDetail);
   const all = touching(queries.agents({ worksite: null }), { agents: [] });
-  expect(all).toEqual([...tickets, ...agents].sort());
+  // One from another machine brings its tickets, agents and conversations along, and says no more than this.
+  const comes = changes.filter((one) => one.type === "worksite_added").map((one) => one.id);
+  expect(comes).toHaveLength(1);
+  expect(all).toEqual([...tickets, ...agents, ...comes].sort());
+  expect(touching(queries.tickets({ worksite: null }), { tickets: [], more: false })).toEqual([
+    ...tickets,
+    ...comes,
+  ]);
+  expect(touching(queries.conversations(), { conversations: [] })).toEqual(
+    expect.arrayContaining(comes),
+  );
   expect(touching(queries.agents({ worksite: "/work/other" }), { agents: [] })).toEqual([]);
   expect(touching(queries.worksites(), { worksites: [] })).toEqual([47]);
 });

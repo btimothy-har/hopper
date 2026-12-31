@@ -20,13 +20,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// A worksite with a floor, a job named swift, and ticket 1 in the queue.
-struct Crew {
-    home: Home,
-    runs: u64,
+pub struct Crew {
+    pub home: Home,
+    pub runs: u64,
 }
 
 /// An engine's process. It is killed when the test is done with it.
-struct Engineer(Child);
+pub struct Engineer(Child);
 
 impl Drop for Engineer {
     fn drop(&mut self) {
@@ -82,7 +82,7 @@ impl Crew {
     }
 
     /// Nothing in the server starts agents yet, so the tests write runs down by hand.
-    fn store(&self) -> Store {
+    pub fn store(&self) -> Store {
         Store::open(&self.home.path("state/hopper.db")).expect("open")
     }
 
@@ -91,7 +91,7 @@ impl Crew {
     }
 
     /// Records a new run of an agent, after ending the one before.
-    fn enlist(&mut self, agent: &AgentId) -> SessionId {
+    pub fn enlist(&mut self, agent: &AgentId) -> SessionId {
         let store = self.store();
         if self.runs > 0 {
             store.run_again(&Caller::Human, agent, 50).expect("end");
@@ -114,7 +114,7 @@ impl Crew {
     }
 
     /// Starts the engine for the run that was recorded last.
-    fn launch(&self, server: &Server, session: &SessionId) -> Engineer {
+    pub fn launch(&self, server: &Server, session: &SessionId) -> Engineer {
         self.launch_at(&server.host, session)
     }
 
@@ -237,7 +237,7 @@ fn line(server: &Server) -> i64 {
     line_of(server, &operator())
 }
 
-fn line_of(server: &Server, agent: &AgentId) -> i64 {
+pub fn line_of(server: &Server, agent: &AgentId) -> i64 {
     let all = server.get("/api/v1/conversations");
     let all = all["conversations"].as_array().expect("a list").clone();
     let own = |c: &&Value| c["agent"]["agent_id"] == agent.as_str();
@@ -258,12 +258,12 @@ fn ticket_line(server: &Server) -> i64 {
     ticket["conversation_id"].as_i64().expect("an id")
 }
 
-fn posts(server: &Server, conversation: i64) -> Vec<Value> {
+pub fn posts(server: &Server, conversation: i64) -> Vec<Value> {
     let page = server.get(&format!("/api/v1/conversations/{conversation}/posts"));
     page["posts"].as_array().expect("a list").clone()
 }
 
-fn say(server: &Server, conversation: i64, script: &Script) -> i64 {
+pub fn say(server: &Server, conversation: i64, script: &Script) -> i64 {
     let path = format!("/api/v1/conversations/{conversation}/posts");
     let post = server.post(&path, &json!({"text": script.words()}));
     post["id"].as_i64().expect("an id")

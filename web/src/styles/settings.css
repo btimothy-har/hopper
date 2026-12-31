@@ -56,6 +56,27 @@
   margin: 0 0 calc(0.375rem * var(--room));
 }
 
+/* Its button stands beside the one that changes a worksite, and what it says goes below both. */
+.export {
+  display: contents;
+}
+
+.export > :not(button) {
+  flex-basis: 100%;
+}
+
+.dialog pre.command {
+  max-height: 30dvh;
+  margin: 0 0 calc(0.5rem * var(--room));
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.found {
+  overflow-wrap: anywhere;
+}
+
 .routines {
   margin-top: calc(1rem * var(--room));
   padding-top: calc(0.75rem * var(--room));
