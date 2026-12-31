@@ -209,7 +209,7 @@ fn running() -> Result<Running, String> {
 pub(crate) fn command_line(pid: libc::pid_t) -> Option<String> {
     if cfg!(target_os = "linux") {
         let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-        return Some(String::from_utf8_lossy(&raw).replace('\0', " "));
+        return of_proc(&raw);
     }
     let out = SystemRunner.run(
         "/bin/ps",
@@ -218,6 +218,12 @@ pub(crate) fn command_line(pid: libc::pid_t) -> Option<String> {
         RunOptions::default(),
     );
     (out.code == 0).then_some(out.stdout)
+}
+
+/// The bytes that `/proc/<pid>/cmdline` gave, joined by spaces. Empty bytes are no line yet: the system has not finished
+/// setting up a program that has only just started, so nothing is known until it has.
+fn of_proc(raw: &[u8]) -> Option<String> {
+    (!raw.is_empty()).then(|| String::from_utf8_lossy(raw).replace('\0', " "))
 }
 
 /// From a line of Linux. The program's name stands in brackets and can hold anything.
@@ -264,6 +270,13 @@ mod tests {
         (child, id)
     }
 
+    /// Nothing is read from the system here: the bytes are given, as they are before a program is set up.
+    #[test]
+    fn an_empty_command_line_is_not_known_yet() {
+        assert_eq!(of_proc(b""), None);
+        assert_eq!(of_proc(b"sleep\0x\0"), Some("sleep x ".to_owned()));
+    }
+
     #[test]
     fn the_command_line_of_a_program_is_read_whole() {
         let long = "x".repeat(3000);
@@ -273,10 +286,19 @@ mod tests {
             .arg("60")
             .spawn()
             .expect("sleep");
-        let said = command_line(libc::pid_t::try_from(child.id()).expect("an id"));
+        let id = libc::pid_t::try_from(child.id()).expect("an id");
+        // The system may not have set the program up yet, so an empty line is not known until it is.
+        let end = Instant::now() + Duration::from_secs(10);
+        let said = loop {
+            match command_line(id) {
+                Some(line) => break Some(line),
+                None if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
+                None => break None,
+            }
+        };
         child.kill().expect("our own");
         child.wait().expect("an end");
-        assert!(said.expect("it runs").contains(&long));
+        assert!(said.expect("its line came").contains(&long));
     }
 
     #[test]
