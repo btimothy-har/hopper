@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -263,6 +263,36 @@ fn yesterdays_backup_can_be_put_back() {
     feed.expect("resync");
     server.post(POSTS, &json!({"text": "and on"}));
     feed.expect("change");
+}
+
+#[test]
+fn a_restore_whose_output_is_closed_early_still_puts_the_store_back() {
+    let home = Home::new();
+    let server = home.serve();
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
+    server.post(POSTS, &json!({"text": "kept"}));
+    let today = todays_backup(&home);
+    assert!(server.stop());
+
+    // As above: the first backup may be older than what was just written, so another one is made in its place.
+    std::fs::remove_file(home.path(&format!("state/backups/{today}.db"))).expect("remove");
+    let server = home.serve();
+    assert_eq!(todays_backup(&home), today);
+    server.post(POSTS, &json!({"text": "lost"}));
+    assert!(server.stop());
+
+    // Nobody reads what the restore prints, so its line about the restored store already fails.
+    let mut restore = home.command(&["restore", today.as_str()]);
+    let mut child = restore
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("start the restore");
+    drop(child.stdout.take());
+    let status = child.wait().expect("wait for the restore");
+    assert!(status.success(), "the restore ended with {status}");
+
+    let server = home.serve();
+    assert_eq!(texts(&server), ["kept"]);
 }
 
 #[test]
