@@ -27,7 +27,8 @@ The title says what changes for the user.
 The body has these three headings, unless the repository has a template. Under each, write a few plain sentences, as you
 would tell a colleague:
 
-- **Why:** what was wrong or missing. Where an issue covers it, add a sentence that links it, such as `Fixes #12`.
+- **Why:** what was wrong or missing. Where an issue on GitHub covers it, add a sentence that links
+  it, such as `Fixes #12`. A ticket's number is not one: leave it out.
 - **What changed:** what is different now, and what the reader has to know or look at.
 - **Testing:** how you tested it, and what you did not try.
 
