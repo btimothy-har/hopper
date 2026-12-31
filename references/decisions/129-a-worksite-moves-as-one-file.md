@@ -81,8 +81,18 @@ has them as they are. The import closes them in the store that it prepares, with
 any other time: tickets go back to the queue, assignments end, and an open blueprint is stopped. Then it closes the
 Foremen. So one place knows what closing means.
 
-What the person wrote that no Foreman has read yet waits, and the first Foreman over there gets it. A routine keeps
-its time and its zone. A time that passes while there is no Foreman over there is not made up for (decision 128).
+**Posts that wait for an agent** all go along where they were written. What becomes of the waiting is what closing does
+on one machine too:
+
+- **What the person wrote in a channel or a ticket** and no Foreman has read goes to the first Foreman over there. In an
+  archived channel it waits until the channel is back.
+- **What waits in a direct line stays with that agent,** which is closed. The new Foreman does not hear of it, so the
+  person says it again if it still counts. This is so for the line of a Foreman and for that of an Operator.
+- **What agents and Hopper wrote for each other,** such as a report for the Foreman or a note for an Operator, waits for
+  nobody any more. It can be read in the ticket, whose state is on the board.
+
+**A routine** keeps its time and its zone. A time that passes while there is no Foreman over there is not made up for
+(decision 128).
 
 ### What is trusted in it: nothing
 
