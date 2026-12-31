@@ -9,7 +9,7 @@ use hopper_domain::blueprints::Stage;
 use hopper_domain::fleet::{Looked, Standing, Trouble, has_lasted, look_due, waits_for_person};
 use hopper_domain::reminders::Waiting;
 use hopper_domain::tickets::TicketState;
-use hopper_domain::{AgentId, Caller, JobId, SessionId, printable_line};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, SessionId, printable_line};
 use hopper_host::terminals::{End, News, Session, State};
 use hopper_protocol::{JobRef, Person};
 use hopper_store::{AgentRecord, Run, StoreError, TicketFilter};
@@ -390,18 +390,37 @@ impl Crew {
             // On a thread of its own, since the remote may take its time.
             std::thread::spawn(move || {
                 let still_rests = || crew.rests(&session) == Some(rests_since);
-                let done =
-                    crew.machine
-                        .refresh_floor_folder(&record.worksite, &floor, &still_rests);
                 // A remote that cannot be reached now is asked again the next time.
-                let Ok(left) = done else { return };
-                let told = lock(&crew.looked)
-                    .get_mut(&record.id)
-                    .is_some_and(|(_, told)| std::mem::replace(told, left.is_some()));
-                if let Some(left) = left.filter(|_| !told) {
-                    let _ = crew.store.folder_left_behind(&record.id, left, now());
-                }
+                let _ = crew.refresh_checkout(&record, &floor, &still_rests);
             });
+        }
+        Ok(())
+    }
+
+    /// Brings a foreman's checkout up to date and tells it, once, when it stays behind. One at a time for each foreman,
+    /// since git would take what another one is half way through for a change of the foreman's.
+    pub(super) fn refresh_checkout(
+        &self,
+        foreman: &AgentRecord,
+        floor: &FloorId,
+        may_move: &dyn Fn() -> bool,
+    ) -> Result<(), String> {
+        let mine = self.locks_of(&foreman.id);
+        let _checkout = lock(&mine.checkout);
+        let left = self
+            .machine
+            .refresh_floor_folder(&foreman.worksite, floor, may_move)?;
+        let told = {
+            let mut looked = lock(&self.looked);
+            let never = Looked {
+                at: 0,
+                rests_since: None,
+            };
+            let (_, told) = looked.entry(foreman.id.clone()).or_insert((never, false));
+            std::mem::replace(told, left.is_some())
+        };
+        if let Some(left) = left.filter(|_| !told) {
+            let _ = self.store.folder_left_behind(&foreman.id, left, now());
         }
         Ok(())
     }
