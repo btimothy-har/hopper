@@ -111,6 +111,13 @@ pub struct Carries {
     pub mark: Option<String>,
 }
 
+/// What the program of a session was started with, by [`Session::pid`]. It asks the system and never the core, so a core
+/// that does not answer keeps nobody waiting. Nothing when the program is gone.
+pub fn carries_of(pid: i32, unpacked: &Path) -> Option<Carries> {
+    let line = crate::below::command_line(pid)?;
+    Some(carried_in(&line, unpacked))
+}
+
 /// Reads them out of a whole command line. `unpacked` is the folder that holds the folders of the engines' files.
 fn carried_in(line: &str, unpacked: &Path) -> Carries {
     let named = |rest: &str| {
@@ -131,6 +138,8 @@ pub struct Session {
     pub state: State,
     /// When it got into this state, in milliseconds since 1970.
     pub since_ms: Option<u64>,
+    /// The program that holds it, while that runs.
+    pub pid: Option<i32>,
 }
 
 /// What an engine says it is doing. It never means more than that: `Done` is the end of a turn and not of the work, and
@@ -405,21 +414,6 @@ impl Terminals {
     /// Where the core listens.
     pub fn socket(&self) -> &Path {
         &self.socket
-    }
-
-    /// What a session was started with. Nothing when it has no program that runs.
-    pub fn carries(
-        &self,
-        session: &SessionId,
-        unpacked: &Path,
-    ) -> Result<Option<Carries>, TerminalError> {
-        let mut line = self.connect()?;
-        let terminal = self.find(&mut line, session)?;
-        let runs = terminal.filter(|terminal| !terminal.has_ended());
-        let command = runs
-            .and_then(|terminal| terminal.pid)
-            .and_then(crate::below::command_line);
-        Ok(command.map(|command| carried_in(&command, unpacked)))
     }
 
     /// Every session this server started that still has a terminal, ended ones included.

@@ -37,6 +37,7 @@ fn is(session: &str, state: State, since_ms: Option<u64>) -> Session {
         id: id(session),
         state,
         since_ms,
+        pid: None,
     }
 }
 

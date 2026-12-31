@@ -130,3 +130,23 @@ fn the_mark_covers_the_tools() {
         mark(engine.as_ref(), Role::Operator)
     );
 }
+
+/// Whoever lists the agents must not wait for a core that does not answer.
+#[test]
+fn listing_the_agents_asks_nothing_of_the_terminals() {
+    let (mut world, _, job) = two_running();
+    upgrade(&mut world, |memory| {
+        memory.engine_files[0] = file("adapter", b"new")
+    });
+    until("all heard", || {
+        matches!(*lock(&world.crew.sight), Sight::Clear(_)).then_some(())
+    });
+    world.memory().unreachable = true;
+    assert!(outdated_in_the_list(&world, &job));
+}
+
+fn outdated_in_the_list(world: &World, agent: &AgentId) -> bool {
+    let its = world.store.agent(agent).expect("an agent").person;
+    let listed = world.crew.agents(None, true).expect("agents");
+    listed.iter().any(|one| one.person == its && one.outdated)
+}

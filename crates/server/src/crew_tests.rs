@@ -719,6 +719,7 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
         id: session,
         state: State::Gone(End::Killed),
         since_ms: None,
+        pid: None,
     }));
     assert_eq!(
         world.crew.close(&Caller::Human, &job).expect("again").state,

@@ -175,7 +175,7 @@ pub(super) struct Memory {
     pub(super) engine_files: Vec<File>,
     pub(super) start_word: String,
     /// What the command line of each session says of its start.
-    pub(super) carries: HashMap<SessionId, Carries>,
+    pub(super) carries: HashMap<i32, Carries>,
     /// What each session was started with: its arguments, its folder and its key.
     pub(super) started: Vec<(Vec<String>, PathBuf, String)>,
     pub(super) pressed: Vec<Key>,
@@ -357,8 +357,8 @@ impl Machine for Shared {
         Some(self.scripted(name, false).engine)
     }
 
-    fn carries(&self, session: &SessionId) -> Result<Option<Carries>, TerminalError> {
-        Ok(self.0.reach()?.carries.get(session).cloned())
+    fn carries(&self, pid: i32) -> Option<Carries> {
+        lock(&self.0.0).carries.get(&pid).cloned()
     }
 
     fn unpack(&self, _: &dyn Engine) -> Result<PathBuf, String> {
@@ -550,16 +550,18 @@ impl Machine for Shared {
         memory
             .started
             .push((start.program.to_vec(), start.cwd.to_owned(), key));
+        let pid = i32::try_from(memory.started.len()).expect("few");
         let session = Session {
             id: start.session.clone(),
             state: State::Unknown,
             since_ms: None,
+            pid: Some(pid),
         };
         let carries = Carries {
             files: Some(folder_of(&memory.engine_files)),
             mark: Some(start.mark.to_owned()),
         };
-        memory.carries.insert(session.id.clone(), carries);
+        memory.carries.insert(pid, carries);
         memory.sessions.insert(session.id.clone(), session);
         Ok(())
     }
@@ -776,12 +778,14 @@ impl World {
     }
 
     pub(super) fn becomes(&self, session: &SessionId, state: State) {
+        let mut memory = self.memory();
+        let pid = memory.sessions.get(session).and_then(|seen| seen.pid);
         let session = Session {
             id: session.clone(),
             state,
             since_ms: Some(7),
+            pid,
         };
-        let mut memory = self.memory();
         memory.sessions.insert(session.id.clone(), session.clone());
         memory.news.push_back(News::One(session));
     }

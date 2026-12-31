@@ -73,6 +73,9 @@ const FLAGS: [&str; 4] = [
     "--no-chrome",
 ];
 
+/// What a Foreman is started with besides, before the folder of its skills.
+const FOREMAN_FLAG: &str = "--plugin-dir";
+
 /// The settings of every session and check, before the person's own plugins are turned off.
 fn fixed_settings() -> Value {
     let allowed: Vec<&str> = TOOLS.split(',').chain(["mcp__hopper"]).collect();
@@ -327,7 +330,9 @@ impl Engine for Recipe {
             files.retain(|file| !file.path.starts_with("claude-code/foreman"));
         }
         let quiet = QUIET.map(|(name, value)| format!("{name}={value}"));
-        let flags = FLAGS.into_iter().chain([TOOLS]).map(str::to_owned);
+        let own = (role == Role::Foreman).then_some(FOREMAN_FLAG);
+        let flags = FLAGS.into_iter().chain([TOOLS]).chain(own);
+        let flags = flags.map(str::to_owned);
         let settings = fixed_settings().to_string();
         Carried {
             files,
@@ -365,7 +370,7 @@ impl Engine for Recipe {
         env.push((SUBAGENT_EFFORT.to_owned(), effort.unwrap_or_default()));
         let prompt = match launch.role {
             Role::Foreman => {
-                args.extend(["--plugin-dir".to_owned(), file(FOREMAN_SKILLS)]);
+                args.extend([FOREMAN_FLAG.to_owned(), file(FOREMAN_SKILLS)]);
                 file(FOREMAN_PROMPT)
             }
             Role::Operator => String::new(),

@@ -14,7 +14,8 @@ use apart::Apart;
 use hopper_domain::SessionId;
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions};
 use hopper_host::terminals::{
-    End, Key, News, Session, Start, State, TerminalError, Terminals, Wait, Watch, core_socket,
+    End, Key, News, Session, Start, State, TerminalError, Terminals, Wait, Watch, carries_of,
+    core_socket,
 };
 use keeper::Keeper;
 use search::files_with;
@@ -172,7 +173,13 @@ fn sessions_live_report_and_end_in_a_real_core() {
     let script =
         format!("{SAY} say working; read line; echo \"read=[$line]\"; say done; read more");
     core.run(&terminals, &talks, &script);
-    reaches(&watch, &talks, &State::Working);
+    // The watch names the program that holds it, and that tells what the session was started with.
+    let pid = until(&watch, |news| match news {
+        News::One(seen) if seen.id == talks && seen.state == State::Working => seen.pid,
+        _ => None,
+    });
+    let carries = carries_of(pid, std::path::Path::new("/unpacked")).expect("it runs");
+    assert_eq!(carries.mark.as_deref(), Some("0000000000000000"));
     terminals.press(&talks, Key::Enter).unwrap();
     reaches(&watch, &talks, &State::Done);
     shows(&terminals, &talks, "read=[]");

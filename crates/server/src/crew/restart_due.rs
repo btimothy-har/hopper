@@ -48,14 +48,15 @@ impl Crew {
         }
     }
 
-    /// Asked once for each session, since a command line never changes.
+    /// Read once for each session, since a command line never changes. Before the server has heard of a session, and
+    /// when its command line cannot be read, nothing is known and nobody is named. It is read again the next time.
     fn carries(&self, session: &SessionId) -> Option<Carries> {
         let known = lock(&self.carries).get(session).cloned();
         if known.is_some() {
             return known;
         }
-        // One that cannot be read now is asked again, and names nobody meanwhile.
-        let found = self.machine.carries(session).ok().flatten()?;
+        let pid = lock(&self.sight).of(session).and_then(|seen| seen.pid)?;
+        let found = self.machine.carries(pid)?;
         lock(&self.carries).insert(session.clone(), found.clone());
         Some(found)
     }

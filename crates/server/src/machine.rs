@@ -71,8 +71,8 @@ pub(crate) trait Machine: Send + Sync {
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
     /// An engine for what it can say of itself without the person's environment, which takes a shell to learn.
     fn engine_unasked(&self, name: &str) -> Option<Arc<dyn Engine>>;
-    /// What a running session was started with.
-    fn carries(&self, session: &SessionId) -> Result<Option<Carries>, TerminalError>;
+    /// What the program of a session was started with, without a word to what holds the terminals.
+    fn carries(&self, pid: i32) -> Option<Carries>;
     /// Says beside it what there is to say of the remote.
     fn make_copy(
         &self,
@@ -357,8 +357,8 @@ impl Machine for RealMachine {
         self.engines.make(name, &[]).ok()
     }
 
-    fn carries(&self, session: &SessionId) -> Result<Option<Carries>, TerminalError> {
-        self.terminals.carries(session, &self.unpacked)
+    fn carries(&self, pid: i32) -> Option<Carries> {
+        hopper_host::terminals::carries_of(pid, &self.unpacked)
     }
 
     fn has_only_some_folders(&self, worksite: &WorksiteKey) -> bool {

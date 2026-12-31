@@ -74,6 +74,9 @@ const FLAGS: [&str; 3] = [
     "--allow-home",
 ];
 
+/// What a Foreman is started with besides, each before one of its files.
+const FOREMAN_FLAGS: [&str; 3] = ["--config", "--system-prompt-template", "--plugin-dir"];
+
 #[derive(Debug, Clone)]
 pub struct Recipe {
     program: String,
@@ -297,10 +300,14 @@ impl Engine for Recipe {
             files.retain(|file| !file.path.starts_with("omp/foreman"));
         }
         let quiet = QUIET.map(|(name, value)| format!("{name}={value}"));
-        let flags = FLAGS.map(str::to_owned);
+        let own: &[&str] = match role {
+            Role::Foreman => &FOREMAN_FLAGS,
+            Role::Operator => &[],
+        };
+        let flags = FLAGS.iter().chain(own).map(|&flag| flag.to_owned());
         Carried {
             files,
-            start: flags.into_iter().chain(quiet).collect(),
+            start: flags.chain(quiet).collect(),
         }
     }
 
@@ -319,14 +326,11 @@ impl Engine for Recipe {
         args.extend(FLAGS.map(str::to_owned));
         // The last one wins.
         match launch.role {
-            Role::Foreman => args.extend([
-                "--config".to_owned(),
-                file(FOREMAN),
-                "--system-prompt-template".to_owned(),
-                file(FOREMAN_PROMPT),
-                "--plugin-dir".to_owned(),
-                file(FOREMAN_SKILLS),
-            ]),
+            Role::Foreman => {
+                let files = [FOREMAN, FOREMAN_PROMPT, FOREMAN_SKILLS];
+                let each = FOREMAN_FLAGS.into_iter().zip(files);
+                args.extend(each.flat_map(|(flag, path)| [flag.to_owned(), file(path)]));
+            }
             Role::Operator => {}
         }
         let models = &launch.models;
