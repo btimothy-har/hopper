@@ -7,8 +7,12 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-/// Fails after it has already damaged the store.
+/// With `store`, fails after it has already damaged the store.
 fn upgrade_store(path: &Path) -> Result<(), String> {
+    // As a version that is older than the store does, which leaves it alone.
+    if std::env::var("HOPPER_BROKEN").is_ok_and(|how| how == "refuse") {
+        return Err("the store is from a newer version".to_owned());
+    }
     if std::env::var("HOPPER_BROKEN").is_ok_and(|how| how == "store") {
         let mut file = std::fs::OpenOptions::new()
             .write(true)
