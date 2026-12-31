@@ -172,7 +172,7 @@ beside the browser skill, and `devils-advocate-head.md`, which goes before the b
 | The ones for a Foreman only | In `omp/foreman`, a second `--plugin-dir` that only a Foreman's session gets | In `claude-code/foreman`, a plugin of its own that only a Foreman's session gets, so their names start with `hopper-foreman:` |
 | The person's skill of the same name | Counts instead of ours, as does the repository's. A plugin's is hidden by `skills.ignoredSkills` in `session.yml` | A plugin's is not loaded. One in the person's or the repository's own folder is offered beside ours |
 | Working a browser | omp's own browser | Playwright in a script, since there is no browser tool: the repository's, or one in a temporary folder, with a Chromium that is on the machine |
-| What the devil's advocate works with | What is set for subagents, or its agent's model | The same |
+| What the devil's advocate works with | What is set for subagents, or its agent's model and effort | The same |
 
 omp takes the last list of `ignoredSkills` alone, so the person's own list does not count in Hopper.
 

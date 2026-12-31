@@ -45,3 +45,14 @@ settings and the project's. Flags and variables are in `src/lib.rs` there.
 | A pop-up of macOS | Nothing. Not tried, since none could be caused |
 
 After Escape omp's state is `idle`, and after a turn that finishes it is `done`.
+
+## What Hopper's subagent works with
+
+Not a stop, but set for the same reason: omp would otherwise do something that nobody chose. Seen in the code of omp
+19.9.0.
+
+| Set | Prevents | Without it |
+| --- | --- | --- |
+| `:<effort>` on the devil's advocate's model, by `adapter/subagents.ts`, when the person set no effort for subagents | A subagent that thinks harder than its agent | From omp 19.9.0, a subagent for which no effort is named starts at the person's `defaultThinkingLevel`, or the model's default, and `task.capEffortAtParent` no longer holds it back. The same goes for other subagents that name none, which Hopper leaves to omp. An effort in `task.agentModelOverrides` stays |
+
+A question without a folder has no tools, so it does not get the file: omp refuses `--extension` with `--no-tools`.

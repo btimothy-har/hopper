@@ -170,14 +170,13 @@ fn began_in(conversation: &Path) -> Option<PathBuf> {
     Some(real(Path::new(start["cwd"].as_str()?)))
 }
 
-/// Without these omp goes by the person's own settings. The two files are the ones for subagents.
-fn flags(set: &Models, code: &str, effort: &str) -> Vec<String> {
+/// Without a flag omp goes by the person's own settings. The two files are the ones for subagents.
+fn flags(set: &Models, code: Option<&str>, effort: &str) -> Vec<String> {
     let has_effort = set.subagents.effort.is_some();
-    let for_subagents = has_effort || set.subagents.model.is_some();
     let all = [
         ("--model", set.own.model.as_deref()),
         ("--thinking", set.own.effort.as_deref()),
-        ("--extension", for_subagents.then_some(code)),
+        ("--extension", code),
         ("--config", has_effort.then_some(effort)),
     ];
     let given = all
@@ -334,7 +333,11 @@ impl Engine for Recipe {
             Role::Operator => {}
         }
         let models = &launch.models;
-        args.extend(flags(models, &file(SUBAGENTS), &file(SUBAGENT_EFFORT)));
+        args.extend(flags(
+            models,
+            Some(&file(SUBAGENTS)),
+            &file(SUBAGENT_EFFORT),
+        ));
         if let Some(conversation) = &launch.resume {
             // By the file and never by its id: omp asks a question when the id's folder is gone.
             if !Path::new(&conversation.0).is_file() {
@@ -383,7 +386,9 @@ impl Engine for Recipe {
             let settings = folder.write("once.yml", ONCE_SETTINGS)?;
             let code = folder.write("subagents.ts", SUBAGENTS_CODE)?;
             let effort = folder.write("subagent-effort.yml", SUBAGENT_EFFORT_SETTINGS)?;
-            let mut chosen = flags(&once.models, &code, &effort);
+            // Without tools there are no subagents, and omp then refuses an extension.
+            let code = once.cwd.is_some().then_some(code.as_str());
+            let mut chosen = flags(&once.models, code, &effort);
             // One that can work in files is told what a session is told about its temporary ones.
             if once.cwd.is_some() {
                 let rule = folder.path().join(TEMPORARY_FILES);
