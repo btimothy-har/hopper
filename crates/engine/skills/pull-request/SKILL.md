@@ -27,7 +27,7 @@ The title says what changes for the user.
 The body has these three headings, unless the repository has a template. Under each, write a few plain sentences, as you
 would tell a colleague:
 
-- **Why:** what was wrong or missing.
+- **Why:** what was wrong or missing. Where an issue covers it, add a sentence that links it, such as `Fixes #12`.
 - **What changed:** what is different now, and what the reader has to know or look at.
 - **Testing:** how you tested it, and what you did not try.
 
@@ -42,7 +42,7 @@ No tables or lists of commands. A change of a line or two gets a sentence under 
 > ## Testing
 > The tests pass, with a new one for that night. I did not try it on a large database.
 
-Claim only results you saw, and put no secrets in. Keep what a person wrote there. Read it back with `gh pr view`, and
+Claim only results you saw, and put no secrets in. Keep what a person wrote in it. Read it back with `gh pr view`, and
 correct it when it is out of date.
 
 ## When a check fails
