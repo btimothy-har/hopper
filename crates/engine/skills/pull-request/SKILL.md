@@ -22,20 +22,29 @@ The repository's own rules and its template for pull requests come first.
 
 ## Title and body
 
-The title says what changes for whoever uses the code. It is not a branch name or a list of commits.
+The title says what changes for the user.
 
-The body adds what the diff cannot show, and is as short as the risk allows. Two short paragraphs are enough for a small
-change.
+The body has these three headings, unless the repository has a template. Under each, write a few plain sentences, as you
+would tell a colleague:
 
-1. Begin with the problem, the outcome and why it matters.
-2. Group the changes by concern, and not by file or commit. Leave out what a reviewer can read in the diff.
-3. Name a constraint, a trade-off, compatibility or a roll-out only where the review depends on it.
-4. Say what you ran and what came of it, such as "the parser's tests pass, 14 of 14". Say what you did not run, and why. Never claim a result that you did not see.
-5. Link the issue it settles, and name what is left for later.
-6. Leave out empty headings, raw logs, lists of files, secrets and personal data.
+- **Why:** what was wrong or missing. Where an issue on GitHub covers it, add a sentence that links
+  it, such as `Fixes #12`. A ticket's number is not one: leave it out.
+- **What changed:** what is different now, and what the reader has to know or look at.
+- **Testing:** how you tested it, and what you did not try.
 
-Keep a template's headings and what a person wrote there. Read the published text back with `gh pr view`, and correct it
-when a later commit makes it untrue.
+No tables or lists of commands. A change of a line or two gets a sentence under each. For example:
+
+> ## Why
+> Reminders set for the night the clocks go back were sent twice.
+>
+> ## What changed
+> Each is sent once, because times are now compared in UTC. Please look at the migration, which rewrites saved reminders.
+>
+> ## Testing
+> The tests pass, with a new one for that night. I did not try it on a large database.
+
+Claim only results you saw, and put no secrets in. Keep what a person wrote in it. Read it back with `gh pr view`, and
+correct it when it is out of date.
 
 ## When a check fails
 
