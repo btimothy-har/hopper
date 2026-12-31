@@ -2,7 +2,7 @@ import { queries, removeRoutine, switchRoutine, useQuery } from "../data";
 import { Failure, FormDialog, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import type { Agent, Routine, WorksiteKey } from "../wire";
-import { leadsFloor, routineDays, routineRan, routineRests } from "../words";
+import { leadsFloor, routineDays, routinePaused, routineRan } from "../words";
 
 /** What the Foreman of a worksite does at a set time. A worksite without any shows nothing. */
 export function RoutineList({
@@ -51,7 +51,7 @@ function RoutineItem({
   const on = routine.next_at !== null;
   const { sending, failure, send } = useSending(() => switchRoutine(routine, !on));
   const shown = sending ? !on : on;
-  const rests = routineRests(routine, foreman);
+  const paused = routinePaused(routine, foreman);
   return (
     <li aria-label={name}>
       <div class="routine-head">
@@ -75,7 +75,7 @@ function RoutineItem({
         {routineDays(days)} at {time} ({zone}), in #{channel}
       </p>
       <p class="quiet">{routineRan(routine, Date.now())}</p>
-      {rests && <p class="routine-rests">{rests}</p>}
+      {paused && <p class="routine-paused">{paused}</p>}
       <Failure message={failure} />
       <button type="button" class="link" aria-label={`Take away ${name}`} onClick={onRemove}>
         Take away

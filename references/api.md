@@ -91,7 +91,7 @@ them up with a tool, on the person's word.
 
 - `time` is what the clocks of `zone` show. `next_at` is `null` while a routine is switched off.
 - `last_run_at` is when it was handed to a Foreman. What came of that is not known.
-- While `channel_archived` is true, it rests: `next_at` goes on, and nobody is told.
+- While `channel_archived` is true, it is paused: `next_at` goes on, and nobody is told.
 - The live feed says `routines_changed` for every change in a worksite, a run too.
 
 ## Settings

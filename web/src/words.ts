@@ -382,12 +382,12 @@ export function routineRan({ last_run_at: at, zone }: Routine, now: number): str
 }
 
 /** Why a routine that is switched on does not run for now, or `null`. `undefined` is a Foreman not known yet. */
-export function routineRests(
+export function routinePaused(
   { next_at, channel_archived }: Routine,
   foreman: Pick<Agent, "state"> | null | undefined,
 ): string | null {
   if (next_at === null) return null;
-  if (channel_archived) return "Rests while its channel is archived";
-  if (foreman === null) return "Rests while there is no Foreman";
-  return foreman?.state === "stopped" ? "Rests while the Foreman is stopped" : null;
+  if (channel_archived) return "Paused while its channel is archived";
+  if (foreman === null) return "Paused while there is no Foreman";
+  return foreman?.state === "stopped" ? "Paused while the Foreman is stopped" : null;
 }

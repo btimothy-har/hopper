@@ -29,9 +29,9 @@ const KEPT: usize = 200;
 
 type Slot = Arc<Mutex<Option<ToolResult>>>;
 
-/// Calls that start or end programs, that move a blueprint on, or that take a routine away. A key in the store cannot tell that they were made
-/// before, so one that comes again waits for the first and gets its answer. After a restart of the server the rules
-/// have to do: a name is taken, a job is closed.
+/// Calls that start or end programs, that move a blueprint on, or that take a routine away. A key in the store cannot
+/// tell that they were made before, so one that comes again waits for the first and gets its answer. After a restart of
+/// the server the rules have to do: a name is taken, a job is closed.
 #[derive(Default)]
 pub(crate) struct Calls(Mutex<VecDeque<(String, Slot)>>);
 
@@ -468,7 +468,7 @@ fn routine(routine: &Routine, zones: &dyn Zones) -> serde_json::Value {
         "last_run": routine.last_run_at.map(clock),
     });
     if routine.channel_archived {
-        line["rests"] = json!("its channel is archived");
+        line["paused"] = json!("its channel is archived");
     }
     line
 }

@@ -1,7 +1,7 @@
 //! Routines that are due, on a machine that is only in memory and at times that the test gives.
 
 use super::*;
-use hopper_domain::routines::{Days, TimeOfDay, Weekday};
+use hopper_domain::routines::{Days, TimeOfDay, Weekday, Zones};
 use hopper_protocol::{OpenChannel, Routine};
 use hopper_store::SetRoutine;
 
@@ -16,17 +16,43 @@ struct Floor {
     due: i64,
 }
 
+/// A zone that a machine knew once, two hours ahead.
+struct Atlantis;
+
+impl Zones for Atlantis {
+    fn own(&self) -> Option<String> {
+        None
+    }
+
+    fn find(&self, name: &str) -> Option<String> {
+        Some(name.to_owned())
+    }
+
+    fn offset(&self, _: &str, _: i64) -> Option<i64> {
+        Some(2 * 60 * 60 * 1000)
+    }
+}
+
 fn set(world: &World, channel: &str) -> Routine {
+    set_in(
+        world,
+        channel,
+        "morning look",
+        "Europe/Berlin",
+        world.crew.machine.zones(),
+    )
+}
+
+fn set_in(world: &World, channel: &str, name: &str, zone: &str, zones: &dyn Zones) -> Routine {
     let wanted = SetRoutine {
-        name: "morning look".into(),
+        name: name.into(),
         words: "Look at the board.".into(),
         channel: channel.into(),
         days: Days::try_from(Weekday::ALL.to_vec()).expect("days"),
         time: TimeOfDay::parse("08:00").expect("a time"),
-        zone: Some("Europe/Berlin".into()),
+        zone: Some(zone.into()),
         on: None,
     };
-    let zones = world.crew.machine.zones();
     let set = world
         .store
         .set_routine(&Caller::Human, &world.worksite(), &wanted, zones, MONDAY);
@@ -122,6 +148,19 @@ fn a_routine_waits_for_the_end_of_a_turn_and_outlasts_the_server_meanwhile() {
     floor.look(late);
     assert_eq!(floor.told(), 1);
     assert_eq!(floor.routine().next_at, Some(floor.due + 3 * DAY));
+}
+
+#[test]
+fn a_routine_that_fails_holds_up_no_other() {
+    let floor = Floor::new();
+    // Due an hour before the other one, in a zone that this machine does not know.
+    let first = set_in(&floor.world, "general", "first look", "Atlantis", &Atlantis);
+    assert!(first.next_at < Some(floor.due));
+    let failed = floor.world.crew.run_routines(floor.due);
+    failed.expect_err("the first one's zone");
+    assert_eq!(floor.told(), 1);
+    let due = floor.world.store.due_routines(floor.due).expect("reads");
+    assert_eq!(due.len(), 1, "the one that failed stays due");
 }
 
 #[test]

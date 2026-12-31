@@ -10,32 +10,43 @@ use std::sync::Arc;
 use std::thread;
 
 impl Crew {
-    /// Deals with every routine that is due at `at`. One that waits is due again the next time.
+    /// Deals with every routine that is due at `at`, and answers with the first error. One that waits is due again the
+    /// next time.
     pub(super) fn run_routines(self: &Arc<Self>, at: i64) -> Result<(), StoreError> {
         let due = self.store.due_routines(at)?;
         if due.is_empty() {
             return Ok(());
         }
         let records = self.store.agents(None, false)?;
+        // One that fails holds up no other: it stays due, and would come first again at the next look.
+        let mut answer = Ok(());
         for routine in due {
-            let foreman = records.iter().find(|record| {
-                record.worksite == routine.worksite
-                    && matches!(record.person, Person::Foreman { .. })
-            });
-            let is = foreman.map_or(ForemanIs::Absent, |foreman| self.foreman_is(foreman));
-            match (due_now(routine.is_archived, is), foreman) {
-                (DueNow::Wait, _) => {}
-                (DueNow::HandOver, Some(foreman)) => self.hand_over(&routine, foreman, at)?,
-                (DueNow::StartAndHandOver, Some(foreman)) => {
-                    self.start_and_hand_over(routine, foreman.clone(), at);
-                }
-                (DueNow::Pass, _) | (_, None) => {
-                    self.store
-                        .pass_routine(&routine, self.machine.zones(), at)?;
-                }
+            answer = answer.and(self.run_routine(routine, &records, at));
+        }
+        answer
+    }
+
+    fn run_routine(
+        self: &Arc<Self>,
+        routine: DueRoutine,
+        records: &[AgentRecord],
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let foreman = records.iter().find(|record| {
+            record.worksite == routine.worksite && matches!(record.person, Person::Foreman { .. })
+        });
+        let is = foreman.map_or(ForemanIs::Absent, |foreman| self.foreman_is(foreman));
+        match (due_now(routine.is_archived, is), foreman) {
+            (DueNow::Wait, _) => Ok(()),
+            (DueNow::HandOver, Some(foreman)) => self.hand_over(&routine, foreman, at),
+            (DueNow::StartAndHandOver, Some(foreman)) => {
+                self.start_and_hand_over(routine, foreman.clone(), at);
+                Ok(())
+            }
+            (DueNow::Pass, _) | (_, None) => {
+                self.store.pass_routine(&routine, self.machine.zones(), at)
             }
         }
-        Ok(())
     }
 
     fn foreman_is(&self, foreman: &AgentRecord) -> ForemanIs {

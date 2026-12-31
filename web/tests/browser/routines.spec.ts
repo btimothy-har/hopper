@@ -27,7 +27,7 @@ test("a worksite lists its routines, and one without any says nothing of them", 
   await expect(morning).toContainText("Look at the open pull requests.");
   await expect(morning).toContainText("Every day at 08:00 (Europe/Berlin), in #general");
   await expect(morning).toContainText("Last run on 1 Jun 2026 at 08:00");
-  await expect(morning).not.toContainText("Rests");
+  await expect(morning).not.toContainText("Paused");
   await expect(lever(page, "Morning look")).toBeChecked();
   const week = item(page, "Week's end");
   await expect(week).toContainText("Fridays at 16:30 (Europe/Berlin), in #general");
@@ -98,20 +98,20 @@ test("a routine is taken away once that is confirmed", async ({ page, server }) 
   await expect(last.getByRole("alert")).toContainText("taken away");
 });
 
-test("a routine that rests says why, and follows what changes", async ({ page, server }) => {
+test("a paused routine says why, and follows what changes", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addWorksite(REPO);
   const channel = workspace.addChannel(REPO, "mornings");
   workspace.addRoutine(REPO, "Morning look", { channel: "mornings" });
   await page.goto("/#/settings/worksites");
   const morning = item(page, "Morning look");
-  await expect(morning).toContainText("Rests while there is no Foreman");
+  await expect(morning).toContainText("Paused while there is no Foreman");
   workspace.addAgent(REPO, FOREMAN);
-  await expect(morning).not.toContainText("Rests");
+  await expect(morning).not.toContainText("Paused");
   workspace.setState("ag_2", { state: "stopped" });
-  await expect(morning).toContainText("Rests while the Foreman is stopped");
+  await expect(morning).toContainText("Paused while the Foreman is stopped");
   workspace.setState("ag_2", { state: "idle" });
-  await expect(morning).not.toContainText("Rests");
+  await expect(morning).not.toContainText("Paused");
   const archive = (archived: boolean) =>
     workspace.route({
       method: "PATCH",
@@ -120,9 +120,9 @@ test("a routine that rests says why, and follows what changes", async ({ page, s
       body: { archived },
     });
   archive(true);
-  await expect(morning).toContainText("Rests while its channel is archived");
+  await expect(morning).toContainText("Paused while its channel is archived");
   archive(false);
-  await expect(morning).not.toContainText("Rests");
+  await expect(morning).not.toContainText("Paused");
 });
 
 test("long names and words stay within the page", async ({ page, server }) => {

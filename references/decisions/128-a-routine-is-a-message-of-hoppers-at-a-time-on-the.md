@@ -66,7 +66,7 @@ is none. A time that passes in silence would otherwise look as if all had been w
 
 ### Tries
 
-On 31 December 2026 with Claude Sonnet 5.6 at low effort on Claude Code: 20 turns of ten Foremen, on made-up repositories
+On 31 December 2026 with Claude Sonnet 5.6 at low effort on Claude Code: 22 turns of ten Foremen, on made-up repositories
 with one script to run and a Hopper of their own. A routine was made due by moving its next time.
 
 | Turns | What was asked | What the Foremen did |
@@ -74,11 +74,12 @@ with one script to run and a Hopper of their own. A routine was made due by movi
 | 5 | A routine, each in other words: every day, weekdays, two days of the week, a time in New York, another channel to post in | 5 set up the right days, time, zone, channel and words, and said the time and the zone back |
 | 2 | Nothing: a remark that somebody could look every morning, and one that a failure went unnoticed | 2 set up none, and offered one |
 | 3 | A routine that is due, with nothing to report | 3 posted nothing |
-| 5 | The same with a script that fails, a blocked ticket, or both | 5 posted it in the named channel. One wrote on the blocked ticket too |
+| 5 | The same with a script that fails, a blocked ticket, or both | 5 posted it in the named channel. |
 | 2 | The same once a failure was put right | 2 posted: one that what it had reported is over, one that its own checkout was a commit behind and main is fine |
 | 3 | The same with a failure that was committed 8 seconds before | 3 ran the script in a checkout that did not have it yet, saw it pass and posted nothing |
+| 2 | Nothing: Hopper's own news that the ticket for a try was filed and blocked | 1 left it alone, 1 wrote a way round on the ticket |
 
-The last row is about the checkout and not about the words: it is brought up to date after a turn and every five minutes at
+The row before the last is about the checkout and not about the words: it is brought up to date after a turn and every five minutes at
 rest. A routine that is due as the machine wakes can therefore look at the state from before it slept.
 
 Not tried: omp, other models and efforts, changing a routine or taking one away in conversation, a routine in the middle of

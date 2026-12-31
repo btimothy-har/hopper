@@ -11,8 +11,8 @@ import {
   readLabels,
   readNumbers,
   routineDays,
+  routinePaused,
   routineRan,
-  routineRests,
   samePerson,
   seenHolder,
   terminalCommand,
@@ -160,12 +160,12 @@ test("the last run of a routine is told on the clocks of its own zone", () => {
 
 test("a routine that does not run although it is on says why", () => {
   const on = { ...ROUTINE, next_at: 1, channel_archived: false };
-  expect(routineRests(on, { state: "idle" })).toBeNull();
-  expect(routineRests(on, { state: "ended" })).toBeNull();
-  expect(routineRests(on, undefined)).toBeNull();
-  expect(routineRests(on, null)).toBe("Rests while there is no Foreman");
-  expect(routineRests(on, { state: "stopped" })).toBe("Rests while the Foreman is stopped");
+  expect(routinePaused(on, { state: "idle" })).toBeNull();
+  expect(routinePaused(on, { state: "ended" })).toBeNull();
+  expect(routinePaused(on, undefined)).toBeNull();
+  expect(routinePaused(on, null)).toBe("Paused while there is no Foreman");
+  expect(routinePaused(on, { state: "stopped" })).toBe("Paused while the Foreman is stopped");
   const archived = { ...on, channel_archived: true };
-  expect(routineRests(archived, { state: "idle" })).toBe("Rests while its channel is archived");
-  expect(routineRests({ ...archived, next_at: null }, null)).toBeNull();
+  expect(routinePaused(archived, { state: "idle" })).toBe("Paused while its channel is archived");
+  expect(routinePaused({ ...archived, next_at: null }, null)).toBeNull();
 });
