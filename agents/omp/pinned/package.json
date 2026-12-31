@@ -3,7 +3,7 @@
   "description": "The omp that the tests use, and the bun that it runs on.",
   "private": true,
   "dependencies": {
-    "@oh-my-pi/pi-coding-agent": "19.9.0",
+    "@oh-my-pi/pi-coding-agent": "19.9.1",
     "bun": "1.5.0"
   }
 }
