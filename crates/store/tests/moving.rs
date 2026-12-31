@@ -681,6 +681,7 @@ fn a_folder_with_something_in_it_and_a_worksite_that_is_there_are_refused() {
     full(&old);
     second(&new);
     let file = export(&old, &repo());
+    let (_folder, unpacked) = unpack(&file).expect("reads");
     let free = key("/there/free");
     let used = key("/there/used");
     type Use = fn(&Store, &WorksiteKey);
@@ -715,7 +716,11 @@ fn a_folder_with_something_in_it_and_a_worksite_that_is_there_are_refused() {
             label: None,
         };
         new.add_worksite(&Human, &add, 1).expect("a worksite");
-        assert_eq!(new.check_is_free(&at), Ok(()), "before {what}");
+        assert_eq!(
+            new.check_can_take_in(&unpacked, &at),
+            Ok(()),
+            "before {what}"
+        );
         change(&new, &at);
         let before = dump(&to);
         let refused = refusal(take_in(&new, &file, &at));
@@ -725,7 +730,7 @@ fn a_folder_with_something_in_it_and_a_worksite_that_is_there_are_refused() {
                 .contains("choose the folder of another clone"),
             "{refused}"
         );
-        assert_eq!(refusal(new.check_is_free(&at)), refused);
+        assert_eq!(refusal(new.check_can_take_in(&unpacked, &at)), refused);
         assert_eq!(dump(&to), before, "{what}");
     }
 

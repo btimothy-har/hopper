@@ -638,6 +638,49 @@ fn examples() -> String {
         },
     );
 
+    out.one(
+        "exportWorksite",
+        "ExportWorksite",
+        ExportWorksite {
+            worksite: worksite(),
+        },
+    );
+    out.one(
+        "exportedFile",
+        "Export",
+        Export {
+            id: "00000000000000a1".into(),
+            size: 52_000,
+            open_jobs: vec!["kestrel".into()],
+        },
+    );
+    out.one(
+        "importedFile",
+        "Import",
+        Import {
+            id: "00000000000000a2".into(),
+            name: "repo".into(),
+            folder: "/old/repo".into(),
+            made_at: 1_800_000_000_000,
+            channels: 2,
+            tickets: 14,
+            posts: 230,
+            notes: 9,
+            routines: 1,
+            open_jobs: vec!["kestrel".into()],
+            setup: Some("make ready".into()),
+            had_copies_folder: true,
+        },
+    );
+    out.one(
+        "takeIn",
+        "TakeIn",
+        TakeIn {
+            folder: worksite(),
+            with_setup: true,
+        },
+    );
+
     let engines = EngineChoice {
         operator: Some("one".into()),
         ..EngineChoice::default()

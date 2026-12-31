@@ -4,7 +4,7 @@ use crate::answer::{ApiError, Asked, Body, Number, Reason, Which};
 use crate::crew::Crew;
 use crate::log::Line;
 use crate::sign_in::{self, Human, Who};
-use crate::{App, agents, attachments, blocking, feed, hosts, now, random, web};
+use crate::{App, agents, attachments, blocking, feed, hosts, moving, now, random, web};
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -43,6 +43,14 @@ pub(crate) fn router(app: App) -> Router {
         ("/sign-in-by-link", post(sign_in::use_link)),
         ("/sign-out", post(sign_in::sign_out)),
         ("/worksites", get(worksites).post(add_worksite)),
+        ("/exports", post(moving::export)),
+        ("/exports/{id}", get(moving::fetch)),
+        // Whoever reads the body counts it.
+        (
+            "/imports",
+            post(moving::arrive).layer(DefaultBodyLimit::disable()),
+        ),
+        ("/imports/{id}", post(moving::take_in)),
         ("/routines", get(routines)),
         ("/routines/{id}", patch(edit_routine).delete(remove_routine)),
         ("/tickets", get(tickets).post(file_ticket)),

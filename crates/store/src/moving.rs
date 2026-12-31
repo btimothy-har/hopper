@@ -59,11 +59,11 @@ pub struct Head {
 /// What is in a file, as the person is told before they say yes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contents {
-    pub channels: usize,
-    pub tickets: usize,
-    pub posts: usize,
-    pub notes: usize,
-    pub routines: usize,
+    pub channels: u32,
+    pub tickets: u32,
+    pub posts: u32,
+    pub notes: u32,
+    pub routines: u32,
     /// The names of the Jobs that were open when it was written.
     pub open_jobs: Vec<String>,
 }
@@ -177,9 +177,14 @@ impl Store {
         })
     }
 
-    /// Refuses a folder that is a worksite with something in it already.
-    pub fn check_is_free(&self, key: &WorksiteKey) -> Result<()> {
-        self.read(|db| is_free(db, key).map(drop))
+    /// Refuses what [`Store::take_in`] would refuse, so that nothing is written for it.
+    pub fn check_can_take_in(&self, unpacked: &Unpacked, key: &WorksiteKey) -> Result<()> {
+        unpacked.store.read(|from| {
+            self.read(|db| {
+                is_free(db, key)?;
+                check_is_new(from, db)
+            })
+        })
     }
 }
 
@@ -289,10 +294,9 @@ fn unpack_with(
 }
 
 fn contents(db: &Connection) -> Result<Contents> {
-    let count = |of: &str| -> Result<usize> {
+    let count = |of: &str| -> Result<u32> {
         let sql = format!("SELECT COUNT(*) FROM {of}");
-        let found: i64 = db.query_row(&sql, [], |r| r.get(0))?;
-        usize::try_from(found).map_err(|_| unreadable("a count"))
+        Ok(db.query_row(&sql, [], |r| r.get(0))?)
     };
     let open = "SELECT name FROM jobs WHERE closed_at IS NULL ORDER BY name";
     Ok(Contents {

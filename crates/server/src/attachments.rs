@@ -69,6 +69,36 @@ impl Attachments {
         Ok(file)
     }
 
+    /// What is in a file, or nothing when it is not there.
+    pub fn bytes(&self, file: &Attachment) -> Option<Vec<u8>> {
+        fs::read(self.path(file)).ok()
+    }
+
+    /// Puts files here that came with a worksite. It says which ones it wrote, also when it did not get to the end, and
+    /// never writes over one that is there.
+    pub fn put(
+        &self,
+        files: &[(Attachment, PathBuf)],
+        put: &mut Vec<PathBuf>,
+    ) -> Result<(), String> {
+        make_folder(&self.folder)?;
+        for (file, from) in files {
+            let to = self.path(file);
+            let read =
+                |path: &Path| fs::read(path).map_err(|e| format!("read {}: {e}", path.display()));
+            let content = read(from)?;
+            if to.exists() {
+                if read(&to)? != content {
+                    return Err(format!("{} is another file", to.display()));
+                }
+                continue;
+            }
+            put.push(to.clone());
+            write_private(&to, &content)?;
+        }
+        Ok(())
+    }
+
     /// Clears away what nobody used for `days`, and what no post took.
     pub fn clear(&self, store: &Store, days: u32, at: i64) -> Result<(), String> {
         let words = |e: StoreError| e.to_string();
@@ -191,8 +221,12 @@ fn disposition(file: &Attachment) -> Result<HeaderValue, ApiError> {
     } else {
         "attachment"
     };
-    let name: String = file
-        .name
+    named(how, &file.name)
+}
+
+/// Tells a browser what to do with an answer, and what it is called.
+pub(crate) fn named(how: &str, name: &str) -> Result<HeaderValue, ApiError> {
+    let name: String = name
         .bytes()
         .map(|b| match b {
             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' => char::from(b).into(),

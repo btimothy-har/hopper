@@ -78,6 +78,27 @@ it. A code works once and for five minutes. The fifth wrong try ends it, and so 
 
 A worksite starts with one channel, `general`, which cannot be archived.
 
+### Moving one to another machine
+
+One file holds all of a worksite but its repository, its transcripts and whatever lets somebody in (decision 129).
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `POST /api/v1/exports` | `ExportWorksite` | `Export`, once the file is ready |
+| `GET /api/v1/exports/{id}` | | The file, to be saved |
+| `POST /api/v1/imports` | The bytes of such a file as the body, with any `Content-Type` or none | `Import`: what is in it. Nothing is taken in yet |
+| `POST /api/v1/imports/{id}` | `TakeIn` | `Worksite`, with all of it, or a refusal, and then nothing has changed |
+
+- `open_jobs` names the Jobs that were open when the file was made. They are closed on the other side.
+- Show `setup` before the person says yes: it is a command that this machine would run. Without `with_setup` it is left
+  out.
+- An import is refused with `400` for a file that is not whole or not one of ours and for a folder that is no
+  repository, with `409` for a file of a newer Hopper, a folder that is a worksite with something in it, and a worksite
+  that is here already, and with `413` for a file above 2 GiB. The message says what to do. After a refusal of `TakeIn`
+  the file still waits, so another folder can be given.
+- One export and one import wait at a time, for an hour. A newer one takes its place, and then the older one answers
+  `404`.
+
 ## Routines
 
 What the person wants a worksite's Foreman to look at, on certain days at a certain time (decision 128). A Foreman sets

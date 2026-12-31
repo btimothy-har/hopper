@@ -18,6 +18,7 @@ mod hosts;
 mod leftovers;
 mod log;
 mod machine;
+mod moving;
 mod records;
 mod routes;
 mod settings;
@@ -60,6 +61,7 @@ struct App {
     settings: Arc<settings::SettingsFile>,
     calls: Arc<agents::Calls>,
     attachments: Arc<attachments::Attachments>,
+    moving: Arc<moving::Moving>,
     /// Goes up with every change in the store. A feed that sees it move reads the store again.
     changed: watch::Sender<u64>,
     /// Goes up when a sign-in was ended, so that its feeds end too.
@@ -185,6 +187,7 @@ pub async fn serve(
     let app = App {
         crew,
         attachments: Arc::clone(&attachments),
+        moving: Arc::new(moving::Moving::new(folders.moving())?),
         settings: Arc::clone(&file),
         calls: Arc::default(),
         store: Arc::clone(&store),
