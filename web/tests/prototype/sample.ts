@@ -51,6 +51,19 @@ export function fill(workspace: Workspace): void {
   workspace.addWorksite(SHOP, "Tea shop");
   workspace.addWorksite(NOTES, "Field notes");
   const general = workspace.conversations.find((one) => one.worksite === SHOP)?.id ?? 1;
+  workspace.addChannel(SHOP, "mornings");
+  workspace.addRoutine(SHOP, "Morning look", {
+    words: "Look at the open pull requests, the board and anything that got stuck.",
+    channel: "mornings",
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    last_run_at: new Date().setHours(8, 0, 4, 0),
+  });
+  workspace.addRoutine(SHOP, "Week's end", {
+    words: "Say what was merged this week.",
+    days: ["friday"],
+    time: "16:30",
+    next_at: null,
+  });
   const agents: [Person, JobLevel][] = [
     [FOREMAN, "default"],
     [KESTREL, "high"],

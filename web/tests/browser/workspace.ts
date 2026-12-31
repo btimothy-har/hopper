@@ -12,6 +12,7 @@ import type {
   ChannelSummary,
   CheckAccount,
   Conversation,
+  EditRoutine,
   EditSettings,
   EditTicket,
   EngineState,
@@ -22,6 +23,7 @@ import type {
   Post,
   PostsResponse,
   Receipt,
+  Routine,
   SettingsResponse,
   Ticket,
   TicketDetail,
@@ -74,6 +76,7 @@ export class Workspace {
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
+  routines: Omit<Routine, "channel_archived">[] = [];
   readonly blueprints: Blueprint[] = [];
   /** What was done in a run of a check, by its address below the blueprints. */
   readonly records = new Map<string, TranscriptEntry[]>();
@@ -121,6 +124,42 @@ export class Workspace {
 
   addChannel(worksite: string, name: string): number {
     return this.converse(worksite, { channel: name, archived_at: null }).id;
+  }
+
+  addRoutine(worksite: string, name: string, more: Partial<Routine> = {}): number {
+    const id = this.routines.length + 1;
+    this.routines.push({
+      id,
+      worksite,
+      name,
+      words: "Look at the board.",
+      channel: "general",
+      days: ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
+      time: "08:00",
+      zone: "Europe/Berlin",
+      next_at: Date.now() + 3_600_000,
+      last_run_at: null,
+      ...more,
+    });
+    this.tell({ type: "routines_changed", worksite });
+    return id;
+  }
+
+  private routine(id: number) {
+    const found = this.routines.find((one) => one.id === id);
+    if (!found) throw new Refused("not_found", "there is no such routine: it was taken away");
+    return found;
+  }
+
+  private withChannel(routine: Omit<Routine, "channel_archived">): Routine {
+    const channel_archived = this.conversations.some(
+      ({ worksite, about }) =>
+        worksite === routine.worksite &&
+        "channel" in about &&
+        about.channel === routine.channel &&
+        about.archived_at !== null,
+    );
+    return { ...routine, channel_archived };
   }
 
   /** Writes a channel's summary anew, with all of its posts read. */
@@ -501,6 +540,24 @@ export class Workspace {
         const agent = query.get("agent");
         const blueprints = this.blueprints.filter((one) => idOf(one.operator) === agent);
         return answer({ blueprints });
+      }
+      case "GET routines":
+        return answer({
+          routines: this.routines
+            .filter((one) => one.worksite === worksite)
+            .map((one) => this.withChannel(one)),
+        });
+      case "PATCH routines/id": {
+        const routine = this.routine(number);
+        routine.next_at = (body as EditRoutine).on ? Date.now() + 3_600_000 : null;
+        this.tell({ type: "routines_changed", worksite: routine.worksite });
+        return answer(this.withChannel(routine));
+      }
+      case "DELETE routines/id": {
+        const gone = this.routine(number);
+        this.routines = this.routines.filter((one) => one !== gone);
+        this.tell({ type: "routines_changed", worksite: gone.worksite });
+        return answer(undefined);
       }
       case "GET worksites":
         return answer({ worksites: this.worksites });

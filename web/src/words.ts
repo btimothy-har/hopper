@@ -5,12 +5,14 @@ import type {
   CloseReason,
   Conversation,
   Person,
+  Routine,
   SeenHolder,
   Ticket,
   TicketAction,
   TicketState,
   UpdateKind,
   WaitsFor,
+  Weekday,
 } from "./wire";
 
 export function personName(person: Person): string {
@@ -337,4 +339,55 @@ export function readNumbers(text: string): number[] {
       if (!digits) throw new Error("Write tickets as their numbers, such as 5, 7.");
       return Number(digits);
     });
+}
+
+const WEEK: readonly Weekday[] = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+];
+
+/** The days of a routine, such as `Every day` or `Mondays and Fridays`. */
+export function routineDays(days: readonly Weekday[]): string {
+  const on = WEEK.filter((one) => days.includes(one));
+  const is = (some: readonly Weekday[]) => on.join() === some.join();
+  if (is(WEEK)) return "Every day";
+  if (is(WEEK.slice(0, 5))) return "Monday to Friday";
+  const names = on.map((one) => `${one.charAt(0).toUpperCase()}${one.slice(1)}s`);
+  const last = names.pop() ?? "";
+  return names.length > 0 ? `${names.join(", ")} and ${last}` : last;
+}
+
+/**
+ * When a routine last ran, on the clocks of its own zone, so that it reads like the time that was set. What came of it
+ * is not known, so nothing is said of that.
+ */
+export function routineRan({ last_run_at: at, zone }: Routine, now: number): string {
+  if (at === null) return "Has not run yet";
+  const parts = (options: Intl.DateTimeFormatOptions, when: number) => {
+    try {
+      return new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }).format(when);
+    } catch {
+      // A browser may not know a zone that the machine knows.
+      return new Intl.DateTimeFormat("en-GB", options).format(when);
+    }
+  };
+  const date = (when: number) => parts({ dateStyle: "medium" }, when);
+  const day = date(at) === date(now) ? "today" : `on ${date(at)}`;
+  return `Last run ${day} at ${parts({ timeStyle: "short" }, at)}`;
+}
+
+/** Why a routine that is switched on does not run for now, or `null`. `undefined` is a Foreman not known yet. */
+export function routineRests(
+  { next_at, channel_archived }: Routine,
+  foreman: Pick<Agent, "state"> | null | undefined,
+): string | null {
+  if (next_at === null) return null;
+  if (channel_archived) return "Rests while its channel is archived";
+  if (foreman === null) return "Rests while there is no Foreman";
+  return foreman?.state === "stopped" ? "Rests while the Foreman is stopped" : null;
 }

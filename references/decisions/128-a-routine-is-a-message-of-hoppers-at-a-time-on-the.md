@@ -60,3 +60,6 @@ acceptable.
 a guess. The server knows that a Foreman read the message and when a turn ended. It does not know what a turn was about: a
 post in the channel can be about something else that waited, a missing one can mean that the turn failed or was stopped,
 or that a subagent still looks and the word comes a turn later.
+
+**Why one that is switched on does not run,** where that is so: its channel is archived, the Foreman is stopped, or there
+is none. A time that passes in silence would otherwise look as if all had been well.

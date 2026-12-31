@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Agent, AgentState, Conversation, Person, TicketState } from "../src/wire";
+import type { Agent, AgentState, Conversation, Person, Routine, TicketState } from "../src/wire";
 import {
   agentLine,
   agentOffers,
@@ -10,11 +10,14 @@ import {
   personName,
   readLabels,
   readNumbers,
+  routineDays,
+  routineRan,
+  routineRests,
   samePerson,
   seenHolder,
   terminalCommand,
 } from "../src/words";
-import { people } from "./wire/examples";
+import { people, routines } from "./wire/examples";
 
 const HUMAN: Person = { kind: "human" };
 const OPERATOR = people[3] as Person;
@@ -131,4 +134,38 @@ test("labels and ticket numbers are read as people type them", () => {
   expect(readNumbers("#5, 7 12")).toEqual([5, 7, 12]);
   expect(readNumbers("")).toEqual([]);
   expect(() => readNumbers("5, five")).toThrow("Write tickets as their numbers");
+});
+
+test("a routine's days are said as a person would", () => {
+  expect(routineDays(["friday"])).toBe("Fridays");
+  expect(routineDays(["friday", "monday"])).toBe("Mondays and Fridays");
+  expect(routineDays(["monday", "wednesday", "sunday"])).toBe("Mondays, Wednesdays and Sundays");
+  const work = ["monday", "tuesday", "wednesday", "thursday", "friday"] as const;
+  expect(routineDays(work)).toBe("Monday to Friday");
+  expect(routineDays([...work, "saturday", "sunday"])).toBe("Every day");
+});
+
+const ROUTINE = routines.routines[0] as Routine;
+
+test("the last run of a routine is told on the clocks of its own zone", () => {
+  // 23:30 UTC is the next morning in Kolkata.
+  const at = Date.UTC(2027, 0, 4, 23, 30);
+  const ran = (now: number, last_run_at: number | null = at) =>
+    routineRan({ ...ROUTINE, zone: "Asia/Kolkata", last_run_at }, now);
+  expect(ran(at + 60_000)).toBe("Last run today at 05:00");
+  expect(ran(at + 86_400_000)).toBe("Last run on 5 Jan 2027 at 05:00");
+  expect(ran(at, null)).toBe("Has not run yet");
+  expect(routineRan({ ...ROUTINE, zone: "Not/AZone" }, at)).toMatch(/^Last run on /);
+});
+
+test("a routine that does not run although it is on says why", () => {
+  const on = { ...ROUTINE, next_at: 1, channel_archived: false };
+  expect(routineRests(on, { state: "idle" })).toBeNull();
+  expect(routineRests(on, { state: "ended" })).toBeNull();
+  expect(routineRests(on, undefined)).toBeNull();
+  expect(routineRests(on, null)).toBe("Rests while there is no Foreman");
+  expect(routineRests(on, { state: "stopped" })).toBe("Rests while the Foreman is stopped");
+  const archived = { ...on, channel_archived: true };
+  expect(routineRests(archived, { state: "idle" })).toBe("Rests while its channel is archived");
+  expect(routineRests({ ...archived, next_at: null }, null)).toBeNull();
 });
