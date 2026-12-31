@@ -5,7 +5,7 @@ mod used;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, ModelChoice, Models,
+    Answered, Can, Carried, Command, Engine, EngineError, Entry, File, Launch, ModelChoice, Models,
     OfferedModel, Once, Page, Position, Role, rules, skill_files, skills,
 };
 use hopper_host::PrivateFolder;
@@ -62,6 +62,16 @@ const QUIET: [(&str, &str); 4] = [
     ("GIT_TERMINAL_PROMPT", "0"),
     ("GIT_SSH_COMMAND", "ssh -oBatchMode=yes"),
     ("SSH_ASKPASS_REQUIRE", "never"),
+];
+
+/// What every session is started with besides its files, whatever it works on.
+const FLAGS: [&str; 3] = [
+    // Only the adapter: a dialog of the person's own extensions would wait for ever.
+    "--no-extensions",
+    // A title costs a request, and nobody sees it.
+    "--no-title",
+    // It would move to a temporary folder when the worksite is the person's home.
+    "--allow-home",
 ];
 
 #[derive(Debug, Clone)]
@@ -281,24 +291,32 @@ impl Engine for Recipe {
             .collect()
     }
 
+    fn carried(&self, role: Role) -> Carried {
+        let mut files = self.files();
+        if role == Role::Operator {
+            files.retain(|file| !file.path.starts_with("omp/foreman"));
+        }
+        let quiet = QUIET.map(|(name, value)| format!("{name}={value}"));
+        let flags = FLAGS.map(str::to_owned);
+        Carried {
+            files,
+            start: flags.into_iter().chain(quiet).collect(),
+        }
+    }
+
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
         let file = |path: &str| launch.files.join(path).display().to_string();
         let mut args = vec![
             "--config".to_owned(),
             file(SESSION),
-            // Only the adapter: a dialog of the person's own extensions would wait for ever.
-            "--no-extensions".to_owned(),
             "--extension".to_owned(),
             file(ADAPTER),
             // Only for the rules, the skills and the subagent in it. Of two rules or skills with one name the agent has
             // one: the person's own, or this one before a plugin's. For skills session.yml sees to it.
             "--plugin-dir".to_owned(),
             file(rules::PARENT),
-            // A title costs a request, and nobody sees it.
-            "--no-title".to_owned(),
-            // It would move to a temporary folder when the worksite is the person's home.
-            "--allow-home".to_owned(),
         ];
+        args.extend(FLAGS.map(str::to_owned));
         // The last one wins.
         match launch.role {
             Role::Foreman => args.extend([

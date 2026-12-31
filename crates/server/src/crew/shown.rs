@@ -5,6 +5,7 @@ use crate::answer::ApiError;
 use hopper_domain::blueprints::Stage;
 use hopper_domain::fleet::{SETTING_UP_LINE, Standing, Status, waits_for_person};
 use hopper_domain::{AgentId, WorksiteKey, printable_line};
+use hopper_engine::Role;
 use hopper_host::terminals::{State, Wait};
 use hopper_protocol::{Agent, AgentState, Copy, Person, WaitingResponse, WaitsFor};
 use hopper_store::{AgentRecord, Run};
@@ -32,6 +33,12 @@ fn state(state: State) -> AgentState {
 
 impl Crew {
     pub(super) fn view(&self, record: AgentRecord) -> Agent {
+        let role = match record.person {
+            Person::Operator { .. } => Role::Operator,
+            _ => Role::Foreman,
+        };
+        // Before the lock, since the first look at a session asks the terminals.
+        let outdated = session_of(&record).is_some_and(|session| self.is_outdated(session, role));
         let sight = lock(&self.sight);
         let seen = session_of(&record).and_then(|session| sight.of(session));
         let known_since = seen.and_then(since);
@@ -86,6 +93,7 @@ impl Crew {
             }),
             level: record.level,
             checking: record.checking,
+            outdated,
         }
     }
 

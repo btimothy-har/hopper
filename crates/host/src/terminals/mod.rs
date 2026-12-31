@@ -22,6 +22,8 @@ pub use keys::KeysAsPressed;
 pub use wake::{CORE_PROGRAM, can_start_core};
 pub use window::{APP_PROGRAM, View, Window, has_pressed_enter, mark_trouble};
 
+use crate::hold::MARK;
+
 use crate::below::{Patience, Tree};
 use crate::handover::{FROM, Handover};
 use hopper_domain::SessionId;
@@ -96,6 +98,31 @@ pub struct Start<'a> {
     pub program: &'a [String],
     pub cwd: &'a Path,
     pub env: &'a BTreeMap<String, String>,
+    /// Noted on the command line of the program that holds the session, where [`Terminals::carries`] finds it again.
+    pub mark: &'a str,
+}
+
+/// What the command line of a running session tells about its start.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Carries {
+    /// The name of the folder that its engine's files were unpacked into.
+    pub files: Option<String>,
+    /// [`Start::mark`]. A session of 0.4.1 or earlier has none.
+    pub mark: Option<String>,
+}
+
+/// Reads them out of a whole command line. `unpacked` is the folder that holds the folders of the engines' files.
+fn carried_in(line: &str, unpacked: &Path) -> Carries {
+    let named = |rest: &str| {
+        let name: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
+        (name.len() == 16).then_some(name)
+    };
+    let after = |before: &str| line.split_once(before).and_then(|(_, rest)| named(rest));
+    Carries {
+        files: after(&format!("{}/", unpacked.display())),
+        // Ours comes first, before anything the engine is given.
+        mark: after(&format!(" {MARK}")),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -247,7 +274,13 @@ impl Terminals {
         if self.find(&mut line, start.session)?.is_some() {
             return Err(TerminalError::AlreadyStarted);
         }
-        let argv: Vec<&String> = self.launcher.iter().chain(start.program).collect();
+        let mark = format!("{MARK}{}", start.mark);
+        let argv: Vec<&String> = self
+            .launcher
+            .iter()
+            .chain([&mark])
+            .chain(start.program)
+            .collect();
         let no_env = |what: &str, why: std::io::Error| {
             TerminalError::CannotStart(format!("{what} its environment: {why}"))
         };
@@ -374,6 +407,21 @@ impl Terminals {
         &self.socket
     }
 
+    /// What a session was started with. Nothing when it has no program that runs.
+    pub fn carries(
+        &self,
+        session: &SessionId,
+        unpacked: &Path,
+    ) -> Result<Option<Carries>, TerminalError> {
+        let mut line = self.connect()?;
+        let terminal = self.find(&mut line, session)?;
+        let runs = terminal.filter(|terminal| !terminal.has_ended());
+        let command = runs
+            .and_then(|terminal| terminal.pid)
+            .and_then(crate::below::command_line);
+        Ok(command.map(|command| carried_in(&command, unpacked)))
+    }
+
     /// Every session this server started that still has a terminal, ended ones included.
     pub fn list(&self) -> Result<Vec<Session>, TerminalError> {
         let mut line = self.connect()?;
@@ -470,4 +518,35 @@ pub fn core_socket(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| set("HOME").map(|home| Path::new(&home).join(".local/state")))?;
     Some(state.join("herdr-core").join(session).join(file))
+}
+
+#[cfg(test)]
+mod carried_tests {
+    use super::*;
+
+    #[test]
+    fn the_command_line_of_a_session_says_what_it_was_started_with() {
+        let unpacked = Path::new("/home/a b/state/engines");
+        let said = |line: &str| {
+            let carries = carried_in(line, unpacked);
+            (carries.files, carries.mark)
+        };
+        let (files, mark) = ("0123456789abcdef", "fedcba9876543210");
+        let started = format!(
+            "/bin/hopper hold --carries={mark} engine --plugin-dir /home/a b/state/engines/{files}/x/adapter"
+        );
+        assert_eq!(
+            said(&started),
+            (Some(files.to_owned()), Some(mark.to_owned()))
+        );
+        // As 0.4.1 starts it.
+        let old = format!(
+            "/bin/hopper hold engine --config /home/a b/state/engines/{files}/x/session.yml"
+        );
+        assert_eq!(said(&old), (Some(files.to_owned()), None));
+        assert_eq!(
+            said("sleep 60 /elsewhere/engines/0123456789abcdef/x"),
+            (None, None)
+        );
+    }
 }

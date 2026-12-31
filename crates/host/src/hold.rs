@@ -17,6 +17,9 @@ use std::sync::atomic::{AtomicI32, Ordering};
 /// when the program it calls is a newer one already. This can go once nobody upgrades from 0.1.0 any more.
 const KEEP: &str = "HOPPER_ENV";
 
+/// Starts the argument before the program that says what the session was started with. Only its readers care.
+pub(crate) const MARK: &str = "--carries=";
+
 const SIGNALS: [libc::c_int; 5] = [
     libc::SIGHUP,
     libc::SIGINT,
@@ -75,6 +78,8 @@ fn dress(command: &mut Command) -> std::io::Result<()> {
 /// Runs `args` as described above and answers with its exit code, or 128 and the signal that ended it.
 #[allow(unsafe_code)]
 pub fn hold(args: &[OsString]) -> ExitCode {
+    let marked = |first: &OsString| first.to_str().is_some_and(|arg| arg.starts_with(MARK));
+    let args = &args[usize::from(args.first().is_some_and(marked))..];
     let Some((program, rest)) = args.split_first() else {
         eprintln!("hopper: name the program to run");
         return ExitCode::from(2);

@@ -24,6 +24,8 @@ pub struct Agent {
     /// The step of an operator's blueprint that is being checked, counted from 1. It works meanwhile when it waits for
     /// that in a call, and the check goes on when the call was cut off.
     pub checking: Option<usize>,
+    /// It runs, and a restart would start it with other files, tools or flags than it has.
+    pub outdated: bool,
 }
 
 /// `Done` is the end of a turn and not of the work, and no state says that a post was read.

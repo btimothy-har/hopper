@@ -68,6 +68,7 @@ test("an agent says what it wants, and what can be done with it", () => {
     holds: [],
     copy: null,
     level: null,
+    outdated: false,
     checking: null,
     ...state,
   });

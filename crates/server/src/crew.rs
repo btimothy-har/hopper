@@ -7,6 +7,7 @@
 mod asked;
 mod follow;
 mod launch;
+mod restart_due;
 mod shown;
 mod transcript;
 
@@ -17,16 +18,16 @@ use crate::records::Records;
 use crate::waits::Waits;
 use crate::{now, random};
 use hopper_domain::asked::Wish;
-use hopper_domain::fleet::{JobLevel, Looked};
+use hopper_domain::fleet::{HandedOut, JobLevel, Looked};
 use hopper_domain::reminders::Reminders;
 use hopper_domain::tickets::HandIn;
 use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
 use hopper_engine::{Engine, Models};
-use hopper_host::terminals::{End, Key, Session, TerminalError};
+use hopper_host::terminals::{Carries, End, Key, Session, TerminalError};
 use hopper_protocol::{Agent, AgentTerminal, EngineState, ModelsOffered, OpenJob};
 use hopper_store::{AgentRecord, Run, Store, StoreError};
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 use std::thread;
 use std::time::Duration;
 
@@ -145,6 +146,10 @@ pub(crate) struct Crew {
     /// The agents with something asked for that nobody is at, since the last server died over it or the last try failed,
     /// with why it did.
     unfinished: Mutex<HashMap<AgentId, Option<String>>>,
+    /// What each session was started with, as far as it was asked.
+    carries: Mutex<HashMap<SessionId, Carries>>,
+    /// What this program would start a Foreman with, and an Operator.
+    handed_out: OnceLock<[HandedOut; 2]>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -222,6 +227,8 @@ impl Crew {
             reminders: Mutex::new(HashMap::new()),
             waits,
             unfinished: Mutex::new(HashMap::new()),
+            carries: Mutex::default(),
+            handed_out: OnceLock::new(),
         };
         // The first engine is the one there was before a session had a name for it.
         crew.store.name_engine(&crew.machine.first_engine())?;

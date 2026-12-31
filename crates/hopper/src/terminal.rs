@@ -558,6 +558,7 @@ mod tests {
                 copy: None,
                 level: None,
                 checking,
+                outdated: false,
             });
             shown
         };

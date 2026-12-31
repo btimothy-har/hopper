@@ -20,6 +20,7 @@ fn start(terminals: &Terminals, session: &str) -> Result<(), TerminalError> {
         program: &["engine".into(), "--fast".into()],
         cwd: Path::new("/work"),
         env: &env,
+        mark: "0000000000000000",
     })
 }
 
@@ -44,7 +45,10 @@ fn a_start_goes_through_the_launcher_and_carries_the_session() {
     let core = Standin::start();
     start(&core.terminals(), A).unwrap();
     let asked = &core.asked("terminal.run")[0];
-    assert_eq!(asked["argv"], json!(["/hold", "engine", "--fast"]));
+    assert_eq!(
+        asked["argv"],
+        json!(["/hold", "--carries=0000000000000000", "engine", "--fast"])
+    );
     assert_eq!(
         (&asked["cwd"], &asked["name"]),
         (&json!("/work"), &json!("job-swift"))

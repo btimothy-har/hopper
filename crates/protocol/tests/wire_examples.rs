@@ -312,6 +312,7 @@ fn agents() -> Vec<Agent> {
         }),
         level: Some(JobLevel::High),
         checking: Some(2),
+        outdated: true,
     };
     let mut all: Vec<Agent> = states.map(agent).into();
     all.push(Agent {
@@ -321,6 +322,7 @@ fn agents() -> Vec<Agent> {
         copy: None,
         level: None,
         checking: None,
+        outdated: false,
         ..agent(AgentState::Idle)
     });
     all

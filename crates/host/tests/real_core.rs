@@ -90,6 +90,7 @@ impl Core {
             program: &program,
             cwd: &self.folder,
             env: &env,
+            mark: "0000000000000000",
         };
         terminals.start(&start).unwrap();
         assert_eq!(terminals.start(&start), Err(TerminalError::AlreadyStarted));
@@ -286,6 +287,7 @@ fn a_session_ends_with_all_that_runs_below_its_program() {
         program: &["/bin/sh", "-c", "echo $$ > beside; sleep 60; true"].map(Into::into),
         cwd: &core.folder,
         env: &[("PATH".into(), "/usr/bin:/bin".into())].into(),
+        mark: "0000000000000000",
     };
     terminals.start(&start).unwrap();
     let pid = |name: &str| said_in(&core, name);

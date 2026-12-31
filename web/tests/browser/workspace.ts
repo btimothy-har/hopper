@@ -153,6 +153,7 @@ export class Workspace {
         conversation_id,
         since: now,
         copy,
+        outdated: false,
         level: agent.kind === "operator" ? level : null,
         checking: null,
         state: "idle",

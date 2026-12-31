@@ -259,6 +259,9 @@ Operator that the person stopped (decision 117). Read it again on every change t
   says to wait or to end the program that survives. During a try that somebody asked for it says "try again shortly".
 - Of an agent that is being closed and has nothing running any more, `stop` and `restart` are refused with `409`, since
   its folder may be gone. While a Foreman is being closed, a Job in its worksite is refused with `409`.
+- `outdated` is `true` for an agent that runs and that `restart` would start with other engine files, tools or flags
+  than it has, as after an upgrade that changed them. It is `false` for every other agent. Nothing restarts it by
+  itself. See [engines.md](engines.md#what-a-running-agent-keeps).
 - `checking` is the step of an Operator's blueprint that is being checked, counted from 1, and `null` otherwise. The
   Operator is `working` while it waits for the result in a call. When that call was cut off, for example by `restart`,
   the check goes on without it.

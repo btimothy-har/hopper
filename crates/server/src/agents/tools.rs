@@ -473,6 +473,7 @@ mod tests {
             copy: None,
             level: None,
             checking: None,
+            outdated: false,
         };
         let told = |state, status| {
             let line = job(&agent(state), status, &[]).expect("a job");

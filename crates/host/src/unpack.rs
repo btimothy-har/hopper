@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 /// session reads never changes. Files that are there already are left alone, and one that somebody changed is put
 /// back.
 pub fn unpack(root: &Path, files: &[(&str, &[u8])]) -> io::Result<PathBuf> {
-    let folder = root.join(format!("{:016x}", name_of(files)));
+    let folder = root.join(name(files));
     for (path, contents) in files {
         let inside = Path::new(path);
         let is_inside = inside
@@ -24,6 +24,12 @@ pub fn unpack(root: &Path, files: &[(&str, &[u8])]) -> io::Result<PathBuf> {
         write(&folder.join(inside), contents)?;
     }
     Ok(folder)
+}
+
+/// The name of the folder that [`unpack`] puts these files into. It also tells any other list of names and bytes from
+/// another.
+pub fn name(files: &[(&str, &[u8])]) -> String {
+    format!("{:016x}", name_of(files))
 }
 
 /// Through a file beside it, so that nobody ever reads half of one.

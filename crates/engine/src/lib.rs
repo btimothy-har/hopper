@@ -21,6 +21,6 @@ pub use hopper_domain::blueprints::Used;
 pub use hopper_protocol::{ModelChoice, OfferedModel};
 
 pub use contract::{
-    Answered, Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, Models, Once,
-    Page, Position, Role,
+    Answered, Can, Carried, Command, Engine, EngineError, Entry, EntryKind, File, Launch, Models,
+    Once, Page, Position, Role,
 };

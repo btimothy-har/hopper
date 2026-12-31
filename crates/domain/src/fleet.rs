@@ -428,9 +428,41 @@ fn short(name: &str) -> String {
     name[..end].trim_end_matches('-').to_owned()
 }
 
+/// What this program would start an agent of one role with: a mark for each engine, and the name of the folder that
+/// each engine's files are unpacked into.
+#[derive(Debug, Clone, Default)]
+pub struct HandedOut {
+    pub marks: Vec<String>,
+    pub folders: Vec<String>,
+}
+
+/// Whether a Restart would give a running agent something else than it started with. `mark` and `folder` are what it
+/// started with. One from 0.4.1 or earlier has no mark, and its folder is all there is to go by.
+pub fn is_outdated(mark: Option<&str>, folder: Option<&str>, now: &HandedOut) -> bool {
+    let gone = |all: &[String], one: &str| !all.iter().any(|current| current == one);
+    match mark {
+        Some(mark) => gone(&now.marks, mark),
+        None => folder.is_some_and(|folder| gone(&now.folders, folder)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mark_says_whether_a_restart_changes_something_and_the_folder_stands_in() {
+        let now = HandedOut {
+            marks: vec!["m".into()],
+            folders: vec!["f".into()],
+        };
+        assert!(!is_outdated(Some("m"), Some("old"), &now));
+        assert!(is_outdated(Some("old"), Some("f"), &now));
+        assert!(!is_outdated(None, Some("f"), &now));
+        assert!(is_outdated(None, Some("old"), &now));
+        // Nothing to go by names nobody.
+        assert!(!is_outdated(None, None, &now));
+    }
     use crate::{AgentId, JobId, RefusalKind};
 
     #[test]

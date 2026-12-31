@@ -14,7 +14,9 @@ use hopper_host::git::{
     WorkingCopy,
 };
 use hopper_host::run::SystemRunner;
-use hopper_host::terminals::{Key, News, Session, Start, TerminalError, Terminals, core_socket};
+use hopper_host::terminals::{
+    Carries, Key, News, Session, Start, TerminalError, Terminals, core_socket,
+};
 use hopper_host::{SystemRandom, shell, unpack};
 use hopper_store::CopyRecord;
 use std::path::{Path, PathBuf};
@@ -67,6 +69,10 @@ pub(crate) trait Machine: Send + Sync {
     fn engine_afresh(&self, name: &str) -> Result<Ready, String>;
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
+    /// An engine for what it can say of itself without the person's environment, which takes a shell to learn.
+    fn engine_unasked(&self, name: &str) -> Option<Arc<dyn Engine>>;
+    /// What a running session was started with.
+    fn carries(&self, session: &SessionId) -> Result<Option<Carries>, TerminalError>;
     /// Says beside it what there is to say of the remote.
     fn make_copy(
         &self,
@@ -345,6 +351,14 @@ impl Machine for RealMachine {
         let files: Vec<(&str, &[u8])> = files.iter().map(|f| (f.path, f.contents)).collect();
         unpack::unpack(&self.unpacked, &files)
             .map_err(|e| format!("unpack the engine's files: {e}"))
+    }
+
+    fn engine_unasked(&self, name: &str) -> Option<Arc<dyn Engine>> {
+        self.engines.make(name, &[]).ok()
+    }
+
+    fn carries(&self, session: &SessionId) -> Result<Option<Carries>, TerminalError> {
+        self.terminals.carries(session, &self.unpacked)
     }
 
     fn has_only_some_folders(&self, worksite: &WorksiteKey) -> bool {

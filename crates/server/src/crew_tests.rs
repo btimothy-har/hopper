@@ -32,6 +32,8 @@ mod checks;
 mod engines;
 #[path = "leftovers_tests.rs"]
 mod leftovers;
+#[path = "restart_due_tests.rs"]
+mod restart_tests;
 #[path = "crew_tests/stand_in.rs"]
 mod stand_in;
 #[path = "summaries_tests.rs"]
