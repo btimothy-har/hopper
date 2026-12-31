@@ -13,6 +13,7 @@ import {
   agentOffers,
   type CheckRun,
   fullTime,
+  outdatedLine,
   personName,
   terminalCommand,
 } from "../words";
@@ -117,6 +118,7 @@ function About({
   // What the server said of a Stop. The agent can be stopped although something of it may still run.
   const [refused, setRefused] = useState<string | null>(null);
   const line = agentLine(agent);
+  const outdated = outdatedLine(agent);
   const stop = async () => {
     setRefused(null);
     try {
@@ -154,6 +156,7 @@ function About({
           <span class="quiet">Talk to it in a terminal:</span> <code>{terminalCommand(agent)}</code>
         </p>
       )}
+      {outdated && <p class="session-line quiet">{outdated}</p>}
       <div class="buttons">
         {agentOffers(agent).map((offer) =>
           offer === "stop" ? (

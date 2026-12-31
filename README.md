@@ -16,7 +16,8 @@ curl -fsSL https://raw.githubusercontent.com/btimothy-har/hopper/main/scripts/in
 ```
 
 On macOS with Apple silicon and on Linux, this checks the download, puts `hopper` in `~/.local/bin` and starts its server,
-now and at every login. `hopper upgrade` brings it up to date. It needs git, Herdr's core, and omp or Claude Code signed
+now and at every login. `hopper upgrade` brings it up to date, and [says
+which agents to restart](docs/upgrading.md). It needs git, Herdr's core, and omp or Claude Code signed
 in. Herdr's core is the program that keeps the agents' terminals, and has an installer of its own:
 
 ```sh

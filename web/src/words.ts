@@ -183,6 +183,10 @@ export function agentLine(agent: Agent): string | null {
   }
 }
 
+/** What there is to say of an agent that runs with what an older version gave it, or `null`. It is no fault. */
+export const outdatedLine = ({ outdated }: Pick<Agent, "outdated">) =>
+  outdated ? "Started before the last upgrade. Restart it to get the new version." : null;
+
 /** Whether it is a Foreman that was not closed. A worksite has one at a time. */
 export const leadsFloor = ({ person, state }: Pick<Agent, "person" | "state">) =>
   person.kind === "foreman" && state !== "closed";

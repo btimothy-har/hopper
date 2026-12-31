@@ -324,3 +324,38 @@ test("no page of an agent is wider than its screen", async ({ page, server }) =>
     await expectToFit(page, name);
   }
 });
+
+test("an agent from before an upgrade says so quietly, until it is restarted", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.addAgent(REPO, OPERATOR);
+  workspace.addAgent(REPO, FOREMAN);
+  workspace.agent("ag_1").agent.outdated = true;
+  const said = "Started before the last upgrade. Restart it to get the new version.";
+  const list = page.getByRole("region", { name: "repo", exact: true });
+
+  // The one with the mark is counted neither as waiting nor as anything else on the button.
+  await page.goto("/#/board");
+  const agents = page.getByRole("button", { name: /^Agents/ });
+  await expect(agents).toBeVisible();
+  await expect(agents).not.toContainText(/\d/);
+
+  await page.goto("/#/agents");
+  await expect(list.getByRole("link", { name: /kestrel/ })).toContainText(said);
+  await expect(list.getByRole("link", { name: /Foreman/ })).not.toContainText(said);
+  await expectToFit(page, "the list with the mark");
+
+  await list.getByRole("link", { name: /kestrel/ }).click();
+  await expect(about(page).getByText(said)).toBeVisible();
+  await expect(about(page).getByRole("button", { name: "Restart" })).toBeVisible();
+  await expectToFit(page, "the page with the mark");
+
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+  await about(page).getByRole("button", { name: "Restart" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Restart" }).click();
+  await expect(page.getByText(said).filter({ visible: true })).toHaveCount(0);
+  expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
+});
