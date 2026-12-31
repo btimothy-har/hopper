@@ -33,6 +33,7 @@ hopper-server = { path = "crates/server" }
 hopper-store = { path = "crates/store" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always", "tzdb-zoneinfo"] }
 libc = "0.2"
 mime_guess = "2"
 rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }

@@ -16,6 +16,8 @@ pub mod terminals;
 #[cfg(test)]
 mod test_folder;
 pub mod unpack;
+mod zones;
 
 pub use private::PrivateFolder;
 pub use random::{Random, SystemRandom};
+pub use zones::SystemZones;

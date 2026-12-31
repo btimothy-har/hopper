@@ -18,6 +18,7 @@ mod people;
 pub mod recap;
 mod refusal;
 pub mod reminders;
+pub mod routines;
 pub mod scratchpad;
 pub mod sign_in;
 pub mod summaries;

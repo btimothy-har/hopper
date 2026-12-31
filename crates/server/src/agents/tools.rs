@@ -3,18 +3,22 @@
 
 use super::{ONLY_SOME_FOLDERS, posts};
 use crate::answer::ApiError;
+use crate::clock::day;
 use crate::{App, now, random};
 use hopper_domain::blueprints::{ItemAnswer, Spent, Stage};
 use hopper_domain::fleet::Status;
+use hopper_domain::routines::{Zones, shown};
 use hopper_domain::tickets::BlueprintDuty;
 use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
 use hopper_engine::tools::{self as offered, Call, HoldReply, Reply, Where};
 use hopper_engine::wire::ToolResult;
 use hopper_protocol::{
     ActOnBlueprint, Agent, AgentState, AssignTicket, Blueprint, FileTicket, OpenJob, Person,
-    TicketAction, WritePost,
+    Routine, TicketAction, WritePost,
 };
-use hopper_store::{AgentRecord, EntrySearch, Store, TicketFilter, WriteEntry, call_key};
+use hopper_store::{
+    AgentRecord, EntrySearch, SetRoutine, Store, TicketFilter, WriteEntry, call_key,
+};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::VecDeque;
@@ -25,9 +29,9 @@ const KEPT: usize = 200;
 
 type Slot = Arc<Mutex<Option<ToolResult>>>;
 
-/// Calls that start or end programs, or that move a blueprint on. A key in the store cannot tell that they were made
-/// before, so one that comes again waits for the first and gets its answer. After a restart of the server the rules
-/// have to do: a name is taken, a job is closed.
+/// Calls that start or end programs, that move a blueprint on, or that take a routine away. A key in the store cannot
+/// tell that they were made before, so one that comes again waits for the first and gets its answer. After a restart of
+/// the server the rules have to do: a name is taken, a job is closed.
 #[derive(Default)]
 pub(crate) struct Calls(Mutex<VecDeque<(String, Slot)>>);
 
@@ -73,6 +77,7 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
         Call::OpenJob(_)
             | Call::ReopenJob(_)
             | Call::CloseJob(_)
+            | Call::RemoveRoutine(_)
             | Call::FileBlueprint(_)
             | Call::ChangeBlueprint(_)
             | Call::AnswerHold(_)
@@ -178,6 +183,39 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok("Posted.".to_owned())
         }
         Call::ListChannels => Ok(text(&store.open_channels(caller, &worksite)?)),
+        Call::ListRoutines => {
+            let all = store.routines(caller, &worksite)?.routines;
+            let zones = crew.machine.zones();
+            Ok(text(
+                &all.iter()
+                    .map(|one| routine(one, zones))
+                    .collect::<Vec<_>>(),
+            ))
+        }
+        Call::SetRoutine(wanted) => {
+            let wanted = SetRoutine {
+                name: wanted.name,
+                words: wanted.words,
+                channel: wanted.channel,
+                days: wanted.days,
+                time: wanted.time,
+                zone: wanted.zone,
+                on: wanted.on,
+            };
+            let zones = crew.machine.zones();
+            let set = store.set_routine(caller, &worksite, &wanted, zones, now())?;
+            let next = match set.next_at {
+                Some(_) => {
+                    "Tell the person its days, its time, its time zone and when it runs next."
+                }
+                None => "It is switched off.",
+            };
+            Ok(format!("Set: {}\n{next}", routine(&set, zones)))
+        }
+        Call::RemoveRoutine(name) => {
+            store.remove_routine_named(caller, &worksite, &name, now())?;
+            Ok("Taken away.".to_owned())
+        }
         Call::ListJobs => {
             let all = crew.jobs(&worksite)?;
             let blueprints = store.blueprints(Some(&worksite), None, false)?;
@@ -409,6 +447,30 @@ fn job(agent: &Agent, status: Status, blueprints: &[Blueprint]) -> Option<serde_
         line["check"] = json!(looking);
     }
     Some(line)
+}
+
+/// A routine as a foreman reads it, with times as the clocks of its zone show them.
+fn routine(routine: &Routine, zones: &dyn Zones) -> serde_json::Value {
+    let clock = |at: i64| {
+        let ahead = zones.offset(&routine.zone, at).unwrap_or(0);
+        let (weekday, time) = shown(at, ahead);
+        format!("{weekday}, {} at {time}", day(at + ahead))
+    };
+    let mut line = json!({
+        "name": routine.name,
+        "words": routine.words,
+        "channel": routine.channel,
+        "days": routine.days,
+        "time": routine.time,
+        "zone": routine.zone,
+        "on": routine.next_at.is_some(),
+        "next_run": routine.next_at.map(clock),
+        "last_run": routine.last_run_at.map(clock),
+    });
+    if routine.channel_archived {
+        line["paused"] = json!("its channel is archived");
+    }
+    line
 }
 
 fn operator(store: &Store, worksite: &WorksiteKey, name: &str) -> Result<AgentRecord, ApiError> {

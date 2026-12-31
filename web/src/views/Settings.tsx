@@ -4,12 +4,13 @@ import { go, hrefTo, type SettingsTab } from "../route";
 import { Failure, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
-import type { EditSettings, EnginesResponse, SettingsResponse } from "../wire";
+import type { EditSettings, EnginesResponse, Routine, SettingsResponse } from "../wire";
 import { AreaFields } from "./AreaFields";
 import { AREAS, type Chosen, isApart, sameEngines, sameModels } from "./areas";
 import { EngineList } from "./Engines";
 import { Look } from "./Look";
 import { Names } from "./Names";
+import { RemoveRoutineDialog } from "./Routines";
 import {
   NUMBERS,
   type NumberName,
@@ -43,6 +44,7 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
   }, []);
 
   const [worksite, setWorksite] = useState<NamedWorksite | null>(null);
+  const [leaving, setLeaving] = useState<Routine | null>(null);
   const [draft, setDraft] = useState<Pick<Chosen, "engines" | "models"> | null>(null);
   const [numbers, setNumbers] = useState<Numbers>({});
   // The file that the first change was made from. What is saved must not hide a newer one.
@@ -97,6 +99,8 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
     setSaved(true);
   });
   const save = () => {
+    // Enter in something that saves by itself, such as a routine's switch, sends the form too.
+    if (changed.length === 0) return;
     const found = wrongNumber(numbers);
     setWrong(found);
     if (found) go({ view: "settings", tab: "upkeep" });
@@ -186,12 +190,14 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
               )}
               {tab === "worksites" && (
                 <Loaded answer={worksites}>
-                  {() => (
+                  {(known) => (
                     <WorksiteList
                       settings={held}
                       engines={engines}
                       worksites={all}
+                      known={known}
                       onOpen={setWorksite}
+                      onRemoveRoutine={setLeaving}
                     />
                   )}
                 </Loaded>
@@ -214,6 +220,7 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
       </Loaded>
       {/* Outside the form, since a name counts when it is added and not when the rest is saved. */}
       {tab === "upkeep" && held && <Names settings={held} locked={locked} onSaved={replaced} />}
+      {leaving && <RemoveRoutineDialog routine={leaving} onClose={() => setLeaving(null)} />}
       {worksite && held && (
         <WorksiteDialog
           worksite={worksite}

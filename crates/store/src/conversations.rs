@@ -97,6 +97,11 @@ pub(crate) fn catch_up(
         .try_for_each(|post| deliveries::announce(tx, *post, now))
 }
 
+/// Only a foreman names a channel, so this may name a tool of its own.
+pub(crate) fn no_such_channel() -> Refusal {
+    Refusal::not_found("there is no such channel in this worksite: list_channels shows them")
+}
+
 pub(crate) fn direct_line(db: &Connection, agent: &AgentId) -> Result<i64> {
     Ok(db
         .prepare_cached("SELECT id FROM conversations WHERE agent_id = ?1")?
@@ -187,7 +192,7 @@ impl Store {
         })
     }
 
-    /// The id of a worksite's channel. Only a foreman names one, so the refusal may name a tool of its own.
+    /// The id of a worksite's channel.
     pub fn channel(&self, caller: &Caller, worksite: &WorksiteKey, name: &str) -> Result<i64> {
         may_take_part(caller, worksite, Topic::Channel)?;
         let name = channel_name(name)?;
@@ -195,12 +200,7 @@ impl Store {
             db.prepare_cached("SELECT id FROM conversations WHERE worksite = ?1 AND channel = ?2")?
                 .query_row(params![worksite.as_str(), name], |r| r.get(0))
                 .optional()?
-                .ok_or_else(|| {
-                    Refusal::not_found(
-                        "there is no such channel in this worksite: list_channels shows them",
-                    )
-                    .into()
-                })
+                .ok_or_else(|| no_such_channel().into())
         })
     }
 

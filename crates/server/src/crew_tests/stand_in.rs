@@ -7,6 +7,7 @@ use crate::records::Records;
 use crate::waits::Times;
 use hopper_domain::blueprints::Used;
 use hopper_domain::fleet::SetupFailed;
+use hopper_domain::routines::Zones;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
     Answered, Can, Carried, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel,
@@ -317,6 +318,10 @@ impl Machine for Shared {
 
     fn engines(&self) -> Vec<String> {
         vec!["first".into(), "second".into()]
+    }
+
+    fn zones(&self) -> &dyn Zones {
+        &hopper_host::SystemZones
     }
 
     fn check_limit(&self) -> Duration {

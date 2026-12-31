@@ -18,11 +18,11 @@ use hopper_host::terminals::Key;
 use hopper_protocol::{
     ActOnBlueprint, ActOnTicket, AddWorksite, Agent, AgentTerminal, AgentsResponse, AssignResponse,
     AssignTicket, Blueprint, BlueprintsResponse, ChannelSummaryResponse, CheckAccount,
-    Conversation, ConversationsResponse, EditChannel, EditSettings, EditTicket, EnginesResponse,
-    EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenJob, Person, Post,
-    PostsResponse, PressKey, Screen, SettingsResponse, StartForeman, TerminalKey, Ticket,
-    TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse, Worksite,
-    WorksitesResponse, WritePost,
+    Conversation, ConversationsResponse, EditChannel, EditRoutine, EditSettings, EditTicket,
+    EnginesResponse, EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenJob,
+    Person, Post, PostsResponse, PressKey, Routine, RoutinesResponse, Screen, SettingsResponse,
+    StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse,
+    WaitingResponse, Worksite, WorksitesResponse, WritePost,
 };
 use hopper_store::TicketFilter;
 use serde::Deserialize;
@@ -43,6 +43,8 @@ pub(crate) fn router(app: App) -> Router {
         ("/sign-in-by-link", post(sign_in::use_link)),
         ("/sign-out", post(sign_in::sign_out)),
         ("/worksites", get(worksites).post(add_worksite)),
+        ("/routines", get(routines)),
+        ("/routines/{id}", patch(edit_routine).delete(remove_routine)),
         ("/tickets", get(tickets).post(file_ticket)),
         ("/tickets/{number}", get(ticket).patch(edit_ticket)),
         ("/tickets/{number}/act", post(act_on_ticket)),
@@ -176,6 +178,38 @@ async fn add_worksite(
     app.store(move |store| store.add_worksite(&who.caller, &wanted, now()))
         .await
         .map(Json)
+}
+
+async fn routines(
+    State(app): State<App>,
+    Human(who): Human,
+    Asked(asked): Asked<InWorksite>,
+) -> Answer<RoutinesResponse> {
+    app.store(move |store| store.routines(&who.caller, &asked.worksite))
+        .await
+        .map(Json)
+}
+
+async fn edit_routine(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+    Body(wanted): Body<EditRoutine>,
+) -> Answer<Routine> {
+    let machine = Arc::clone(&app.crew.machine);
+    app.store(move |store| store.switch_routine(&who.caller, id, wanted.on, machine.zones(), now()))
+        .await
+        .map(Json)
+}
+
+async fn remove_routine(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+) -> Result<StatusCode, ApiError> {
+    app.store(move |store| store.remove_routine(&who.caller, id, now()))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

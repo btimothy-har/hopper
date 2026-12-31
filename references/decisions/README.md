@@ -127,6 +127,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
+- 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 
 ### crates/domain/src/tickets
 
@@ -151,6 +152,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 107. [What agents are told says where to put something, and explains no plumbing](107-what-agents-are-told-says-where-to-put-something.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 125. [Nothing refuses or remarks on where an agent changes a file](125-nothing-refuses-or-remarks-on-where-an-agent-changes.md)
+- 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 
 ### crates/engine/prompts
 
@@ -189,6 +191,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 104. [An agent's environment is handed to its launcher, and Herdr's core never gets it](104-an-agents-environment-is-handed-to-its-launcher-and-herdrs.md)
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
 - 119. [A leash starts before its program](119-a-leash-starts-before-its-program.md)
+- 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 
 ### crates/host/rig
 
@@ -283,6 +286,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 - 125. [Nothing refuses or remarks on where an agent changes a file](125-nothing-refuses-or-remarks-on-where-an-agent-changes.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
+- 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 
 ### crates/store
 
@@ -304,6 +308,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
+- 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 
 ### scripts
 
@@ -329,6 +334,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 100. [The settings page has four tabs, and what belongs to one kind of agent stands together](100-the-settings-page-has-four-tabs-and-what-belongs-to-one-kind.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
+- 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 
 ### No one area
 

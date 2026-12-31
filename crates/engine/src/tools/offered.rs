@@ -2,14 +2,16 @@
 
 use super::{
     ACT_ON_TICKET, ANSWER_HOLD, ANSWER_ITEMS, ASSIGN_TICKET, CHANGE_BLUEPRINT, CLOSE_JOB,
-    EDIT_TICKET, END_STEP, FILE_BLUEPRINT, FILE_TICKET, LIST_CHANNELS, LIST_JOBS, LIST_TICKETS,
-    OPEN_JOB, POST, READ_BLUEPRINT, READ_NOTES, READ_POSTS, READ_SCREEN, READ_TICKET, REOPEN_JOB,
-    SEARCH_NOTES, STOP_BLUEPRINT, STRIKE_NOTE, WITHDRAW_ASSIGNMENT, WRITE_NOTE,
+    EDIT_TICKET, END_STEP, FILE_BLUEPRINT, FILE_TICKET, LIST_CHANNELS, LIST_JOBS, LIST_ROUTINES,
+    LIST_TICKETS, OPEN_JOB, POST, READ_BLUEPRINT, READ_NOTES, READ_POSTS, READ_SCREEN, READ_TICKET,
+    REMOVE_ROUTINE, REOPEN_JOB, SEARCH_NOTES, SET_ROUTINE, STOP_BLUEPRINT, STRIKE_NOTE,
+    WITHDRAW_ASSIGNMENT, WRITE_NOTE,
 };
 use crate::Role;
 use crate::wire::Tool;
 use hopper_domain::blueprints::StepKind;
 use hopper_domain::fleet::JobLevel;
+use hopper_domain::routines::Weekday;
 use hopper_domain::tickets::{BlueprintChoice, CloseReason, TicketState};
 use serde_json::{Value, json};
 
@@ -187,6 +189,7 @@ pub fn of(role: Role) -> Vec<Tool> {
             &[],
             true,
         ));
+        tools.extend(routines());
         tools.extend(jobs());
         tools.extend(scratchpad());
         tools.extend(blueprints_of_jobs());
@@ -194,6 +197,65 @@ pub fn of(role: Role) -> Vec<Tool> {
         tools.extend(own_blueprint());
     }
     tools
+}
+
+/// What the person wants looked at without asking each time.
+fn routines() -> [Tool; 3] {
+    [
+        tool(
+            LIST_ROUTINES,
+            "Lists this worksite's routines: what the person wants done at a set time, on which days, in which channel \
+             it is reported, and when each runs next.",
+            json!({}),
+            &[],
+            true,
+        ),
+        tool(
+            SET_ROUTINE,
+            "Sets up a routine: at its time you get the words as a message and do what they say. Only when the person \
+             asks for it, and never on an idea of your own. The same holds for changing one or switching it off. A \
+             name that is there already changes that routine, and everything you give replaces what it had, so look \
+             with list_routines first. Then tell the person when it runs, and in which time zone.",
+            json!({
+                "name": {"type": "string", "description": "A few words to know it by."},
+                "words": {
+                    "type": "string",
+                    "description": "What to do, in the person's words. They have to make sense on their own, long after \
+                                    this conversation. Leave out when it runs and where to post.",
+                },
+                "channel": {
+                    "type": "string",
+                    "description": "Where you post when there is something to say, by name: the channel that the person \
+                                    asked in, unless they name another.",
+                },
+                "days": {"type": "array", "items": {"type": "string", "enum": Weekday::ALL}},
+                "time": {
+                    "type": "string", "examples": ["08:00"],
+                    "description": "On a clock of 24 hours, such as 17:30.",
+                },
+                "zone": {
+                    "type": "string",
+                    "description": "Such as Europe/Berlin, when the person says where they are. Without it, a new \
+                                    routine takes the zone of this machine.",
+                },
+                "on": {
+                    "type": "boolean",
+                    "description": "false switches it off and keeps it, true switches it on again. Without it, that \
+                                    stays as it is.",
+                },
+            }),
+            &["name", "words", "channel", "days", "time"],
+            false,
+        ),
+        tool(
+            REMOVE_ROUTINE,
+            "Takes a routine away for good. Only when the person asks for it. For a pause, switch it off with \
+             set_routine.",
+            json!({"name": {"type": "string", "description": "The routine's name."}}),
+            &["name"],
+            false,
+        ),
+    ]
 }
 
 /// How a foreman sends operators out.

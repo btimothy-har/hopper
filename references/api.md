@@ -78,6 +78,22 @@ it. A code works once and for five minutes. The fifth wrong try ends it, and so 
 
 A worksite starts with one channel, `general`, which cannot be archived.
 
+## Routines
+
+What the person wants a worksite's Foreman to look at, on certain days at a certain time (decision 128). A Foreman sets
+them up with a tool, on the person's word.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/routines?worksite=` | | `RoutinesResponse`, by name |
+| `PATCH /api/v1/routines/{id}` | `EditRoutine` | `Routine`. Switched on again, it counts from now |
+| `DELETE /api/v1/routines/{id}` | | `204`. `404` for one that is gone already |
+
+- `time` is what the clocks of `zone` show. `next_at` is `null` while a routine is switched off.
+- `last_run_at` is when it was handed to a Foreman. What came of that is not known.
+- While `channel_archived` is true, it is paused: `next_at` goes on, and nobody is told.
+- The live feed says `routines_changed` for every change in a worksite, a run too.
+
 ## Settings
 
 | Route | Takes | Answers with |

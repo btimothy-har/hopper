@@ -9,6 +9,7 @@ use hopper_domain::blueprints::{
     Ran, Reason, Seen, Stage, Step, StepKind, Unchecked, Used, account,
 };
 use hopper_domain::fleet::JobLevel;
+use hopper_domain::routines::{TimeOfDay, Weekday};
 use hopper_domain::sign_in::SignInCode;
 use hopper_domain::tickets::{
     BlueprintChoice, CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
@@ -532,6 +533,7 @@ fn changes() -> Vec<Change> {
         },
         ChangeBody::BlueprintChanged { blueprint_id: 6 },
         ChangeBody::SummaryChanged { conversation_id: 1 },
+        ChangeBody::RoutinesChanged,
     ]
     .into_iter()
     .zip(41..)
@@ -867,6 +869,35 @@ fn examples() -> String {
             }],
         },
     );
+
+    let routine = Routine {
+        id: 4,
+        worksite: worksite(),
+        name: "Morning look".into(),
+        words: "Look at the open pull requests, the board and anything that got stuck.".into(),
+        channel: "general".into(),
+        channel_archived: false,
+        days: vec![Weekday::Monday, Weekday::Friday]
+            .try_into()
+            .expect("days"),
+        time: TimeOfDay::parse("08:00").expect("a time"),
+        zone: "Europe/Berlin".into(),
+        next_at: Some(1_800_000_000_000),
+        last_run_at: Some(1_799_900_000_000),
+    };
+    let off = Routine {
+        next_at: None,
+        last_run_at: None,
+        ..routine.clone()
+    };
+    out.one(
+        "routines",
+        "RoutinesResponse",
+        RoutinesResponse {
+            routines: vec![routine, off],
+        },
+    );
+    out.one("editRoutine", "EditRoutine", EditRoutine { on: false });
 
     out.each("conversations", "Conversation", "kind", &conversations());
     out.one(

@@ -3,9 +3,16 @@ import { useState } from "preact/hooks";
 import { type Answer, saveSettings } from "../data";
 import { Field, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
-import type { EnginesResponse, SettingsResponse, WorksiteKey, WorksitesResponse } from "../wire";
+import type {
+  EnginesResponse,
+  Routine,
+  SettingsResponse,
+  WorksiteKey,
+  WorksitesResponse,
+} from "../wire";
 import { AreaFields } from "./AreaFields";
 import { AREAS, areaInWords, type Chosen, giveUp, isApart, ownInWords } from "./areas";
+import { RoutineList } from "./Routines";
 
 export interface NamedWorksite {
   key: WorksiteKey;
@@ -31,13 +38,18 @@ export function WorksiteList({
   settings,
   engines,
   worksites,
+  known,
   onOpen,
+  onRemoveRoutine,
 }: {
   settings: SettingsResponse;
   /** Adds the choices once they have answered. Nothing that is set waits for it. */
   engines: Answer<EnginesResponse>;
   worksites: NamedWorksite[];
+  /** Those that Hopper has. The others can have no routines. */
+  known: WorksitesResponse;
   onOpen: (worksite: NamedWorksite) => void;
+  onRemoveRoutine: (routine: Routine) => void;
 }) {
   return (
     <section class="settings-group" aria-labelledby="settings-worksites">
@@ -59,6 +71,9 @@ export function WorksiteList({
           >
             Change
           </button>
+          {known.worksites.some(({ key }) => key === one.key) && (
+            <RoutineList worksite={one.key} onRemove={onRemoveRoutine} />
+          )}
         </section>
       ))}
     </section>

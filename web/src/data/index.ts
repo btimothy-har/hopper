@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from "preact/hooks";
 import { newKey } from "../drafts";
-import type { AgentId, EditSettings, WorksiteKey } from "../wire";
+import type { AgentId, EditSettings, Routine, WorksiteKey } from "../wire";
 import { ApiError, createApi, createRequest, isUnreachable, type Query, queries } from "./api";
 import { Cache, type Held } from "./cache";
 import { Connection, type FeedStatus } from "./connection";
@@ -161,6 +161,23 @@ export async function saveSettings(change: EditSettings): Promise<string> {
     if (isLate(error)) cache.again(queries.settings().path);
     throw error;
   }
+}
+
+/** Shows a worksite's routines as a write left them. The feed says so too, but it may be down. */
+function putRoutines({ worksite, id }: Routine, now: Routine[]): void {
+  const query = queries.routines(worksite);
+  const held = cache.held(query).data;
+  if (!held) return;
+  cache.put(query, { routines: held.routines.flatMap((one) => (one.id === id ? now : [one])) });
+}
+
+export async function switchRoutine(routine: Routine, on: boolean): Promise<void> {
+  putRoutines(routine, [await api.editRoutine(routine.id, { on })]);
+}
+
+export async function removeRoutine(routine: Routine): Promise<void> {
+  await api.removeRoutine(routine.id);
+  putRoutines(routine, []);
 }
 
 /** Whether something was changed by somebody else in the meantime. */

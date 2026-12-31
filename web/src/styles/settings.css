@@ -56,6 +56,60 @@
   margin: 0 0 calc(0.375rem * var(--room));
 }
 
+.routines {
+  margin-top: calc(1rem * var(--room));
+  padding-top: calc(0.75rem * var(--room));
+  border-top: 1px solid var(--border);
+}
+
+.routines h4 {
+  margin: 0 0 calc(0.5rem * var(--room));
+  font-size: var(--text-body);
+}
+
+.routines ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.routines li + li {
+  margin-top: calc(1rem * var(--room));
+}
+
+/* A long name wraps beside its switch, which stays where it is. */
+.routine-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(0.75rem * var(--room));
+}
+
+.routine-head strong {
+  min-width: 0;
+}
+
+.routine-head label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
+  min-height: calc(1.75rem * var(--control-room));
+}
+
+.routine-words {
+  white-space: pre-wrap;
+}
+
+.settings-worksite .routine-paused {
+  width: fit-content;
+  padding: calc(0.125rem * var(--room)) calc(0.5rem * var(--room));
+  border-radius: 0.375rem;
+  background: var(--warning);
+  color: var(--on-warning);
+  font-size: var(--text-detail);
+}
+
 .settings-names {
   margin: 0 0 calc(0.875rem * var(--room));
   padding: 0;
@@ -285,6 +339,11 @@
 }
 
 @media (max-width: 47.99rem) {
+  .routine-head label,
+  .routines .link {
+    min-height: calc(2.75rem * var(--control-room));
+  }
+
   .settings-tabs {
     gap: 0;
     padding: 0 calc(0.5rem * var(--room));

@@ -54,6 +54,12 @@ hopper web     # opens the web app, signed in
 hopper open    # or work with it in the terminal
 ```
 
+### Routines
+
+Tell the Foreman what to do at a set time, such as "every morning at 8, look at the open pull requests, the board and
+anything that got stuck". It does so on those days without being asked again, and posts in the channel only when there is
+something you should know. Each routine is under Settings, Worksites, where you can switch it off or take it away.
+
 ## Documentation
 
 - [Reaching Hopper from another device](docs/other-devices.md): a phone, another computer, a machine without a screen

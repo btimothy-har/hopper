@@ -14,6 +14,7 @@ import type {
   Conversation,
   ConversationsResponse,
   EditChannel,
+  EditRoutine,
   EditSettings,
   EditTicket,
   EnginesResponse,
@@ -25,6 +26,8 @@ import type {
   Post,
   PostsResponse,
   PressKey,
+  Routine,
+  RoutinesResponse,
   Screen,
   SettingsResponse,
   SignIn,
@@ -145,6 +148,14 @@ export const queries = {
     touchedBy: (change) => change.type === "worksite_added",
   }),
 
+  /** By name. Archiving a channel puts its routines to rest. */
+  routines: (worksite: WorksiteKey): Query<RoutinesResponse> => ({
+    path: withQuery("/api/v1/routines", { worksite }),
+    touchedBy: (change) =>
+      (change.type === "routines_changed" || change.type === "channel_changed") &&
+      change.worksite === worksite,
+  }),
+
   settings: (): Query<SettingsResponse> => ({
     path: "/api/v1/settings",
     touchedBy: () => false,
@@ -175,6 +186,7 @@ export const queries = {
       change.type !== "scratchpad_changed" &&
       change.type !== "worksite_added" &&
       change.type !== "blueprint_changed" &&
+      change.type !== "routines_changed" &&
       change.type !== "summary_changed",
   }),
 
@@ -245,6 +257,9 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     addWorksite: (body: AddWorksite) => request<Worksite>("POST", "/api/v1/worksites", body),
     editSettings: (body: EditSettings) =>
       request<SettingsResponse>("PATCH", "/api/v1/settings", body),
+    editRoutine: (id: number, body: EditRoutine) =>
+      request<Routine>("PATCH", `/api/v1/routines/${id}`, body),
+    removeRoutine: (id: number) => request<void>("DELETE", `/api/v1/routines/${id}`),
     fileTicket: (body: FileTicket) => request<Ticket>("POST", "/api/v1/tickets", body),
     editTicket: (worksite: WorksiteKey, number: TicketNumber, body: EditTicket) =>
       request<TicketDetail>("PATCH", ticketPath(worksite, number), body),

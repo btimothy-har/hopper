@@ -22,6 +22,7 @@ import type {
   Conversation,
   ConversationsResponse,
   EditChannel,
+  EditRoutine,
   EditSettings,
   EditTicket,
   EnginesResponse,
@@ -42,6 +43,7 @@ import type {
   Person,
   PostsResponse,
   PressKey,
+  RoutinesResponse,
   Screen,
   SeenHolder,
   SettingsResponse,
@@ -886,6 +888,47 @@ export const labels = {
     }
   ]
 } satisfies LabelsResponse;
+
+export const routines = {
+  "routines": [
+    {
+      "id": 4,
+      "worksite": "/work/repo",
+      "name": "Morning look",
+      "words": "Look at the open pull requests, the board and anything that got stuck.",
+      "channel": "general",
+      "channel_archived": false,
+      "days": [
+        "monday",
+        "friday"
+      ],
+      "time": "08:00",
+      "zone": "Europe/Berlin",
+      "next_at": 1800000000000,
+      "last_run_at": 1799900000000
+    },
+    {
+      "id": 4,
+      "worksite": "/work/repo",
+      "name": "Morning look",
+      "words": "Look at the open pull requests, the board and anything that got stuck.",
+      "channel": "general",
+      "channel_archived": false,
+      "days": [
+        "monday",
+        "friday"
+      ],
+      "time": "08:00",
+      "zone": "Europe/Berlin",
+      "next_at": null,
+      "last_run_at": null
+    }
+  ]
+} satisfies RoutinesResponse;
+
+export const editRoutine = {
+  "on": false
+} satisfies EditRoutine;
 
 export const conversations = [
   {
@@ -5088,6 +5131,12 @@ export const changes = [
     "worksite": "/work/repo",
     "type": "summary_changed",
     "conversation_id": 1
+  },
+  {
+    "id": 56,
+    "at": 1800000000000,
+    "worksite": "/work/repo",
+    "type": "routines_changed"
   }
 ] satisfies Change[];
 
@@ -5098,6 +5147,7 @@ export const changesForms = {
   posted: true,
   read: true,
   receipt: true,
+  routines_changed: true,
   scratchpad_changed: true,
   summary_changed: true,
   ticket_assigned: true,
