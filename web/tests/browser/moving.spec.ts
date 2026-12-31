@@ -150,3 +150,32 @@ test("a refusal is shown in its words, and another file or folder can be chosen"
   await expect(dialog(page)).toHaveCount(0);
   expect(server.workspace.worksites.map(({ key }) => key)).toEqual(["/work/shop"]);
 });
+
+test("the same file can be chosen again when the server no longer has it", async ({
+  page,
+  server,
+}) => {
+  await open(page);
+  const picker = dialog(page).getByLabel(/^File/);
+  await picker.setInputFiles(file());
+  await dialog(page).getByLabel(/^Folder/).fill("/work/shop");
+  const gone = "that file is not here any more: choose it again";
+  await page.route(
+    "**/api/v1/imports/*",
+    (route) => route.fulfill({ status: 404, json: { error: "not_found", message: gone } }),
+    { times: 1 },
+  );
+  await dialog(page).getByRole("button", { name: "Import" }).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(gone);
+  // A browser says nothing when the file that a field holds is chosen again, and Playwright hides that. So the field
+  // has to be empty.
+  await expect(picker).toHaveValue("");
+  await expect(dialog(page)).not.toContainText("exported on");
+  await expect(dialog(page).getByLabel(/^Folder/)).toHaveValue("/work/shop");
+
+  await picker.setInputFiles(file());
+  await expect(dialog(page)).toContainText("Shop, exported on");
+  await dialog(page).getByRole("button", { name: "Import" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(server.workspace.takenIn).toEqual([{ folder: "/work/shop", with_setup: false }]);
+});

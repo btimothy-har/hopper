@@ -64,6 +64,9 @@ export class ApiError extends Error {
 export const isUnreachable = (error: unknown) =>
   error instanceof ApiError && error.kind === "unreachable";
 
+/** Whether the server has nothing at that address, or no longer. */
+export const isGone = (error: unknown) => error instanceof ApiError && error.kind === "not_found";
+
 /** Waits for something that is not safe to do twice. When its answer got lost, it says to `look` before a next try. */
 export async function mayBeLost(answer: Promise<unknown>, look: string): Promise<void> {
   try {

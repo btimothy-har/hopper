@@ -1,5 +1,5 @@
 import { useRef, useState } from "preact/hooks";
-import { api, cache, mayBeLost, queries } from "../data";
+import { api, cache, isGone, mayBeLost, queries } from "../data";
 import { sizeWords } from "../files";
 import { Failure, Field, FormDialog, useSending } from "../ui/Dialog";
 import type { Export, Import } from "../wire";
@@ -70,11 +70,18 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     try {
       setFound(await api.sendWorksite(file));
     } catch (error) {
-      // The same file can be chosen again.
-      if (picker.current) picker.current.value = "";
+      forget();
       throw error;
     }
   });
+
+  /** A browser says nothing when the file that a field holds is chosen again, so the field is emptied for that. */
+  function forget() {
+    if (picker.current) picker.current.value = "";
+    picked.current = null;
+    setFound(null);
+    setWithSetup(false);
+  }
 
   return (
     <FormDialog
@@ -84,7 +91,12 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       onSubmit={async () => {
         if (!found) throw new Error("Wait until you see here what is in the file.");
         const taken = api.takeIn(found.id, { folder: folder.trim(), with_setup: withSetup });
-        await mayBeLost(taken, "Look whether the worksite is there");
+        try {
+          await mayBeLost(taken, "Look whether the worksite is there");
+        } catch (error) {
+          if (isGone(error)) forget();
+          throw error;
+        }
         for (const { path } of [queries.worksites(), queries.settings()]) cache.again(path);
       }}
     >
