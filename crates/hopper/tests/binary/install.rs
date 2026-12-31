@@ -234,6 +234,61 @@ fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
 }
 
 #[test]
+fn an_install_that_does_not_succeed_keeps_the_store_from_before_the_upgrade() {
+    if !has_service() {
+        return;
+    }
+    let old = std::fs::read(crate::older::OLD).expect("a store of an older version");
+    let home = Installed(Home::kept());
+    std::fs::create_dir_all(home.0.path("state")).expect("a folder");
+    std::fs::write(home.0.path("state/hopper.db"), &old).expect("a store");
+    home.0.say(&["install"]);
+    let backup = home.0.path("state/backups/before-upgrade/hopper.db");
+    let kept = || std::fs::read(&backup).expect("the backup");
+    assert!(kept() == old, "the upgrade did not keep the store");
+
+    for how in ["refuse", "serve"] {
+        let mut install = home.0.command_of(&example("broken-hopper"), &["install"]);
+        install.env("HOPPER_BROKEN", how);
+        assert!(!home.0.runs(&mut install).status.success());
+        assert!(kept() == old, "{how}: the store from before is gone");
+        assert_eq!(
+            names(&home.0.path("state/backups"), "before"),
+            ["before-upgrade"]
+        );
+    }
+
+    home.0.say(&["off"]);
+    let now = std::fs::read(home.0.path("state/hopper.db")).expect("the store");
+    home.0.say(&["install"]);
+    assert!(
+        kept() == now,
+        "an install that succeeds keeps the store from just before it"
+    );
+    assert_eq!(
+        names(&home.0.path("state/backups"), "before"),
+        ["before-upgrade"]
+    );
+}
+
+/// What is in a folder and begins so.
+fn names(folder: &Path, start: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .expect("list")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("text")
+        })
+        .filter(|name| name.starts_with(start))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
 fn a_server_that_refuses_to_start_is_quoted_with_the_place_of_the_rest() {
     if !has_service() {
         return;

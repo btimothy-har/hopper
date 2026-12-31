@@ -3,6 +3,7 @@
 //! The program that is being installed does the work, also when an older one is there: only the new one knows what the
 //! new store looks like. Until its server answers, everything it replaced can be put back.
 
+use crate::backup::{self, Taken};
 use crate::client;
 use hopper_domain::last_words;
 use hopper_host::run::SystemRunner;
@@ -105,18 +106,6 @@ impl Place {
         self.folders.state().join("logs/server.log")
     }
 
-    /// The three files that SQLite may keep a store in.
-    fn store_files(&self, folder: &Path) -> [(PathBuf, PathBuf); 3] {
-        let store = self.folders.database();
-        ["", "-wal", "-shm"].map(|ending| {
-            let mut from = store.clone().into_os_string();
-            from.push(ending);
-            let from = PathBuf::from(from);
-            let to = folder.join(from.file_name().expect("the store has a name"));
-            (from, to)
-        })
-    }
-
     /// Stops the server and takes the state folder, so that no other one can start.
     fn stop(&self) -> Result<Running, String> {
         self.service.stop(&SystemRunner)?;
@@ -211,7 +200,7 @@ struct Before {
     program: Option<PathBuf>,
     service: Option<Vec<u8>>,
     /// A copy of the store's files, exactly as they were.
-    store: Option<PathBuf>,
+    store: Option<Taken>,
 }
 
 /// Installs this program, or brings an older one up to date.
@@ -354,25 +343,42 @@ fn replace(
             if let Some(old) = &before.program {
                 remove_file(old)?;
             }
+            // Hopper runs, so this is no reason to say that it was not installed.
+            if let Some(taken) = &before.store
+                && let Err(why) = taken.keep()
+            {
+                eprintln!(
+                    "The store from before is in {}, since it could not be moved: {why}.",
+                    taken.copy().display()
+                );
+            }
             Ok((address, is_upgrade))
         }
         Err(why) => Err(match put_back(place, &before) {
-            Ok(()) if is_upgrade => {
-                format!("{why}.\nThe version that was here is back, with everything it knew.")
+            Ok(()) => {
+                // The store is as it was, so the copy of it says nothing that the store does not. If it stays, the next
+                // attempt keeps it aside.
+                if let Some(taken) = &before.store {
+                    let _ = taken.discard();
+                }
+                if is_upgrade {
+                    format!("{why}.\nThe version that was here is back, with everything it knew.")
+                } else {
+                    format!("{why}.\nNothing was installed.")
+                }
             }
-            Ok(()) => format!("{why}.\nNothing was installed."),
             Err(worse) => format!(
                 "{why}.\nPutting back what was here failed too: {worse}.\nThe store from before is in {}",
                 before
                     .store
-                    .unwrap_or_else(|| place.folders.state().to_owned())
+                    .map_or_else(|| place.folders.state().to_owned(), |taken| taken.copy())
                     .display()
             ),
         }),
     }
 }
 
-/// Notes down what is there now. Changes nothing.
+/// Notes down what is there now. Changes nothing that was there.
 fn keep(place: &Place) -> Result<Before, String> {
     let mut before = Before {
         program: None,
@@ -384,23 +390,24 @@ fn keep(place: &Place) -> Result<Before, String> {
         let text = fs::read(file).map_err(|e| format!("read {}: {e}", file.display()))?;
         before.service = Some(text);
     }
-    if place.folders.database().exists() {
-        let folder = place.folders.backups().join("before-upgrade");
-        make_folder(&folder)?;
-        for (from, to) in place.store_files(&folder) {
-            remove_file(&to)?;
-            if from.exists() {
-                copy(&from, &to)?;
-            }
-        }
-        before.store = Some(folder);
-    }
     if place.program.exists() {
         let old = place.beside_program(".hopper.old");
         remove_file(&old)?;
         // A second name for the same file, so that there is never a moment without a program.
         fs::hard_link(&place.program, &old).map_err(|e| format!("keep the old program: {e}"))?;
         before.program = Some(old);
+    }
+    // Last, so that nothing can fail once there is a copy of it.
+    let store = place.folders.database();
+    if store.exists() {
+        let taken = backup::take(&store, &place.folders.backups())?;
+        if let Some(aside) = &taken.cut_off {
+            println!(
+                "An attempt before this one was cut off. The store as it was before that one is in {}.",
+                aside.display()
+            );
+        }
+        before.store = Some(taken);
     }
     Ok(before)
 }
@@ -429,8 +436,8 @@ fn put(place: &Place, staged: &Path, upgrade_store: UpgradeStore) -> Result<(), 
 
 fn put_back(place: &Place, before: &Before) -> Result<(), String> {
     let running = place.stop()?;
-    if let Some(folder) = &before.store {
-        for (to, from) in place.store_files(folder) {
+    if let Some(taken) = &before.store {
+        for (to, from) in backup::store_files(&place.folders.database(), &taken.copy()) {
             remove_file(&to)?;
             if from.exists() {
                 copy(&from, &to)?;
@@ -535,20 +542,20 @@ fn write_service(service: &Service, text: &[u8]) -> Result<(), String> {
         .map_err(|e| format!("write {}: {e}", file.display()))
 }
 
-fn copy(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn copy(from: &Path, to: &Path) -> Result<(), String> {
     fs::copy(from, to)
         .and_then(|_| fs::File::open(to)?.sync_all())
         .map_err(|e| format!("copy {} to {}: {e}", from.display(), to.display()))
 }
 
-fn remove_file(path: &Path) -> Result<(), String> {
+pub(crate) fn remove_file(path: &Path) -> Result<(), String> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(format!("remove {}: {e}", path.display())),
         _ => Ok(()),
     }
 }
 
-fn make_folder(path: &Path) -> Result<(), String> {
+pub(crate) fn make_folder(path: &Path) -> Result<(), String> {
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
