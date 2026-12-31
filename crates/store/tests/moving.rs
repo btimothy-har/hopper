@@ -744,6 +744,34 @@ fn a_folder_with_something_in_it_and_a_worksite_that_is_there_are_refused() {
     assert_eq!(dump(&to), before);
 }
 
+/// Nothing but its identity says that it is the same one.
+#[test]
+fn a_worksite_without_agents_and_files_is_known_again_too() {
+    let (from, to) = (Folder::new(), Folder::new());
+    let (old, new) = (from.open(), to.open());
+    second(&new);
+    for store in [&old, &new] {
+        let add = AddWorksite {
+            key: key("/work/small"),
+            label: None,
+        };
+        store.add_worksite(&Human, &add, 1).expect("a worksite");
+    }
+    let ticket = FileTicket {
+        worksite: key("/work/small"),
+        ..wanted("one")
+    };
+    old.file_ticket(&Human, &ticket, 0, 1).expect("a ticket");
+    let file = export(&old, &key("/work/small"));
+    take_in(&new, &file, &key("/there/small")).expect("taken in");
+    for (store, folder, at) in [(&new, &to, "/there/small"), (&old, &from, "/work/small")] {
+        let before = dump(folder);
+        let refused = refusal(take_in(store, &file, &key("/there/twice")));
+        assert!(refused.message.contains(at), "{refused}");
+        assert_eq!(dump(folder), before);
+    }
+}
+
 /// The file with its lines changed, and a sum that is right for them.
 fn forged(file: &[u8], change: impl Fn(&str) -> Option<String>) -> Vec<u8> {
     use sha2::{Digest, Sha256};
@@ -810,8 +838,13 @@ fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
     second(&new);
     let file = export(&old, &repo());
     let before = dump(&to);
-    // Each is a line that has the first text, in which the second is put for the third.
+    // Each is a line that has the first text, in which the third is put for the second.
     let forgeries = [
+        (
+            r#""table":"worksites""#,
+            r#""identity":""#,
+            r#""identity":"x"#,
+        ),
         // A table and columns that no file has.
         (r#""table":"floors""#, "floors", "tokens"),
         (r#""table":"floors""#, "floors", "nothing"),

@@ -23,7 +23,7 @@ use std::time::Duration;
 pub const MAX_MOVED: u64 = 2 * 1024 * 1024 * 1024;
 
 /// The first store that could write such a file.
-const FIRST: u32 = 21;
+const FIRST: u32 = 22;
 /// Said on an agent's page of what the import closed.
 const CLOSED: &str = "It was closed when this worksite came from another machine.";
 
@@ -373,32 +373,39 @@ fn make_room(tx: &Transaction<'_>, key: &WorksiteKey) -> Result<()> {
     Ok(())
 }
 
-/// Refuses a worksite that is in this store already, under whatever folder. Agents and files keep their ids, so one of
-/// them says it.
+/// Refuses a worksite that is in this store already, under whatever folder. Agents and files keep their ids, so none of
+/// those may be there either.
 fn check_is_new(from: &Connection, db: &Connection) -> Result<()> {
     let known = [
-        ("floors", "SELECT worksite FROM floors WHERE id = ?1"),
         (
-            "attachments",
+            "SELECT identity FROM worksites",
+            "SELECT key FROM worksites WHERE identity = ?1",
+        ),
+        (
+            "SELECT id FROM floors",
+            "SELECT worksite FROM floors WHERE id = ?1",
+        ),
+        (
+            "SELECT id FROM attachments",
             "SELECT c.worksite FROM attachments f LEFT JOIN posts s ON s.id = f.post_id
              LEFT JOIN conversations c ON c.id = s.conversation_id WHERE f.id = ?1",
         ),
         (
-            "jobs",
+            "SELECT id FROM jobs",
             "SELECT d.worksite FROM jobs b JOIN floors d ON d.id = b.floor_id WHERE b.id = ?1",
         ),
         (
-            "agents",
+            "SELECT id FROM agents",
             "SELECT d.worksite FROM agents a JOIN floors d ON d.id = a.floor_id WHERE a.id = ?1",
         ),
         (
-            "sessions",
+            "SELECT id FROM sessions",
             "SELECT d.worksite FROM sessions r JOIN agents a ON a.id = r.agent_id
              JOIN floors d ON d.id = a.floor_id WHERE r.id = ?1",
         ),
     ];
-    for (table, whose) in known {
-        let mut ids = from.prepare(&format!("SELECT id FROM {table}"))?;
+    for (ids, whose) in known {
+        let mut ids = from.prepare(ids)?;
         let mut whose = db.prepare(whose)?;
         let mut rows = ids.query([])?;
         while let Some(row) = rows.next()? {

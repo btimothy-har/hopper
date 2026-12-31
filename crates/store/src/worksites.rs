@@ -75,7 +75,8 @@ impl Store {
                 return Ok(worksite);
             }
             tx.execute(
-                "INSERT INTO worksites (key, label, added_at) VALUES (?1, ?2, ?3)",
+                "INSERT INTO worksites (key, label, added_at, identity)
+                 VALUES (?1, ?2, ?3, lower(hex(randomblob(16))))",
                 params![wanted.key.as_str(), label, now],
             )?;
             conversations::open_channel(tx, &wanted.key, GENERAL, now)?;

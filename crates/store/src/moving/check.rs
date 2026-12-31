@@ -96,8 +96,17 @@ fn worksite_name(raw: &str) -> std::result::Result<String, Refusal> {
     }
 }
 
+fn identity(raw: &str) -> std::result::Result<String, Refusal> {
+    let is_plain = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    if raw.len() == 32 && raw.bytes().all(is_plain) {
+        return Ok(raw.to_owned());
+    }
+    Err(Refusal::invalid("that is no worksite's identity"))
+}
+
 const NAMES: &[(&str, Rule)] = &[
     ("SELECT label FROM worksites", worksite_name),
+    ("SELECT identity FROM worksites", identity),
     (
         "SELECT channel FROM conversations WHERE channel IS NOT NULL",
         |raw| hopper_domain::conversations::channel_name(raw),

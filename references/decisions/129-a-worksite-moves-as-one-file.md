@@ -48,7 +48,7 @@ when the store has one that is not named there. So whoever adds one has to say w
 
 | Table | Goes along | Why, or what of it stays |
 | --- | --- | --- |
-| `worksites` | Yes | The key is the new folder. `store` stays: it has one value |
+| `worksites` | Yes | The key is the new folder. `store` stays: it has one value. `identity` was made for this: by it a store knows a worksite again that it has under another folder, also one that has no agents or files yet |
 | `floors`, `jobs`, `agents` | Yes | As authors and holders. A Job's working copy stays (`copy_…`), and so does what its Foreman was last told of it (`told_of`) |
 | `sessions` | Yes | Receipts name them. `reference` stays, which is the engine's name for a transcript |
 | `tickets`, `ticket_waits`, `labels`, `ticket_labels`, `ticket_links` | Yes | |

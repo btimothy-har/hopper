@@ -65,6 +65,7 @@ pub(super) const GOES: &[Table] = &[
             ("last_ticket", Number),
             ("added_at", Same),
             ("last_post", Number),
+            ("identity", Same),
         ],
     },
     Table {

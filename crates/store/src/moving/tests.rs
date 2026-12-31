@@ -52,7 +52,7 @@ fn written(folder: &Folder, limits: Limits, change: fn(&mut Head)) -> Result<Vec
     store.write_post(&Caller::Human, general, &post, 1)?;
     let mut head = Head {
         hopper: "9.8.7".into(),
-        store: 21,
+        store: 22,
         made_at: 1,
         name: "repo".into(),
         folder: key.as_str().into(),
@@ -150,7 +150,7 @@ fn a_file_of_an_older_store_is_brought_up_to_date() {
     let file = written(&folder, LIMITS, |_| ()).expect("written");
     let next = "ALTER TABLE worksites ADD COLUMN motto TEXT NOT NULL DEFAULT 'none';
         UPDATE posts SET text = text || ', brought up to date';";
-    let mut newer = migrate::MIGRATIONS[..21].to_vec();
+    let mut newer = migrate::MIGRATIONS[..22].to_vec();
     newer.push(next);
     let unpacked = read(&file, &newer, LIMITS).expect("reads");
     let text = "SELECT s.text || w.motto FROM posts s, worksites w";
