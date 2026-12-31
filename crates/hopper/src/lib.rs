@@ -91,21 +91,21 @@ pub fn run_with(engines: Engines, upgrade_store: UpgradeStore) -> ExitCode {
         ["serve"] => run_server(engines),
         ["web"] => web(),
         ["code"] => code(),
-        ["link"] => link(None).map(|link| println!("{link}")),
-        ["link", address] => link(Some(address)).map(|link| println!("{link}")),
+        ["link"] => link(None).map(|link| say!("{link}")),
+        ["link", address] => link(Some(address)).map(|link| say!("{link}")),
         ["status"] => status(),
         ["restore"] => list_backups(),
         ["restore", from] => restore(from),
         ["version" | "--version" | "-V"] => {
-            println!("hopper {}", env!("CARGO_PKG_VERSION"));
+            say!("hopper {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         ["help" | "--help" | "-h"] => {
-            print!("{HELP}");
+            say!("{}", HELP.trim_end());
             Ok(())
         }
         _ => {
-            eprint!("{HELP}");
+            say_err!("{}", HELP.trim_end());
             return ExitCode::from(2);
         }
     };
@@ -176,7 +176,7 @@ fn allow(own: &str, key: &str, address: &str) -> Result<(), String> {
     };
     let change = serde_json::to_string(&change).map_err(|e| format!("write the change: {e}"))?;
     client::request(own, "PATCH", SETTINGS, Some(key), &change)?;
-    eprintln!("Hopper now answers to {name}.");
+    say_err!("Hopper now answers to {name}.");
     Ok(())
 }
 
@@ -188,8 +188,8 @@ fn code() -> Result<(), String> {
     let body = client::request(&own, "POST", "/api/v1/sign-in-codes", Some(&key), "")?;
     let made: CodeResponse =
         serde_json::from_slice(&body).map_err(|e| format!("read the server's answer: {e}"))?;
-    println!("{}", made.code.as_str());
-    eprintln!("Type it on Hopper's sign-in page. It works once, for five minutes.");
+    say!("{}", made.code.as_str());
+    say_err!("Type it on Hopper's sign-in page. It works once, for five minutes.");
     Ok(())
 }
 
@@ -207,7 +207,7 @@ fn web() -> Result<(), String> {
         .status()
         .is_ok_and(|status| status.success());
     if !opened {
-        println!(
+        say!(
             "No browser opened. Follow this link, which works once and for ten minutes:\n{link}"
         );
     }
@@ -217,7 +217,7 @@ fn web() -> Result<(), String> {
 fn status() -> Result<(), String> {
     let address = Folders::from_env()?.address()?;
     client::request(&address, "GET", "/api/v1/health", None, "")?;
-    println!("running at {address}");
+    say!("running at {address}");
     Ok(())
 }
 
@@ -228,7 +228,7 @@ fn list_backups() -> Result<(), String> {
         return Err(format!("there are no backups in {}", folder.display()));
     }
     for backup in found {
-        println!("{}", backup.day);
+        say!("{}", backup.day);
     }
     Ok(())
 }
@@ -248,12 +248,12 @@ fn restore(from: &str) -> Result<(), String> {
     }
     let done =
         hopper_store::restore(&backup, &folders.database(), now()).map_err(|e| e.to_string())?;
-    println!(
+    say!(
         "Restored {}. Sign in again after starting the server.",
         backup.display()
     );
     if let Some(replaced) = done.replaced {
-        println!("The store it replaced is kept as {}", replaced.display());
+        say!("The store it replaced is kept as {}", replaced.display());
     }
     Ok(())
 }

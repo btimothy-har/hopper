@@ -351,8 +351,11 @@ fn replace(
     let is_upgrade = before.program.is_some() && before.service.is_some();
     match done {
         Ok(address) => {
-            if let Some(old) = &before.program {
-                remove_file(old)?;
+            // Hopper runs already, so a second name that stays is said, and is no reason to fail.
+            if let Some(old) = &before.program
+                && let Err(why) = remove_file(old)
+            {
+                say_err!("Hopper runs, but its old program was not removed: {why}.");
             }
             // Hopper runs, so this is no reason to say that it was not installed.
             if let Some(taken) = &before.store
