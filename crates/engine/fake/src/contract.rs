@@ -53,6 +53,7 @@ macro_rules! contract_tests {
             what_was_stopped_goes_on_with_what_a_person_types,
             an_ended_session_goes_quiet,
             a_transcript_is_read_in_pages,
+            the_named_file_has_the_conversation,
             one_question_gets_an_answer_that_fits,
         );
     };
@@ -759,6 +760,33 @@ pub fn a_transcript_is_read_in_pages(rig: Rig) {
     assert_eq!(missing, Err(EngineError::NoConversation));
     assert_eq!(
         run.rig.engine.newest(&gone),
+        Err(EngineError::NoConversation)
+    );
+}
+
+pub fn the_named_file_has_the_conversation(rig: Rig) {
+    let mut run = rig.start();
+    let post = run.server.post(&Script::say("Kept.").words());
+    run.end_of(&post);
+    let conversation = run.conversation();
+    run.entries(|kind| {
+        *kind
+            == EntryKind::Said {
+                text: "Kept.".to_owned(),
+            }
+    });
+    let file = run
+        .rig
+        .engine
+        .conversation_file(&conversation)
+        .expect("its file");
+    let written = std::fs::read_to_string(&file).expect("read");
+    assert!(written.contains(post.as_str()), "{written}");
+    assert!(written.contains("Kept."), "{written}");
+
+    let gone = Reference(run.rig.folder.join("gone.jsonl").display().to_string());
+    assert_eq!(
+        run.rig.engine.conversation_file(&gone),
         Err(EngineError::NoConversation)
     );
 }

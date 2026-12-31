@@ -4,6 +4,7 @@
 use super::{ONLY_SOME_FOLDERS, posts};
 use crate::answer::ApiError;
 use crate::clock::day;
+use crate::history;
 use crate::{App, now, random};
 use hopper_domain::blueprints::{ItemAnswer, Spent, Stage};
 use hopper_domain::fleet::Status;
@@ -183,6 +184,8 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok("Posted.".to_owned())
         }
         Call::ListChannels => Ok(text(&store.open_channels(caller, &worksite)?)),
+        Call::FindJobs(wanted) => history::find_jobs(store, caller, &wanted),
+        Call::GetTranscript(of) => history::transcript(store, crew, caller, &of),
         Call::ListRoutines => {
             let all = store.routines(caller, &worksite)?.routines;
             let zones = crew.machine.zones();

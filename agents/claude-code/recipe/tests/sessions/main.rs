@@ -27,6 +27,7 @@ mod contract {
         what_was_stopped_goes_on_with_what_a_person_types,
         an_ended_session_goes_quiet,
         a_transcript_is_read_in_pages,
+        the_named_file_has_the_conversation,
         one_question_gets_an_answer_that_fits,
     );
 }

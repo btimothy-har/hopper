@@ -2,10 +2,10 @@
 
 use super::{
     ACT_ON_TICKET, ANSWER_HOLD, ANSWER_ITEMS, ASSIGN_TICKET, CHANGE_BLUEPRINT, CLOSE_JOB,
-    EDIT_TICKET, END_STEP, FILE_BLUEPRINT, FILE_TICKET, LIST_CHANNELS, LIST_JOBS, LIST_ROUTINES,
-    LIST_TICKETS, OPEN_JOB, POST, READ_BLUEPRINT, READ_NOTES, READ_POSTS, READ_SCREEN, READ_TICKET,
-    REMOVE_ROUTINE, REOPEN_JOB, SEARCH_NOTES, SET_ROUTINE, STOP_BLUEPRINT, STRIKE_NOTE,
-    WITHDRAW_ASSIGNMENT, WRITE_NOTE,
+    EDIT_TICKET, END_STEP, FILE_BLUEPRINT, FILE_TICKET, FIND_JOBS, GET_TRANSCRIPT, LIST_CHANNELS,
+    LIST_JOBS, LIST_ROUTINES, LIST_TICKETS, OPEN_JOB, POST, READ_BLUEPRINT, READ_NOTES, READ_POSTS,
+    READ_SCREEN, READ_TICKET, REMOVE_ROUTINE, REOPEN_JOB, SEARCH_NOTES, SET_ROUTINE,
+    STOP_BLUEPRINT, STRIKE_NOTE, WITHDRAW_ASSIGNMENT, WRITE_NOTE,
 };
 use crate::Role;
 use crate::wire::Tool;
@@ -180,6 +180,7 @@ pub fn of(role: Role) -> Vec<Tool> {
             false,
         ),
     ];
+    tools.extend(history());
     if runs_the_board {
         tools.push(tool(
             LIST_CHANNELS,
@@ -197,6 +198,41 @@ pub fn of(role: Role) -> Vec<Tool> {
         tools.extend(own_blueprint());
     }
     tools
+}
+
+/// Who has worked here before, and what was said.
+fn history() -> [Tool; 2] {
+    [
+        tool(
+            FIND_JOBS,
+            "Finds the Jobs of this worksite that worked on something, open and closed ones, best match first. Use it \
+             when you need to know who did or found out something before. For each you get its name and id, when it \
+             ran, its tickets, branch and pull request, and a line on what it did. To see how it went, hand its id to \
+             get_transcript.",
+            json!({
+                "words": {
+                    "type": "string",
+                    "description": "What it worked on, in a few words, spelled roughly. Without them, the newest Jobs.",
+                },
+                "limit": {"type": "integer", "minimum": 1, "description": "How many, 5 without it and 20 at most."},
+            }),
+            &[],
+            true,
+        ),
+        tool(
+            GET_TRANSCRIPT,
+            "Gives the file with the conversation of one Job or one Foreman of this worksite: what it was told, said and \
+             ran. It is the latest conversation of that agent, which may not be everything it ever said. Search the file \
+             with your shell for what you want to know. Never read it whole: it can be very large.",
+            json!({"of": {
+                "type": "string",
+                "description": "A Job's id or name, as find_jobs gives them, or foreman for the Foreman. The answer for \
+                                foreman names the ids of earlier ones, which you can hand over too.",
+            }}),
+            &["of"],
+            true,
+        ),
+    ]
 }
 
 /// What the person wants looked at without asking each time.

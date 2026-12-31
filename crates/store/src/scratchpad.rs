@@ -257,7 +257,7 @@ impl Store {
 }
 
 /// The words of a text without accents, compatibility forms or case.
-fn words_of(text: &str) -> Vec<String> {
+pub(crate) fn words_of(text: &str) -> Vec<String> {
     use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
     let folded: String = text.nfkd().filter(|c| !is_combining_mark(*c)).collect();
     folded
@@ -314,7 +314,7 @@ fn word_score(query: &str, word: &str) -> u32 {
     u32::from(same_start || near(&a, &b, typos))
 }
 
-fn score(query: &[String], text: &str) -> u32 {
+pub(crate) fn score(query: &[String], text: &str) -> u32 {
     let words = words_of(text);
     query
         .iter()

@@ -467,7 +467,7 @@ fn a_call_that_comes_again_does_nothing_twice() {
         .ask(&server, "/agent/v1/session", &json!({"conversation": "x"}))
         .json();
     assert_eq!(next["rules"], Value::Null);
-    assert_eq!(next["tools"].as_array().expect("tools").len(), 12);
+    assert_eq!(next["tools"].as_array().expect("tools").len(), 14);
 }
 
 #[test]
@@ -876,6 +876,11 @@ fn a_foreman_sends_a_job_out_and_keeps_notes() {
         operator().as_str()
     );
     assert!(tool("w", "withdraw_assignment", json!({"number": 1})).0);
+
+    let (_, found) = tool("f", "find_jobs", json!({"words": "swift"}));
+    assert!(found.contains(r#""job":"swift""#), "{found}");
+    let (worked, given) = tool("g", "get_transcript", json!({"of": "swift"}));
+    assert!(worked && given.contains("Job swift"), "{given}");
 
     let wish =
         json!({"text": "Ask before merging.", "standing_rule": true, "evidence": "Always ask me."});
