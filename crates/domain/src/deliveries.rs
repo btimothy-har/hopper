@@ -44,6 +44,8 @@ pub enum News {
     Folder,
     /// Something that a foreman heard of before still waits for it.
     Reminder,
+    /// What the person wants looked at at this time.
+    Routine,
     Message,
 }
 
@@ -56,6 +58,7 @@ impl News {
             Self::Job(trouble) => trouble.as_str(),
             Self::Folder => "folder",
             Self::Reminder => "reminder",
+            Self::Routine => "routine",
             Self::Message => "message",
         }
     }
@@ -66,6 +69,7 @@ impl News {
             "blueprint" => Some(Self::Blueprint),
             "folder" => Some(Self::Folder),
             "reminder" => Some(Self::Reminder),
+            "routine" => Some(Self::Routine),
             "message" => Some(Self::Message),
             other => UpdateKind::parse(other)
                 .map(Self::Ticket)
@@ -214,6 +218,7 @@ pub fn count_line(waiting: &[News]) -> String {
                 },
                 News::Folder => "your folder is behind".to_owned(),
                 News::Reminder => format!("{n} reminder{} of what waits for you", s(n)),
+                News::Routine => format!("{n} routine{} due", s(n)),
                 News::Message => format!("{n} new message{}", s(n)),
             }
         })
@@ -417,11 +422,11 @@ mod tests {
 
     #[test]
     fn a_count_says_what_waits_by_type() {
-        use News::{Blueprint, Folder, Job, Message, Person, Reminder, Ticket};
+        use News::{Blueprint, Folder, Job, Message, Person, Reminder, Routine, Ticket};
         let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
         for news in changes
             .chain(Trouble::ALL.map(Job))
-            .chain([Person, Blueprint, Folder, Reminder, Message])
+            .chain([Person, Blueprint, Folder, Reminder, Routine, Message])
         {
             assert_eq!(News::parse(news.as_str()), Some(news));
         }
@@ -437,6 +442,7 @@ mod tests {
             count_line(&[Reminder]),
             "1 update: 1 reminder of what waits for you"
         );
+        assert_eq!(count_line(&[Routine]), "1 update: 1 routine due");
         assert_eq!(
             count_line(&[done, Person, Message, Person]),
             "2 from the person, 2 updates: 1 ticket finished, 1 new message"

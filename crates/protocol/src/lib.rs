@@ -6,6 +6,7 @@ mod blueprints;
 mod changes;
 mod conversations;
 mod people;
+mod routines;
 mod scratchpad;
 mod settings;
 mod sign_in;
@@ -24,6 +25,7 @@ pub use conversations::{
     Receipt, WritePost,
 };
 pub use people::{JobRef, Person};
+pub use routines::{EditRoutine, Routine, RoutinesResponse};
 pub use scratchpad::{EntriesResponse, Entry};
 pub use settings::{
     CopiesChoice, EditSettings, EngineChoice, EngineState, EnginesResponse, ModelChoice,
