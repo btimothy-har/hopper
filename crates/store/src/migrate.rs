@@ -7,7 +7,7 @@ use std::time::Duration;
 
 /// Applied in order, each in one transaction with the number it brings the file to. Once a version has shipped, its
 /// entries here never change again.
-const MIGRATIONS: &[&str] = &[
+pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_start.sql"),
     include_str!("../migrations/0002_leftovers.sql"),
     include_str!("../migrations/0003_engines.sql"),
@@ -70,7 +70,7 @@ pub(crate) fn migrate(connection: &mut Connection) -> Result<()> {
     migrate_with(connection, MIGRATIONS)
 }
 
-fn migrate_with(connection: &mut Connection, migrations: &[&str]) -> Result<()> {
+pub(crate) fn migrate_with(connection: &mut Connection, migrations: &[&str]) -> Result<()> {
     let known = u32::try_from(migrations.len()).expect("a short list");
     let found = schema_of(connection)?;
     if found > known {

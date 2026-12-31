@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 const WORKSITE: &str = "SELECT p.key, p.label FROM worksites p";
 
-const MAX_LABEL: usize = 60;
+pub(crate) const MAX_LABEL: usize = 60;
 
 fn row(r: &Row<'_>) -> rusqlite::Result<(String, String)> {
     Ok((r.get(0)?, r.get(1)?))

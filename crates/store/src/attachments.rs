@@ -22,6 +22,16 @@ fn attachment(r: &Row<'_>) -> Result<Attachment> {
     })
 }
 
+pub(crate) fn select(db: &Connection, which: &str) -> Result<Vec<Attachment>> {
+    let mut query = db.prepare(&format!("{ATTACHMENT} {which}"))?;
+    let mut rows = query.query([])?;
+    let mut found = Vec::new();
+    while let Some(row) = rows.next()? {
+        found.push(attachment(row)?);
+    }
+    Ok(found)
+}
+
 /// The files of these posts, each in the order they were given.
 pub(crate) fn of_posts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<Attachment>>> {
     let posts = serde_json::to_string(posts).map_err(|_| unreadable("a post"))?;

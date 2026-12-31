@@ -15,6 +15,7 @@ mod deliveries;
 mod fleet;
 mod leftovers;
 mod migrate;
+mod moving;
 mod news;
 mod people;
 mod routines;
@@ -34,6 +35,7 @@ pub use changes::Changes;
 pub use channel_summaries::{DueSummary, Summing};
 pub use deliveries::{Ended, Handed, Next};
 pub use leftovers::Leftover;
+pub use moving::{Contents, Head, MAX_MOVED, Unpacked};
 pub use routines::{DueRoutine, SetRoutine};
 pub use scratchpad::{EntrySearch, WriteEntry};
 pub use sessions::Talk;
@@ -99,11 +101,15 @@ impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let mut connection = migrate::connect(path)?;
         migrate::migrate(&mut connection)?;
-        Ok(Self {
-            path: path.to_owned(),
+        Ok(Self::of(path.to_owned(), connection))
+    }
+
+    fn of(path: PathBuf, connection: Connection) -> Self {
+        Self {
+            path,
             connection: Mutex::new(connection),
             listener: Mutex::new(None),
-        })
+        }
     }
 
     /// Calls `listener` after each write that changed something others may be showing.
