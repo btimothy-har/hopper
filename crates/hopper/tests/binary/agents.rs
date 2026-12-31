@@ -492,6 +492,7 @@ fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
             "Operator",
         ),
         ("list_channels", json!({}), "no such tool"),
+        ("list_routines", json!({}), "no such tool"),
         ("rm", json!({}), "no such tool"),
         ("read_ticket", json!({}), "number"),
     ] {
@@ -660,6 +661,63 @@ fn a_foreman_finds_the_channel_to_post_in() {
     assert!(worked, "{names}");
     assert_eq!(names, r#"["formats","general"]"#);
     assert!(post("p2", "formats").0);
+}
+
+#[test]
+fn a_foreman_sets_up_routines_that_the_person_switches_and_takes_away() {
+    let mut crew = Crew::new();
+    crew.enlist(&foreman());
+    let server = crew.home.serve();
+    let conversations = server.get("/api/v1/conversations");
+    let worksite = conversations["conversations"][0]["worksite"].clone();
+    let list = format!(
+        "/api/v1/routines?worksite={}",
+        worksite.as_str().expect("a folder")
+    );
+    assert_eq!(server.get(&list), json!({"routines": []}));
+
+    let mut wanted = json!({
+        "name": "Morning look", "words": "Look at the board.", "channel": "general",
+        "days": ["monday", "tuesday"], "time": "08:00", "zone": "asia/kolkata",
+    });
+    let (worked, said) = crew.tool(&server, "s1", "set_routine", wanted.clone());
+    assert!(worked, "{said}");
+    for part in [
+        r#""time":"08:00""#,
+        r#""zone":"Asia/Kolkata""#,
+        " at 08:00",
+        "Tell the person",
+    ] {
+        assert!(said.contains(part), "{said}");
+    }
+    // Without a zone a new one takes the machine's, where the machine says which that is.
+    wanted["name"] = json!("Evening look");
+    wanted.as_object_mut().expect("fields").remove("zone");
+    let (worked, said) = crew.tool(&server, "s2", "set_routine", wanted);
+    if worked {
+        let zone = server.get(&list)["routines"][0]["zone"].to_string();
+        assert!(said.contains(&zone), "{said}");
+        let (worked, said) = crew.tool(
+            &server,
+            "r",
+            "remove_routine",
+            json!({"name": "evening look"}),
+        );
+        assert!(worked, "{said}");
+    } else {
+        assert!(said.contains("does not say which time zone"), "{said}");
+    }
+
+    let routine = server.get(&list)["routines"][0].clone();
+    assert_eq!(routine["name"], "Morning look");
+    let one = format!("/api/v1/routines/{}", routine["id"]);
+    let off = server.good("PATCH", &one, Some(&json!({"on": false})));
+    assert_eq!(off["next_at"], Value::Null);
+    let (_, listed) = crew.tool(&server, "l", "list_routines", json!({}));
+    assert!(listed.contains(r#""on":false"#), "{listed}");
+    assert_eq!(server.ask("DELETE", &one, None).status, 204);
+    server.ask("DELETE", &one, None).refused(404, "not_found");
+    assert_eq!(server.get(&list), json!({"routines": []}));
 }
 
 #[test]

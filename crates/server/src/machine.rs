@@ -7,6 +7,7 @@ use crate::settings::SettingsFile;
 use crate::waits::Times;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed};
 use hopper_domain::leftovers::{Thing, Touch};
+use hopper_domain::routines::Zones;
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
 use hopper_host::git::{
@@ -17,7 +18,7 @@ use hopper_host::run::SystemRunner;
 use hopper_host::terminals::{
     Carries, Key, News, Session, Start, TerminalError, Terminals, core_socket,
 };
-use hopper_host::{SystemRandom, shell, unpack};
+use hopper_host::{SystemRandom, SystemZones, shell, unpack};
 use hopper_store::CopyRecord;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -49,6 +50,8 @@ pub(crate) trait Machine: Send + Sync {
     fn first_engine(&self) -> String;
     /// The names of all engines there are, the first one first.
     fn engines(&self) -> Vec<String>;
+    /// The time zones, and the one that this machine is in.
+    fn zones(&self) -> &dyn Zones;
     /// How long the check of a blueprint's step may take.
     fn check_limit(&self) -> Duration;
 
@@ -324,6 +327,10 @@ impl Machine for RealMachine {
 
     fn engines(&self) -> Vec<String> {
         self.engines.names().map(str::to_owned).collect()
+    }
+
+    fn zones(&self) -> &dyn Zones {
+        &SystemZones
     }
 
     fn check_limit(&self) -> Duration {

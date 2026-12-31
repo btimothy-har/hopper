@@ -458,6 +458,45 @@ export interface ChannelSummaryResponse {
   summary: ChannelSummary | null;
 }
 
+export type Weekday =
+  | "monday"
+  | "tuesday"
+  | "wednesday"
+  | "thursday"
+  | "friday"
+  | "saturday"
+  | "sunday";
+
+/** What the person wants the worksite's Foreman to look at, and when. */
+export interface Routine {
+  id: number;
+  worksite: WorksiteKey;
+  name: string;
+  words: string;
+  /** The name of the channel that the Foreman posts in when there is something to say. */
+  channel: string;
+  /** The routine rests while its channel is archived. */
+  channel_archived: boolean;
+  /** From Monday on, and never empty. */
+  days: Weekday[];
+  /** What the clocks of `zone` show when it is due, such as `08:00`. */
+  time: string;
+  zone: string;
+  /** When it is due next. `null` while it is switched off. */
+  next_at: Millis | null;
+  /** When it was last handed to a Foreman. What came of that is not known. */
+  last_run_at: Millis | null;
+}
+
+export interface RoutinesResponse {
+  routines: Routine[];
+}
+
+export interface EditRoutine {
+  /** Whether it is switched on. Switching it on again counts from now. */
+  on: boolean;
+}
+
 export interface OpenChannel {
   worksite: WorksiteKey;
   name: string;
@@ -790,6 +829,8 @@ export type ChangeBody =
   | { type: "ticket_assigned"; number: TicketNumber; job_id: JobId | null }
   | { type: "scratchpad_changed"; entry: number }
   | { type: "worksite_added" }
+  /** A routine was set up, changed, switched, taken away or handed over. */
+  | { type: "routines_changed" }
   /** `ticket` is there in a ticket's conversation only. */
   | { type: "posted"; conversation_id: number; post_id: number; ticket?: TicketNumber }
   | { type: "channel_changed"; conversation_id: number }

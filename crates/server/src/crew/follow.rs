@@ -57,6 +57,7 @@ impl Crew {
                 let _ = self.tell_of_stopped(now());
                 let _ = self.remind_foremen(now());
                 let _ = self.refresh_floors(now());
+                let _ = self.run_routines(now());
             }
         }
     }

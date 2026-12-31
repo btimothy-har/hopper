@@ -9,6 +9,7 @@
 | Operator | The agent in a Job |
 | Blueprint | How an Operator does its work: the steps, and what has to hold after each. Not an engine's plan mode |
 | Checker | The agent that checks a Job's work |
+| Routine | What the person wants the Foreman to do on certain days at a certain time, without asking again |
 | Scratchpad | The notes of a worksite's Foremen, kept from one to the next |
 | Human | You, on the wire |
 

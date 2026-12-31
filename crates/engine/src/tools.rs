@@ -9,6 +9,7 @@ use crate::Role;
 use crate::wire::{Tool, ToolCall};
 use hopper_domain::blueprints::{Change, ItemId, NewStep};
 use hopper_domain::fleet::JobLevel;
+use hopper_domain::routines::{Days, TimeOfDay};
 use hopper_domain::tickets::{BlueprintChoice, TicketNumber, TicketState};
 use hopper_protocol::{ActOnTicket, EditTicket};
 use serde::Deserialize;
@@ -26,6 +27,10 @@ pub enum Call {
     ReadPosts(ReadPosts),
     Post(Post),
     ListChannels,
+    ListRoutines,
+    SetRoutine(SetRoutine),
+    /// By its name.
+    RemoveRoutine(String),
     ListJobs,
     ReadScreen(String),
     OpenJob(OpenJob),
@@ -52,6 +57,18 @@ pub enum Call {
 pub struct OpenJob {
     pub job: String,
     pub level: Option<JobLevel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetRoutine {
+    pub name: String,
+    pub words: String,
+    pub channel: String,
+    pub days: Days,
+    pub time: TimeOfDay,
+    pub zone: Option<String>,
+    pub on: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -244,6 +261,9 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
             }))
         }
         LIST_CHANNELS => fits::<Nothing>(arguments).map(|_| Call::ListChannels),
+        LIST_ROUTINES => fits::<Nothing>(arguments).map(|_| Call::ListRoutines),
+        SET_ROUTINE => fits(arguments).map(Call::SetRoutine),
+        REMOVE_ROUTINE => fits(arguments).map(|OneName { name }| Call::RemoveRoutine(name)),
         LIST_JOBS => fits::<Nothing>(arguments).map(|_| Call::ListJobs),
         READ_SCREEN => fits(arguments).map(|OneJob { job }| Call::ReadScreen(job)),
         OPEN_JOB => fits(arguments).map(Call::OpenJob),
@@ -304,6 +324,12 @@ struct RawPost {
 #[serde(deny_unknown_fields)]
 struct OneJob {
     job: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OneName {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -375,6 +401,9 @@ const ACT_ON_TICKET: &str = "act_on_ticket";
 const READ_POSTS: &str = "read_posts";
 const POST: &str = "post";
 const LIST_CHANNELS: &str = "list_channels";
+const LIST_ROUTINES: &str = "list_routines";
+const SET_ROUTINE: &str = "set_routine";
+const REMOVE_ROUTINE: &str = "remove_routine";
 const LIST_JOBS: &str = "list_jobs";
 const READ_SCREEN: &str = "read_screen";
 const OPEN_JOB: &str = "open_job";
@@ -536,6 +565,9 @@ mod tests {
         assert!(refused(POST, json!({"text": "hi"})).contains("either a ticket or a channel"));
         for tool in [
             LIST_CHANNELS,
+            LIST_ROUTINES,
+            SET_ROUTINE,
+            REMOVE_ROUTINE,
             LIST_JOBS,
             OPEN_JOB,
             ASSIGN_TICKET,
@@ -590,6 +622,38 @@ mod tests {
         assert_eq!(edit.body.as_deref(), Some(""));
         let needed = json!({"number": 1, "text": null});
         assert!(read(Role::Operator, &call(POST, needed)).is_err());
+    }
+
+    #[test]
+    fn a_routine_is_the_persons_to_ask_for_and_only_the_words_say_so() {
+        let tools = of(Role::Foreman);
+        for name in [SET_ROUTINE, REMOVE_ROUTINE] {
+            let tool = tools.iter().find(|tool| tool.name == name).expect(name);
+            let says = &tool.description;
+            assert!(says.contains("Only when the person asks"), "{says}");
+        }
+        let wanted = json!({
+            "name": "morning look", "words": "Look at the board.", "channel": "general",
+            "days": ["friday", "monday"], "time": "8:00",
+        });
+        let Ok(Call::SetRoutine(set)) = read(Role::Foreman, &call(SET_ROUTINE, wanted.clone()))
+        else {
+            panic!("a routine");
+        };
+        assert_eq!(
+            (set.time.to_string(), set.zone, set.on),
+            ("08:00".into(), None, None)
+        );
+        for (field, wrong, says) in [
+            ("time", json!("8am"), "08:00 or 17:30"),
+            ("days", json!([]), "at least one day"),
+            ("days", json!(["someday"]), "someday"),
+        ] {
+            let mut with = wanted.clone();
+            with[field] = wrong;
+            let why = read(Role::Foreman, &call(SET_ROUTINE, with)).expect_err("refused");
+            assert!(why.contains(says), "{why}");
+        }
     }
 
     #[test]

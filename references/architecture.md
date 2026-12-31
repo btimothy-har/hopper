@@ -163,6 +163,8 @@ keys.
 - **Channel summary:** what the person sees when they come back to a channel: a paragraph or two on where it stands now.
   Each is written from the newest posts by a run of its own and takes the place of the last one (decision 127). A banner
   on top of the channel's page shows it.
+- **Routine:** the person's words, days, a time and its zone, and a channel. At that time Hopper gives a worksite's
+  Foreman the words as a message of its own (decision 128).
 - **Scratchpad:** private to the Foreman. The person can read it from that agent's page.
 - **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
   can.
