@@ -75,6 +75,22 @@ fn an_upgrade_that_changes_what_agents_carry_names_them_until_they_restart() {
     assert!(!outdated(&world, &floor));
 }
 
+/// On Linux a program that has only just started has an empty command line for a moment. Nothing is known of it then,
+/// so it is named once the line is there, and not kept as "nothing noted".
+#[test]
+fn a_command_line_that_is_still_empty_is_read_again_later() {
+    let (mut world, floor, job) = two_running();
+    let carried = world.memory().carries.clone();
+    world.memory().carries.clear();
+    upgrade(&mut world, |memory| {
+        memory.engine_files[0] = file("adapter", b"new")
+    });
+    assert!(!outdated(&world, &floor) && !outdated(&world, &job));
+
+    world.memory().carries = carried;
+    assert!(outdated(&world, &floor) && outdated(&world, &job));
+}
+
 #[test]
 fn an_agent_that_ended_is_not_named() {
     let (mut world, _, job) = two_running();

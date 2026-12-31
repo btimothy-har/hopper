@@ -99,9 +99,9 @@ pub fn view(id: &str) -> Result<(), String> {
         match parted {
             Ok(Parted::Left | Parted::Closed) => return Ok(()),
             Ok(Parted::Ended { why }) => {
-                println!("It has ended. {why}. Press Enter to start it again");
+                say!("It has ended. {why}. Press Enter to start it again");
             }
-            Err(why) => println!("{why}. Press Enter to try again"),
+            Err(why) => say!("{why}. Press Enter to try again"),
         }
         mark_trouble(true);
         may_start = Some(loop {
@@ -198,7 +198,7 @@ impl Look {
 pub fn jobs() -> Result<(), String> {
     let jobs = Hopper::reach()?.open_jobs()?;
     if jobs.is_empty() {
-        println!("No Job is open. The Foreman opens them: `hopper open`");
+        say!("No Job is open. The Foreman opens them: `hopper open`");
         return Ok(());
     }
     let rows: Vec<[String; 5]> = jobs.iter().map(row).collect();
@@ -211,7 +211,7 @@ pub fn jobs() -> Result<(), String> {
         [0, 1, 2, 3].map(|column| width(column).unwrap_or_default());
     for row in [&titles].into_iter().chain(&rows) {
         let [a, b, c, d, state] = row;
-        println!("{a:name$}  {b:level$}  {c:tickets$}  {d:worksite$}  {state}");
+        say!("{a:name$}  {b:level$}  {c:tickets$}  {d:worksite$}  {state}");
     }
     Ok(())
 }
@@ -332,7 +332,7 @@ impl Hopper {
         let address = match installed.address() {
             Ok(address) => address,
             Err(_) if installed.is_installed() => {
-                eprintln!("Starting Hopper's server.");
+                say_err!("Starting Hopper's server.");
                 installed.start()?
             }
             Err(_) => {
@@ -425,9 +425,9 @@ impl Hopper {
     fn sit_with(&self, agent: &Agent, again: &str) -> Result<(), String> {
         let who = who(agent);
         match self.talk_to(agent, true)? {
-            Parted::Left => println!("{who} goes on. `{again}` brings you back"),
+            Parted::Left => say!("{who} goes on. `{again}` brings you back"),
             Parted::Closed => return Err(format!("{who} was closed")),
-            Parted::Ended { why } => println!("{who} has ended. {why}. `{again}` starts it again"),
+            Parted::Ended { why } => say!("{who} has ended. {why}. `{again}` starts it again"),
         }
         Ok(())
     }
@@ -512,7 +512,7 @@ impl Hopper {
                 _ => {}
             }
             if said.as_ref() != Some(&waits) {
-                eprintln!("{waits}");
+                say_err!("{waits}");
                 said = Some(waits);
             }
             sleep(LOOK_AGAIN);
