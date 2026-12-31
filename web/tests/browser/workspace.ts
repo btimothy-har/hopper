@@ -687,6 +687,7 @@ export class Workspace {
     const receipts = readers.map((agent): Receipt => ({ agent, progress: "posted" }));
     const post: Post = {
       id: this.lastPost,
+      number: this.lastPost,
       author,
       at: Date.now(),
       text,

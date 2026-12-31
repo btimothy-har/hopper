@@ -45,6 +45,9 @@ pub struct ConversationsResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Post {
     pub id: i64,
+    /// What agents know it by and quote, and summaries too. It counts by worksite, as a ticket's number does, and stays
+    /// when the worksite moves to another machine. The id does not.
+    pub number: i64,
     pub author: Person,
     pub at: i64,
     /// May be empty when it records a change that needed no words.
@@ -85,7 +88,7 @@ pub enum Progress {
     Posted,
     /// It entered a turn of the agent.
     Taken { at: i64 },
-    /// The agent answered with the post `by`.
+    /// The agent answered with the post that has the number `by`.
     Answered { at: i64, by: i64 },
 }
 

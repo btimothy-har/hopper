@@ -179,6 +179,8 @@ conversation.
   line to an agent whose work was closed, is there only while it has something unread.
 - Posts come as the newest page, oldest first within it. `limit` is 1 to 200, and 50 without it. For the page before,
   send `before` with the first id you have.
+- A post's `id` is for these routes. Its `number` counts by worksite and is what agents know it by, also in `by` of a
+  receipt that is `answered` (decision 5).
 - Reading a page marks nothing as read. The client says so with the newest id that was on the screen. Marking never
   goes backwards.
 - An archived channel can be read but takes no posts.

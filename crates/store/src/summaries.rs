@@ -11,6 +11,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 pub struct Summary {
     /// The newest post that is in it.
     pub through: i64,
+    /// The number of that post, which is what a foreman knows it by.
+    pub through_number: i64,
     pub text: String,
 }
 
@@ -43,11 +45,15 @@ impl DueFold {
 
 fn of(db: &Connection, conversation: i64) -> Result<Option<Summary>> {
     let found = db
-        .prepare_cached("SELECT through, text FROM summaries WHERE conversation_id = ?1")?
+        .prepare_cached(
+            "SELECT m.through, s.number, m.text FROM summaries m JOIN posts s ON s.id = m.through
+             WHERE m.conversation_id = ?1",
+        )?
         .query_row([conversation], |r| {
             Ok(Summary {
                 through: r.get(0)?,
-                text: r.get(1)?,
+                through_number: r.get(1)?,
+                text: r.get(2)?,
             })
         })
         .optional()?;
@@ -142,13 +148,18 @@ impl Store {
         self.read(|db| {
             let found = db
                 .prepare_cached(
-                    "SELECT c.channel, m.through, m.text FROM summaries m JOIN conversations c ON c.id = m.conversation_id
+                    "SELECT c.channel, m.through, t.number, m.text
+                     FROM summaries m JOIN conversations c ON c.id = m.conversation_id JOIN posts t ON t.id = m.through
                      WHERE c.worksite = ?1 AND c.archived_at IS NULL
                      ORDER BY (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id) DESC",
                 )?
                 .query_map([worksite.as_str()], |r| {
-                    let (through, text) = (r.get(1)?, r.get(2)?);
-                    Ok((r.get(0)?, Summary { through, text }))
+                    let summary = Summary {
+                        through: r.get(1)?,
+                        through_number: r.get(2)?,
+                        text: r.get(3)?,
+                    };
+                    Ok((r.get(0)?, summary))
                 })?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(found)

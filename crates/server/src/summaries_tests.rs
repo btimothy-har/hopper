@@ -16,6 +16,7 @@ struct Channel {
 impl Channel {
     fn new() -> Self {
         let world = World::new();
+        write_elsewhere(&world);
         let general = world
             .store
             .channel(&Caller::Human, &world.worksite(), "general");
@@ -71,6 +72,28 @@ impl Channel {
     }
 }
 
+/// So that no post here has its id as its number.
+pub(super) fn write_elsewhere(world: &World) {
+    let key = WorksiteKey::parse("/work/elsewhere").expect("a worksite");
+    let wanted = hopper_protocol::AddWorksite {
+        key: key.clone(),
+        label: None,
+    };
+    let added = world.store.add_worksite(&Caller::Human, &wanted, 1);
+    added.expect("a worksite");
+    let there = world.store.channel(&Caller::Human, &key, "general");
+    let post = WritePost {
+        text: "not for you".into(),
+        key: None,
+        mentions: vec![],
+        attachments: vec![],
+    };
+    let written = world
+        .store
+        .write_post(&Caller::Human, there.expect("a channel"), &post, 1);
+    written.expect("a post");
+}
+
 fn writes(text: &str) -> Result<Value, EngineError> {
     Ok(json!({"summary": text}))
 }
@@ -87,14 +110,18 @@ fn older_posts_are_folded_into_one_summary_again_and_again() {
     let through = channel.grow("tea");
     channel.answer(writes(" They want tea. "));
     assert_eq!(channel.fold(1), [""; 0]);
-    let text = "They want tea.".to_owned();
-    assert_eq!(channel.summary(), Some(Summary { through, text }));
+    let summary = Summary {
+        through,
+        through_number: 3,
+        text: "They want tea.".to_owned(),
+    };
+    assert_eq!(channel.summary(), Some(summary));
     let first = channel.asked().remove(0);
     assert_eq!(first.cwd, None, "it needs no files, and gets no tool");
     assert_eq!(first.models.own.model.as_deref(), Some("tiny"));
     let has = |once: &Once, part: &str| once.prompt.contains(part);
-    let head = format!("[post {through}, from the person, 1970-01-01]\n  tea too\n");
-    assert!(has(&first, &head) && has(&first, "There is none yet."));
+    let head = "[post 3, from the person, 1970-01-01]\n  tea too\n";
+    assert!(has(&first, head) && has(&first, "There is none yet."));
     assert!(!has(&first, "tea new"), "the newest ones stay as they are");
 
     let through = channel.grow("milk");

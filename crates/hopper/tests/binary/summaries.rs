@@ -258,6 +258,75 @@ fn a_foreman_reads_the_summary_and_the_newest_posts_and_still_gets_what_it_has_n
 }
 
 #[test]
+fn a_foreman_knows_each_post_by_its_number_in_its_worksite() {
+    let channel = Channel::new();
+    let server = &channel.server;
+    let own = server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
+    // Another worksite writes first, so that no post here has its id as its number.
+    server.post("/api/v1/worksites", &json!({"key": "/work/other"}));
+    let all = server.get("/api/v1/conversations")["conversations"].clone();
+    let all = all.as_array().expect("conversations").iter();
+    let there = all.map(|one| &one["id"]).max_by_key(|id| id.as_i64());
+    let path = |id: &Value| format!("/api/v1/conversations/{id}/posts");
+    let there = path(there.expect("the other channel"));
+    for n in 0..20 {
+        server.post(&there, &json!({"text": format!("not for you {n}")}));
+    }
+    let ask = |text: &str| server.post(&path(&own), &json!({"text": text}));
+    let hello = ask("hello");
+    assert_eq!((&hello["id"], &hello["number"]), (&json!(21), &json!(1)));
+
+    // What answered a post is known by its number too.
+    channel.read("a", &here());
+    let answer = json!({"call": "b", "name": "post", "arguments": {"channel": "general", "text": "hi"}, "by_subagent": false});
+    let answered = channel.ask(1, "/agent/v1/tool", &answer);
+    assert_eq!(answered["failed"], false, "{answered}");
+    let all = page(&channel.read("c", &here())).0;
+    assert_eq!(ids(&all), [1, 2]);
+    assert_eq!(all["posts"][0]["receipts"][0]["by"], 2);
+    assert!(
+        all["posts"][0].get("number").is_none(),
+        "one number is enough"
+    );
+
+    let script = Script::say(&json!({"summary": "They want tea (post 3)."}).to_string());
+    ask(&format!("{}\n{}", script.words(), "a".repeat(7000)));
+    ask(&"b".repeat(7000));
+    for n in 0..10 {
+        ask(&format!("new {n}"));
+    }
+    channel.summed_up("They want tea (post 3).");
+    let all = page(&channel.read("d", &here())).0;
+    assert_eq!(
+        (&all["summary_through"], ids(&all)),
+        (&json!(4), (5..=14).collect())
+    );
+    let told = channel.ask(1, "/agent/v1/compacted", &json!({}));
+    let told = told["text"].as_str().expect("a text");
+    assert!(told.contains("#general, up to post 4:"), "{told}");
+
+    let one = channel.read("e", &json!({"post": 4}));
+    assert_eq!(page(&one).0["posts"][0]["text"], "b".repeat(7000));
+    let before = channel.read("f", &json!({"channel": "general", "before": 5}));
+    assert_eq!(ids(&page(&before).0), [1, 2, 3, 4]);
+    // The other worksite has a post 20, and there is none here.
+    let body =
+        json!({"call": "g", "name": "read_posts", "arguments": {"post": 20}, "by_subagent": false});
+    let refused = channel.ask(1, "/agent/v1/tool", &body);
+    assert_eq!(refused["failed"], true, "{refused}");
+
+    // The app goes on by ids.
+    let page = server.get(&format!("{}?before=23", path(&own)));
+    let found: Vec<_> = page["posts"]
+        .as_array()
+        .expect("posts")
+        .iter()
+        .map(|post| &post["id"])
+        .collect();
+    assert_eq!(found, [21, 22]);
+}
+
+#[test]
 fn a_foreman_gets_the_summaries_back_and_a_new_one_starts_with_them() {
     let channel = Channel::new();
     fill(&channel.server, "They want tea.");
