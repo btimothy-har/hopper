@@ -48,8 +48,10 @@ impl Crew {
         }
     }
 
-    /// Read once for each session, since a command line never changes. Before the server has heard of a session, and
-    /// when its command line cannot be read, nothing is known and nobody is named. It is read again the next time.
+    /// What is noted on a command line never changes, so it is kept once found. Before the server has heard of a
+    /// session, and when its command line cannot be read, nothing is known and nobody is named. A line with neither a
+    /// mark nor an engine's folder can still be that of whoever started the program. In each of these cases it is read
+    /// again the next time.
     fn carries(&self, session: &SessionId) -> Option<Carries> {
         let known = lock(&self.carries).get(session).cloned();
         if known.is_some() {
@@ -57,7 +59,9 @@ impl Crew {
         }
         let pid = lock(&self.sight).of(session).and_then(|seen| seen.pid)?;
         let found = self.machine.carries(pid)?;
-        lock(&self.carries).insert(session.clone(), found.clone());
+        if found != Carries::default() {
+            lock(&self.carries).insert(session.clone(), found.clone());
+        }
         Some(found)
     }
 
