@@ -333,7 +333,12 @@ async function open($: Claude): Promise<void> {
   } catch {
     return;
   }
-  late = new Set(brief.tools.map(({ name }) => PREFIX + name));
+  // Only a conversation that has begun has a file.
+  const goesOn = await $.fs.stat(conversation).then(
+    () => true,
+    () => false,
+  );
+  late = new Set(lacksRules || goesOn ? brief.tools.map(({ name }) => PREFIX + name) : []);
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
   await Promise.all(brief.tools.map(offer));
