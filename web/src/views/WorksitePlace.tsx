@@ -64,10 +64,7 @@ export function SureDialog({
           The Foreman gets a new checkout there. Anything that is only in its old one stays there.
         </p>
       )}
-      <p>
-        Channels, tickets, notes, routines and settings stay as they are, and old links go on
-        working.
-      </p>
+      <p>Channels, tickets, notes, routines and settings go along, and old links go on working.</p>
       {kin === "unknown" && (
         <label class="check">
           <input
