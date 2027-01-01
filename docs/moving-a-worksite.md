@@ -3,6 +3,9 @@
 A worksite goes from one Hopper to another as one file. Its channels, board, notes, routines and settings are there
 afterwards, with the same ticket, note and post numbers. You can do all of it in the web app, also on a phone.
 
+If you only moved or renamed the repository on the same machine, read
+[When a repository was moved or renamed](a-moved-repository.md).
+
 ## 1. Get ready
 
 - **Finish or close the open Jobs.** A Job does not come along. If you export while one is open, its tickets go back to

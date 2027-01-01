@@ -1,12 +1,13 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { api, queries, useQuery, worksiteMoved } from "../data";
+import { api, queries, useQuery, worksitesMoved } from "../data";
 import { BOARD, hrefTo, type Route } from "../route";
 import { ActionButton, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
 import type { ActOnWorksite, Agent, Worksite } from "../wire";
 import { personName } from "../words";
+import { ChangePlace } from "./WorksitePlace";
 
 const SETTINGS = hrefTo({ view: "settings", tab: "worksites" });
 
@@ -17,7 +18,7 @@ export const running = (agents: Agent[]) =>
   agents.filter(({ state }) => !["stopped", "ended", "closed"].includes(state));
 
 /** Those agents as part of a sentence, the Foreman first: "the Foreman, kestrel and merlin". */
-export function named(agents: Agent[]): string {
+export function named(agents: Pick<Agent, "person">[]): string {
   const foremanFirst = [...agents].sort(
     (a, b) => Number(b.person.kind === "foreman") - Number(a.person.kind === "foreman"),
   );
@@ -33,7 +34,7 @@ async function act(body: ActOnWorksite): Promise<void> {
     await api.actOnWorksite(body);
   } finally {
     // Also after a failure: the worksite may be inactive with something still to stop.
-    worksiteMoved(body.worksite);
+    worksitesMoved();
   }
 }
 
@@ -55,13 +56,7 @@ export function MakeInactive({ worksite: { key, label } }: { worksite: Named }) 
   );
 }
 
-function Dialog({
-  worksite: { key, label },
-  onClose,
-}: {
-  worksite: Named;
-  onClose: () => void;
-}) {
+function Dialog({ worksite: { key, label }, onClose }: { worksite: Named; onClose: () => void }) {
   const agents = useQuery(queries.agents({ worksite: key }));
   return (
     <FormDialog
@@ -116,6 +111,7 @@ export function InactiveWorksites({ worksites }: { worksites: Worksite[] }) {
               look="button small"
               action={() => act({ worksite: one.key, action: "make_active" })}
             />
+            <ChangePlace worksite={one} />
           </div>
         </section>
       ))}

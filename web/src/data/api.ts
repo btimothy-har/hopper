@@ -10,6 +10,7 @@ import type {
   Attachment,
   BlueprintsResponse,
   Change,
+  ChangeFolder,
   ChannelSummaryResponse,
   CheckAccount,
   Conversation,
@@ -25,11 +26,15 @@ import type {
   Export,
   ExportWorksite,
   FileTicket,
+  FolderLook,
+  FolderResponse,
   Import,
+  LookAtFolder,
   OpenChannel,
   Post,
   PostsResponse,
   PressKey,
+  RenameWorksite,
   Routine,
   RoutinesResponse,
   Screen,
@@ -160,6 +165,12 @@ export const queries = {
   }),
 
   /** By name. Archiving a channel puts its routines to rest. */
+  /** Whether its folder is there. Nothing tells of one that goes, but an agent may notice. */
+  folder: (worksite: WorksiteKey): Query<FolderResponse> => ({
+    path: withQuery("/api/v1/worksites/folder", { worksite }),
+    touchedBy: (change) =>
+      change.worksite === worksite && (comes(change) || change.type === "agent_changed"),
+  }),
   routines: (worksite: WorksiteKey): Query<RoutinesResponse> => ({
     path: withQuery("/api/v1/routines", { worksite }),
     touchedBy: (change) =>
@@ -267,6 +278,11 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     signInByLink: (body: SignInByLink) => request<void>("POST", "/api/v1/sign-in-by-link", body),
     signOut: () => request<void>("POST", "/api/v1/sign-out"),
     addWorksite: (body: AddWorksite) => request<Worksite>("POST", "/api/v1/worksites", body),
+    renameWorksite: (body: RenameWorksite) => request<Worksite>("PATCH", "/api/v1/worksites", body),
+    lookAtFolder: (body: LookAtFolder) =>
+      request<FolderLook>("POST", "/api/v1/worksites/folder/look", body),
+    changeFolder: (body: ChangeFolder) =>
+      request<Worksite>("POST", "/api/v1/worksites/folder", body),
     actOnWorksite: (body: ActOnWorksite) => request<void>("POST", "/api/v1/worksites/act", body),
     /** Answers when the file is ready to be saved. */
     exportWorksite: (body: ExportWorksite) => request<Export>("POST", "/api/v1/exports", body),

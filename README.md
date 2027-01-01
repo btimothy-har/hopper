@@ -64,6 +64,7 @@ something you should know. Each routine is under Settings, Worksites, where you 
 
 - [Reaching Hopper from another device](docs/other-devices.md): a phone, another computer, a machine without a screen
 - [Moving a worksite to another machine](docs/moving-a-worksite.md): export it to one file and import it there
+- [When a repository was moved or renamed](docs/a-moved-repository.md): tell Hopper its new folder
 - [Architecture](references/architecture.md): the design
 - [Decisions](references/decisions/README.md): why it works the way it does
 - [Working on Hopper](AGENTS.md): layout, boundaries and how the code is written
