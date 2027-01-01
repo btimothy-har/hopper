@@ -82,61 +82,37 @@ impl From<WorksiteKey> for String {
     }
 }
 
-/// What a folder is to a worksite whose folder is to be changed to it, as far as git can say.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kin {
-    /// The same repository, moved or not.
-    Same,
-    /// Another one with the same history. The working copies are not its own.
-    Clone,
-    /// Another repository.
-    Stranger,
-    /// Nothing is there to compare it with.
-    Unknown,
-}
-
-/// An open job, and whether its working copy is where it was made.
+/// The working copy of an open job, as the machine finds it when its worksite is to have another folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OpenCopy<'a> {
     pub job: &'a str,
+    /// Where it was made.
     pub is_there: bool,
+    /// Of the repository that the new folder is in.
+    pub comes_along: bool,
 }
 
-/// Whether a worksite may go to another folder. `is_sure` is the person's word that it is the right one, which counts
-/// only where nobody else can know.
-pub fn check_new_folder(kin: Kin, open: &[OpenCopy<'_>], is_sure: bool) -> Result<(), Refusal> {
-    check_work_comes_along(kin, open)?;
-    if kin == Kin::Unknown && !is_sure {
-        return Err(Refusal::conflict(
-            "Hopper cannot tell whether this is the same repository: look at the folder again, and say that you are \
-             sure",
-        ));
-    }
-    Ok(())
-}
-
-/// The same without the question whether the person is sure, for when they are still to be asked.
-pub fn check_work_comes_along(kin: Kin, open: &[OpenCopy<'_>]) -> Result<(), Refusal> {
+/// Whether a worksite may go to another folder. What is in that folder is the person's choice. Only the unfinished
+/// work of an open job holds the worksite where it is.
+pub fn check_new_folder(open: &[OpenCopy<'_>]) -> Result<(), Refusal> {
     let names = |which: &dyn Fn(&OpenCopy<'_>) -> bool| {
         let named = open.iter().filter(|copy| which(copy)).map(|copy| copy.job);
         named.collect::<Vec<_>>().join(", ")
     };
-    match kin {
-        Kin::Stranger => Err(Refusal::conflict(
-            "that is another repository: it has no commit in common with the one of this worksite. Add it as a \
-             worksite of its own",
-        )),
-        Kin::Clone | Kin::Unknown if !open.is_empty() => Err(Refusal::conflict(format!(
-            "that folder does not know the working copies of the open Jobs: {}. Choose the repository that they were \
-             made from, or close them first",
-            names(&|_| true)
-        ))),
-        Kin::Same if open.iter().any(|copy| !copy.is_there) => Err(Refusal::conflict(format!(
-            "the working copies of these Jobs are not where they were: {}. Put them back, or close the Jobs first",
-            names(&|copy| !copy.is_there)
-        ))),
-        Kin::Same | Kin::Clone | Kin::Unknown => Ok(()),
+    let gone = names(&|copy| !copy.is_there);
+    if !gone.is_empty() {
+        return Err(Refusal::conflict(format!(
+            "the working copies of these Jobs are not where they were: {gone}. Put them back, or close the Jobs first"
+        )));
     }
+    let left = names(&|copy| !copy.comes_along);
+    if !left.is_empty() {
+        return Err(Refusal::conflict(format!(
+            "these Jobs have unfinished work in working copies that do not belong to a repository in that folder: \
+             {left}. Close them first"
+        )));
+    }
+    Ok(())
 }
 
 /// Why nothing starts in a worksite whose folder is not there. Nobody can tell a folder that was moved from one on a
@@ -156,8 +132,8 @@ pub fn told_new_folder(old: &WorksiteKey, new: &WorksiteKey, left: Option<&str>)
     let yours = match left {
         None => "Your own checkout is where it was, if you have one.".to_owned(),
         Some(path) => format!(
-            "This is another clone, so you have a new checkout in it. Your old one stays at {}: bring over what you \
-             still need from it.",
+            "Your checkout at {} is not of the repository there. It is left as it is: bring over what you still need \
+             from it.",
             printable_line(path)
         ),
     };
@@ -173,35 +149,29 @@ mod tests {
 
     #[test]
     fn what_a_new_folder_has_to_be() {
-        use Kin::{Clone, Same, Stranger, Unknown};
-        let there = OpenCopy {
-            job: "avocet",
-            is_there: true,
+        let copy = |job, is_there, comes_along| OpenCopy {
+            job,
+            is_there,
+            comes_along,
         };
-        let gone = OpenCopy {
-            job: "bittern",
-            is_there: false,
-        };
-        // Whether it is taken, without the person's word and with it.
-        for (kin, open, expected) in [
-            (Same, &[][..], [true, true]),
-            (Same, &[there], [true, true]),
-            (Same, &[there, gone], [false, false]),
-            (Clone, &[], [true, true]),
-            (Clone, &[there], [false, false]),
-            (Stranger, &[], [false, false]),
-            (Unknown, &[], [false, true]),
-            (Unknown, &[there], [false, false]),
+        let along = copy("avocet", true, true);
+        let left = copy("bittern", true, false);
+        let gone = copy("curlew", false, false);
+        // The jobs that a refusal names.
+        for (open, named) in [
+            (&[][..], None),
+            (&[along], None),
+            (&[along, left], Some("folder: bittern. Close")),
+            (&[left, left], Some("folder: bittern, bittern. Close")),
+            (&[along, gone], Some("were: curlew. Put")),
+            (&[left, gone], Some("were: curlew. Put")),
         ] {
-            let found = [false, true].map(|sure| check_new_folder(kin, open, sure).is_ok());
-            assert_eq!(found, expected, "{kin:?} {open:?}");
+            let refused = check_new_folder(open).err().map(|it| it.message);
+            assert_eq!(refused.is_some(), named.is_some(), "{open:?}");
+            if let (Some(said), Some(named)) = (refused, named) {
+                assert!(said.contains(named), "{said}");
+            }
         }
-        let said = |kin| {
-            let refused = check_new_folder(kin, &[there, gone], true);
-            refused.expect_err("refused").message
-        };
-        assert!(said(Clone).contains("avocet, bittern"), "{}", said(Clone));
-        assert!(said(Same).contains("were: bittern"), "{}", said(Same));
     }
 
     #[test]

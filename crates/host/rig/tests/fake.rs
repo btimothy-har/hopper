@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use hopper_rig::{
-    AfterStop, Binary, Rig, a_clone, dies_in, dies_while_a_copy_is_put_away, leaves_the_mode,
-    off_the_disk, server_tests, two_engines,
+    AfterStop, Binary, Rig, another_repository, dies_in, dies_while_a_copy_is_put_away,
+    leaves_the_mode, off_the_disk, server_tests, two_engines,
 };
 
 fn rig() -> Option<(Rig, ())> {
@@ -35,9 +35,9 @@ fn agents_of_one_server_stay_on_the_engine_they_began_with() {
 }
 
 #[test]
-fn a_foreman_goes_on_in_a_clone_once_no_job_is_open() {
+fn a_worksite_goes_to_another_repository_once_no_job_is_open() {
     if let Some((rig, ())) = rig() {
-        a_clone(&rig);
+        another_repository(&rig);
     }
 }
 

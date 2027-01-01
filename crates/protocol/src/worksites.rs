@@ -57,28 +57,15 @@ pub struct LookAtFolder {
     pub folder: WorksiteKey,
 }
 
-/// What another folder is to a worksite.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FolderKin {
-    /// The repository that the worksite is in, which was moved or renamed.
-    Same,
-    /// A clone or a copy of it.
-    Clone,
-    /// Nobody can tell. The person has to say that they are sure.
-    Unknown,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FolderLook {
-    pub kin: FolderKin,
     /// The agents that run, which are restarted once.
     pub restarts: Vec<Person>,
-    /// The Foreman is open and gets a new checkout, since its own belongs to the other repository.
+    /// The Foreman is open and gets a new checkout, since its own belongs to another repository than the one there.
     pub new_checkout: bool,
 }
 
-/// The folder that a worksite is in from now on. The person moved or renamed the repository themselves.
+/// The folder that a worksite is in from now on. Hopper moves no folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChangeFolder {
@@ -87,9 +74,6 @@ pub struct ChangeFolder {
     /// Another name along with it. A blank one is the new folder's own. Without it the name stays.
     #[serde(default)]
     pub label: Option<String>,
-    /// The person's word that it is the same repository, for when nobody can tell.
-    #[serde(default)]
-    pub sure: bool,
 }
 
 /// Whether a worksite's folder is on the machine now.

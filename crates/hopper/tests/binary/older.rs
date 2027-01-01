@@ -189,7 +189,7 @@ fn a_worksite_whose_folder_changed_takes_its_engines_along() {
 
     let moved = home.path("moved").display().to_string();
     std::fs::rename(&old, &moved).expect("renamed");
-    let change = json!({"worksite": old, "folder": moved, "sure": true});
+    let change = json!({"worksite": old, "folder": moved});
     server.post("/api/v1/worksites/folder", &change);
     let there = json!({&moved: for_each_role(&new)});
     assert_eq!(said_in(&home)["worksite_engines"], there);

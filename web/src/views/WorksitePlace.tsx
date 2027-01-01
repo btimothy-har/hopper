@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 import { queries, useQuery } from "../data";
 import { hrefTo } from "../route";
 import { FormDialog } from "../ui/Dialog";
@@ -9,7 +9,7 @@ import { named } from "../words";
 export function SureDialog({
   worksite,
   folder,
-  look: { kin, restarts, new_checkout },
+  look: { restarts, new_checkout },
   onClose,
   onYes,
 }: {
@@ -17,16 +17,14 @@ export function SureDialog({
   folder: WorksiteKey;
   look: FolderLook;
   onClose: () => void;
-  /** With whether the person had to say that they are sure. */
-  onYes: (sure: boolean) => Promise<void>;
+  onYes: () => Promise<void>;
 }) {
-  const [sure, setSure] = useState(false);
   return (
     <FormDialog
       title={`Change the folder of ${worksite.label}`}
       submit="Change the folder"
       onClose={onClose}
-      onSubmit={() => onYes(sure)}
+      onSubmit={onYes}
     >
       <dl class="facts">
         <div>
@@ -42,14 +40,6 @@ export function SureDialog({
           </dd>
         </div>
       </dl>
-      {kin === "same" && <p>This is the same repository.</p>}
-      {kin === "clone" && <p>This is another clone of the worksite's repository.</p>}
-      {kin === "unknown" && (
-        <p>
-          <strong>Hopper cannot tell whether this is the same repository.</strong> Look at the path
-          once more.
-        </p>
-      )}
       {restarts.length > 0 ? (
         <p>
           <strong>This restarts {named(restarts.map((person) => ({ person })))} once.</strong> What
@@ -65,17 +55,6 @@ export function SureDialog({
         </p>
       )}
       <p>Channels, tickets, notes, routines and settings go along, and old links go on working.</p>
-      {kin === "unknown" && (
-        <label class="check">
-          <input
-            type="checkbox"
-            required
-            checked={sure}
-            onChange={(event) => setSure(event.currentTarget.checked)}
-          />
-          I am sure that this is the right folder
-        </label>
-      )}
     </FormDialog>
   );
 }

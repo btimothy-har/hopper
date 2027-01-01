@@ -226,51 +226,19 @@ export const lookAtFolder = {
 export const changeFolder = {
   "worksite": "/work/repo",
   "folder": "/work/renamed",
-  "label": "shop",
-  "sure": true
+  "label": "shop"
 } satisfies ChangeFolder;
 
-export const folderLooks = [
-  {
-    "kin": "same",
-    "restarts": [
-      {
-        "kind": "foreman",
-        "agent_id": "ag_0000000000000001",
-        "floor_id": "fl_0000000000000001"
-      }
-    ],
-    "new_checkout": false
-  },
-  {
-    "kin": "clone",
-    "restarts": [
-      {
-        "kind": "foreman",
-        "agent_id": "ag_0000000000000001",
-        "floor_id": "fl_0000000000000001"
-      }
-    ],
-    "new_checkout": true
-  },
-  {
-    "kin": "unknown",
-    "restarts": [
-      {
-        "kind": "foreman",
-        "agent_id": "ag_0000000000000001",
-        "floor_id": "fl_0000000000000001"
-      }
-    ],
-    "new_checkout": false
-  }
-] satisfies FolderLook[];
-
-export const folderLooksForms = {
-  clone: true,
-  same: true,
-  unknown: true,
-} satisfies Record<FolderLook["kin"], true>;
+export const folderLook = {
+  "restarts": [
+    {
+      "kind": "foreman",
+      "agent_id": "ag_0000000000000001",
+      "floor_id": "fl_0000000000000001"
+    }
+  ],
+  "new_checkout": true
+} satisfies FolderLook;
 
 export const folder = {
   "is_there": false
