@@ -23,6 +23,10 @@
   margin-top: calc(0.75rem * var(--room));
 }
 
+#settings-worksites {
+  margin-bottom: calc(0.75rem * var(--room));
+}
+
 .settings-group h3 {
   margin: 0;
   font-size: var(--text-heading);
@@ -321,6 +325,18 @@
   gap: calc(0.375rem * var(--room));
 }
 
+/* Holds back what cannot be saved while the file is broken, and shows as nothing. */
+fieldset.bare {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.levels-field {
+  display: none;
+}
+
 .levels {
   display: grid;
   grid-template-columns: calc(5rem * var(--text-scale)) repeat(2, minmax(0, 1fr));
@@ -374,34 +390,35 @@
     padding: 0 calc(0.5rem * var(--room));
   }
 
-  .area-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .area > .area-fields > :first-child,
-  .area-fields > .link {
-    grid-column: 1 / -1;
+  /* Two pickers side by side cut their words, so on a phone each has the whole width. */
+  .area-fields,
+  .levels {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .area-from {
     display: block;
   }
 
+  /* The dialog of a worksite has boxes in a box, so it keeps less room at the sides for its pickers. */
+  .dialog:has(.area) {
+    padding-inline: calc(0.5rem * var(--room));
+  }
+
+  .dialog .area {
+    padding-inline: calc(0.375rem * var(--room));
+  }
+
   .levels {
-    grid-template-columns: calc(4.25rem * var(--text-scale)) repeat(2, minmax(0, 1fr));
-    gap: calc(0.5rem * var(--room));
+    gap: calc(0.375rem * var(--room));
   }
 
-  /* Large text leaves no room for a level beside its pickers, so it stands above them. */
-  :root:is([data-text="large"], [data-text="larger"]) .levels {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  :root:is([data-text="large"], [data-text="larger"]) .levels > :first-child {
+  /* One picker under the other has no column to take its name from, so each says it. */
+  .levels > .field-label {
     display: none;
   }
 
-  :root:is([data-text="large"], [data-text="larger"]) .levels-name {
-    grid-column: 1 / -1;
+  .levels-field {
+    display: block;
   }
 }

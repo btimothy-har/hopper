@@ -203,9 +203,9 @@ for (const spacing of ["tight", "normal", "roomy"]) {
 
     // In the form of a worksite there is the least room.
     await tab(page, "Worksites").click();
-    await page.getByRole("button", { name: "Setup: Tea shop" }).click();
+    await page.getByRole("button", { name: "Edit: Tea shop" }).click();
     const jobs = page.getByRole("dialog").getByRole("region", { name: "Jobs" });
-    await jobs.getByRole("button", { name: "Give it its own models" }).click();
+    await jobs.getByRole("button", { name: "Configure: Jobs" }).click();
     const boxes = await jobs.locator(".levels .field").all();
     expect(boxes.length).toBe(6);
     for (const box of boxes) {
@@ -316,3 +316,62 @@ for (const [what, chosen, namesWhole] of [
     }
   });
 }
+
+test("on a phone, a picker with nothing chosen shows that whole at the largest text", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name !== "phone", "side by side there is room");
+  fill(server.workspace);
+  await page.addInitScript((held) => {
+    for (const [name, value] of Object.entries(held)) localStorage.setItem(name, value);
+  }, LARGEST);
+  /** Of the pickers that say "Engine default", how many there are and which are narrower than those words need. */
+  const pickers = () =>
+    page.locator("select").evaluateAll((all: HTMLSelectElement[]) => {
+      const seen = all.filter(
+        (one) =>
+          one.getClientRects().length > 0 && one.selectedOptions[0]?.text === "Engine default",
+      );
+      const cut = seen.flatMap((select) => {
+        const alone = select.cloneNode() as HTMLSelectElement;
+        alone.add(new Option("Engine default"));
+        // In its field it would be stretched to the width that it is to be compared with.
+        alone.style.width = "max-content";
+        select.parentElement?.append(alone);
+        const over = alone.offsetWidth - select.offsetWidth;
+        alone.remove();
+        const name = select.getAttribute("aria-label") ?? "a picker";
+        return over > 1 ? [`${name}: ${over}px short`] : [];
+      });
+      return { count: seen.length, cut };
+    });
+
+  for (const width of [320, 393]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/#/settings/agents");
+    await page.addStyleTag({ content: WIDE_FONT });
+    await expect(page.getByRole("group", { name: "Jobs" })).toBeVisible();
+    const agents = await pickers();
+    expect(agents.count).toBeGreaterThan(5);
+    expect(agents.cut, `on the Agents tab at ${width}px`).toEqual([]);
+    await expectToFit(page, `agents at ${width}px`);
+
+    await page.goto("/#/settings/worksites");
+    const heading = await page.getByRole("heading", { name: "Worksites", level: 2 }).boundingBox();
+    const card = await page.locator(".settings-worksite").first().boundingBox();
+    const gap = (card?.y ?? 0) - ((heading?.y ?? 0) + (heading?.height ?? 0));
+    expect(gap, "the heading lies on the first card").toBeGreaterThan(6);
+
+    await page.getByRole("button", { name: "Edit: Tea shop" }).click();
+    const jobs = page.getByRole("dialog").getByRole("region", { name: "Jobs" });
+    await jobs.getByRole("button", { name: "Configure: Jobs" }).click();
+    await expect(jobs.locator(".levels-field").first()).toBeVisible();
+    const inDialog = await pickers();
+    // The model and the effort of Default, where High and Low say that they take its.
+    expect(inDialog.count).toBeGreaterThanOrEqual(2);
+    expect(inDialog.cut, `in the dialog at ${width}px`).toEqual([]);
+    await expectToFit(page, `a worksite's dialog at ${width}px`);
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  }
+});

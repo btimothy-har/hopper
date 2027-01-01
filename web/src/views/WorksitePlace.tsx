@@ -1,135 +1,32 @@
 import { useEffect, useState } from "preact/hooks";
-import { api, queries, useQuery, worksitesMoved } from "../data";
+import { queries, useQuery } from "../data";
 import { hrefTo } from "../route";
-import { Field, FormDialog } from "../ui/Dialog";
+import { FormDialog } from "../ui/Dialog";
 import type { FolderLook, Worksite, WorksiteKey } from "../wire";
 import { named } from "../words";
 
-type Named = Pick<Worksite, "key" | "label">;
-
-/** What the person typed, and what the server says that it would mean. */
-interface Asked {
-  worksite: Named;
-  /** Another name, or `null` where that stays. */
-  label: string | null;
-  folder: WorksiteKey;
-  look: FolderLook;
-}
-
-async function rename(worksite: WorksiteKey, label: string): Promise<void> {
-  try {
-    await api.renameWorksite({ worksite, label });
-  } finally {
-    worksitesMoved();
-  }
-}
-
-/** The button on a worksite that changes its name and its folder. */
-export function ChangePlace({ worksite }: { worksite: Named }) {
-  const [editing, setEditing] = useState(false);
-  const [asked, setAsked] = useState<Asked | null>(null);
-  return (
-    <>
-      <button
-        type="button"
-        class="button small"
-        aria-label={`Name and folder: ${worksite.label}`}
-        onClick={() => setEditing(true)}
-      >
-        Name and folder
-      </button>
-      {editing && (
-        <PlaceDialog worksite={worksite} onClose={() => setEditing(false)} onAsk={setAsked} />
-      )}
-      {asked && <SureDialog {...asked} onClose={() => setAsked(null)} />}
-    </>
-  );
-}
-
-function PlaceDialog({
-  worksite: now,
-  onClose,
-  onAsk,
-}: {
-  worksite: Named;
-  onClose: () => void;
-  onAsk: (asked: Asked) => void;
-}) {
-  // As it was when this opened.
-  const [worksite] = useState({ key: now.key, label: now.label });
-  const [label, setLabel] = useState(worksite.label);
-  const [typed, setTyped] = useState(worksite.key);
-  const folder = typed.trim();
-  const isElsewhere = folder !== worksite.key;
-  const name = label.trim();
-  const isRenamed = name !== worksite.label;
-
-  return (
-    <FormDialog
-      title={`Name and folder of ${worksite.label}`}
-      submit={isElsewhere ? "Next" : "Save"}
-      onClose={onClose}
-      onSubmit={async () => {
-        if (!isElsewhere) {
-          if (isRenamed) await rename(worksite.key, name);
-          return;
-        }
-        const look = await api.lookAtFolder({ worksite: worksite.key, folder });
-        onAsk({ worksite, label: isRenamed ? name : null, folder, look });
-      }}
-    >
-      <Field label="Name" hint="The folder's own name when left empty.">
-        <input
-          value={label}
-          autocomplete="off"
-          onInput={(event) => setLabel(event.currentTarget.value)}
-        />
-      </Field>
-      <Field
-        label="Folder"
-        hint={
-          "The full path on the machine that Hopper runs on. Change it after you moved or renamed the repository " +
-          "there. Hopper moves no folder itself."
-        }
-      >
-        <input
-          required
-          value={typed}
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck={false}
-          onInput={(event) => setTyped(event.currentTarget.value)}
-        />
-      </Field>
-      {isElsewhere && (
-        <p class="quiet">Next, you see what this means. Nothing is changed before you say yes.</p>
-      )}
-    </FormDialog>
-  );
-}
-
 /** What another folder means, before the yes. */
-function SureDialog({
+export function SureDialog({
   worksite,
-  label,
   folder,
   look: { kin, restarts, new_checkout },
   onClose,
-}: Asked & { onClose: () => void }) {
+  onYes,
+}: {
+  worksite: Pick<Worksite, "key" | "label">;
+  folder: WorksiteKey;
+  look: FolderLook;
+  onClose: () => void;
+  /** With whether the person had to say that they are sure. */
+  onYes: (sure: boolean) => Promise<void>;
+}) {
   const [sure, setSure] = useState(false);
   return (
     <FormDialog
       title={`Change the folder of ${worksite.label}`}
       submit="Change the folder"
       onClose={onClose}
-      onSubmit={async () => {
-        try {
-          await api.changeFolder({ worksite: worksite.key, folder, label, sure });
-        } finally {
-          // Also after a failure: an answer can get lost although it is done.
-          worksitesMoved();
-        }
-      }}
+      onSubmit={() => onYes(sure)}
     >
       <dl class="facts">
         <div>

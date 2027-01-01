@@ -198,8 +198,16 @@ export function AreaFields({
           {area.rows.map(({ role, name: level }) => (
             <Fragment key={role}>
               <span class="levels-name">{level}</span>
-              <span class="field">{picker(role, "model", { label: `${level} model` })}</span>
               <span class="field">
+                <span class="field-label levels-field" aria-hidden="true">
+                  Model
+                </span>
+                {picker(role, "model", { label: `${level} model` })}
+              </span>
+              <span class="field">
+                <span class="field-label levels-field" aria-hidden="true">
+                  Effort
+                </span>
                 {picker(role, "effort", { label: `${level} effort` }) ?? none}
               </span>
             </Fragment>

@@ -203,9 +203,9 @@ test.describe("in a real core", () => {
     await page.getByRole("link", { name: /^Foreman/ }).click();
     await expect(about(page)).toContainText(`${old}, is not there`);
     await about(page).getByRole("link", { name: "Settings, under Worksites" }).click();
-    await page.getByRole("button", { name: "Name and folder: repo" }).click();
+    await page.getByRole("button", { name: "Edit: repo" }).click();
     await dialog(page)
-      .getByRole("textbox", { name: /^Folder/ })
+      .getByRole("textbox", { name: /^Folder The/ })
       .fill(renamed);
     await dialog(page).getByRole("button", { name: "Next" }).click();
     await expect(dialog(page)).toContainText("This is the same repository.");
