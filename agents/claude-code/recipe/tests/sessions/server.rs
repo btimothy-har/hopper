@@ -41,6 +41,26 @@ fn rig() -> Option<(Rig, Model)> {
 
 server_tests!(rig, AfterStop::WaitsForTyping);
 
+#[test]
+fn a_new_hopper_with_nothing_chosen_runs_on_claude_code() {
+    let Some((rig, model)) = rig() else {
+        return;
+    };
+    let rig = rig.choosing_no_engine();
+    let server = rig.serve();
+    let floor = server.open_floor(&rig.repository);
+    floor.reaches(&["idle", "done"]);
+    assert!(model.requests().is_empty(), "nobody has asked it anything");
+    floor.answers("from the floor");
+    // Only Claude Code was told where this model is.
+    assert!(!model.requests().is_empty());
+    let saved = server.get("/api/v1/settings");
+    let all = json!({"foreman": Recipe::NAME, "operator": Recipe::NAME, "checker": Recipe::NAME});
+    assert_eq!(saved["engines"], all);
+    let worksite = rig.repository.display().to_string();
+    assert_eq!(saved["worksite_engines"][worksite], all);
+}
+
 fn shell(command: &str) -> Step {
     Step::Call {
         tool: "Bash".to_owned(),

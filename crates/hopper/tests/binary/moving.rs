@@ -273,9 +273,22 @@ fn words(got: &Got) -> String {
 #[test]
 fn a_worksite_moves_to_another_hopper_and_its_foreman_works_on() {
     let ((old, folder), (new, clone)) = (first(), second());
+    // As a file from an older Hopper has it: no engine for two of the roles.
+    let mut by_hand: Value = serde_json::from_str(
+        &std::fs::read_to_string(old.path("config/settings.json")).expect("settings"),
+    )
+    .expect("JSON");
+    by_hand["worksite_engines"] = json!({&folder: {"operator": "not-on-the-other-machine"}});
+    std::fs::write(old.path("config/settings.json"), by_hand.to_string()).expect("settings");
     let from = old.serve();
     let to = new.serve();
     let theirs = shown(&to, "/work/theirs");
+    // What the other machine has set for all, which is not its default.
+    let there = to.get("/api/v1/settings");
+    let set_there = &there["known_engines"][1];
+    let for_all = json!({"foreman": set_there, "operator": set_there, "checker": set_there});
+    let change = json!({"version": there["version"], "engines": for_all});
+    to.good("PATCH", "/api/v1/settings", Some(&change));
 
     let (export, file) = export(&from, &folder);
     assert_eq!(export["open_jobs"], json!(["swift"]));
@@ -314,8 +327,9 @@ fn a_worksite_moves_to_another_hopper_and_its_foreman_works_on() {
     // The settings, but for the folder of the old machine and the command that nobody agreed to.
     let settings = to.get("/api/v1/settings");
     assert_eq!(settings["problem"], Value::Null);
-    let engine = &settings["worksite_engines"][&clone]["operator"];
-    assert_eq!(engine, "not-on-the-other-machine");
+    let engines =
+        json!({"foreman": set_there, "operator": "not-on-the-other-machine", "checker": set_there});
+    assert_eq!(settings["worksite_engines"][&clone], engines);
     let model = &settings["worksite_models"][&clone]["fake"]["foreman"];
     assert_eq!(model, &json!({"model": "large", "effort": "high"}));
     assert_eq!(

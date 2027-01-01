@@ -132,6 +132,23 @@ impl Store {
         })
     }
 
+    /// Whether an earlier Hopper served this store, and the engines it ran with still have to be written into the
+    /// settings.
+    pub fn has_unwritten_engines(&self) -> Result<bool> {
+        self.read(|c| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM unwritten_engines)";
+            Ok(c.query_row(sql, [], |r| r.get(0))?)
+        })
+    }
+
+    /// The settings say it now.
+    pub fn engines_are_written(&self) -> Result<()> {
+        self.write(|tx| {
+            tx.execute("DELETE FROM unwritten_engines", [])?;
+            Ok(())
+        })
+    }
+
     /// Names the engine of the sessions that were there before a session had one.
     pub fn name_engine(&self, engine: &str) -> Result<()> {
         self.write(|tx| {

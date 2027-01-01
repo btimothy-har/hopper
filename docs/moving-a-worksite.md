@@ -51,4 +51,4 @@ On the new machine, write to the Foreman. It starts a new conversation with the 
 - Transcripts, and the records of what checkers did. What a check found comes along.
 - Sign-ins, keys, and anything else that lets somebody in.
 - The folder for working copies, if you had set one. You can set another in the worksite's settings.
-- Settings that are for all worksites.
+- Settings that are for all worksites. Where the file has no engine for a role, the new machine gives it its own.

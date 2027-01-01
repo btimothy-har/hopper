@@ -325,10 +325,6 @@ pub(super) fn removed(line: String) -> Removed {
 }
 
 impl Machine for Shared {
-    fn first_engine(&self) -> String {
-        "first".into()
-    }
-
     fn engines(&self) -> Vec<String> {
         vec!["first".into(), "second".into()]
     }
@@ -356,6 +352,10 @@ impl Machine for Shared {
     fn refresh_limit(&self) -> Duration {
         let set = lock(&self.0.0).refresh_limit;
         set.unwrap_or(Duration::from_secs(60))
+    }
+
+    fn earlier_engine(&self) -> String {
+        "first".into()
     }
 
     fn engine_for(&self, _: &WorksiteKey, work: Work) -> String {

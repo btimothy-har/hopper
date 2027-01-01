@@ -398,6 +398,10 @@ pub(super) const STAYS: &[(&str, &str)] = &[
     ("leftovers", "branches and worktrees on the old machine"),
     ("tokens", "they let somebody in"),
     ("sign_in_code", "it lets somebody in"),
+    (
+        "unwritten_engines",
+        "it is about the settings of the old machine",
+    ),
 ];
 
 impl Table {

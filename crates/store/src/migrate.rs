@@ -30,6 +30,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0020_routines.sql"),
     include_str!("../migrations/0021_numbers_by_worksite.sql"),
     include_str!("../migrations/0022_worksite_identity.sql"),
+    include_str!("../migrations/0025_unwritten_engines.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -458,6 +459,39 @@ mod tests {
             assert!(none.is_err(), "{number}");
         }
         drop(store);
+        std::fs::remove_dir_all(&folder).expect("clean up");
+    }
+
+    #[test]
+    fn only_a_store_that_was_served_before_owes_the_settings_its_engines() {
+        let before = MIGRATIONS
+            .iter()
+            .position(|sql| sql.contains("CREATE TABLE unwritten_engines"))
+            .expect("the migration");
+        let folder = std::env::temp_dir().join(format!("hopper-engines-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let open = |name: &str, brought_to: usize, sql: &str| {
+            let path = folder.join(name);
+            let mut db = connect(&path).expect("open");
+            migrate_with(&mut db, &MIGRATIONS[..brought_to]).expect("older");
+            db.execute_batch(sql).expect("what it had");
+            drop(db);
+            crate::Store::open(&path).expect("upgrade")
+        };
+        let key = "INSERT INTO tokens (id, hash, kind, created_at) VALUES ('tk_1', 'h', 'key', 1)";
+        assert_eq!(open("new", 0, "").has_unwritten_engines(), Ok(false));
+        // A new store whose first start was cut off part of the way.
+        assert_eq!(open("cut", 3, "").has_unwritten_engines(), Ok(false));
+
+        let served = open("served", before, key);
+        assert_eq!(served.has_unwritten_engines(), Ok(true));
+        drop(served);
+        // It is owed until somebody says that the settings have it.
+        let again = crate::Store::open(&folder.join("served")).expect("open");
+        assert_eq!(again.has_unwritten_engines(), Ok(true));
+        again.engines_are_written().expect("writes");
+        assert_eq!(again.has_unwritten_engines(), Ok(false));
+        drop(again);
         std::fs::remove_dir_all(&folder).expect("clean up");
     }
 

@@ -214,6 +214,8 @@ pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), Str
     let done = replace(&place, &staged, upgrade_store);
     let _ = fs::remove_file(&staged);
     let (address, is_upgrade) = done?;
+    // The new server may have written into them at its start.
+    let settings = Settings::read(&place.folders.settings_file()).unwrap_or(settings);
 
     let version = env!("CARGO_PKG_VERSION");
     let what = if is_upgrade {
@@ -299,7 +301,8 @@ fn ready_for_agents(place: &Place, settings: &Settings, engines: &Engines) -> Re
         let others = engines.names().filter(|name| !used.contains(name));
         for ready in others.filter(|name| missing(name).is_none()) {
             why.push_str(&format!(
-                " Or choose {ready} under Settings in the web app: it is ready."
+                " Or choose {ready} under Settings in the web app, for all and for each worksite: it \
+                 is ready."
             ));
         }
         return Err(why);

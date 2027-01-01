@@ -257,6 +257,11 @@ function Agents({
   const first = names[0] ?? "";
   return (
     <>
+      <p class="quiet">
+        An engine chosen here is for worksites added from now on. One that is there keeps its own,
+        which you change under Worksites. Models and efforts also count for those, where they have
+        none of their own.
+      </p>
       {AREAS.map((area) => {
         const others = worksites.filter(({ key }) => isApart(saved, key, area, first));
         return (

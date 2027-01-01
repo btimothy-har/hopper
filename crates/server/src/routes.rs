@@ -24,7 +24,7 @@ use hopper_protocol::{
     StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse,
     WaitingResponse, Worksite, WorksitesResponse, WritePost,
 };
-use hopper_store::TicketFilter;
+use hopper_store::{StoreError, TicketFilter};
 use serde::Deserialize;
 use std::sync::Arc;
 use std::time::Instant;
@@ -183,9 +183,30 @@ async fn add_worksite(
     Human(who): Human,
     Body(wanted): Body<AddWorksite>,
 ) -> Answer<Worksite> {
-    app.store(move |store| store.add_worksite(&who.caller, &wanted, now()))
-        .await
-        .map(Json)
+    let settings = Arc::clone(&app.settings);
+    app.work(move |store| {
+        let (mut before, mut refused) = (None, None);
+        // The settings are written before the worksite is committed, so that one that is there has its engines.
+        let last = || match settings.name_engines_of(&wanted.key) {
+            Ok(it) => {
+                before = it;
+                Ok(())
+            }
+            Err(why) => {
+                refused = Some(why);
+                Err(StoreError::Broken("the settings were not written".into()))
+            }
+        };
+        let added = store.add_worksite_then(&who.caller, &wanted, now(), last);
+        if added.is_err()
+            && let Some(before) = before
+        {
+            settings.put_back(before).map_err(ApiError::internal)?;
+        }
+        added.map_err(|why| refused.unwrap_or_else(|| why.into()))
+    })
+    .await
+    .map(Json)
 }
 
 async fn routines(

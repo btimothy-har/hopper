@@ -7,7 +7,7 @@ request, with a crew of coding agents that plan, build and check each change.
 - **Parallel by default.** Agents work side by side, each in its own copy of the repository.
 - **Verification engineering first.** Every plan settles how the work will be proven before it is built, then a fresh
   pair of eyes proves it.
-- **Headless.** It runs omp or Claude Code with the models you choose, and keeps going when you close the browser.
+- **Headless.** It runs Claude Code or omp with the models you choose, and keeps going when you close the browser.
 
 ## Install
 
@@ -17,7 +17,7 @@ curl -fsSL https://raw.githubusercontent.com/btimothy-har/hopper/main/scripts/in
 
 On macOS with Apple silicon and on Linux, this checks the download, puts `hopper` in `~/.local/bin` and starts its server,
 now and at every login. `hopper upgrade` brings it up to date, and [says
-which agents to restart](docs/upgrading.md). It needs git, Herdr's core, and omp or Claude Code signed
+which agents to restart](docs/upgrading.md). It needs git, Herdr's core, and Claude Code or omp signed
 in. Herdr's core is the program that keeps the agents' terminals, and has an installer of its own:
 
 ```sh
@@ -29,9 +29,11 @@ starts after a reboot. Where you may not do that yourself, it ends with the comm
 `hopper uninstall` leaves lingering on, since other services of yours may need it: `loginctl disable-linger` turns it
 off.
 
-Hopper starts with omp. To use Claude Code, choose it under Settings in the web app. It asks once whether you trust a
-repository, and its agents wait at their terminals until you answer. To answer beforehand, open the repository in Claude
-Code yourself.
+Hopper starts with Claude Code, signed in on that machine (`claude auth login`). To use omp, choose it under Settings in
+the web app, for each worksite that is there and for those you add later. A Hopper from before 0.6 goes on with omp,
+and Settings shows it as chosen. Claude Code asks once whether
+you trust a repository, and its agents wait at their terminals until you answer. To answer beforehand, open the
+repository in Claude Code yourself.
 
 ### From source
 

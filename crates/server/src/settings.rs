@@ -31,10 +31,10 @@ pub struct Settings {
     pub copies: BTreeMap<WorksiteKey, CopiesChoice>,
     /// How long the check of a Blueprint's step may take, in minutes.
     pub check_minutes: u64,
-    /// Which engine works as a foreman, as an operator and as a checker, such as `{"operator": "NAME"}`. The first
-    /// engine that Hopper has does the rest. An agent that has begun stays with its engine.
+    /// Which engine works as a foreman, as an operator and as a checker, such as `{"operator": "NAME"}`, in a worksite
+    /// that is added from now on. An agent that has begun stays with its engine.
     pub engines: EngineChoice,
-    /// The same for single worksites, which goes before what is set for all.
+    /// The engines of each worksite, which it was given when it was added.
     pub worksite_engines: BTreeMap<WorksiteKey, EngineChoice>,
     /// The model and effort of each role, by engine, such as
     /// `{"NAME": {"foreman": {"model": "M", "effort": "high"}}}`. Whatever is left out the engine decides, but a job of
@@ -156,7 +156,7 @@ fn raw(path: &Path) -> Result<Option<String>, String> {
 pub(crate) struct SettingsFile {
     path: PathBuf,
     started: Settings,
-    /// The names of the engines that this Hopper has, the one that does what nobody set first.
+    /// The names of the engines that this Hopper has, the default first.
     known_engines: Vec<String>,
     /// What it said when it could last be read. Held while the file is changed.
     last: Mutex<Settings>,
@@ -226,6 +226,11 @@ impl SettingsFile {
 
     fn lock(&self) -> MutexGuard<'_, Settings> {
         self.last.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The engine that does what nothing says.
+    pub fn first_engine(&self) -> &str {
+        self.known_engines.first().map_or("", String::as_str)
     }
 
     pub fn show(&self) -> SettingsResponse {

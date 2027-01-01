@@ -2,6 +2,7 @@ import { Fragment } from "preact";
 import { useState } from "preact/hooks";
 import { Field } from "../ui/Dialog";
 import type {
+  EngineChoice,
   EnginesResponse,
   ModelChoice,
   ModelsChoice,
@@ -9,6 +10,7 @@ import type {
   WorksiteKey,
 } from "../wire";
 import {
+  AREAS,
   type Area,
   type Chosen,
   engineOf,
@@ -16,7 +18,6 @@ import {
   inWords,
   isSet,
   lookUp,
-  NOBODY,
   NOTHING,
   type Part,
   partsOf,
@@ -33,16 +34,19 @@ export function AreaFields({
   worksite,
   names,
   engines,
+  engineOnly = false,
   onChange,
 }: {
   area: Area;
   set: Chosen;
   /** The worksite that this is for alone, or null for all of them. */
   worksite: WorksiteKey | null;
-  /** The engines here. The first does what nobody set. */
+  /** The engines here, the default first. */
   names: string[];
   /** Adds the choices once they have answered. Nothing that is set waits for it. */
   engines: EnginesResponse | undefined;
+  /** Where the models are as everywhere and only the engine is chosen. */
+  engineOnly?: boolean;
   onChange: (set: Chosen) => void;
 }) {
   const [opened, setOpened] = useState<Role[]>([]);
@@ -54,9 +58,11 @@ export function AreaFields({
   const all = set.models[name] ?? NOTHING;
   const mine = worksite ? (set.worksite_models[worksite]?.[name] ?? NOTHING) : all;
 
-  const setEngine = (choice: string | null) => {
+  const setEngine = (choice: string) => {
     if (!worksite) return onChange({ ...set, engines: { ...set.engines, [area.name]: choice } });
-    const here = { ...(set.worksite_engines[worksite] ?? NOBODY), [area.name]: choice };
+    // A worksite has an engine for each role, so what the file leaves out is saved with the rest.
+    const has = AREAS.map(({ name: role }) => [role, engineOf(set, worksite, role, first)]);
+    const here = { ...(Object.fromEntries(has) as EngineChoice), [area.name]: choice };
     onChange({ ...set, worksite_engines: { ...set.worksite_engines, [worksite]: here } });
   };
   const setModel = (role: Role, choice: ModelChoice) => {
@@ -157,9 +163,23 @@ export function AreaFields({
     );
   };
 
-  // The engine that works while none is set is shown by its name, so there is no more to choose then.
-  const isNamed = set.engines[area.name] !== null;
-  const noEngine = worksite ? `As everywhere: ${everywhere}` : isNamed ? `Not set: ${first}` : null;
+  const engineField = (
+    <EngineField label="Engine" value={name} names={names} engines={engines} onChange={setEngine} />
+  );
+  const troubles = (
+    <>
+      {engine?.problem && <p class="failure">Not ready: {engine.problem}</p>}
+      {offers?.models_problem && <p class="failure">{offers.models_problem}</p>}
+    </>
+  );
+  if (engineOnly) {
+    return (
+      <>
+        <div class="area-fields">{engineField}</div>
+        {troubles}
+      </>
+    );
+  }
   const hasLevels = area.rows.length > 1;
   const parts = partsOf(set, worksite, area, first);
   const isOpen = ({ role }: Part) => isSet(mine[role]) || opened.includes(role);
@@ -168,14 +188,7 @@ export function AreaFields({
   return (
     <>
       <div class="area-fields">
-        <EngineField
-          label="Engine"
-          unset={noEngine}
-          value={worksite ? (set.worksite_engines[worksite]?.[area.name] ?? null) : name}
-          names={names}
-          engines={engines}
-          onChange={setEngine}
-        />
+        {engineField}
         {!hasLevels && area.rows.map(({ role }) => <Fragment key={role}>{pair(role)}</Fragment>)}
       </div>
       {hasLevels && (
@@ -194,8 +207,7 @@ export function AreaFields({
           ))}
         </div>
       )}
-      {engine?.problem && <p class="failure">Not ready: {engine.problem}</p>}
-      {offers?.models_problem && <p class="failure">{offers.models_problem}</p>}
+      {troubles}
       {parts.filter(isOpen).map((part) => (
         <fieldset key={part.role} class="area-part">
           <legend>{part.name}</legend>

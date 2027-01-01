@@ -184,6 +184,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 83. [Claude Code is in the binary, and works only where the settings name it](083-claude-code-is-in-the-binary-and-works-only-where.md)
 - 98. [A code of six digits signs a browser in where a link cannot reach it](098-a-code-of-six-digits-signs-a-browser-in-where-a-link-cannot.md)
 - 126. [The install on Linux turns lingering on, and uninstall leaves it on](126-the-install-on-linux-turns-lingering-on-and-uninstall.md)
+- 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 
 ### crates/host
 
@@ -290,6 +291,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 - 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
 - 130. [Agents get the file of a conversation, and no search inside Hopper](130-agents-get-the-file-of-a-conversation-and-no-search.md)
+- 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 
 ### crates/store
 
@@ -314,6 +316,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 - 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
 - 130. [Agents get the file of a conversation, and no search inside Hopper](130-agents-get-the-file-of-a-conversation-and-no-search.md)
+- 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 
 ### scripts
 
@@ -341,6 +344,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 - 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
+- 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 
 ### No one area
 

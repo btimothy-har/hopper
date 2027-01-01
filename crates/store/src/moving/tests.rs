@@ -162,6 +162,14 @@ fn a_file_of_an_older_store_is_brought_up_to_date() {
 }
 
 #[test]
+fn a_file_of_an_older_store_owes_no_engines_to_any_settings() {
+    let folder = Folder::new();
+    let file = written(&folder, LIMITS, |_| ()).expect("written");
+    let unpacked = read(&file, migrate::MIGRATIONS, LIMITS).expect("reads");
+    assert_eq!(unpacked.store.has_unwritten_engines(), Ok(false));
+}
+
+#[test]
 fn a_file_of_a_newer_hopper_is_refused_by_its_version() {
     let folder = Folder::new();
     let file = written(&folder, LIMITS, |head| head.store = 9999).expect("written");

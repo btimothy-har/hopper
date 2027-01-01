@@ -205,7 +205,7 @@ for (const spacing of ["tight", "normal", "roomy"]) {
     await tab(page, "Worksites").click();
     await page.getByRole("button", { name: "Change Tea shop" }).click();
     const jobs = page.getByRole("dialog").getByRole("region", { name: "Jobs" });
-    await jobs.getByRole("button", { name: "Make it different here" }).click();
+    await jobs.getByRole("button", { name: "Give it its own models" }).click();
     const boxes = await jobs.locator(".levels .field").all();
     expect(boxes.length).toBe(6);
     for (const box of boxes) {

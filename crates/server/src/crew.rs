@@ -236,8 +236,7 @@ impl Crew {
             carries: Mutex::default(),
             handed_out: OnceLock::new(),
         };
-        // The first engine is the one there was before a session had a name for it.
-        crew.store.name_engine(&crew.machine.first_engine())?;
+        crew.store.name_engine(&crew.machine.earlier_engine())?;
         crew.settle_starts()?;
         let mut left = crew.store.agents(None, false)?;
         left.retain(|record| record.asked.is_some());
