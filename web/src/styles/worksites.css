@@ -126,6 +126,11 @@ a.presence:hover {
   background: var(--danger);
 }
 
+/* Working has a halo round its dot, so it is not the dot of an idle agent in colour alone. It does not move. */
+.presence-dot.agent-working {
+  box-shadow: 0 0 0 calc(0.1875rem * var(--text-scale)) light-dark(#d3efd8, #1f4d2b);
+}
+
 @media (max-width: 47.99rem) {
   .page-head > .worksite {
     padding-right: 0;

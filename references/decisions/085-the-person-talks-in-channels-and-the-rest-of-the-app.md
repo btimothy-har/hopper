@@ -33,9 +33,10 @@ The owner tried a prototype and settled this design, one change after another.
   The API still lets the person answer. A plan for the person to read is a message. A Job's own page shows one thing of
   its blueprint: the check that runs and how long it has, and how long each earlier one took. Checks that took half an
   hour as a rule went unseen until four ran out of their hour. Goals, criteria and findings are not there.
-- **A message brings a Foreman online.** Each worksite shows how its Foreman is. When none runs, sending a message opens
-  a Floor, or restarts the Foreman that is there. It then hears of the message, since it gets what nobody has read
-  (decision 67). The message is kept when the start fails, and the page says so.
+- **A message brings a Foreman online.** Each worksite's head in the side bar shows what its agents do: one that is
+  stuck first, then work, else how its Foreman is (`worksiteHead` in `web/src/words.ts`). When none runs, sending a
+  message opens a Floor, or restarts the Foreman that is there. It then hears of the message, since it gets what nobody
+  has read (decision 67). The message is kept when the start fails, and the page says so.
   After the person stopped the Foreman a message starts nothing (decision 117). It is kept, and the channel says so with
   Restart beside it.
 - **A channel opens at the first unread post,** with a button that leads to the newest one, and at the newest one when
