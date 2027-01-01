@@ -52,6 +52,8 @@ asked, and nothing that Hopper noted earlier is needed.
 - **A worksite that is a folder inside a repository** is changed to the folder inside the moved one. The working copies
   are those of the whole repository, so the first worksite of it connects the copies of all of them. The others are
   then changed one by one, and find nothing left to connect.
+- **An inactive worksite** (decision 131) can get another folder too, since its repository can move as well. It stays
+  inactive, and nobody is started.
 - **Outside git** there is no list and no history. No Job can be open there, so it is the last row: the person says that
   they are sure.
 

@@ -76,6 +76,10 @@ const feed = new SharedFeed(
 export const ticketsMoved = (worksite: WorksiteKey) =>
   cache.changed({ id: 0, at: 0, worksite, type: "ticket_moved", number: 0, state: "new" });
 
+/** The same for a worksite that was made inactive or active. */
+export const worksiteMoved = (worksite: WorksiteKey) =>
+  cache.changed({ id: 0, at: 0, worksite, type: "worksite_changed" });
+
 /** The same for something that was done to an agent. */
 export const agentMoved = (worksite: WorksiteKey, agent_id: AgentId) =>
   cache.changed({ id: 0, at: 0, worksite, type: "agent_changed", agent_id });

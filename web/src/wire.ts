@@ -219,7 +219,14 @@ export interface FolderResponse {
 }
 
 export interface WorksitesResponse {
+  /** The active ones. */
   worksites: Worksite[];
+  inactive: Worksite[];
+}
+
+export interface ActOnWorksite {
+  worksite: WorksiteKey;
+  action: "make_inactive" | "make_active";
 }
 
 export interface AddWorksite {
@@ -904,7 +911,7 @@ export type ChangeBody =
   | { type: "ticket_assigned"; number: TicketNumber; job_id: JobId | null }
   | { type: "scratchpad_changed"; entry: number }
   | { type: "worksite_added" }
-  /** Its name or its folder is another one. The entry has the folder of now. */
+  /** Its name or its folder is another one, or it was made inactive or active again. The entry has the folder of now. */
   | { type: "worksite_changed" }
   /** A routine was set up, changed, switched, taken away or handed over. */
   | { type: "routines_changed" }

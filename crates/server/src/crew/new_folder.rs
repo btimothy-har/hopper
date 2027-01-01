@@ -10,7 +10,7 @@ use hopper_domain::leftovers::Thing;
 use hopper_domain::worksite::{Kin, OpenCopy, check_new_folder, check_work_comes_along};
 use hopper_domain::{AgentId, Caller, FloorId, Refusal, WorksiteKey, printable_line};
 use hopper_protocol::{ChangeFolder, FolderKin, FolderLook, Person, Worksite};
-use hopper_store::{AgentRecord, NewFolder, StoreError};
+use hopper_store::{AgentRecord, NewFolder, StoreError, taken_by};
 use std::fs::canonicalize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -174,18 +174,17 @@ impl Crew {
         }
         // One folder can have two paths, through a link.
         let real = canonicalize(new).ok();
-        let is_here = |it: &&Worksite| {
-            it.key != *worksite
-                && canonicalize(it.key.as_str())
-                    .ok()
-                    .is_some_and(|it| Some(it) == real)
+        let is_here = |it: &Worksite| {
+            let its = canonicalize(it.key.as_str()).ok();
+            it.key != *worksite && its.is_some() && its == real
         };
-        if let Some(other) = self.store.worksites()?.iter().find(is_here) {
-            return Err(Refusal::conflict(format!(
-                "that folder is the worksite {} already: choose another folder",
-                other.label
-            ))
-            .into());
+        for (all, is_inactive) in [
+            (self.store.worksites()?, false),
+            (self.store.inactive_worksites()?, true),
+        ] {
+            if let Some(other) = all.iter().find(|it| is_here(it)) {
+                return Err(taken_by(other, is_inactive).into());
+            }
         }
 
         let open = self.store.agents(Some(worksite), false)?;

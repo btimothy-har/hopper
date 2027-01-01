@@ -1,6 +1,16 @@
 use crate::{Refusal, printable_line, text::breaks_a_line};
 use std::fmt;
 
+/// Refuses what an inactive worksite does not take: whatever would start an agent or cost a model run.
+pub fn check_active(is_inactive: bool) -> Result<(), Refusal> {
+    if is_inactive {
+        return Err(Refusal::conflict(
+            "that worksite is here and inactive: make it active in Settings, under Worksites",
+        ));
+    }
+    Ok(())
+}
+
 /// The folder that a floor, its tickets and its scratchpad belong to: a normalised absolute path, compared byte for
 /// byte. The rules never touch the disk with it. It does not say which machine the folder is on: two machines with the
 /// same path would look like one worksite. That is fine while everything runs on one, and nothing tells them apart yet.

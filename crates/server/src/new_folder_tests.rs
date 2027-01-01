@@ -285,6 +285,40 @@ fn a_clone_is_taken_when_no_job_is_open_and_its_foreman_starts_there() {
 }
 
 #[test]
+fn an_inactive_worksite_gets_another_folder_and_nobody_is_started() {
+    let (renamed, three) = Renamed::with(|world, worksite| {
+        let three = three(world, worksite);
+        let action = hopper_protocol::WorksiteAction::MakeInactive;
+        let done = world.crew.act_on_worksite(&Caller::Human, worksite, action);
+        done.expect("inactive");
+        three
+    });
+    let world = &renamed.world;
+    let started = world.memory().started.len();
+    let look = renamed.look().expect("it can be");
+    assert!(look.restarts.is_empty());
+    renamed.change(false).expect("changed");
+    let inactive = world.store.inactive_worksites().expect("worksites");
+    assert_eq!(inactive[0].key, renamed.new);
+    world.hears_all();
+    thread::sleep(2 * STOPPING);
+    assert_eq!(world.memory().started.len(), started);
+    for (agent, _) in &three.running {
+        assert_eq!(world.state(agent), AgentState::Stopped);
+        assert_eq!(renamed.told_of_it(agent).len(), 1);
+    }
+
+    // Another worksite cannot have that folder either, and the refusal says what it is.
+    let other = world.crew.look_at_folder(
+        &Caller::Human,
+        (&world.worksite(), &renamed.new),
+        &renamed.settings,
+    );
+    let why = other.expect_err("taken").into_words().expect("words");
+    assert!(why.contains("the inactive worksite shop"), "{why}");
+}
+
+#[test]
 fn where_nobody_can_tell_the_person_has_to_be_sure() {
     let (renamed, ()) = Renamed::with(|_, _| ());
     renamed.world.memory().kin = Some(Kin::Unknown);

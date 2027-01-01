@@ -1,6 +1,6 @@
 //! Changes the folder of a worksite, which is its key. Decision 132 has the reasons.
 
-use super::{check_exists, find};
+use super::{check_exists, find, is_inactive};
 use crate::agents::{AgentRecord, Run, announce};
 use crate::{Result, Store, agents, changes, news, stored, unreadable};
 use hopper_domain::asked::Wish;
@@ -44,17 +44,26 @@ fn only_the_person(caller: &Caller) -> Result<()> {
     }
 }
 
+/// Why a folder that is a worksite cannot be the one of another.
+pub fn taken_by(other: &Worksite, is_inactive: bool) -> Refusal {
+    let what = if is_inactive {
+        "inactive worksite"
+    } else {
+        "worksite"
+    };
+    Refusal::conflict(format!(
+        "that folder is the {what} {} already: choose another folder",
+        other.label
+    ))
+}
+
 fn may_go(db: &Connection, worksite: &WorksiteKey, folder: &WorksiteKey) -> Result<()> {
     check_exists(db, worksite)?;
     if worksite == folder {
         return Err(Refusal::invalid("the worksite is in that folder already").into());
     }
     if let Some(other) = find(db, folder)? {
-        return Err(Refusal::conflict(format!(
-            "that folder is the worksite {} already: choose another folder",
-            other.label
-        ))
-        .into());
+        return Err(taken_by(&other, is_inactive(db, folder.as_str())?).into());
     }
     Ok(())
 }
@@ -82,6 +91,12 @@ fn all_settled(
     if seen != now || !open.iter().all(is_settled) {
         return Err(Refusal::conflict(
             "an agent of this worksite is just being started, stopped or closed: try again shortly",
+        )
+        .into());
+    }
+    if noted.iter().any(|(_, runs)| runs.is_some()) && is_inactive(db, worksite.as_str())? {
+        return Err(Refusal::conflict(
+            "the agents of this inactive worksite are still being stopped: try again shortly",
         )
         .into());
     }

@@ -16,14 +16,14 @@ use hopper_domain::tickets::{TicketNumber, TicketState};
 use hopper_domain::{AgentId, Refusal, WorksiteKey};
 use hopper_host::terminals::Key;
 use hopper_protocol::{
-    ActOnBlueprint, ActOnTicket, AddWorksite, Agent, AgentTerminal, AgentsResponse, AssignResponse,
-    AssignTicket, Blueprint, BlueprintsResponse, ChangeFolder, ChannelSummaryResponse,
-    CheckAccount, Conversation, ConversationsResponse, EditChannel, EditRoutine, EditSettings,
-    EditTicket, EnginesResponse, EntriesResponse, FileTicket, FolderLook, FolderResponse,
-    LabelsResponse, LookAtFolder, MarkRead, OpenChannel, OpenJob, Person, Post, PostsResponse,
-    PressKey, RenameWorksite, Routine, RoutinesResponse, Screen, SettingsResponse, StartForeman,
-    TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse,
-    Worksite, WorksitesResponse, WritePost,
+    ActOnBlueprint, ActOnTicket, ActOnWorksite, AddWorksite, Agent, AgentTerminal, AgentsResponse,
+    AssignResponse, AssignTicket, Blueprint, BlueprintsResponse, ChangeFolder,
+    ChannelSummaryResponse, CheckAccount, Conversation, ConversationsResponse, EditChannel,
+    EditRoutine, EditSettings, EditTicket, EnginesResponse, EntriesResponse, FileTicket,
+    FolderLook, FolderResponse, LabelsResponse, LookAtFolder, MarkRead, OpenChannel, OpenJob,
+    Person, Post, PostsResponse, PressKey, RenameWorksite, Routine, RoutinesResponse, Screen,
+    SettingsResponse, StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse,
+    TranscriptResponse, WaitingResponse, Worksite, WorksitesResponse, WritePost,
 };
 use hopper_store::TicketFilter;
 use serde::Deserialize;
@@ -50,6 +50,7 @@ pub(crate) fn router(app: App) -> Router {
         ),
         ("/worksites/folder", get(folder).post(change_folder)),
         ("/worksites/folder/look", post(look_at_folder)),
+        ("/worksites/act", post(act_on_worksite)),
         ("/exports", post(moving::export)),
         ("/exports/{id}", get(moving::fetch)),
         // Whoever reads the body counts it.
@@ -181,8 +182,26 @@ struct InWorksite {
 }
 
 async fn worksites(State(app): State<App>, Human(_): Human) -> Answer<WorksitesResponse> {
-    let worksites = app.store(|store| store.worksites()).await?;
-    Ok(Json(WorksitesResponse { worksites }))
+    app.store(|store| {
+        Ok(WorksitesResponse {
+            worksites: store.worksites()?,
+            inactive: store.inactive_worksites()?,
+        })
+    })
+    .await
+    .map(Json)
+}
+
+async fn act_on_worksite(
+    State(app): State<App>,
+    Human(who): Human,
+    Body(wanted): Body<ActOnWorksite>,
+) -> Result<StatusCode, ApiError> {
+    crew(app, move |crew| {
+        crew.act_on_worksite(&who.caller, &wanted.worksite, wanted.action)
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn add_worksite(
@@ -216,8 +235,8 @@ async fn folder(
     Asked(asked): Asked<InWorksite>,
 ) -> Answer<FolderResponse> {
     app.work(move |store| {
-        let all = store.worksites()?;
-        if !all.iter().any(|one| one.key == asked.worksite) {
+        let all = [store.worksites()?, store.inactive_worksites()?];
+        if !all.iter().flatten().any(|one| one.key == asked.worksite) {
             return Err(ApiError::not_found("there is no such worksite"));
         }
         let is_there = Path::new(asked.worksite.as_str()).is_dir();

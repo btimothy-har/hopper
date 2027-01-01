@@ -1,5 +1,6 @@
 import type {
   ActOnTicket,
+  ActOnWorksite,
   Agent,
   AgentId,
   AgentState,
@@ -77,6 +78,7 @@ type StoredTicket = Ticket & { waits_for: number[] };
 /** Worksites, tickets and conversations in memory, with just enough of the rules to try the app against. */
 export class Workspace {
   readonly worksites: Worksite[] = [];
+  private readonly inactive = new Set<string>();
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
@@ -132,6 +134,20 @@ export class Workspace {
     had_copies_folder: false,
   };
   readonly takenIn: TakeIn[] = [];
+
+  /** Its agents are stopped, as the server stops them. */
+  makeInactive(key: string): void {
+    this.inactive.add(key);
+    for (const { agent } of this.agents) {
+      const id = "agent_id" in agent.person ? agent.person.agent_id : null;
+      if (id && agent.worksite === key && agent.state !== "closed") {
+        this.setState(id, { state: "stopped" });
+      }
+    }
+  }
+
+  /** Left out of the lists of all worksites, as by the server. */
+  private here = (one: { worksite: string }) => !this.inactive.has(one.worksite);
 
   addWorksite(key: string, label = key.split("/").at(-1) ?? key): Worksite {
     const known = this.worksites.find((worksite) => worksite.key === key);
@@ -308,6 +324,7 @@ export class Workspace {
       case "GET agents":
         return {
           agents: this.agents
+            .filter((one) => query.get("worksite") || this.here(one.agent))
             .filter((one) => query.get("closed") === "true" || one.agent.state !== "closed")
             .filter((one) => !query.get("worksite") || one.agent.worksite === query.get("worksite"))
             .map((one) => this.seen(one)),
@@ -605,7 +622,17 @@ export class Workspace {
         return answer(worksite);
       }
       case "GET worksites":
-        return answer({ worksites: this.worksites });
+        return answer({
+          worksites: this.worksites.filter(({ key }) => !this.inactive.has(key)),
+          inactive: this.worksites.filter(({ key }) => this.inactive.has(key)),
+        });
+      case "POST worksites/act": {
+        const { worksite: key, action } = body as ActOnWorksite;
+        if (action === "make_active") this.inactive.delete(key);
+        else this.makeInactive(key);
+        this.tell({ type: "worksite_changed", worksite: key });
+        return answer(undefined);
+      }
       case "POST worksites": {
         const { key, label } = body as { key: string; label?: string };
         if (!key.startsWith("/")) throw new Refused("invalid", "a worksite is a full path");
@@ -615,7 +642,7 @@ export class Workspace {
         const states = query.get("state")?.split(",");
         const tickets = this.tickets.filter(
           (one) =>
-            (!worksite || one.worksite === worksite) &&
+            (worksite ? one.worksite === worksite : this.here(one)) &&
             (states ? states.includes(one.state) : one.state !== "closed"),
         );
         tickets.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.number - b.number);
@@ -645,6 +672,7 @@ export class Workspace {
         const all = this.conversations.map((one) => this.about(one));
         return answer({
           conversations: all
+            .filter(this.here)
             .filter((one) => one.kind !== "channel" || archived || one.archived_at === null)
             .filter((one) => one.kind !== "ticket" || one.state !== "closed" || one.unread > 0),
         });

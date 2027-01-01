@@ -6,6 +6,7 @@
 
 mod asked;
 mod follow;
+mod inactive;
 mod launch;
 mod new_folder;
 mod restart_due;
@@ -158,6 +159,8 @@ pub(crate) struct Crew {
     handed_out: OnceLock<[HandedOut; 2]>,
     /// Held by whoever adds a worksite or changes the folder of one.
     placing: Mutex<()>,
+    /// The checks that this server has set about, by blueprint and number, so that none runs twice.
+    begun: Mutex<HashSet<(i64, u32)>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -239,6 +242,7 @@ impl Crew {
             carries: Mutex::default(),
             handed_out: OnceLock::new(),
             placing: Mutex::default(),
+            begun: Mutex::default(),
         };
         // The first engine is the one there was before a session had a name for it.
         crew.store.name_engine(&crew.machine.first_engine())?;
@@ -311,6 +315,11 @@ impl Crew {
             own: look(runs)?,
             subagents: look(Runs::Subagents)?,
         })
+    }
+
+    /// Whether nobody here has set about this check yet.
+    pub(crate) fn is_first_for(&self, blueprint: i64, check: u32) -> bool {
+        lock(&self.begun).insert((blueprint, check))
     }
 
     fn locks_of(&self, agent: &AgentId) -> Arc<Locks> {

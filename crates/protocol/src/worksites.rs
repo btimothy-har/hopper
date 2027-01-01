@@ -14,7 +14,23 @@ pub struct Worksite {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorksitesResponse {
+    /// The active ones.
     pub worksites: Vec<Worksite>,
+    pub inactive: Vec<Worksite>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorksiteAction {
+    MakeInactive,
+    MakeActive,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActOnWorksite {
+    pub worksite: WorksiteKey,
+    pub action: WorksiteAction,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

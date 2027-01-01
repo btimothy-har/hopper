@@ -176,6 +176,14 @@ impl Crew {
         Ok(())
     }
 
+    /// Runs the checks that waited while their worksite was inactive. One that is under way is left alone.
+    pub(crate) fn run_waiting_checks(self: &Arc<Self>) -> Result<(), StoreError> {
+        for due in self.store.due_checks()? {
+            self.check_soon(due.blueprint.id);
+        }
+        Ok(())
+    }
+
     fn check_soon(self: &Arc<Self>, blueprint: i64) {
         let crew = Arc::clone(self);
         std::thread::spawn(move || {
@@ -186,6 +194,9 @@ impl Crew {
                     Err(StoreError::Broken(_)) => std::thread::sleep(PAUSE),
                 }
             };
+            if !crew.is_first_for(blueprint, due.check) {
+                return;
+            }
             let limit = crew.machine.check_limit();
             let limit_ms = i64::try_from(limit.as_millis()).unwrap_or(i64::MAX);
             let started = loop {

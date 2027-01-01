@@ -210,6 +210,48 @@ export function terminalCommand({ person, worksite }: Pick<Agent, "person" | "wo
 export const isStuck = ({ state }: Pick<Agent, "state">) =>
   state === "blocked" || state === "failed";
 
+/** What the head of a worksite in the side bar says of its agents. */
+export interface WorksiteHead {
+  /** The state the word and the dot show, or `null` when there is no Foreman to show and nobody works. */
+  state: Agent["state"] | null;
+  /** The agent a press leads to: the one stuck agent when there is exactly one, else the Foreman. */
+  target: Agent | null;
+  /** Who the state is about, for a hover and a screen reader: "Foreman idle, 3 Jobs working". */
+  about: string;
+}
+
+/**
+ * What a worksite's head shows for all its agents that are not closed, the first rule that holds: one that is stuck,
+ * since it waits for the person; one that works or starts; otherwise the Foreman's own state.
+ */
+export function worksiteHead(agents: readonly Agent[]): WorksiteHead {
+  const live = agents.filter((agent) => agent.state !== "closed");
+  const foreman = live.find(leadsFloor) ?? null;
+  const stuck = live.filter(isStuck);
+  const working = (agent: Agent) => agent.state === "working" || agent.state === "starting";
+  const jobs = (test: (agent: Agent) => boolean) =>
+    live.filter((agent) => agent.person.kind === "operator" && test(agent));
+  const jobsStuck = jobs(isStuck);
+  const jobsWorking = jobs(working).length;
+  const lower = (agent: Agent) => agentStates[agent.state].toLowerCase();
+
+  let state: WorksiteHead["state"] = null;
+  if (stuck.length > 0)
+    state = stuck.some((agent) => agent.state === "failed") ? "failed" : "blocked";
+  else if (live.some(working)) state = "working";
+  else if (foreman && foreman.state !== "ended") state = foreman.state;
+
+  const parts = [foreman ? `Foreman ${lower(foreman)}` : "No Foreman"];
+  const oneJob = jobsStuck.length === 1 ? jobsStuck[0] : undefined;
+  if (oneJob) parts.push(`${personName(oneJob.person)} ${lower(oneJob)}`);
+  else if (jobsStuck.length > 1)
+    parts.push(`${counted(jobsStuck.length, "Job")} blocked or failed`);
+  if (jobsWorking > 0) parts.push(`${counted(jobsWorking, "Job")} working`);
+
+  const alone = stuck.length === 1 ? stuck[0] : undefined;
+  return { state, target: alone ?? foreman, about: parts.join(", ") };
+}
+
 export type AgentOffer = "stop" | "restart" | "close";
 
 /** Which buttons there are for an agent. The server decides whether one goes through. */
