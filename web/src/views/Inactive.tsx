@@ -14,7 +14,17 @@ const SETTINGS = hrefTo({ view: "settings", tab: "worksites" });
 export const running = (agents: Agent[]) =>
   agents.filter(({ state }) => !["stopped", "ended", "closed"].includes(state));
 
-const names = (agents: Agent[]) => agents.map(({ person }) => personName(person)).join(", ");
+/** Those agents as part of a sentence, the Foreman first: "the Foreman, kestrel and merlin". */
+export function named(agents: Agent[]): string {
+  const foremanFirst = [...agents].sort(
+    (a, b) => Number(b.person.kind === "foreman") - Number(a.person.kind === "foreman"),
+  );
+  const names = foremanFirst.map(({ person }) =>
+    person.kind === "foreman" ? "the Foreman" : personName(person),
+  );
+  const last = names.pop() ?? "";
+  return names.length > 0 ? `${names.join(", ")} and ${last}` : last;
+}
 
 async function act(body: ActOnWorksite): Promise<void> {
   try {
@@ -66,7 +76,7 @@ function Dialog({
           const stops = running(agents);
           return stops.length > 0 ? (
             <p>
-              <strong>This stops {names(stops)}.</strong> What they are in the middle of is cut off.
+              <strong>This stops {named(stops)}.</strong> What they are in the middle of is cut off.
               A check that runs goes on to its end.
             </p>
           ) : (
@@ -115,7 +125,7 @@ function StillRunning({ worksite }: { worksite: Worksite }) {
   const agents = useQuery(queries.agents({ worksite: worksite.key })).data?.agents ?? [];
   const left = running(agents);
   if (left.length === 0) return null;
-  return <p role="status">Still being stopped: {names(left)}.</p>;
+  return <p role="status">Still being stopped: {named(left)}.</p>;
 }
 
 /** What an address leads to, or for one that leads into an inactive worksite, what that is. */

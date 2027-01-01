@@ -19,7 +19,7 @@ test("a worksite is made inactive, is gone from the lists, and comes back", asyn
 
   await page.getByRole("button", { name: "Make inactive: repo" }).click();
   const dialog = page.getByRole("dialog", { name: "Make repo inactive" });
-  await expect(dialog).toContainText("This stops Foreman, kestrel.");
+  await expect(dialog).toContainText("This stops the Foreman and kestrel.");
   await expectToFit(page, "the dialog");
   await dialog.getByRole("button", { name: "Make inactive" }).click();
 
