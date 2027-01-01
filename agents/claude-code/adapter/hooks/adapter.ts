@@ -211,8 +211,6 @@ let brief: Brief | undefined;
 let prompt: string | undefined;
 /** A turn began before the server had answered, so this conversation's system prompt lacks the rules for good. */
 let lacksRules = false;
-/** A turn began in this conversation, so Claude Code has listed tools for it. */
-let begun = false;
 /**
  * Tools that Claude Code may not know of and has not asked about yet: they came late, or the conversation goes on and may
  * have had fewer, as one that an older version began. Claude Code would go on listing what the conversation had until a
@@ -327,7 +325,7 @@ function askAgain($: Claude): void {
 }
 
 /** Says which conversation this is, and takes on what the server answers. */
-async function open($: Claude, isCleared = false): Promise<void> {
+async function open($: Claude): Promise<void> {
   conversation = (await $.session.info()).transcriptPath;
   folder = await $.session.cwd();
   try {
@@ -335,13 +333,12 @@ async function open($: Claude, isCleared = false): Promise<void> {
   } catch {
     return;
   }
-  // Only a conversation that has begun has a file. One that /clear made has one too, and lists the tools anew by itself,
-  // unless a turn began in it before the server answered.
-  const hasFile = await $.fs.stat(conversation).then(
+  // A conversation that goes on has a file. One that /clear made has one too: to hold its tools back costs one question
+  // of Claude Code's, and to tell the two apart opened races.
+  const goesOn = await $.fs.stat(conversation).then(
     () => true,
     () => false,
   );
-  const goesOn = begun || (hasFile && !isCleared);
   late = new Set(lacksRules || goesOn ? brief.tools.map(({ name }) => PREFIX + name) : []);
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
@@ -357,10 +354,10 @@ async function open($: Claude, isCleared = false): Promise<void> {
 }
 
 /** Waits for the conversation that follows one that was left, since nothing tells of its start. */
-async function openNext($: Claude, isCleared: boolean): Promise<void> {
+async function openNext($: Claude): Promise<void> {
   for (let left = 100; left > 0; left -= 1) {
     await pause($, 100);
-    if ((await $.session.info()).transcriptPath !== conversation) return open($, isCleared);
+    if ((await $.session.info()).transcriptPath !== conversation) return open($);
   }
 }
 
@@ -758,9 +755,7 @@ export function register(on: On): void {
 
   on("session.end", async ($, event, next) => {
     late.clear();
-    begun = false;
-    if (event.reason === "clear" || event.reason === "resume")
-      openNext($, event.reason === "clear").catch(() => {});
+    if (event.reason === "clear" || event.reason === "resume") openNext($).catch(() => {});
     // It may start itself again, with this environment.
     else await $.env.set("HOPPER_KEY", key);
     return next(event);
@@ -796,7 +791,6 @@ export function register(on: On): void {
   on("turn.start", ($, event, next) => {
     if (event.agentId === undefined) {
       askAgain($);
-      begun = true;
       turn = { id: event.turnId, posts: [], hasAsked: false };
       lacksRules ||= brief === undefined;
     }

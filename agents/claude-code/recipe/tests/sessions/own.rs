@@ -1662,34 +1662,9 @@ fn a_post_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since(
     }
 }
 
-/// The adapter leaves a cleared conversation to Claude Code, which has to list the tools anew by itself.
-#[test]
-fn a_cleared_conversation_is_read_with_the_tools_that_came_since() {
-    let Some((rig, model)) = support::set_up(&json!({})) else {
-        return;
-    };
-    let server = StandIn::start();
-    server.lacks(&["read_ticket"]);
-    let mut run = rig.run(server, None);
-    let first = run.server.post(&Script::say("One.").words());
-    run.end_of(&first);
-    run.server.lacks(&[]);
-    let asked = model.requests().len();
-    run.types("/clear");
-    until(&run, "the new conversation", || {
-        let heard = run.server.heard();
-        let opened = heard.iter().filter(|one| matches!(one, Heard::Opened(_)));
-        opened.count() == 2
-    });
-    std::thread::sleep(Duration::from_secs(2));
-    let second = run.server.post(&Script::say("Two.").words());
-    assert_eq!(run.end_of(&second).answer.as_deref(), Some("Two."));
-    assert!(has_our_tools(&model.requests()[asked]));
-}
-
 /// The server is away, as while it restarts, so the first turn after /clear lists what the program had.
 #[test]
-fn a_turn_before_the_server_answered_a_cleared_conversation_does_not_keep_it_from_new_tools() {
+fn a_cleared_conversation_is_read_with_new_tools_also_after_a_turn_without_the_server() {
     let Some((rig, model)) = support::set_up(&json!({})) else {
         return;
     };
