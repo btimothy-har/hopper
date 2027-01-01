@@ -6,7 +6,7 @@ use hopper_claude_code::Recipe;
 use hopper_engine::wire::{self, Ending, Mark, Reference};
 use hopper_engine::{Engine, EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{self, Rig, Run};
-use hopper_fake_engine::real::{git, play, returned};
+use hopper_fake_engine::real::{git, play, returned, try_git, until_git};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
 use hopper_rig::is_running;
@@ -420,6 +420,13 @@ fn until(run: &Run, what: &str, holds: impl Fn() -> bool) {
         assert!(Instant::now() < patience, "it never came: {what}");
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+fn until_no_copy_is_left(run: &Run, what: &str, work: &Path) {
+    let list = || try_git(work, &["worktree", "list"]);
+    until_git(run.rig.patience, what, list, |said| {
+        said.lines().count() == 1
+    });
 }
 
 fn pid_in(run: &Run, file: &Path) -> u32 {
@@ -906,9 +913,7 @@ fn a_stopped_turn_leaves_nothing_running_and_keeps_what_a_subagent_did() {
         until(&run, "the end of all it started", || !is_running(pid));
     }
     // A Job does not close while a copy is inside it.
-    until(&run, "the end of the copy", || {
-        git(&work, &["worktree", "list"]).lines().count() == 1
-    });
+    until_no_copy_is_left(&run, "the end of the copy", &work);
     let left = left(&work);
     assert!(
         matches!(&left[..], [(_, files)] if files == "A\thalf.txt"),
@@ -948,9 +953,7 @@ fn after_escape_the_agent_reads_with_its_next_turn_where_the_work_of_its_subagen
     let before = model.requests().len();
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&post).how, Ending::Stopped);
-    until(&run, "the end of the copy", || {
-        git(&work, &["worktree", "list"]).lines().count() == 1
-    });
+    until_no_copy_is_left(&run, "the end of the copy", &work);
     std::thread::sleep(Duration::from_secs(3));
     assert_eq!(
         model.requests().len(),
@@ -1015,9 +1018,7 @@ fn after_escape_the_agent_reads_of_a_subagent_that_it_waited_for() {
     let before = model.requests().len();
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&post).how, Ending::Stopped);
-    until(&run, "the end of the copies", || {
-        git(&work, &["worktree", "list"]).lines().count() == 1
-    });
+    until_no_copy_is_left(&run, "the end of the copies", &work);
     std::thread::sleep(Duration::from_secs(3));
     assert_eq!(
         model.requests().len(),
@@ -1233,9 +1234,7 @@ fn a_stopped_turn_puts_a_copy_inside_another_away_first() {
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&post).how, Ending::Stopped);
 
-    until(&run, "the end of both copies", || {
-        git(&work, &["worktree", "list"]).lines().count() == 1
-    });
+    until_no_copy_is_left(&run, "the end of both copies", &work);
     let mut files: Vec<_> = left(&work).into_iter().map(|(_, files)| files).collect();
     files.sort();
     assert_eq!(files, ["A\tin.txt", "A\tout.txt"]);
