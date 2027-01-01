@@ -1,5 +1,6 @@
 import type {
   ActOnTicket,
+  ActOnWorksite,
   Agent,
   AgentId,
   AgentState,
@@ -9,6 +10,7 @@ import type {
   AttachmentId,
   Blueprint,
   ChangeBody,
+  ChangeFolder,
   ChannelSummary,
   CheckAccount,
   Conversation,
@@ -20,12 +22,16 @@ import type {
   Export,
   ExportWorksite,
   FileTicket,
+  FolderKin,
+  FolderLook,
   Import,
   JobLevel,
+  LookAtFolder,
   Person,
   Post,
   PostsResponse,
   Receipt,
+  RenameWorksite,
   Routine,
   SettingsResponse,
   TakeIn,
@@ -77,6 +83,7 @@ type StoredTicket = Ticket & { waits_for: number[] };
 /** Worksites, tickets and conversations in memory, with just enough of the rules to try the app against. */
 export class Workspace {
   readonly worksites: Worksite[] = [];
+  private readonly inactive = new Set<string>();
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
@@ -133,10 +140,60 @@ export class Workspace {
   };
   readonly takenIn: TakeIn[] = [];
 
+  /** Its agents are stopped, as the server stops them. */
+  makeInactive(key: string): void {
+    this.inactive.add(key);
+    for (const { agent } of this.agents) {
+      const id = "agent_id" in agent.person ? agent.person.agent_id : null;
+      if (id && agent.worksite === key && agent.state !== "closed") {
+        this.setState(id, { state: "stopped" });
+      }
+    }
+  }
+
+  /** What a folder is to a worksite, where it is not the same repository. */
+  readonly kinds = new Map<string, FolderKin>();
+  /** Why a folder cannot be changed after the look at it, if so. */
+  refusesChange: string | null = null;
+  /** Worksites whose folder is not on the machine. */
+  readonly gone = new Set<string>();
+
+  private placeFor(from: string, folder: string): FolderLook {
+    if (!folder.startsWith("/")) throw new Refused("invalid", "a worksite is a full path");
+    const taken = this.worksites.find(({ key }) => key === folder);
+    if (taken) {
+      const why = `that folder is the worksite ${taken.label} already: choose another folder`;
+      throw new Refused("conflict", why);
+    }
+    const runs = this.agents.filter(
+      ({ agent }) => agent.worksite === from && !["stopped", "closed"].includes(agent.state),
+    );
+    const kin = this.kinds.get(folder) ?? "same";
+    return { kin, restarts: runs.map(({ agent }) => agent.person), new_checkout: kin === "clone" };
+  }
+
+  /** As after the person moved the repository and said so. */
+  changeFolder(from: string, folder: string): Worksite {
+    const worksite = this.worksites.find(({ key }) => key === from);
+    if (!worksite) throw new Refused("not_found", "there is no such worksite");
+    const all = [...this.tickets, ...this.conversations, ...this.routines];
+    for (const one of [...all, ...this.agents.map(({ agent }) => agent)]) {
+      if (one.worksite === from) one.worksite = folder;
+    }
+    if (this.inactive.delete(from)) this.inactive.add(folder);
+    worksite.key = folder;
+    worksite.former = [...worksite.former, from].filter((one) => one !== folder);
+    this.tell({ type: "worksite_changed", worksite: folder });
+    return worksite;
+  }
+
+  /** Left out of the lists of all worksites, as by the server. */
+  private here = (one: { worksite: string }) => !this.inactive.has(one.worksite);
+
   addWorksite(key: string, label = key.split("/").at(-1) ?? key): Worksite {
     const known = this.worksites.find((worksite) => worksite.key === key);
     if (known) return known;
-    const worksite = { key, label };
+    const worksite = { key, label, former: [] };
     this.worksites.push(worksite);
     this.converse(key, { channel: "general", archived_at: null });
     this.tell({ type: "worksite_added", worksite: key });
@@ -308,6 +365,7 @@ export class Workspace {
       case "GET agents":
         return {
           agents: this.agents
+            .filter((one) => query.get("worksite") || this.here(one.agent))
             .filter((one) => query.get("closed") === "true" || one.agent.state !== "closed")
             .filter((one) => !query.get("worksite") || one.agent.worksite === query.get("worksite"))
             .map((one) => this.seen(one)),
@@ -548,6 +606,10 @@ export class Workspace {
       if (!answer) throw new Refused("not_found", "There is no record of this check.");
       return { answer };
     }
+    if (path === "/api/v1/worksites/folder/look") {
+      const { worksite, folder } = body as LookAtFolder;
+      return { answer: this.placeFor(worksite, folder) };
+    }
     const [, noun = "", id = "", verb = ""] =
       /^\/api\/v1\/([a-z]+)(?:\/(\d+|ag_\w+))?(?:\/([a-z]+))?$/.exec(path) ?? [];
     const worksite = query.get("worksite") ?? "";
@@ -605,7 +667,36 @@ export class Workspace {
         return answer(worksite);
       }
       case "GET worksites":
-        return answer({ worksites: this.worksites });
+        return answer({
+          worksites: this.worksites.filter(({ key }) => !this.inactive.has(key)),
+          inactive: this.worksites.filter(({ key }) => this.inactive.has(key)),
+        });
+      case "PATCH worksites": {
+        const { worksite: key, label } = body as RenameWorksite;
+        const found = this.worksites.find((one) => one.key === key);
+        if (!found) throw new Refused("not_found", "there is no such worksite");
+        found.label = label || (key.split("/").at(-1) ?? key);
+        this.tell({ type: "worksite_changed", worksite: key });
+        return answer(found);
+      }
+      case "GET worksites/folder":
+        return answer({ is_there: !this.gone.has(worksite) });
+      case "POST worksites/folder": {
+        const { worksite: from, folder, label, sure } = body as ChangeFolder;
+        if (this.refusesChange) throw new Refused("conflict", this.refusesChange);
+        const { kin } = this.placeFor(from, folder);
+        if (kin === "unknown" && !sure) throw new Refused("conflict", "say that you are sure");
+        const changed = this.changeFolder(from, folder);
+        if (label !== null) changed.label = label || (folder.split("/").at(-1) ?? folder);
+        return answer(changed);
+      }
+      case "POST worksites/act": {
+        const { worksite: key, action } = body as ActOnWorksite;
+        if (action === "make_active") this.inactive.delete(key);
+        else this.makeInactive(key);
+        this.tell({ type: "worksite_changed", worksite: key });
+        return answer(undefined);
+      }
       case "POST worksites": {
         const { key, label } = body as { key: string; label?: string };
         if (!key.startsWith("/")) throw new Refused("invalid", "a worksite is a full path");
@@ -615,7 +706,7 @@ export class Workspace {
         const states = query.get("state")?.split(",");
         const tickets = this.tickets.filter(
           (one) =>
-            (!worksite || one.worksite === worksite) &&
+            (worksite ? one.worksite === worksite : this.here(one)) &&
             (states ? states.includes(one.state) : one.state !== "closed"),
         );
         tickets.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.number - b.number);
@@ -645,6 +736,7 @@ export class Workspace {
         const all = this.conversations.map((one) => this.about(one));
         return answer({
           conversations: all
+            .filter(this.here)
             .filter((one) => one.kind !== "channel" || archived || one.archived_at === null)
             .filter((one) => one.kind !== "ticket" || one.state !== "closed" || one.unread > 0),
         });

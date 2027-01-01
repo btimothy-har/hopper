@@ -153,6 +153,15 @@ pub(crate) fn one(db: &Connection, agent: &AgentId) -> Result<AgentRecord> {
         .ok_or_else(|| Refusal::not_found("there is no such agent").into())
 }
 
+/// The open agents of a worksite.
+pub(crate) fn open_in(db: &Connection, worksite: &WorksiteKey) -> Result<Vec<AgentRecord>> {
+    select(
+        db,
+        "WHERE d.worksite = ?1 AND d.ended_at IS NULL AND b.closed_at IS NULL ORDER BY a.id",
+        [worksite.as_str()],
+    )
+}
+
 pub(crate) fn announce(
     tx: &Transaction<'_>,
     worksite: &WorksiteKey,
@@ -196,6 +205,7 @@ impl Store {
         check_runs(caller, Post::Foreman)?;
         self.write(|tx| {
             worksites::check_exists(tx, worksite)?;
+            worksites::check_active(tx, worksite.as_str())?;
             if let Some((_, agent)) = open_floor_of(tx, worksite)? {
                 return Ok((one(tx, &agent)?, false));
             }
@@ -217,6 +227,7 @@ impl Store {
         let name = job_name(name)?;
         self.write(|tx| {
             worksites::check_exists(tx, worksite)?;
+            worksites::check_active(tx, worksite.as_str())?;
             let Some((floor, foreman)) = open_floor_of(tx, worksite)? else {
                 return Err(Refusal::conflict("this worksite has no Foreman: start one first").into());
             };
@@ -317,6 +328,14 @@ impl Store {
                 return Ok(());
             }
             sessions::end_of(tx, agent, now)?;
+            // There it is as if the person had stopped it: nothing starts it again by itself.
+            if worksites::is_inactive(tx, record.worksite.as_str())? {
+                tx.execute(
+                    "UPDATE agents SET stopped_at = ?2 WHERE id = ?1",
+                    params![agent.as_str(), now],
+                )?;
+                return announce(tx, &record.worksite, agent, now);
+            }
             tx.execute(
                 "UPDATE agents SET ended_why = ?2, ended_at = ?3 WHERE id = ?1",
                 params![agent.as_str(), why, now],
@@ -349,6 +368,7 @@ impl Store {
             if matches!(record.run, Run::Closed { .. }) {
                 return Err(Refusal::conflict("that agent was closed: open a new one").into());
             }
+            worksites::check_active(tx, record.worksite.as_str())?;
             asked::done(tx, agent)?;
             sessions::end_of(tx, agent, now)?;
             tx.execute(

@@ -4,7 +4,7 @@
 use crate::conversations;
 use crate::people::{Named, People};
 use crate::sessions::agent_of;
-use crate::{Result, Store, asked, attachments, changes, news, stored, unreadable};
+use crate::{Result, Store, asked, attachments, changes, news, stored, unreadable, worksites};
 use hopper_domain::asked::Door;
 use hopper_domain::deliveries::{
     Ending, News, READ_AT_ONCE, SILENCES_AMONG_OPERATORS, left_unanswered,
@@ -67,7 +67,9 @@ impl Store {
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
             // It would start a turn that is about to be cut off. The post waits for the next session.
-            if asked::check(tx, &agent, Door::Post).is_err() {
+            if asked::check(tx, &agent, Door::Post).is_err()
+                || worksites::is_inactive(tx, &worksites::of_agent(tx, &agent)?)?
+            {
                 return Ok(Next::Nothing);
             }
             let found: Option<(i64, Option<String>)> = tx

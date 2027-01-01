@@ -1,4 +1,14 @@
-import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentsResponse } from "../../src/wire";
@@ -30,6 +40,7 @@ async function openBoth(page: Page, hopper: Hopper) {
   await page.goto("/#/agents");
   await page.getByRole("link", { name: /^kestrel/ }).click();
   await expect(heading(page)).toHaveText("kestrel");
+  return repository;
 }
 
 const play = (script: { steps?: unknown[]; say?: string }) => `PLAY ${JSON.stringify(script)}`;
@@ -104,7 +115,7 @@ test.describe("in a real core", () => {
     await addWorksite(page, hopper, await hopper.repository());
     await page.goto("/#/channels");
     const site = page.getByRole("region", { name: "repo", exact: true });
-    await expect(site).toContainText("Foreman · Offline");
+    await expect(site).toContainText("Offline");
 
     const posts = page.getByRole("list", { name: "Posts" });
     const answers = async (question: string, text: string) => {
@@ -131,7 +142,7 @@ test.describe("in a real core", () => {
     await dialog(page).getByRole("button", { name: "Close" }).click();
     await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 });
     await page.goto("/#/channels");
-    await expect(site).toContainText("Foreman · Offline");
+    await expect(site).toContainText("Offline");
     await write(page, "And now?");
     await answers("And now?", "Still nothing.");
   });
@@ -174,5 +185,41 @@ test.describe("in a real core", () => {
     await dialog(page).getByRole("button", { name: "Close" }).click();
     await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 });
     await expect(about(page)).toContainText("Closed");
+  });
+
+  test("a repository that was renamed is found again, and its agents go on in it", async ({
+    page,
+    hopper,
+  }) => {
+    const old = await openBoth(page, hopper);
+    await expect(about(page)).toContainText(/Idle|Done/, { timeout: 30_000 });
+    await tell(page, "kestrel", play({ say: "Before the move." }));
+    await expect(session(page)).toContainText("Before the move.");
+    await ask(page, "tickets", { worksite: old, title: "Kept ticket", body: "Do it.", labels: [] });
+    const renamed = `${old}-renamed`;
+    await rename(old, renamed);
+
+    await page.goto("/#/agents");
+    await page.getByRole("link", { name: /^Foreman/ }).click();
+    await expect(about(page)).toContainText(`${old}, is not there`);
+    await about(page).getByRole("link", { name: "Settings, under Worksites" }).click();
+    await page.getByRole("button", { name: "Name and folder: repo" }).click();
+    await dialog(page)
+      .getByRole("textbox", { name: /^Folder/ })
+      .fill(renamed);
+    await dialog(page).getByRole("button", { name: "Next" }).click();
+    await expect(dialog(page)).toContainText("This is the same repository.");
+    await expect(dialog(page)).toContainText("This restarts the Foreman and kestrel once.");
+    await dialog(page).getByRole("button", { name: "Change the folder" }).click();
+    await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByRole("region", { name: "repo", exact: true })).toContainText(renamed);
+
+    await page.goto(`/#/tickets/1?alone=1&worksite=${encodeURIComponent(old)}`);
+    await expect(page.getByRole("heading", { name: /Kept ticket/ })).toBeVisible();
+    await tell(page, "kestrel", play({ say: "After the move." }));
+    await page.goto("/#/agents");
+    await page.getByRole("link", { name: /^kestrel/ }).click();
+    await expect(session(page)).toContainText("Before the move.");
+    await expect(session(page)).toContainText("After the move.", { timeout: 30_000 });
   });
 });

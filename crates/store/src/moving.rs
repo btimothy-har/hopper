@@ -359,6 +359,7 @@ fn is_free(db: &Connection, key: &WorksiteKey) -> Result<bool> {
     if worksites::find(db, key)?.is_none() {
         return Ok(false);
     }
+    worksites::check_active(db, key.as_str())?;
     let is_used: bool = db.query_row(
         "SELECT EXISTS (SELECT 1 FROM floors WHERE worksite = ?1)
              OR EXISTS (SELECT 1 FROM tickets WHERE worksite = ?1)
@@ -386,6 +387,10 @@ fn make_room(tx: &Transaction<'_>, key: &WorksiteKey) -> Result<()> {
             [key.as_str()],
         )?;
         tx.execute("DELETE FROM labels WHERE worksite = ?1", [key.as_str()])?;
+        tx.execute(
+            "DELETE FROM former_folders WHERE worksite = ?1",
+            [key.as_str()],
+        )?;
         tx.execute("DELETE FROM worksites WHERE key = ?1", [key.as_str()])?;
     }
     Ok(())
@@ -430,6 +435,9 @@ fn check_is_new(from: &Connection, db: &Connection) -> Result<()> {
             let id: String = row.get(0)?;
             let found: Option<Option<String>> = whose.query_row([id], |r| r.get(0)).optional()?;
             if let Some(folder) = found {
+                if let Some(folder) = &folder {
+                    worksites::check_active(db, folder)?;
+                }
                 let at = folder.map_or(String::new(), |folder| format!(", in {folder}"));
                 return Err(Refusal::conflict(format!(
                     "this Hopper has that worksite already{at}: go on with it there"

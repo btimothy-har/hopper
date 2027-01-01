@@ -168,20 +168,25 @@ test("another channel keeps the agent, and another worksite shows its own", asyn
   await expect(about(page)).toHaveCount(0);
 });
 
-test("the Foreman named in a channel opens beside it", async ({ page, server }, { project }) => {
+test("the head of a channel's worksite opens the agent it is about beside the channel", async ({
+  page,
+  server,
+}, { project }) => {
   fill(server);
   await page.goto("/#/channels/1");
-  // In the list of channels, and on a phone in the channel's bar.
+  // In the list of channels the head is about the one stuck agent of the worksite, the Operator. On a phone it is
+  // the channel's bar, which is about the Foreman.
+  const target = project.name === "phone" ? "ag_2" : "ag_1";
   await page
-    .getByRole("link", { name: /^Foreman · / })
+    .getByRole("link", { name: /^Foreman/ })
     .filter({ visible: true })
     .first()
     .click();
-  await expect(page).toHaveURL(/#\/channels\/1\?agents=ag_2$/);
+  await expect(page).toHaveURL(new RegExp(`channels/1\\?agents=${target}$`));
   await expect(about(page)).toBeVisible();
   if (project.name === "phone") return;
   // Opened like this, it stays open on the way back to the list.
-  await session(page, "Foreman").getByRole("link", { name: "Back" }).click();
+  await session(page, "kestrel").getByRole("link", { name: "Back" }).click();
   await expect(row(page, "kestrel")).toBeVisible();
 });
 

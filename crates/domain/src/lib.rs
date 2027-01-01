@@ -24,10 +24,10 @@ pub mod sign_in;
 pub mod summaries;
 mod text;
 pub mod tickets;
-mod worksite;
+pub mod worksite;
 
 pub use id::{AgentId, AttachmentId, FloorId, JobId, SessionId, TokenId};
 pub use people::{Actor, Caller, Holder};
 pub use refusal::{Refusal, RefusalKind};
 pub use text::{last_words, printable_line};
-pub use worksite::WorksiteKey;
+pub use worksite::{WorksiteKey, check_active};

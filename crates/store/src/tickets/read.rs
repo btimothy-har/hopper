@@ -1,5 +1,6 @@
 use super::{closed_as, load};
 use crate::people::{Named, People};
+use crate::worksites::INACTIVE;
 use crate::{Result, Store, stored, unreadable, worksites};
 use hopper_domain::tickets::{
     LinkKind, TicketNumber, TicketState, check_worksite, label, list_limit,
@@ -47,11 +48,11 @@ impl Store {
             // `json_each` answers in the order of the list, and `key` is the position in it.
             let mut tickets = select(
                 db,
-                "JOIN json_each(?1) s ON s.value = t.state
-                 WHERE (?2 IS NULL OR t.worksite = ?2)
+                &format!("JOIN json_each(?1) s ON s.value = t.state
+                 WHERE (?2 IS NULL AND t.worksite NOT IN {INACTIVE} OR t.worksite = ?2)
                    AND (?3 IS NULL OR EXISTS (SELECT 1 FROM ticket_labels l WHERE l.ticket_id = t.id AND l.name = ?3))
                  ORDER BY s.key, t.rank, CASE WHEN t.state = 'closed' THEN -t.updated_at END, t.number, t.worksite
-                 LIMIT ?4",
+                 LIMIT ?4"),
                 params![states, worksite.map(WorksiteKey::as_str), label, limit as i64 + 1],
             )?;
             let more = tickets.len() > limit;

@@ -3,6 +3,9 @@
 A worksite goes from one Hopper to another as one file. Its channels, board, notes, routines and settings are there
 afterwards, with the same ticket, note and post numbers. You can do all of it in the web app, also on a phone.
 
+If you only moved or renamed the repository on the same machine, read
+[When a repository was moved or renamed](a-moved-repository.md).
+
 ## 1. Get ready
 
 - **Finish or close the open Jobs.** A Job does not come along. If you export while one is open, its tickets go back to
@@ -41,7 +44,7 @@ An import happens as a whole or not at all. If Hopper refuses it, it says why, a
 ## 4. Go on
 
 Stop the Foreman on the old machine, or two of them work on the same repository. The old worksite stays there, so you
-can look things up.
+can look things up. **Make inactive**, beside **Export**, stops its agents and takes it out of your lists.
 
 On the new machine, write to the Foreman. It starts a new conversation with the notes, the board and the channels.
 

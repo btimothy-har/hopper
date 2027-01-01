@@ -61,19 +61,22 @@ test("each change is read again by the answers it can alter", () => {
     held: T,
   ) => changes.filter((change) => query.touchedBy(change, held)).map((change) => change.id);
   // The posts in the examples are those of ticket 4, conversation 9.
-  expect(touching(queries.posts(9), { ...posts, posts: [] })).toEqual([41, 42, 43, 44, 45, 49, 52]);
-  // In the examples, 48 is a post in channel 1 and 55 its new summary.
-  expect(touching(queries.summary(1), { summary: null })).toEqual([48, 55]);
-  expect(touching(queries.posts(1), { ...posts, posts: [] })).not.toContain(55);
+  expect(touching(queries.posts(9), { ...posts, posts: [] })).toEqual([41, 42, 43, 44, 45, 50, 53]);
+  // In the examples, 49 is a post in channel 1 and 56 its new summary.
+  expect(touching(queries.summary(1), { summary: null })).toEqual([49, 56]);
+  expect(touching(queries.posts(1), { ...posts, posts: [] })).not.toContain(56);
   expect(touching(queries.ticket("/work/repo", 7), ticketDetail)).toEqual([41, 42, 43, 44, 45]);
   expect(touching(queries.ticket("/work/other", 7), ticketDetail)).toEqual([]);
   const agents = changes.filter((one) => one.type === "agent_changed").map((one) => one.id);
   expect(agents.length).toBeGreaterThan(0);
   const tickets = touching(queries.ticket("/work/repo", 7), ticketDetail);
   const all = touching(queries.agents({ worksite: null }), { agents: [] });
-  // One from another machine brings its tickets, agents and conversations along, and says no more than this.
-  const comes = changes.filter((one) => one.type === "worksite_added").map((one) => one.id);
-  expect(comes).toHaveLength(1);
+  // One from another machine brings its tickets, agents and conversations along, and says no more than this. So does
+  // one that is made inactive or active.
+  const comes = changes
+    .filter((one) => one.type === "worksite_added" || one.type === "worksite_changed")
+    .map((one) => one.id);
+  expect(comes).toHaveLength(2);
   expect(all).toEqual([...tickets, ...agents, ...comes].sort());
   expect(touching(queries.tickets({ worksite: null }), { tickets: [], more: false })).toEqual([
     ...tickets,
@@ -83,5 +86,5 @@ test("each change is read again by the answers it can alter", () => {
     expect.arrayContaining(comes),
   );
   expect(touching(queries.agents({ worksite: "/work/other" }), { agents: [] })).toEqual([]);
-  expect(touching(queries.worksites(), { worksites: [] })).toEqual([47]);
+  expect(touching(queries.worksites(), { worksites: [], inactive: [] })).toEqual([47, 48]);
 });

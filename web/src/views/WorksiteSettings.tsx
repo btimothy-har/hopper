@@ -12,8 +12,10 @@ import type {
 } from "../wire";
 import { AreaFields } from "./AreaFields";
 import { AREAS, areaInWords, type Chosen, giveUp, isApart, ownInWords } from "./areas";
+import { InactiveWorksites, MakeInactive } from "./Inactive";
 import { ExportWorksite } from "./Moving";
 import { RoutineList } from "./Routines";
+import { ChangePlace } from "./WorksitePlace";
 
 export interface NamedWorksite {
   key: WorksiteKey;
@@ -28,8 +30,11 @@ export function worksitesOf(
   known: WorksitesResponse | undefined,
 ): NamedWorksite[] {
   const named = new Map((known?.worksites ?? []).map(({ key, label }) => [key, label]));
+  const inactive = new Set((known?.inactive ?? []).map(({ key }) => key));
   for (const map of [worksite_engines, worksite_models, copies, setup]) {
-    for (const key of Object.keys(map)) if (!named.has(key)) named.set(key, key);
+    for (const key of Object.keys(map)) {
+      if (!named.has(key) && !inactive.has(key)) named.set(key, key);
+    }
   }
   return [...named].map(([key, label]) => ({ key, label }));
 }
@@ -57,7 +62,9 @@ export function WorksiteList({
       <h2 id="settings-worksites">Worksites</h2>
       <p class="quiet">Each works as set for all, but for what it has of its own.</p>
       {!engines.data && <Loaded answer={engines}>{() => null}</Loaded>}
-      {worksites.length === 0 && <p class="quiet">There is no worksite yet.</p>}
+      {worksites.length === 0 && known.inactive.length === 0 && (
+        <p class="quiet">There is no worksite yet.</p>
+      )}
       {worksites.map((one) => (
         <section key={one.key} class="settings-worksite" aria-label={one.label}>
           <h3>{one.label}</h3>
@@ -74,7 +81,11 @@ export function WorksiteList({
               Change
             </button>
             {known.worksites.some(({ key }) => key === one.key) && (
-              <ExportWorksite worksite={one} />
+              <>
+                <ChangePlace worksite={one} />
+                <MakeInactive worksite={one} />
+                <ExportWorksite worksite={one} />
+              </>
             )}
           </div>
           {known.worksites.some(({ key }) => key === one.key) && (
@@ -82,6 +93,7 @@ export function WorksiteList({
           )}
         </section>
       ))}
+      <InactiveWorksites worksites={known.inactive} />
     </section>
   );
 }

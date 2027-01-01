@@ -289,6 +289,19 @@ fn who(agent: &Agent) -> String {
     }
 }
 
+/// The worksite in a repository that is nearest around a folder.
+fn nearest(
+    keys: impl Iterator<Item = WorksiteKey>,
+    here: &Path,
+    main: &Path,
+) -> Option<WorksiteKey> {
+    let around = keys.filter(|key| {
+        let folder = Path::new(key.as_str());
+        here.starts_with(folder) && folder.starts_with(main)
+    });
+    around.max_by_key(|key| key.as_str().len())
+}
+
 fn worksite_key(folder: &Path) -> Result<WorksiteKey, String> {
     if folder.parent().is_none() {
         let why = "a Foreman needs a folder, and not the whole disk: go to one first";
@@ -390,12 +403,10 @@ impl Hopper {
             return worksite_key(here);
         };
         let known: WorksitesResponse = self.get("/api/v1/worksites")?;
-        let keys = known.worksites.into_iter().map(|worksite| worksite.key);
-        let around = keys.filter(|key| {
-            let folder = Path::new(key.as_str());
-            here.starts_with(folder) && folder.starts_with(&repository.main)
-        });
-        match around.max_by_key(|key| key.as_str().len()) {
+        // An inactive one counts, so that it is said to be inactive and no other is added in its place.
+        let keys = known.worksites.into_iter().chain(known.inactive);
+        let keys = keys.map(|worksite| worksite.key);
+        match nearest(keys, here, &repository.main) {
             Some(nearest) => Ok(nearest),
             None => worksite_key(&repository.main),
         }
@@ -583,6 +594,15 @@ mod tests {
         ] {
             assert_eq!(quoted(word), shown);
         }
+    }
+
+    #[test]
+    fn the_nearest_worksite_around_a_folder_is_the_one_that_is_meant() {
+        let key = |path| worksite_key(Path::new(path)).expect("a worksite");
+        let keys = [key("/work/repo"), key("/work/repo/web"), key("/work")];
+        let here = Path::new("/work/repo/web/src");
+        let found = nearest(keys.into_iter(), here, Path::new("/work/repo"));
+        assert_eq!(found, Some(key("/work/repo/web")));
     }
 
     #[test]

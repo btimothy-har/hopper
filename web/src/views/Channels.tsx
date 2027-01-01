@@ -16,7 +16,14 @@ import { agentId, channelsIn } from "../words";
 import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
 import { ChannelMore } from "./ChannelMore";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
-import { bringOnline, isOffline, Presence, StoppedForeman, useForeman } from "./Foreman";
+import {
+  bringOnline,
+  isOffline,
+  Presence,
+  StoppedForeman,
+  useForeman,
+  WorksitePresence,
+} from "./Foreman";
 import { SessionPage } from "./Session";
 import { SummaryBanner } from "./SummaryBanner";
 import { TicketBeside } from "./Ticket";
@@ -174,7 +181,7 @@ function WorksiteGroup({
 }) {
   const [opening, setOpening] = useState(false);
   const [folded, setFolded] = useFolded(worksite.key);
-  const foreman = useForeman(worksite.key);
+  const agents = useQuery(queries.agents({ worksite: worksite.key })).data?.agents;
   // What is new or open stays in sight, also in a folded category.
   const shown = channelsIn(conversations).filter(
     (one) => !folded || one.unread > 0 || one.id === open,
@@ -194,9 +201,9 @@ function WorksiteGroup({
             <WorksiteMark worksite={worksite.key} size="large" />
           </button>
         </h2>
-        {foreman !== undefined && (
-          <Presence
-            foreman={foreman}
+        {agents !== undefined && (
+          <WorksitePresence
+            agents={agents}
             hrefOf={conversations.some((one) => one.id === open) ? agentHref : undefined}
           />
         )}

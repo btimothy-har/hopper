@@ -1,5 +1,6 @@
 import { api, queries, ticketsMoved, useQuery } from "../data";
 import { useDraftFields } from "../drafts";
+import { folderNow } from "../former";
 import { BOARD, go, hrefTo } from "../route";
 import { Failure, Field, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
@@ -20,15 +21,17 @@ export function FileTicketView({ worksite }: { worksite: WorksiteKey | null }) {
 }
 
 function Form({
-  worksites: { worksites },
+  worksites: all,
   from,
 }: {
   worksites: WorksitesResponse;
   from: WorksiteKey | null;
 }) {
+  const { worksites } = all;
   const draft = useDraftFields("ticket", EMPTY);
   const { fields, change } = draft;
-  const known = (key: string | null) => worksites.find((worksite) => worksite.key === key)?.key;
+  const known = (key: string | null) =>
+    worksites.find((worksite) => key && worksite.key === folderNow(all, key))?.key;
   const worksite = known(fields.worksite) ?? known(from) ?? worksites[0]?.key ?? "";
 
   const filing = useSending(async () => {

@@ -8,6 +8,7 @@ mod find;
 mod floor;
 mod leftovers;
 mod locks;
+mod moved;
 mod record;
 mod remove;
 mod subagents;
@@ -19,10 +20,14 @@ pub use branches::{Standing, delete_branch, standing};
 pub use copy::{Setup, WorkingCopy, make_copy, subfolder_of};
 pub use fetch::has_remote;
 pub use find::find_repository;
-pub use floor::{FloorFolder, FloorSetup, floor_folder, refresh_floor_folder, remove_floor_folder};
+pub use floor::{
+    FloorFolder, FloorSetup, floor_checkout, floor_folder, refresh_floor_folder,
+    remove_floor_folder,
+};
 pub use leftovers::{
     Cleared, Present, clear_branch, clear_worktree, forget_kept, present, renamed,
 };
+pub use moved::{Found, Ours, recognise, reconnect};
 pub use record::{Recording, record, recording_env, take_records};
 pub use remove::{PATCH_DAYS, Removed, close_copy, remove_copy};
 pub use subagents::Subagents;

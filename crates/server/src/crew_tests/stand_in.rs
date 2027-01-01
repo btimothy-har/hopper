@@ -2,12 +2,13 @@
 
 use super::*;
 use crate::engines::Runs;
-use crate::machine::{Ready, Watching};
+use crate::machine::{Ours, Ready, Recognised, Watching};
 use crate::records::Records;
 use crate::waits::Times;
 use hopper_domain::blueprints::Used;
 use hopper_domain::fleet::SetupFailed;
 use hopper_domain::routines::Zones;
+use hopper_domain::worksite::Kin;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
     Answered, Can, Carried, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel,
@@ -259,6 +260,11 @@ pub(super) struct Memory {
     pub(super) answers: VecDeque<Play>,
     /// How the files are, for every working copy.
     pub(super) files: String,
+    /// What a new folder is to a worksite, and the checkout that its floor has until then.
+    pub(super) kin: Option<Kin>,
+    pub(super) checkout: Option<PathBuf>,
+    /// The folders whose working copies were connected.
+    pub(super) connected: Vec<WorksiteKey>,
     /// Whether the branch is part of the main one, so that git finds no change on it.
     pub(super) merged: bool,
 }
@@ -535,6 +541,25 @@ impl Machine for Shared {
 
     fn remove_floor_folder(&self, _: &WorksiteKey, _: &FloorId) -> Option<Removed> {
         Some(removed("the floor's checkout was removed".into()))
+    }
+
+    fn recognise(
+        &self,
+        _: &WorksiteKey,
+        _: &WorksiteKey,
+        ours: &Ours<'_>,
+    ) -> Result<Recognised, String> {
+        let memory = lock(&self.0.0);
+        Ok(Recognised {
+            kin: memory.kin.unwrap_or(Kin::Same),
+            were: Vec::new(),
+            checkout: ours.floor.and(memory.checkout.clone()),
+        })
+    }
+
+    fn reconnect(&self, folder: &WorksiteKey, _: &[PathBuf]) -> Result<(), String> {
+        lock(&self.0.0).connected.push(folder.clone());
+        Ok(())
     }
 
     fn tree(&self, _: &CopyRecord) -> Result<String, String> {

@@ -16,6 +16,7 @@ import {
   samePerson,
   seenHolder,
   terminalCommand,
+  worksiteHead,
 } from "../src/words";
 import { people, routines } from "./wire/examples";
 
@@ -168,4 +169,140 @@ test("a routine that does not run although it is on says why", () => {
   const archived = { ...on, channel_archived: true };
   expect(routinePaused(archived, { state: "idle" })).toBe("Paused while its channel is archived");
   expect(routinePaused({ ...archived, next_at: null }, null)).toBeNull();
+});
+
+const FOREMAN: Person = { kind: "foreman", agent_id: "ag_f", floor_id: "fl_1" };
+const job = (name: string): Person => ({
+  kind: "operator",
+  agent_id: `ag_${name}`,
+  floor_id: "fl_1",
+  job: { id: `jb_${name}`, name },
+});
+const as = (person: Person, status: AgentState): Agent =>
+  ({
+    person,
+    worksite: "/work/repo",
+    conversation_id: 1,
+    since: null,
+    holds: [],
+    copy: null,
+    level: null,
+    checking: null,
+    outdated: false,
+    ...status,
+  }) as Agent;
+const BLOCKED = { state: "blocked", on: "question", line: "" } as AgentState;
+const FAILED = { state: "failed", line: "" } as AgentState;
+
+test.each<[string, Agent[], string, Agent["state"] | null, string | null]>([
+  [
+    "a Foreman alone, as it was",
+    [as(FOREMAN, { state: "idle" })],
+    "Foreman idle",
+    "idle",
+    "Foreman",
+  ],
+  [
+    "Jobs at work while the Foreman idles",
+    [
+      as(FOREMAN, { state: "idle" }),
+      as(job("kestrel"), { state: "working" }),
+      as(job("heron"), { state: "working" }),
+      as(job("ibis"), { state: "working" }),
+    ],
+    "Foreman idle, 3 Jobs working",
+    "working",
+    "Foreman",
+  ],
+  [
+    "a Job that is starting counts as working",
+    [as(FOREMAN, { state: "idle" }), as(job("kestrel"), { state: "starting", line: null })],
+    "Foreman idle, 1 Job working",
+    "working",
+    "Foreman",
+  ],
+  [
+    "a stuck Job comes before work, and is the target",
+    [
+      as(FOREMAN, { state: "idle" }),
+      as(job("kestrel"), { state: "working" }),
+      as(job("heron"), BLOCKED),
+    ],
+    "Foreman idle, heron blocked, 1 Job working",
+    "blocked",
+    "heron",
+  ],
+  [
+    "two stuck Jobs give one word and lead to the Foreman",
+    [as(FOREMAN, { state: "idle" }), as(job("kestrel"), BLOCKED), as(job("heron"), FAILED)],
+    "Foreman idle, 2 Jobs blocked or failed",
+    "failed",
+    "Foreman",
+  ],
+  [
+    "a stuck Foreman comes before Jobs at work",
+    [as(FOREMAN, BLOCKED), as(job("kestrel"), { state: "working" })],
+    "Foreman blocked, 1 Job working",
+    "blocked",
+    "Foreman",
+  ],
+  [
+    "a closed Job is left out",
+    [
+      as(FOREMAN, { state: "idle" }),
+      as(job("kestrel"), { state: "closed", note: "" }),
+      as(job("heron"), { state: "working" }),
+    ],
+    "Foreman idle, 1 Job working",
+    "working",
+    "Foreman",
+  ],
+  [
+    "a Job that ended is not working",
+    [as(FOREMAN, { state: "idle" }), as(job("kestrel"), { state: "ended", why: "" })],
+    "Foreman idle",
+    "idle",
+    "Foreman",
+  ],
+  [
+    "a stopped Foreman still shows as stopped when nobody works",
+    [as(FOREMAN, { state: "stopped" })],
+    "Foreman stopped",
+    "stopped",
+    "Foreman",
+  ],
+  [
+    "a Foreman that is not running, with Jobs working",
+    [as(FOREMAN, { state: "ended", why: "" }), as(job("kestrel"), { state: "working" })],
+    "Foreman not running, 1 Job working",
+    "working",
+    "Foreman",
+  ],
+  [
+    "a Foreman that is not running",
+    [as(FOREMAN, { state: "ended", why: "" })],
+    "Foreman not running",
+    null,
+    "Foreman",
+  ],
+  [
+    "a closed Foreman is no Foreman",
+    [as(FOREMAN, { state: "closed", note: "" })],
+    "No Foreman",
+    null,
+    null,
+  ],
+  ["no agents at all", [], "No Foreman", null, null],
+  [
+    "Jobs working with no Foreman",
+    [as(job("kestrel"), { state: "working" }), as(job("heron"), { state: "working" })],
+    "No Foreman, 2 Jobs working",
+    "working",
+    null,
+  ],
+])("the head of a worksite says what its agents do: %s", (_name, agents, about, state, target) => {
+  const head = worksiteHead(agents);
+  expect(head.about).toBe(about);
+  expect(head.state).toBe(state);
+  expect(head.target ? personName(head.target.person) : null).toBe(target);
 });

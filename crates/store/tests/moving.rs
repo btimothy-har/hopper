@@ -1,20 +1,25 @@
-//! A worksite that goes from one store to another as a file.
+//! A worksite that goes from one store to another as a file, and one that goes to another folder.
 
 mod common;
 
 use common::*;
 use hopper_domain::Caller::{self, Human};
+use hopper_domain::asked::Wish;
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::blueprints::{
     Evidence, Finding, Holding, Judged, Outcome, Report, Seen, Stage, StepKind,
 };
+use hopper_domain::leftovers::{Change, Thing, Touch};
 use hopper_domain::routines::{Days, TimeOfDay, Weekday, Zones};
 use hopper_domain::tickets::{CloseReason, HandIn, TicketNumber, TicketState};
 use hopper_domain::{
     AgentId, AttachmentId, FloorId, JobId, Refusal, SessionId, TokenId, WorksiteKey,
 };
 use hopper_protocol::*;
-use hopper_store::{DueFold, NewToken, SetRoutine, Store, StoreError, Told, Unpacked, WriteEntry};
+use hopper_store::{
+    AgentRecord, DueFold, NewFolder, NewToken, Run, SetRoutine, Store, StoreError, Told, Unpacked,
+    WriteEntry,
+};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 use serde_json::{Value as Json, json};
@@ -1116,4 +1121,285 @@ fn only_the_person_moves_a_worksite() {
         let result = store.take_in(&caller, &unpacked, &other(), || Ok(()), 1);
         assert_eq!(refused(result), hopper_domain::RefusalKind::Forbidden);
     }
+}
+
+/// Every row of a table in which a text stands somewhere.
+fn rows_with(db: &Connection, text: &str) -> Vec<String> {
+    let tables = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
+    let mut found = Vec::new();
+    for name in table(db, tables, None).into_iter().flatten() {
+        let Value::Text(name) = name else { continue };
+        for row in table(db, &format!("SELECT * FROM {name}"), None) {
+            if format!("{row:?}").contains(text) {
+                found.push(format!("{name}: {row:?}"));
+            }
+        }
+    }
+    found
+}
+
+/// What the machine noted of each open agent of the worksite, where one runs.
+fn noted(store: &Store, at: &WorksiteKey) -> Vec<(AgentId, Option<String>)> {
+    let open = store.agents(Some(at), false).expect("agents");
+    let runs = |agent: &AgentRecord| matches!(agent.run, Run::Running { .. });
+    open.iter()
+        .map(|agent| {
+            (
+                agent.id.clone(),
+                runs(agent).then(|| "what runs".to_owned()),
+            )
+        })
+        .collect()
+}
+
+/// Ends the starts that no machine ever carried out, as the server does.
+fn settle(store: &Store, at: &WorksiteKey) {
+    for agent in store.agents(Some(at), false).expect("agents") {
+        if agent.run == Run::Preparing {
+            store
+                .agent_ended(&agent.id, "It was cut off", 50)
+                .expect("ended");
+        }
+    }
+}
+
+fn change(
+    store: &Store,
+    by: &Caller,
+    (from, to): (&WorksiteKey, &WorksiteKey),
+    open: &[(AgentId, Option<String>)],
+) -> Result<Worksite, StoreError> {
+    let wanted = NewFolder {
+        worksite: from,
+        folder: to,
+        label: None,
+        open,
+        repository: None,
+        left_checkout: None,
+    };
+    store.change_folder(by, &wanted, || Ok(()), 70)
+}
+
+#[test]
+fn a_worksite_has_everything_in_its_new_folder_and_the_restarts_are_noted_with_it() {
+    let folder = Folder::new();
+    let store = folder.open();
+    full(&store);
+    settle(&store, &repo());
+    let new = key("/work/renamed");
+    let open = noted(&store, &repo());
+    let without_talks = |at: &WorksiteKey| {
+        let mut all = read_all(&store, at);
+        // Each open agent is told of it in its own line, which the lines below look at.
+        all["talks"] = json!(null);
+        all
+    };
+    let ids = "SELECT id, number, title, state, rank FROM tickets ORDER BY id";
+    let (before, other_before) = (without_talks(&repo()), read_all(&store, &other()));
+    let tickets = table(&folder.raw(), ids, None);
+    let general = store.channel(&Human, &repo(), "general").expect("general");
+
+    let changed = change(&store, &Human, (&repo(), &new), &open).expect("changed");
+    assert_eq!((&changed.key, changed.label.as_str()), (&new, "repo"));
+    assert_eq!(changed.former, [repo()]);
+    assert_eq!(without_talks(&new), before);
+    assert_eq!(read_all(&store, &other()), other_before);
+    assert_eq!(table(&folder.raw(), ids, None), tickets);
+    assert_eq!(store.channel(&Human, &new, "general"), Ok(general));
+    let references = table(&folder.raw(), "PRAGMA foreign_key_check", None);
+    assert!(references.is_empty(), "{references:?}");
+
+    // Nothing names the old folder but what remembers it, and what the agents were told.
+    let left = rows_with(&folder.raw(), "/work/repo");
+    let may = |row: &String| row.starts_with("former_folders: ") || row.contains("was /work/repo:");
+    assert!(left.iter().all(may), "{left:#?}");
+    let told = left.iter().filter(|row| row.starts_with("posts: "));
+    assert_eq!(told.count(), open.len());
+
+    for agent in store.agents(Some(&new), false).expect("agents") {
+        let runs = matches!(agent.run, Run::Running { .. });
+        let asked = agent.asked.map(|asked| (asked.wish, asked.runs));
+        let expected = runs.then(|| (Wish::Restart, Some("what runs".to_owned())));
+        assert_eq!(asked, expected, "{:?}", agent.id);
+    }
+    assert!(open.iter().any(|(_, runs)| runs.is_some()));
+    assert!(open.iter().any(|(_, runs)| runs.is_none()));
+}
+
+#[test]
+fn a_folder_is_not_changed_by_an_agent_nor_to_another_worksite_nor_behind_an_agents_back() {
+    let folder = Folder::new();
+    let store = folder.open();
+    full(&store);
+    let new = key("/work/renamed");
+    let refusal = |by: &Caller, to: &WorksiteKey, open: &[(AgentId, Option<String>)]| match change(
+        &store,
+        by,
+        (&repo(), to),
+        open,
+    ) {
+        Err(StoreError::Refused(refused)) => refused.message,
+        other => panic!("not refused: {other:?}"),
+    };
+    // Some are still to be started.
+    let starting = refusal(&Human, &new, &noted(&store, &repo()));
+    assert!(starting.contains("try again shortly"), "{starting}");
+    settle(&store, &repo());
+    let open = noted(&store, &repo());
+    for by in [foreman(1), operator(1), foreman(3)] {
+        assert!(refusal(&by, &new, &open).contains("only the person"));
+    }
+    let taken = refusal(&Human, &other(), &open);
+    assert!(taken.contains("the worksite other already"), "{taken}");
+    assert!(refusal(&Human, &repo(), &open).contains("already"));
+    // One that came since, or runs since.
+    assert!(refusal(&Human, &new, &open[1..]).contains("try again shortly"));
+    let none_runs: Vec<_> = open.iter().map(|(id, _)| (id.clone(), None)).collect();
+    assert!(refusal(&Human, &new, &none_runs).contains("try again shortly"));
+
+    // What the caller does last can still stop it.
+    let wanted = NewFolder {
+        worksite: &repo(),
+        folder: &new,
+        label: None,
+        open: &open,
+        repository: None,
+        left_checkout: None,
+    };
+    let broken = || Err(StoreError::Broken("no settings".into()));
+    assert!(store.change_folder(&Human, &wanted, broken, 70).is_err());
+    assert_eq!(rows_with(&folder.raw(), "/work/renamed"), [""; 0]);
+}
+
+#[test]
+fn a_former_folder_leads_to_its_worksite_until_it_is_one_itself() {
+    let folder = Folder::new();
+    let store = folder.open();
+    let add = |at: &str| {
+        let wanted = AddWorksite {
+            key: key(at),
+            label: None,
+        };
+        store.add_worksite(&Human, &wanted, 1).expect("added")
+    };
+    add("/work/a");
+    let go = |from: &str, to: &str| {
+        let worksite = change(&store, &Human, (&key(from), &key(to)), &[]).expect("changed");
+        worksite.former
+    };
+    assert_eq!(go("/work/a", "/work/b"), [key("/work/a")]);
+    assert_eq!(go("/work/b", "/work/c"), [key("/work/a"), key("/work/b")]);
+    // Back to where it was.
+    assert_eq!(go("/work/c", "/work/b"), [key("/work/a"), key("/work/c")]);
+    // Another repository comes to a former folder.
+    assert_eq!(add("/work/a").former, []);
+    add("/work/d");
+    assert_eq!(go("/work/d", "/work/c"), [key("/work/d")]);
+    let all = store.worksites().expect("worksites");
+    let b = all.iter().find(|one| one.key == key("/work/b"));
+    assert_eq!(b.expect("there").former, []);
+
+    assert_eq!(store.folders_with_settings(), Ok(vec![key("/work/d")]));
+    store.settings_gone(&key("/work/d")).expect("noted");
+    assert_eq!(store.folders_with_settings(), Ok(vec![]));
+}
+
+#[test]
+fn what_agents_left_in_a_repository_is_known_under_its_new_place() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    settle(&store, &repo());
+    let touch = |repository: &str, name: &str, at| Touch {
+        repository: repository.into(),
+        thing: Thing::Branch(name.into()),
+        change: Change::Made,
+        job: None,
+        session: None,
+        at,
+    };
+    let all = [
+        touch("/work/repo", "one", 1),
+        touch("/work/repo", "both", 1),
+        touch("/work/renamed", "both", 2),
+        touch("/work/other", "theirs", 1),
+    ];
+    store.touched(&all).expect("noted");
+    let wanted = NewFolder {
+        worksite: &repo(),
+        folder: &key("/work/renamed"),
+        label: None,
+        open: &noted(&store, &repo()),
+        repository: Some(("/work/renamed", &["/work/repo".to_owned()])),
+        left_checkout: None,
+    };
+    store
+        .change_folder(&Human, &wanted, || Ok(()), 70)
+        .expect("changed");
+    let left = store.leftovers().expect("leftovers");
+    let left: Vec<_> = left
+        .iter()
+        .map(|one| (one.repository.as_str(), &one.thing, one.touched_at))
+        .collect();
+    let branch = |name: &str| Thing::Branch(name.into());
+    assert_eq!(
+        left,
+        [
+            ("/work/other", &branch("theirs"), 1),
+            ("/work/renamed", &branch("both"), 2),
+            ("/work/renamed", &branch("one"), 1),
+        ]
+    );
+}
+
+#[test]
+fn only_the_person_gives_a_worksite_another_name() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let name = |by: &Caller, name: &str| store.rename_worksite(by, &repo(), name, 70);
+    assert!(name(&foreman(1), "Mine").is_err());
+    assert!(name(&Human, &"x".repeat(61)).is_err());
+    assert_eq!(name(&Human, " Shop ").expect("named").label, "Shop");
+    let said = name(&Human, "Shop").expect("the same");
+    assert_eq!((said.key, said.label.as_str()), (repo(), "Shop"));
+    assert_eq!(name(&Human, "").expect("its own").label, "repo");
+    let feed = store.changes_after(Some(0)).expect("changes").changes;
+    let told = feed
+        .iter()
+        .filter(|one| one.body == ChangeBody::WorksiteChanged);
+    assert_eq!(told.count(), 2);
+}
+
+#[test]
+fn a_name_changes_with_the_folder_or_not_at_all() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    settle(&store, &repo());
+    let first = store.rename_worksite(&Human, &repo(), "Shop", 70);
+    assert_eq!(first.expect("named").label, "Shop");
+    let change = |from: &WorksiteKey, to: &str, label: Option<&str>, fails: bool| {
+        let wanted = NewFolder {
+            worksite: from,
+            folder: &key(to),
+            label,
+            open: &noted(&store, from),
+            repository: None,
+            left_checkout: None,
+        };
+        let last = || match fails {
+            true => Err(StoreError::Broken("no".into())),
+            false => Ok(()),
+        };
+        store.change_folder(&Human, &wanted, last, 71)
+    };
+    assert!(change(&repo(), "/work/web", Some(""), true).is_err());
+    assert!(change(&repo(), "/work/web", Some(&"x".repeat(61)), false).is_err());
+    let all = store.worksites().expect("worksites");
+    assert!(all.iter().any(|it| it.key == repo() && it.label == "Shop"));
+
+    // A blank name is the one of the new folder.
+    let blank = change(&repo(), "/work/web", Some(" "), false).expect("changed");
+    assert_eq!((blank.key, blank.label.as_str()), (key("/work/web"), "web"));
 }

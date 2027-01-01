@@ -182,10 +182,53 @@ export interface EnginesResponse {
 export interface Worksite {
   key: WorksiteKey;
   label: string;
+  /** The folders it was in before, by which old addresses still name it. */
+  former: WorksiteKey[];
+}
+
+export interface RenameWorksite {
+  worksite: WorksiteKey;
+  label: string;
+}
+
+export interface LookAtFolder {
+  worksite: WorksiteKey;
+  folder: WorksiteKey;
+}
+
+/** What another folder is to a worksite. For `unknown` the person has to say that they are sure. */
+export type FolderKin = "same" | "clone" | "unknown";
+
+export interface FolderLook {
+  kin: FolderKin;
+  /** The agents that run, which are restarted once. */
+  restarts: Person[];
+  /** The Foreman is open and gets a new checkout, since its own belongs to the other repository. */
+  new_checkout: boolean;
+}
+
+export interface ChangeFolder {
+  worksite: WorksiteKey;
+  folder: WorksiteKey;
+  /** Another name along with it. A blank one is the new folder's own, and `null` leaves the name. */
+  label: string | null;
+  sure: boolean;
+}
+
+/** Whether a worksite's folder is on the machine now. */
+export interface FolderResponse {
+  is_there: boolean;
 }
 
 export interface WorksitesResponse {
+  /** The active ones. */
   worksites: Worksite[];
+  inactive: Worksite[];
+}
+
+export interface ActOnWorksite {
+  worksite: WorksiteKey;
+  action: "make_inactive" | "make_active";
 }
 
 export interface AddWorksite {
@@ -870,6 +913,8 @@ export type ChangeBody =
   | { type: "ticket_assigned"; number: TicketNumber; job_id: JobId | null }
   | { type: "scratchpad_changed"; entry: number }
   | { type: "worksite_added" }
+  /** Another name or folder, or made inactive or active again. The entry has the folder of now. */
+  | { type: "worksite_changed" }
   /** A routine was set up, changed, switched, taken away or handed over. */
   | { type: "routines_changed" }
   /** `ticket` is there in a ticket's conversation only. */
