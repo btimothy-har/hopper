@@ -142,7 +142,11 @@ fn by_hand(
     if !worksites.is_empty() {
         entries.push(format!("\"worksite_engines\": {}", json!(worksites)));
     }
-    format!("Or add this to {file} by hand: {}", entries.join(", "))
+    format!(
+        "Make {file} writable, or add these lines to it, inside the outermost braces and into an entry of the same \
+         name where there is one: {}",
+        entries.join(", ")
+    )
 }
 
 impl SettingsFile {
@@ -180,7 +184,7 @@ impl SettingsFile {
         self.edit(edit).map(drop).map_err(|why| {
             let by_hand = by_hand(&shown.file, new_all.as_ref(), &new);
             format!(
-                "save the engines that are missing in the settings: {}. {by_hand}",
+                "the engines that are missing were not saved in the settings: {}. {by_hand}",
                 why.told().0
             )
         })

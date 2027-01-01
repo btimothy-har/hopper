@@ -15,6 +15,12 @@ const SERVED: &str = concat!(
     "/tests/binary/older/store-0.5.1.db"
 );
 
+/// The same with 29 more worksites, each `/home/someone/projects/example-service-NN`.
+pub const SERVED_MANY: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/binary/older/store-0.5.1-many.db"
+);
+
 /// The same with no worksite.
 const UNUSED: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -71,7 +77,7 @@ fn left_by_0_5_1(settings: &str) -> Home {
 }
 
 /// Makes the settings impossible to write: a folder stands where the new file would be put together.
-fn cannot_write(home: &Home) -> PathBuf {
+pub fn cannot_write(home: &Home) -> PathBuf {
     let in_the_way = home.path("config/settings.part");
     std::fs::create_dir(&in_the_way).expect("a folder");
     in_the_way

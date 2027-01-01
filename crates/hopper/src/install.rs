@@ -379,7 +379,10 @@ fn replace(
                     let _ = taken.discard();
                 }
                 if is_upgrade {
-                    format!("{why}.\nThe version that was here is back, with everything it knew.")
+                    format!(
+                        "{why}.\nThe version that was here is back, with everything it knew. Once that is put \
+                         right, run `hopper upgrade` again."
+                    )
                 } else {
                     format!("{why}.\nNothing was installed.")
                 }
