@@ -24,7 +24,7 @@ pub mod sign_in;
 pub mod summaries;
 mod text;
 pub mod tickets;
-mod worksite;
+pub mod worksite;
 
 pub use id::{AgentId, AttachmentId, FloorId, JobId, SessionId, TokenId};
 pub use people::{Actor, Caller, Holder};

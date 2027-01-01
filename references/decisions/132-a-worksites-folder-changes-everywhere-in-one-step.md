@@ -77,7 +77,8 @@ in posts go on working, and nobody's words are rewritten. What a browser remembe
 categories, is taken along there in the same way.
 
 A former folder that is added as a worksite is that one from then on, and old links to it lead there. Only one of the
-two can have the address, and the folder that is there now is the one that people mean.
+two can have the address, and the folder that is there now is the one that people mean. An export leaves former folders
+behind, since they are folders of the old machine.
 
 ### When the server dies in the middle
 

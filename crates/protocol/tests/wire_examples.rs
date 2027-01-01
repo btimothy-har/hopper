@@ -512,6 +512,7 @@ fn changes() -> Vec<Change> {
         },
         ChangeBody::ScratchpadChanged { entry: 3 },
         ChangeBody::WorksiteAdded,
+        ChangeBody::WorksiteChanged,
         ChangeBody::Posted {
             conversation_id: 1,
             post_id: 20,
@@ -626,6 +627,7 @@ fn examples() -> String {
             worksites: vec![Worksite {
                 key: worksite(),
                 label: "repo".into(),
+                former: vec![WorksiteKey::parse("/work/old").expect("a worksite")],
             }],
         },
     );

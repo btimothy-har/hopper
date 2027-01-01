@@ -47,10 +47,17 @@ impl Present {
         }
     }
 
+    /// Whether git has a worktree at this real path.
+    pub(super) fn has_path(&self, path: &Path) -> bool {
+        self.worktrees.iter().any(|tree| tree.path == path)
+    }
+
     /// The worktree whose folder has this name.
-    pub(super) fn named(self, name: &str) -> Option<PathBuf> {
-        let mut paths = self.worktrees.into_iter().map(|tree| tree.path);
-        paths.find(|path| path.ends_with(name) && path.is_dir())
+    pub(super) fn named(&self, name: &str) -> Option<PathBuf> {
+        let mut paths = self.worktrees.iter().map(|tree| &tree.path);
+        paths
+            .find(|path| path.ends_with(name) && path.is_dir())
+            .cloned()
     }
 
     fn inside(&self, path: &Path) -> Option<&Path> {

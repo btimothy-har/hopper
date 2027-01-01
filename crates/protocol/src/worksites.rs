@@ -6,6 +6,9 @@ pub struct Worksite {
     pub key: WorksiteKey,
     /// What to call it on screen. The folder's own name unless the person chose another.
     pub label: String,
+    /// The folders it was in before, by which old addresses still name it.
+    #[serde(default)]
+    pub former: Vec<WorksiteKey>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

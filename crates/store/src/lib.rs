@@ -44,6 +44,7 @@ pub use sessions::Talk;
 pub use summaries::{DueFold, Reading, Summary};
 pub use tickets::{Assigned, TicketFilter};
 pub use tokens::{BROWSER_LIFE, Credential, LINK_LIFE, NewToken, TokenKind, call_key};
+pub use worksites::NewFolder;
 
 use hopper_domain::Refusal;
 use rusqlite::{Connection, Transaction, TransactionBehavior};

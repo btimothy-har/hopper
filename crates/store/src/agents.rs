@@ -153,6 +153,15 @@ pub(crate) fn one(db: &Connection, agent: &AgentId) -> Result<AgentRecord> {
         .ok_or_else(|| Refusal::not_found("there is no such agent").into())
 }
 
+/// The open agents of a worksite.
+pub(crate) fn open_in(db: &Connection, worksite: &WorksiteKey) -> Result<Vec<AgentRecord>> {
+    select(
+        db,
+        "WHERE d.worksite = ?1 AND d.ended_at IS NULL AND b.closed_at IS NULL ORDER BY a.id",
+        [worksite.as_str()],
+    )
+}
+
 pub(crate) fn announce(
     tx: &Transaction<'_>,
     worksite: &WorksiteKey,

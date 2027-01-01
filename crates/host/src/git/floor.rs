@@ -7,16 +7,20 @@ use super::copy::{
 use super::fetch::{start_of_floor, start_point};
 use super::find::is_in_repository;
 use super::leftovers::present;
+use super::moved::home_of;
 use super::remove::{is_linked_worktree, remove_with_subagents};
 use super::subagents::Subagents;
 use super::{
     Context, Git, GitError, Removed, Repository, TREE_TIMEOUT, WorkingCopy, find_repository,
-    first_line, private_dir,
+    first_line, private_dir, real,
 };
 use hopper_domain::FloorId;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed, Unsaved};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+/// How often a worksite can go to a clone while one floor is open.
+const MOST_CHECKOUTS: usize = 20;
 
 fn name(floor: &FloorId) -> String {
     format!("floor-{floor}")
@@ -143,18 +147,41 @@ fn setting_up(ctx: &Context<'_>, checkout: &Path) -> Option<PathBuf> {
     (out.code == 0).then(|| Path::new(out.stdout.trim()).join(SETTING_UP))
 }
 
-/// Where a floor's checkout is, or is to be. One that was made before another folder was set stays where it is.
+/// Where a floor's checkout is, or is to be. One that was made before another folder was set stays where it is. So does
+/// one of another repository, which the worksite was in before the person gave it a clone: the next name is free then.
 fn path_of(
     ctx: &Context<'_>,
     repository: &Repository,
     floor: &FloorId,
 ) -> Result<PathBuf, GitError> {
-    let path = ctx.checkouts_for(repository).join(name(floor));
-    if path.exists() {
-        return Ok(path);
+    let root = ctx.checkouts_for(repository);
+    let present = present(ctx, repository)?;
+    let names = || {
+        (1..=MOST_CHECKOUTS).map(|n| match n {
+            1 => name(floor),
+            n => format!("{}-{n}", name(floor)),
+        })
+    };
+    for name in names() {
+        let path = root.join(&name);
+        if path.exists() && present.has_path(&real(&path)) {
+            return Ok(path);
+        }
+        if let Some(known) = present.named(&name) {
+            return Ok(known);
+        }
     }
-    let known = present(ctx, repository)?.named(&name(floor));
-    Ok(known.unwrap_or(path))
+    for name in names() {
+        let path = root.join(&name);
+        // Somebody's own folder is not passed by: whoever asks refuses it with its path.
+        if !path.exists() || home_of(&path).is_none() {
+            return Ok(path);
+        }
+    }
+    Err(GitError::new(format!(
+        "there are {MOST_CHECKOUTS} old checkouts of this Foreman in {}. Remove those that nobody needs",
+        root.display()
+    )))
 }
 
 /// Moves a floor's checkout to the default branch as the remote has it now. One that would lose something stays as it
