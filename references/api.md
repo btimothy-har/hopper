@@ -85,14 +85,15 @@ A worksite starts with one channel, `general`, which cannot be archived.
 
 ### Another folder
 
-For a repository that the person moved or renamed on the disk (decision 132). Hopper moves no folder itself.
+For a repository that the person moved or renamed on the disk, or for another one that the worksite is to be in
+(decision 132). Hopper moves no folder itself, and does not compare the repositories.
 
 - `restarts` has the agents that run. Name them before the person says yes: each is restarted once, in its conversation.
-- `kin` is `same`, `clone`, or `unknown` when nobody can tell whether it is the same repository. That is refused with
-  `409` until the person says that they are `sure`. With a `clone`, `new_checkout` says that the Foreman gets a new one.
-- Refused with `400` for a folder that is not there. Refused with `409` for the folder of another worksite, for another
-  repository, for a clone while Jobs are open, which the message names, for a working copy that is not where it was, and
-  while an agent is being started or stopped. The message says what to do, and nothing has changed.
+- `new_checkout` says that the Foreman gets a new checkout, since its own belongs to another repository than the one in
+  the new folder.
+- Refused with `400` for a folder that is not there. Refused with `409` for the folder of another worksite, while an open
+  Job has a working copy that is not where it was or does not belong to the repository there, which the message names,
+  and while an agent is being started or stopped. The message says what to do, and nothing has changed.
 - `former` in a `Worksite` has the folders that it was in. An address or a link with one of them means the worksite.
 
 ### Moving one to another machine

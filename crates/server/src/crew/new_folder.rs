@@ -1,15 +1,15 @@
-//! Another folder for a worksite, whose repository the person moved or renamed. Decision 132 has the reasons and the
+//! Another folder for a worksite, such as one that its repository was moved to. Decision 132 has the reasons and the
 //! order, and what is left when the server dies between two steps.
 
 use super::{Crew, lock, session_of};
 use crate::answer::ApiError;
-use crate::machine::{Ours, Recognised};
+use crate::machine::Recognised;
 use crate::now;
 use crate::settings::SettingsFile;
 use hopper_domain::leftovers::Thing;
-use hopper_domain::worksite::{Kin, OpenCopy, check_new_folder, check_work_comes_along};
+use hopper_domain::worksite::{OpenCopy, check_new_folder};
 use hopper_domain::{AgentId, Caller, FloorId, Refusal, WorksiteKey, printable_line};
-use hopper_protocol::{ChangeFolder, FolderKin, FolderLook, Person, Worksite};
+use hopper_protocol::{ChangeFolder, FolderLook, Person, Worksite};
 use hopper_store::{AgentRecord, NewFolder, StoreError, taken_by};
 use std::fs::canonicalize;
 use std::path::{Path, PathBuf};
@@ -27,7 +27,8 @@ pub(super) enum Reached {
 /// What was found out about a new folder.
 struct Seen {
     open: Vec<AgentRecord>,
-    kin: Kin,
+    /// The working copies that belong to the repository in the new folder.
+    own: Vec<PathBuf>,
     /// The main checkout of the repository that the new folder is in.
     main: Option<String>,
     were: Vec<String>,
@@ -44,6 +45,8 @@ impl Seen {
                 jobs.push(OpenCopy {
                     job: &job.name,
                     is_there: copy.is_none_or(|copy| Path::new(&copy.path).is_dir()),
+                    comes_along: copy
+                        .is_none_or(|copy| self.own.contains(&PathBuf::from(&copy.path))),
                 });
             }
         }
@@ -72,16 +75,12 @@ impl Crew {
         settings: &SettingsFile,
     ) -> Result<FolderLook, ApiError> {
         let seen = self.see(who, (worksite, folder), settings)?;
-        check_work_comes_along(seen.kin, &seen.jobs())?;
+        check_new_folder(&seen.jobs())?;
         let runs = seen.open.iter().filter(|it| session_of(it).is_some());
         Ok(FolderLook {
-            kin: match seen.kin {
-                Kin::Same => FolderKin::Same,
-                Kin::Clone => FolderKin::Clone,
-                Kin::Unknown | Kin::Stranger => FolderKin::Unknown,
-            },
             restarts: runs.map(|record| record.person.clone()).collect(),
-            new_checkout: seen.left_checkout.is_some(),
+            // Only a repository has a checkout.
+            new_checkout: seen.left_checkout.is_some() && seen.main.is_some(),
         })
     }
 
@@ -196,14 +195,12 @@ impl Crew {
             Thing::Worktree(path) => Some(PathBuf::from(path)),
             Thing::Branch(_) | Thing::Kept(_) => None,
         });
-        let ours = Ours {
-            open: &copies_of(&open),
-            known: &known.collect::<Vec<_>>(),
-            floor: floor_of(&open),
-        };
-        let found = self.machine.recognise(worksite, folder, &ours);
+        let copies: Vec<PathBuf> = copies_of(&open).into_iter().chain(known).collect();
+        let found = self
+            .machine
+            .recognise(worksite, folder, &copies, floor_of(&open));
         let Recognised {
-            kin,
+            own,
             mut were,
             checkout,
         } = found.map_err(Refusal::invalid)?;
@@ -231,10 +228,10 @@ impl Crew {
             ))
             .into());
         }
-        let left_checkout = checkout.filter(|_| kin != Kin::Same);
+        let left_checkout = checkout.filter(|path| !own.contains(path));
         Ok(Seen {
             open,
-            kin,
+            own,
             main,
             were,
             left_checkout: left_checkout.map(|path| path.display().to_string()),
@@ -251,7 +248,7 @@ impl Crew {
     ) -> Result<Worksite, ApiError> {
         let (old, new) = (&wanted.worksite, &wanted.folder);
         let seen = self.see(who, (old, new), settings)?;
-        check_new_folder(seen.kin, &seen.jobs(), wanted.sure)?;
+        check_new_folder(&seen.jobs())?;
         let mut noted = Vec::new();
         if seen.open.iter().any(|record| session_of(record).is_some()) {
             self.machine.wake().map_err(ApiError::unavailable)?;

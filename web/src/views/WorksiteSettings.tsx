@@ -231,13 +231,13 @@ export function WorksiteDialog({
    * one along to the new one. The other way round, these settings would be written for a folder that is no worksite any
    * more.
    */
-  const save = async (move: { folder: WorksiteKey; sure: boolean } | null) => {
+  const save = async (move: WorksiteKey | null) => {
     const wrote = await saveTheSettings();
     if (!move && !isRenamed) return;
     try {
       if (move) {
         const label = isRenamed ? name.trim() : null;
-        await api.changeFolder({ worksite: key, label, ...move });
+        await api.changeFolder({ worksite: key, label, folder: move });
       } else {
         await api.renameWorksite({ worksite: key, label: name.trim() });
       }
@@ -278,8 +278,8 @@ export function WorksiteDialog({
             <Field
               label="Folder"
               hint={
-                "The full path on the machine that Hopper runs on. Change it after you moved or renamed the " +
-                "repository there. Hopper moves no folder itself."
+                "The full path on the machine that Hopper runs on. Change it when the repository is in " +
+                "another folder now. Hopper moves no folder itself."
               }
             >
               <input
@@ -375,9 +375,9 @@ export function WorksiteDialog({
           worksite={{ key, label }}
           {...asked}
           onClose={() => setAsked(null)}
-          onYes={async (sure) => {
+          onYes={async () => {
             try {
-              await save({ folder: asked.folder, sure });
+              await save(asked.folder);
               onClose();
             } catch (error) {
               // Said in the dialog below, where what was typed still is.

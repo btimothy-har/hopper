@@ -62,7 +62,6 @@ test("a worksite gets another name, and another folder after its repository was 
   await again.getByRole("button", { name: "Next" }).click();
 
   const sure = page.getByRole("dialog", { name: "Change the folder of web shop" });
-  await expect(sure).toContainText("This is the same repository.");
   await expect(sure).toContainText("This restarts the Foreman and kestrel once.");
   await expect(sure).toContainText(OLD);
   await expect(sure).toContainText(NEW);
@@ -74,14 +73,11 @@ test("a worksite gets another name, and another folder after its repository was 
   await expectToFit(page, "the settings");
 });
 
-test("where nobody can tell whether it is the same repository, the person has to be sure", async ({
-  page,
-  server,
-}) => {
+test("another repository is taken without a question about it", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addWorksite(OLD, "shop");
-  workspace.makeInactive(OLD);
-  workspace.kinds.set(NEW, "unknown");
+  workspace.addAgent(OLD, FOREMAN);
+  workspace.others.add(NEW);
   await page.goto("/#/settings/worksites");
   await page.addStyleTag({ content: WIDE_FONT });
   await button(page, "Edit: shop").click();
@@ -92,17 +88,35 @@ test("where nobody can tell whether it is the same repository, the person has to
   await button(page, "Next").click();
 
   const sure = page.getByRole("dialog", { name: "Change the folder of shop" });
-  await expect(sure).toContainText("Hopper cannot tell whether this is the same repository.");
-  await expect(sure).toContainText("No agent runs in it now");
-  await expectDialogToFit(page, "the question whether the person is sure");
-  const yes = sure.getByRole("button", { name: "Change the folder" });
-  await yes.click();
-  await expect(sure).toBeVisible();
-  expect(workspace.worksites[0]?.key).toBe(OLD);
-  await sure.getByRole("checkbox").check();
-  await yes.click();
+  await expect(sure).toContainText("This restarts the Foreman once.");
+  await expect(sure).toContainText("The Foreman gets a new checkout there.");
+  await expect(sure).not.toContainText(/same repository|another clone|cannot tell/);
+  await expect(sure.getByRole("checkbox")).toHaveCount(0);
+  await expectDialogToFit(page, "another repository");
+  await sure.getByRole("button", { name: "Change the folder" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "shop", exact: true })).toContainText(NEW);
+});
+
+test("an inactive worksite gets another folder, and nobody is restarted", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addWorksite(OLD, "shop");
+  workspace.makeInactive(OLD);
+  await page.goto("/#/settings/worksites");
+  await button(page, "Edit: shop").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("textbox", { name: /^Folder The/ })
+    .fill(NEW);
+  await button(page, "Next").click();
+
+  const sure = page.getByRole("dialog", { name: "Change the folder of shop" });
+  await expect(sure).toContainText("No agent runs in it now");
+  await sure.getByRole("button", { name: "Change the folder" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(button(page, "Make active: shop")).toBeVisible();
 });
 
