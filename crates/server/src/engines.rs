@@ -1,20 +1,24 @@
 //! The engines that this Hopper has, and which of them does what.
 
 use crate::Settings;
+use crate::answer::ApiError;
+use crate::settings::{Along, Before, SettingsFile};
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::{WorksiteKey, printable_line};
 use hopper_engine::Engine;
-use hopper_protocol::{EngineChoice, ModelChoice, ModelsChoice};
+use hopper_protocol::{EditSettings, EngineChoice, ModelChoice, ModelsChoice};
+use serde_json::json;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Makes an engine, given the environment that the person's login shell sets up.
 pub type MakeEngine = Box<dyn Fn(&[(String, String)]) -> Arc<dyn Engine> + Send + Sync>;
 
-/// Every engine in this program, by the name that settings call it. There is always one, which does everything that
-/// nobody set.
+/// Every engine in this program, by the name that settings call it. There is always one, the default.
 pub struct Engines {
     first: (&'static str, MakeEngine),
     more: Vec<(&'static str, MakeEngine)>,
+    earlier: Option<&'static str>,
 }
 
 impl Engines {
@@ -22,6 +26,7 @@ impl Engines {
         Self {
             first: (name, make),
             more: Vec::new(),
+            earlier: None,
         }
     }
 
@@ -29,6 +34,18 @@ impl Engines {
     pub fn and(mut self, name: &'static str, make: MakeEngine) -> Self {
         self.more.push((name, make));
         self
+    }
+
+    /// For the one that was the default in earlier releases. A Hopper that was one of those goes on with it.
+    #[must_use]
+    pub fn earlier_default(mut self, name: &'static str) -> Self {
+        self.earlier = Some(name);
+        self
+    }
+
+    /// The first one, unless another was the default before.
+    pub fn earlier(&self) -> &'static str {
+        self.earlier.unwrap_or(self.first.0)
     }
 
     pub fn first(&self) -> &'static str {
@@ -99,6 +116,108 @@ fn set_for(all: &ModelsChoice, runs: Runs) -> &ModelChoice {
         Runs::Checker => &all.checker,
         Runs::Summary => &all.summary,
         Runs::Subagents => &all.subagents,
+    }
+}
+
+/// `set`, with `fill` for every role that has no engine. No role is saved without one (decision 134).
+fn filled(set: &EngineChoice, fill: impl Fn(Work) -> String) -> EngineChoice {
+    let role = |work| Some(chosen(set, work).map_or_else(|| fill(work), str::to_owned));
+    EngineChoice {
+        foreman: role(Work::Foreman),
+        operator: role(Work::Operator),
+        checker: role(Work::Checker),
+    }
+}
+
+/// For a file that could not be written, which some people keep read-only.
+fn by_hand(
+    file: &str,
+    all: Option<&EngineChoice>,
+    worksites: &BTreeMap<WorksiteKey, EngineChoice>,
+) -> String {
+    let mut entries = Vec::new();
+    if let Some(all) = all {
+        entries.push(format!("\"engines\": {}", json!(all)));
+    }
+    if !worksites.is_empty() {
+        entries.push(format!("\"worksite_engines\": {}", json!(worksites)));
+    }
+    format!("Or add this to {file} by hand: {}", entries.join(", "))
+}
+
+impl SettingsFile {
+    /// Saves an engine for every role that has none: for all, which takes `default`, and for each of `worksites`,
+    /// which takes what is then set for all. Writes nothing where nothing is missing.
+    pub(crate) fn name_engines(
+        &self,
+        default: &str,
+        worksites: &[WorksiteKey],
+    ) -> Result<(), String> {
+        let shown = self.show();
+        let all = filled(&shown.engines, |_| default.to_owned());
+        let mut here = shown.worksite_engines.clone();
+        let mut new = BTreeMap::new();
+        for worksite in worksites {
+            let had = here.get(worksite).cloned().unwrap_or_default();
+            let has = filled(&had, |work| {
+                chosen(&all, work).unwrap_or(default).to_owned()
+            });
+            if has != had {
+                new.insert(worksite.clone(), has.clone());
+                here.insert(worksite.clone(), has);
+            }
+        }
+        let new_all = (all != shown.engines).then_some(all);
+        if new_all.is_none() && new.is_empty() {
+            return Ok(());
+        }
+        let edit = EditSettings {
+            version: shown.version,
+            engines: new_all.clone(),
+            worksite_engines: (!new.is_empty()).then_some(here),
+            ..EditSettings::default()
+        };
+        self.edit(edit).map(drop).map_err(|why| {
+            let by_hand = by_hand(&shown.file, new_all.as_ref(), &new);
+            format!(
+                "save the engines that are missing in the settings: {}. {by_hand}",
+                why.told().0
+            )
+        })
+    }
+
+    /// What `set` says, and for what it leaves out what is set for all here.
+    pub(crate) fn engines_for_new(&self, set: &EngineChoice) -> EngineChoice {
+        let now = self.now();
+        let first = self.first_engine();
+        filled(set, |work| {
+            chosen(&now.engines, work).unwrap_or(first).to_owned()
+        })
+    }
+
+    /// Gives a worksite that is about to be added an engine for each role. One that is set for its folder stays.
+    /// Answers with how to take it back.
+    pub(crate) fn name_engines_of(
+        &self,
+        worksite: &WorksiteKey,
+    ) -> Result<Option<Before>, ApiError> {
+        let shown = self.show();
+        let had = shown.worksite_engines.get(worksite).cloned();
+        let had = had.unwrap_or_default();
+        let engines = self.engines_for_new(&had);
+        if engines == had {
+            return Ok(None);
+        }
+        let along = Along {
+            engines: engines.clone(),
+            ..Along::default()
+        };
+        self.put(worksite, along, false).map(Some).map_err(|why| {
+            let new = BTreeMap::from([(worksite.clone(), engines)]);
+            let by_hand = by_hand(&shown.file, None, &new);
+            let words = format!("{}. {by_hand}", why.told().0);
+            why.saying(words)
+        })
     }
 }
 

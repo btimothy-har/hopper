@@ -74,7 +74,7 @@ it. A code works once and for five minutes. The fifth wrong try ends it, and so 
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `GET /api/v1/worksites` | | `WorksitesResponse`, by label: the active ones and the inactive ones |
-| `POST /api/v1/worksites` | `AddWorksite` | `Worksite`. An added worksite answers as it is, and an inactive one is refused with `409` |
+| `POST /api/v1/worksites` | `AddWorksite` | `Worksite`. An added worksite answers as it is, and an inactive one is refused with `409`. Fails, and adds nothing, when its engines cannot be saved |
 | `POST /api/v1/worksites/act` | `ActOnWorksite` | `204`. Make inactive answers once the worksite's agents have stopped, as Stop does (decision 131) |
 | `PATCH /api/v1/worksites` | `RenameWorksite`: the name that is shown. A blank one is the folder's own | `Worksite` |
 | `GET /api/v1/worksites/folder?worksite=` | | `FolderResponse`: whether the folder is there now |
@@ -157,8 +157,10 @@ them up with a tool, on the person's word.
 - `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
   when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an
   effort of their own.
-- `known_engines` has the names of the engines here, the one that does what nobody set first. So everything that is set
-  can be shown before `/api/v1/engines` has answered, or when it cannot.
+- `known_engines` has the names of the engines here, the default first. So everything that is set can be shown before
+  `/api/v1/engines` has answered, or when it cannot.
+- `worksite_engines` has the engines of each worksite, which `POST /api/v1/worksites` copies from `engines` when it adds
+  one. A later change of `engines` leaves them (decision 134).
 - `problem` says why the file cannot be read. What is shown is then what held before, and a change is refused.
 - A change counts at once, except for what `waits_for_restart` names. No event on the live feed tells of one.
 

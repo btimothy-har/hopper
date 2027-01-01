@@ -47,8 +47,8 @@ pub(crate) type Watching = Box<dyn FnMut(Duration) -> Option<News> + Send>;
 
 /// Errors are words for the person.
 pub(crate) trait Machine: Send + Sync {
-    /// The name of the engine that does whatever nobody set.
-    fn first_engine(&self) -> String;
+    /// The engine that was the default before sessions had a name for theirs.
+    fn earlier_engine(&self) -> String;
     /// The names of all engines there are, the first one first.
     fn engines(&self) -> Vec<String>;
     /// The time zones, and the one that this machine is in.
@@ -343,8 +343,8 @@ impl RealMachine {
 }
 
 impl Machine for RealMachine {
-    fn first_engine(&self) -> String {
-        self.engines.first().to_owned()
+    fn earlier_engine(&self) -> String {
+        self.engines.earlier().to_owned()
     }
 
     fn engine_for(&self, worksite: &WorksiteKey, work: Work) -> String {

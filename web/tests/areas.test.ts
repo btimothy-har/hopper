@@ -33,12 +33,28 @@ test("a worksite that gives up an area keeps what it has in the others", () => {
   if (!foreman || !jobs) throw new Error("no areas");
   expect(isApart(set, SITE, foreman, "one")).toBe(true);
   expect(isApart(set, SITE, jobs, "one")).toBe(false);
+  // An engine of its own counts only where it is not the one that is set for all.
+  const engines = (operator: string): Chosen => ({
+    ...set,
+    worksite_engines: { [SITE]: { ...NOBODY, operator } },
+  });
+  expect(isApart(engines("two"), SITE, jobs, "one")).toBe(false);
+  expect(isApart(engines("one"), SITE, jobs, "one")).toBe(true);
   // On one engine the subagents stand with the Jobs.
   const shared = { ...set, engines: NOBODY };
   expect(isApart(shared, SITE, jobs, "one")).toBe(true);
   const left = giveUp(shared, SITE, foreman, "one");
   expect(left.worksite_models[SITE]?.one).toEqual({ ...NOTHING, subagents: only("s") });
   expect(isApart(left, SITE, foreman, "one")).toBe(false);
+});
+
+test("giving up its models leaves a worksite its engines", () => {
+  const [foreman] = AREAS;
+  if (!foreman) throw new Error("no areas");
+  const own = { [SITE]: { ...NOBODY, foreman: "two" } };
+  expect(giveUp({ ...set, worksite_engines: own }, SITE, foreman, "one").worksite_engines).toEqual(
+    own,
+  );
 });
 
 test("giving up an area keeps the subagents of another one on another engine", () => {

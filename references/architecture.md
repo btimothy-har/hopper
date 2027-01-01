@@ -18,7 +18,7 @@ Three facts are never guessed. A change that would guess one is wrong.
 
 - **Inside:** the server, the command line, the web app, the prompts and each engine's adapter. The machine needs no
   Node, pnpm or Rust for Hopper.
-- **Outside:** `herdr-core` and the engines, omp and Claude Code. They are updated apart from Hopper. Before each
+- **Outside:** `herdr-core` and the engines, Claude Code and omp. They are updated apart from Hopper. Before each
   session and check Hopper asks the engine its version and refuses one that is too old, saying what to run. The core's
   version is not checked.
 - **Files an engine must read** are unpacked into a folder named after what is in it (`crates/host/src/unpack.rs`). An

@@ -80,7 +80,7 @@ const ROLES = Object.keys(NOTHING) as Role[];
 
 export const isSet = ({ model, effort }: ModelChoice) => model !== null || effort !== null;
 
-/** The engine that works in an area. `first` does what nobody set. */
+/** The engine that works in an area. `first` is the default, where the file says nothing. */
 export const engineOf = (
   set: Chosen,
   worksite: WorksiteKey | null,
@@ -125,15 +125,24 @@ export function partsOf(
   return area.parts.filter((part) => !(elsewhere && part === SUBAGENTS));
 }
 
-/** Whether a worksite has something of its own in an area. */
-export function isApart(set: Chosen, worksite: WorksiteKey, area: Area, first: string): boolean {
-  if (set.worksite_engines[worksite]?.[area.name]) return true;
+/** Whether a worksite has models of its own in an area. */
+export function hasOwnModels(
+  set: Chosen,
+  worksite: WorksiteKey,
+  area: Area,
+  first: string,
+): boolean {
   const here = set.worksite_models[worksite]?.[engineOf(set, worksite, area.name, first)];
   const all = [...area.rows, ...partsOf(set, worksite, area, first)];
   return !!here && all.some(({ role }) => isSet(here[role]));
 }
 
-/** Takes away what a worksite has of its own in an area, on every engine. The other areas keep what they work with. */
+/** Whether a worksite works otherwise in an area than what is set for all. */
+export const isApart = (set: Chosen, worksite: WorksiteKey, area: Area, first: string) =>
+  engineOf(set, worksite, area.name, first) !== engineOf(set, null, area.name, first) ||
+  hasOwnModels(set, worksite, area, first);
+
+/** Takes away the models that a worksite has of its own in an area, on every engine. Its engines stay. */
 export function giveUp(set: Chosen, worksite: WorksiteKey, area: Area, first: string): Chosen {
   const all = [...area.rows, ...partsOf(set, worksite, area, first)];
   const none = Object.fromEntries(all.map(({ role }) => [role, UNSET]));
@@ -147,10 +156,8 @@ export function giveUp(set: Chosen, worksite: WorksiteKey, area: Area, first: st
     const kept = others.includes(engine) ? { subagents: choice.subagents } : {};
     return [engine, { ...choice, ...none, ...kept }];
   });
-  const engines = { ...(set.worksite_engines[worksite] ?? NOBODY), [area.name]: null };
   return {
     ...set,
-    worksite_engines: { ...set.worksite_engines, [worksite]: engines },
     worksite_models: { ...set.worksite_models, [worksite]: Object.fromEntries(left) },
   };
 }
@@ -174,21 +181,20 @@ export function inWords(engine: EngineState | undefined, { model, effort }: Mode
   return [label, effort && `${effort} effort`].filter(Boolean).join(", ");
 }
 
-/** All that an area comes to, such as "omega. Large, high effort", by level where there are several. */
-export function areaInWords(
+/** The models of an area on an engine, such as "Large, high effort", by level where the levels differ. */
+export function modelsInWords(
   set: Chosen,
   worksite: WorksiteKey | null,
   area: Area,
-  first: string,
+  name: string,
   engines: EngineState[] | undefined,
 ): string {
-  const name = engineOf(set, worksite, area.name, first);
   const engine = engines?.find((one) => one.name === name);
-  const said = area.rows.map((row) => {
-    const words = inWords(engine, lookUp(set, worksite, name, row.role)) || `as set in ${name}`;
-    return area.rows.length > 1 ? `${row.name}: ${words}` : words;
-  });
-  return `${name}. ${said.join(". ")}`;
+  const words = area.rows.map(
+    (row) => inWords(engine, lookUp(set, worksite, name, row.role)) || "engine default",
+  );
+  if (words.every((one) => one === words[0])) return words[0] ?? "";
+  return area.rows.map((row, n) => `${row.name}: ${words[n]}`).join(". ");
 }
 
 /** What a worksite has for an engine that does not do that there, by engine. It counts once somebody chooses that one. */
@@ -211,29 +217,35 @@ function keptInWords(set: Chosen, worksite: WorksiteKey, first: string): [string
 }
 
 /**
- * What a worksite has of its own, by area and then by part, each with its name and in words. All that the file says is in
- * it, whether the engines have answered or not. They only add what a model is called.
+ * What a worksite works with, each with its name and in words: its engines, and then the models that it has of its own,
+ * by area and by part. All that the file says is in it, whether the engines have answered or not. They only add what a
+ * model is called.
  */
-export function ownInWords(
+export function inWorksite(
   set: Chosen,
   worksite: WorksiteKey,
   first: string,
   engines: EngineState[] | undefined,
 ): [string, string][] {
+  const names = AREAS.map((area) => engineOf(set, worksite, area.name, first));
+  // One that every role has is said once.
+  const works: [string, string] = names.every((name) => name === names[0])
+    ? ["Engine", names[0] ?? first]
+    : ["Engines", AREAS.map((area, n) => `${area.title} ${names[n]}`).join(", ")];
   const own: [string, string][] = AREAS.filter((area) =>
-    isApart(set, worksite, area, first),
+    hasOwnModels(set, worksite, area, first),
   ).flatMap((area) => {
     const name = engineOf(set, worksite, area.name, first);
     const engine = engines?.find((one) => one.name === name);
     const here = set.worksite_models[worksite]?.[name] ?? NOTHING;
     const parts = partsOf(set, worksite, area, first).filter(({ role }) => isSet(here[role]));
     return [
-      [area.title, areaInWords(set, worksite, area, first, engines)],
+      [area.title, modelsInWords(set, worksite, area, name, engines)],
       ...parts.map((part): [string, string] => [
         `${part.name} of ${area.name === "foreman" ? "the Foreman" : "Jobs"}`,
         inWords(engine, lookUp(set, worksite, name, part.role)),
       ]),
     ];
   });
-  return [...own, ...keptInWords(set, worksite, first)];
+  return [works, ...own, ...keptInWords(set, worksite, first)];
 }

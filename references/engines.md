@@ -12,7 +12,7 @@ How the server works with an engine, and what a running session says to the serv
 
 ## More than one
 
-A server can hold several engines, each under a name. `main.rs` lists them, and says which is the default: omp.
+A server can hold several engines, each under a name. `main.rs` lists them, and says which is the default: Claude Code.
 `settings.json` says who works on which. The web app's settings page changes it too, and either counts at once:
 
 ```json
@@ -24,7 +24,9 @@ A server can hold several engines, each under a name. `main.rs` lists them, and 
 }
 ```
 
-What is left out of `worksite_engines` comes from `engines`, and what is left out there is the default. A model or an
+No role is saved without an engine (decision 134). A worksite gets a copy of `engines` when it is added, and keeps it:
+a later change of `engines` is for worksites added after it. A first start after an upgrade from before 0.6 writes omp
+where nothing was chosen. An entry that somebody took out is read as what is in `engines`. A model or an
 effort that is left out of `worksite_models` comes from `models`. What is left out of both, `job_high` and `job_low` take
 from `job_default`, and `summary` from `foreman`, and for the rest the engine decides. An agent
 whose conversation has begun stays with its engine, whatever is set later. An engine that is missing or that nobody

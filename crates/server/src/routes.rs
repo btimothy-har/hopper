@@ -25,7 +25,7 @@ use hopper_protocol::{
     SettingsResponse, StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse,
     TranscriptResponse, WaitingResponse, Worksite, WorksitesResponse, WritePost,
 };
-use hopper_store::TicketFilter;
+use hopper_store::{StoreError, TicketFilter};
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::Arc;
@@ -211,7 +211,27 @@ async fn add_worksite(
 ) -> Answer<Worksite> {
     crew(app.clone(), move |crew| {
         crew.placing(&app.settings, || {
-            Ok(crew.store.add_worksite(&who.caller, &wanted, now())?)
+            let (mut before, mut refused) = (None, None);
+            // The settings are written before the worksite is committed, so that one that is there has its engines.
+            let last = || match app.settings.name_engines_of(&wanted.key) {
+                Ok(it) => {
+                    before = it;
+                    Ok(())
+                }
+                Err(why) => {
+                    refused = Some(why);
+                    Err(StoreError::Broken("the settings were not written".into()))
+                }
+            };
+            let added = crew
+                .store
+                .add_worksite_then(&who.caller, &wanted, now(), last);
+            if added.is_err()
+                && let Some(before) = before
+            {
+                app.settings.put_back(before).map_err(ApiError::internal)?;
+            }
+            added.map_err(|why| refused.unwrap_or_else(|| why.into()))
         })
     })
     .await

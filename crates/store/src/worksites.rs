@@ -164,6 +164,17 @@ impl Store {
         wanted: &AddWorksite,
         now: i64,
     ) -> Result<Worksite> {
+        self.add_worksite_then(caller, wanted, now, || Ok(()))
+    }
+
+    /// The same, doing `last` right before a new worksite is committed. Where that fails, nothing is added.
+    pub fn add_worksite_then(
+        &self,
+        caller: &Caller,
+        wanted: &AddWorksite,
+        now: i64,
+        last: impl FnOnce() -> Result<()>,
+    ) -> Result<Worksite> {
         if *caller != Caller::Human {
             return Err(Refusal::forbidden("only the person may add a worksite").into());
         }
@@ -180,7 +191,9 @@ impl Store {
             )?;
             conversations::open_channel(tx, &wanted.key, GENERAL, now)?;
             changes::record(tx, now, &wanted.key, &ChangeBody::WorksiteAdded)?;
-            find(tx, &wanted.key)?.ok_or_else(|| unreadable("a worksite"))
+            let added = find(tx, &wanted.key)?.ok_or_else(|| unreadable("a worksite"))?;
+            last()?;
+            Ok(added)
         })
     }
 

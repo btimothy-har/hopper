@@ -215,6 +215,12 @@ impl Rig {
         Some(rig)
     }
 
+    /// For a test of the default: the settings name no engine, as in a new Hopper.
+    pub fn choosing_no_engine(self) -> Self {
+        self.set("engines", &serde_json::json!({}));
+        self
+    }
+
     /// For an engine that starts and ends programs of these names as it sees fit, whatever its agent does. No test
     /// expects one of them to stay or to be gone while its agent runs. One that ends with its agent still has to.
     pub fn comes_and_goes(mut self, names: &'static [&'static str]) -> Self {
