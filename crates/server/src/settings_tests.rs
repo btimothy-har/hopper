@@ -295,3 +295,51 @@ fn what_waits_for_a_restart_is_named() {
     // A name written by hand counts at once, so it waits for nothing.
     assert_eq!(settings.now().hosts, ["job.example.net"]);
 }
+
+#[test]
+fn what_is_set_for_a_folder_goes_to_the_new_one_and_the_rest_stays() {
+    let folder = Folder::new();
+    let (shop, other) = (json!("make\n"), json!("make other"));
+    let old = json!({
+        "port": 7000,
+        "backups": 7,
+        "engines": {"checker": "one"},
+        "setup": {"/work/shop": shop, "/work/shop/inside": other},
+        "copies": {"/work/shop": {"folder": "/big", "only": ["libs"]}},
+        "worksite_engines": {"/work/shop": {"operator": "one"}, "/work/b": {"foreman": "one"}},
+        "worksite_models": {"/work/shop": {"one": {"checker": {"model": "m"}}}},
+    });
+    // As a person has written it, which stays for as long as nothing is changed.
+    let text = old.to_string();
+    folder.write(&text);
+    let settings = folder.open();
+    let key = |raw: &str| WorksiteKey::parse(raw).expect("a worksite");
+    let (from, to) = (key("/work/shop"), key("/work/store"));
+
+    let before = settings.take_over(&from, &to).expect("taken over");
+    // For a moment both have it, so that no crash leaves a worksite without.
+    for name in BY_WORKSITE {
+        let set = &folder.holds()[name];
+        assert_eq!(set["/work/store"], old[name]["/work/shop"], "{name}");
+        assert_eq!(set["/work/shop"], old[name]["/work/shop"], "{name}");
+    }
+    settings.put_back(before).expect("put back");
+    assert_eq!(fs::read_to_string(folder.file()).expect("a file"), text);
+
+    settings.take_over(&from, &to).expect("taken over");
+    settings.forget(&from).expect("forgotten");
+    let mut expected = old.clone();
+    for name in BY_WORKSITE {
+        let set = expected[name].as_object_mut().expect("by worksite");
+        let its = set.remove("/work/shop").expect("set");
+        set.insert("/work/store".into(), its);
+    }
+    assert_eq!(folder.holds(), expected);
+    assert_eq!(settings.now().setup[&to], "make\n");
+
+    // Whoever has nothing set has no file written for it.
+    fs::remove_file(folder.file()).expect("removed");
+    settings.take_over(&from, &to).expect("nothing to do");
+    settings.forget(&from).expect("nothing to do");
+    assert!(!folder.file().exists());
+}

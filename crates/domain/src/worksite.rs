@@ -129,6 +129,16 @@ pub fn check_work_comes_along(kin: Kin, open: &[OpenCopy<'_>]) -> Result<(), Ref
     }
 }
 
+/// Why nothing starts in a worksite whose folder is not there. Nobody can tell a folder that was moved from one on a disk
+/// that is not connected.
+pub fn no_folder(worksite: &WorksiteKey) -> String {
+    format!(
+        "The folder of this worksite, {}, is not there. If it is on a disk, connect the disk. If the repository was \
+         moved or renamed, change the folder in the settings, under Worksites",
+        printable_line(worksite.as_str())
+    )
+}
+
 /// What an agent that is open reads when its worksite has another folder. `left` is the checkout of a foreman that
 /// stays with another repository.
 pub fn told_new_folder(old: &WorksiteKey, new: &WorksiteKey, left: Option<&str>) -> String {

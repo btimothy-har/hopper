@@ -209,6 +209,17 @@ impl Crew {
         }
     }
 
+    /// Notes the checkout of a foreman whose worksite is in another repository now, so that it is cleared away once nobody
+    /// has used it for a while.
+    pub(crate) fn note_left_checkout(&self, repository: &str, path: String) {
+        let _ = self.note(
+            repository,
+            None,
+            &[(Thing::Worktree(path), Change::Made)],
+            now(),
+        );
+    }
+
     /// What a session needs in its environment so that git records what it makes. Nothing outside a repository.
     pub(crate) fn recording(
         &self,

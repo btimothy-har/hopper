@@ -34,6 +34,8 @@ mod engines;
 mod history;
 #[path = "leftovers_tests.rs"]
 mod leftovers;
+#[path = "new_folder_tests.rs"]
+mod new_folder;
 #[path = "restart_due_tests.rs"]
 mod restart_tests;
 #[path = "routines_tests.rs"]

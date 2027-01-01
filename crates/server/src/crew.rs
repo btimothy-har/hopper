@@ -1,5 +1,5 @@
 //! Runs the agents: starts, stops, restarts and closes them. `launch` starts one, `asked` ends one, `follow` hears how
-//! they are, `routines` hands over what is due, `shown` says how they are, and `transcript` reads what was said.
+//! they are, `new_folder` takes them along when their worksite's folder changes, `routines` hands over what is due, `shown` says how they are, and `transcript` reads what was said.
 //!
 //! The store says which agents there should be, the machine says which there are, and this brings the two together. One
 //! thing at a time happens to an agent: whoever starts, ends or closes it holds its locks.
@@ -7,6 +7,7 @@
 mod asked;
 mod follow;
 mod launch;
+mod new_folder;
 mod restart_due;
 mod routines;
 mod shown;
@@ -155,6 +156,8 @@ pub(crate) struct Crew {
     carries: Mutex<HashMap<SessionId, Carries>>,
     /// What this program would start a Foreman with, and an Operator.
     handed_out: OnceLock<[HandedOut; 2]>,
+    /// Held by whoever adds a worksite or changes the folder of one.
+    placing: Mutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -235,6 +238,7 @@ impl Crew {
             unfinished: Mutex::new(HashMap::new()),
             carries: Mutex::default(),
             handed_out: OnceLock::new(),
+            placing: Mutex::default(),
         };
         // The first engine is the one there was before a session had a name for it.
         crew.store.name_engine(&crew.machine.first_engine())?;
@@ -410,6 +414,7 @@ impl Crew {
 
     /// How a job of this worksite hands its work in.
     pub fn hand_in(&self, worksite: &WorksiteKey) -> Result<HandIn, ApiError> {
+        launch::check_folder(worksite).map_err(Refusal::conflict)?;
         let has_remote = self.machine.has_remote(worksite);
         Ok(match has_remote.map_err(ApiError::unavailable)? {
             true => HandIn::PullRequest,

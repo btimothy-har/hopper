@@ -37,7 +37,8 @@ pub use tickets::{
     Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel, TicketRef, TicketsResponse,
 };
 pub use worksites::{
-    AddWorksite, Export, ExportWorksite, Import, TakeIn, Worksite, WorksitesResponse,
+    AddWorksite, ChangeFolder, Export, ExportWorksite, FolderKin, FolderLook, FolderResponse,
+    Import, LookAtFolder, RenameWorksite, TakeIn, Worksite, WorksitesResponse,
 };
 
 use serde::{Deserialize, Serialize};

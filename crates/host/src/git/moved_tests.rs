@@ -1,6 +1,6 @@
 use super::*;
 use crate::git::test_support::*;
-use crate::git::{Checkout, floor_folder, make_copy, refresh_floor_folder};
+use crate::git::{Checkout, floor_checkout, floor_folder, make_copy, refresh_floor_folder};
 use crate::run::{CommandRunner, RunOptions};
 use hopper_domain::FloorId;
 use std::os::unix::fs::PermissionsExt;
@@ -199,6 +199,32 @@ fn a_copied_folder_takes_no_working_copy_from_the_first_one() {
         );
     }
     assert!(reconnect(&ctx, &moved, &[copy]).is_err());
+}
+
+#[test]
+fn a_foremans_checkout_is_found_when_its_repository_is_gone() {
+    let s = Scratch::new("moved-checkout");
+    let ctx = s.ctx(&SandboxRunner);
+    let inside = s.main_dir.join("areas/team-a");
+    let floor = at_work(&s, &s.main_dir).0;
+    let (id, other) = (FloorId::mint(7), FloorId::mint(8));
+    let found = |worksite: &Path, id| floor_checkout(&ctx, worksite, id);
+    assert_eq!(found(&inside, &id), Some(floor.clone()));
+    assert_eq!(found(&s.main_dir, &other), None);
+    let new = s.root.join("renamed");
+    fs::rename(&s.main_dir, &new).unwrap();
+    for worksite in [&s.main_dir, &inside] {
+        let checkout = found(worksite, &id);
+        assert_eq!(checkout.as_ref(), Some(&floor));
+        // It is enough to know the repository by.
+        let known = [floor.clone()];
+        let ours = Ours {
+            open: &[],
+            known: &known,
+        };
+        assert_eq!(kin(&s, worksite, &new, ours), Kin::Same);
+    }
+    assert_eq!(found(&s.main_dir, &other), None);
 }
 
 #[test]

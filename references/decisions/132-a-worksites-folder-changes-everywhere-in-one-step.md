@@ -69,6 +69,10 @@ before the yes. Each open agent reads one line from Hopper with the old and the 
 of the old one. One that the person stopped stays stopped, and reads it when it is back. While an agent is being
 started, stopped or closed, the change is refused, to be tried again shortly.
 
+An engine that trusts a repository by its path asks the person about the new path, as it does for every new repository.
+Hopper does not answer for them: what may run on the machine is theirs to say. The agent shows as waiting for the person
+until then, and goes on in its conversation after it.
+
 **Weighed: restarting nobody.** The branches an agent makes from then on would be noted for a repository that is not
 there, and never be cleared away.
 

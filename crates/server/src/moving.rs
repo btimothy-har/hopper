@@ -426,7 +426,9 @@ pub(crate) async fn take_in(
         crew.machine
             .repository(&wanted.folder)
             .map_err(Refusal::invalid)?;
-        moving.take_in(store, (&settings, &attachments), &who.caller, &id, &wanted)
+        crew.placing(&settings, || {
+            moving.take_in(store, (&settings, &attachments), &who.caller, &id, &wanted)
+        })
     })
     .await
     .map(Json)

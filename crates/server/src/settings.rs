@@ -199,6 +199,9 @@ impl Along {
     }
 }
 
+/// Everything in the file that is set by worksite, which is each field of [`Settings`] with a [`WorksiteKey`] in it.
+const BY_WORKSITE: [&str; 4] = ["setup", "copies", "worksite_engines", "worksite_models"];
+
 /// What the file was before a worksite's settings came, and which one that made of it.
 pub(crate) struct Before {
     raw: Option<String>,
@@ -416,6 +419,50 @@ impl SettingsFile {
             true => self.edit(edit)?.version,
             false => edit.version,
         };
+        Ok(Before { raw, after })
+    }
+
+    /// Sets for a worksite's new folder what is set for the old one, which keeps it until [`Self::forget`].
+    pub fn take_over(&self, old: &WorksiteKey, new: &WorksiteKey) -> Result<Before, ApiError> {
+        self.rewrite(|set| {
+            if let Some(its) = set.get(old.as_str()).cloned() {
+                set.insert(new.to_string(), its);
+            }
+        })
+    }
+
+    /// Takes away what is set for a folder that is no worksite any more.
+    pub fn forget(&self, folder: &WorksiteKey) -> Result<(), ApiError> {
+        self.rewrite(|set| drop(set.remove(folder.as_str())))?;
+        Ok(())
+    }
+
+    /// Changes all that is set by worksite. The commands and names in it are not looked at again, since the file has
+    /// them already.
+    fn rewrite(&self, change: impl Fn(&mut Map<String, Value>)) -> Result<Before, ApiError> {
+        let mut last = self.lock();
+        let raw = raw(&self.path).map_err(ApiError::unavailable)?;
+        let read = Settings::parse(&self.path, raw.as_deref());
+        read.map_err(|why| Refusal::conflict(format!("{why}. Put that right in the file first")))?;
+        let broken = |e| ApiError::internal(format!("write the settings: {e}"));
+        let mut all: Map<String, Value> = match raw.as_deref() {
+            Some(raw) => serde_json::from_str(raw).map_err(broken)?,
+            None => Map::new(),
+        };
+        let before = all.clone();
+        for name in BY_WORKSITE {
+            if let Some(Value::Object(set)) = all.get_mut(name) {
+                change(set);
+            }
+        }
+        if all == before {
+            let after = version(raw.as_deref());
+            return Ok(Before { raw, after });
+        }
+        let mut text = serde_json::to_string_pretty(&all).map_err(broken)?;
+        text.push('\n');
+        replace_file(&self.path, &text).map_err(ApiError::unavailable)?;
+        let after = self.look(&mut last).version;
         Ok(Before { raw, after })
     }
 

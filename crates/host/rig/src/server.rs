@@ -158,7 +158,7 @@ impl Drop for Server {
 
 /// One agent, as the person sees it.
 pub struct Agent<'a> {
-    server: &'a Server,
+    pub(crate) server: &'a Server,
     pub id: String,
     line: i64,
 }

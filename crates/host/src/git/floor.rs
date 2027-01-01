@@ -147,6 +147,35 @@ fn setting_up(ctx: &Context<'_>, checkout: &Path) -> Option<PathBuf> {
     (out.code == 0).then(|| Path::new(out.stdout.trim()).join(SETTING_UP))
 }
 
+/// The names that a floor's checkouts can have, the first one first.
+fn names(floor: &FloorId) -> impl DoubleEndedIterator<Item = String> {
+    let name = name(floor);
+    (1..=MOST_CHECKOUTS).map(move |n| match n {
+        1 => name.clone(),
+        n => format!("{name}-{n}"),
+    })
+}
+
+/// The checkout that a floor has now, also when the repository of its worksite is not there any more. Then it is looked
+/// for where that repository's checkouts went, by the names of the folders that the worksite was in.
+pub fn floor_checkout(ctx: &Context<'_>, worksite: &Path, floor: &FloorId) -> Option<PathBuf> {
+    if worksite.is_dir() {
+        let repository = find_repository(ctx, worksite).ok()?;
+        let path = path_of(ctx, &repository, floor).ok()?;
+        return path.exists().then_some(path);
+    }
+    let roots = worksite.ancestors().filter_map(|folder| {
+        let label = folder.file_name()?.to_string_lossy().into();
+        Some(ctx.checkouts_for(&Repository {
+            main: folder.to_owned(),
+            label,
+        }))
+    });
+    // The last one is the one that it works in.
+    let mut all = roots.flat_map(|root| names(floor).rev().map(move |name| root.join(name)));
+    all.find(|path| home_of(path).is_some())
+}
+
 /// Where a floor's checkout is, or is to be. One that was made before another folder was set stays where it is. So does
 /// one of another repository, which the worksite was in before the person gave it a clone: the next name is free then.
 fn path_of(
@@ -156,12 +185,7 @@ fn path_of(
 ) -> Result<PathBuf, GitError> {
     let root = ctx.checkouts_for(repository);
     let present = present(ctx, repository)?;
-    let names = || {
-        (1..=MOST_CHECKOUTS).map(|n| match n {
-            1 => name(floor),
-            n => format!("{}-{n}", name(floor)),
-        })
-    };
+    let names = || names(floor);
     let home = common_dir(ctx, repository)?;
     for name in names() {
         let path = root.join(&name);

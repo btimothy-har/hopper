@@ -29,10 +29,12 @@ fn rig() -> Option<(Rig, Model)> {
     let rig = Rig::new(Binary::AsItShips, Recipe::NAME, &env, Arc::new(own))?;
     // On a Mac it keeps the machine awake with a helper that it starts and ends by itself.
     let rig = rig.comes_and_goes(&["caffeinate"]);
-    // The person trusts their repository and the test's folder. Nothing says so for the copies of a repository.
+    // The person trusts their repository, also where a test renames it to, and the test's folder. Nothing says so for the
+    // copies of a repository.
     let known = std::fs::read_to_string(&known_to).expect("what it knows");
     let mut known: Value = serde_json::from_str(&known).expect("JSON");
-    for folder in [&rig.repository, &rig.folder] {
+    let renamed = rig.folder.join("renamed");
+    for folder in [&rig.repository, &renamed, &rig.folder] {
         known["projects"][folder.display().to_string()] = json!({"hasTrustDialogAccepted": true});
     }
     std::fs::write(known_to, known.to_string()).expect("a file");
@@ -50,6 +52,46 @@ fn shell(command: &str) -> Step {
 
 const COMMIT: &str = "echo new > new.txt; git add new.txt; \
      git -c user.name=t -c user.email=t@example.com commit -qm New";
+
+/// Claude Code trusts a repository by its path. So it asks the person again after a new one, and Hopper does not answer
+/// for them.
+#[test]
+fn a_foreman_goes_on_once_the_person_trusts_the_repository_in_its_new_place() {
+    let Some((rig, _model)) = rig() else {
+        return;
+    };
+    let server = rig.serve();
+    let floor = server.open_floor(&rig.repository);
+    floor.reaches(&["idle", "done"]);
+    floor.answers("before");
+    let new = rig.folder.join("elsewhere");
+    std::fs::rename(&rig.repository, &new).expect("renamed");
+    let wanted = json!({"worksite": rig.repository, "folder": new});
+    server.post("/api/v1/worksites/folder", &wanted);
+    let asks = until("the question", || {
+        let now = floor.now();
+        (now["state"] == "blocked").then_some(now)
+    });
+    assert_eq!(asks["on"], "permission", "{asks}");
+    assert!(floor.screen().contains("Trust this repository?"));
+    let press = |key: &str| {
+        let answer = server.ask("POST", &floor.path("/keys"), Some(&json!({"key": key})));
+        assert_eq!(answer.status, 204, "{}", answer.body);
+    };
+    // It shows the question a moment before it hears a key.
+    until("the other answer", || {
+        let is_chosen = floor.screen().contains("❯ Yes");
+        if !is_chosen {
+            press("up");
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        is_chosen.then_some(())
+    });
+    press("enter");
+    floor.reaches(&["idle", "done"]);
+    floor.answers("after");
+    floor.said_once("before");
+}
 
 #[test]
 fn a_closed_job_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {

@@ -186,6 +186,38 @@ export interface Worksite {
   former: WorksiteKey[];
 }
 
+export interface RenameWorksite {
+  worksite: WorksiteKey;
+  label: string;
+}
+
+export interface LookAtFolder {
+  worksite: WorksiteKey;
+  folder: WorksiteKey;
+}
+
+/** What another folder is to a worksite. For `unknown` the person has to say that they are sure. */
+export type FolderKin = "same" | "clone" | "unknown";
+
+export interface FolderLook {
+  kin: FolderKin;
+  /** The agents that run, which are restarted once. */
+  restarts: Person[];
+  /** The Foreman is open and gets a new checkout, since its own belongs to the other repository. */
+  new_checkout: boolean;
+}
+
+export interface ChangeFolder {
+  worksite: WorksiteKey;
+  folder: WorksiteKey;
+  sure: boolean;
+}
+
+/** Whether a worksite's folder is on the machine now. */
+export interface FolderResponse {
+  is_there: boolean;
+}
+
 export interface WorksitesResponse {
   worksites: Worksite[];
 }

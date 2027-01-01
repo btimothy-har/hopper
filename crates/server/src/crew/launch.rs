@@ -4,15 +4,22 @@ use super::{Crew, Held, lock, restart_due, words};
 use crate::engines::{Runs, Work};
 use crate::{now, random, secret};
 use hopper_domain::fleet::terminal_name;
-use hopper_domain::{AgentId, SessionId, TokenId, printable_line};
+use hopper_domain::worksite::no_folder;
+use hopper_domain::{AgentId, SessionId, TokenId, WorksiteKey, printable_line};
 use hopper_engine::wire::{Key as SessionKey, Reference};
 use hopper_engine::{EngineError, Launch, Role};
 use hopper_host::terminals::Start;
 use hopper_protocol::Person;
 use hopper_store::{NewToken, Run, StoreError};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// Whether a worksite's folder is there, in words that say what the person can do about it.
+pub(super) fn check_folder(worksite: &WorksiteKey) -> Result<(), String> {
+    let is_there = Path::new(worksite.as_str()).is_dir();
+    is_there.then_some(()).ok_or_else(|| no_folder(worksite))
+}
 
 impl Crew {
     /// On a thread of its own, since a working copy can take minutes and nothing waits for it.
@@ -80,6 +87,7 @@ impl Crew {
                 let copy = match record.copy {
                     Some(copy) => copy,
                     None => {
+                        check_folder(&record.worksite)?;
                         let made = self
                             .machine
                             .make_copy(&record.worksite, &job.name, &running);
@@ -100,6 +108,7 @@ impl Crew {
                 )
             }
             Person::Foreman { floor_id, .. } => {
+                check_folder(&record.worksite)?;
                 let made = self
                     .machine
                     .floor_folder(&record.worksite, floor_id, &running)?;
