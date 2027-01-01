@@ -325,7 +325,7 @@ function askAgain($: Claude): void {
 }
 
 /** Says which conversation this is, and takes on what the server answers. */
-async function open($: Claude): Promise<void> {
+async function open($: Claude, isCleared = false): Promise<void> {
   conversation = (await $.session.info()).transcriptPath;
   folder = await $.session.cwd();
   try {
@@ -333,11 +333,13 @@ async function open($: Claude): Promise<void> {
   } catch {
     return;
   }
-  // Only a conversation that has begun has a file.
-  const goesOn = await $.fs.stat(conversation).then(
-    () => true,
-    () => false,
-  );
+  // Only a conversation that has begun has a file. One that /clear made has one too, and lists the tools anew by itself.
+  const goesOn =
+    !isCleared &&
+    (await $.fs.stat(conversation).then(
+      () => true,
+      () => false,
+    ));
   late = new Set(lacksRules || goesOn ? brief.tools.map(({ name }) => PREFIX + name) : []);
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
@@ -353,10 +355,10 @@ async function open($: Claude): Promise<void> {
 }
 
 /** Waits for the conversation that follows one that was left, since nothing tells of its start. */
-async function openNext($: Claude): Promise<void> {
+async function openNext($: Claude, isCleared: boolean): Promise<void> {
   for (let left = 100; left > 0; left -= 1) {
     await pause($, 100);
-    if ((await $.session.info()).transcriptPath !== conversation) return open($);
+    if ((await $.session.info()).transcriptPath !== conversation) return open($, isCleared);
   }
 }
 
@@ -754,7 +756,8 @@ export function register(on: On): void {
 
   on("session.end", async ($, event, next) => {
     late.clear();
-    if (event.reason === "clear" || event.reason === "resume") openNext($).catch(() => {});
+    if (event.reason === "clear" || event.reason === "resume")
+      openNext($, event.reason === "clear").catch(() => {});
     // It may start itself again, with this environment.
     else await $.env.set("HOPPER_KEY", key);
     return next(event);

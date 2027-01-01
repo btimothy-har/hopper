@@ -8,8 +8,9 @@ areas: [agents/claude-code]
 Claude Code goes on with a conversation and lists the tools that the conversation had, until a tool is called. So after
 an upgrade, a turn that a post started lacked the new version's tools. The adapter now treats every tool of a
 conversation that has begun as it treats one that came late: it holds it back once, has Claude Code ask again and
-answers that the prompt cache may be lost. On Claude Code 2.1.355 a line typed at the terminal had the new tools
-without this, and omp 19.8.11 has them in either case.
+answers that the prompt cache may be lost. A conversation that `/clear` makes is left alone, since Claude Code lists its
+tools anew. On Claude Code 2.1.355 a line typed at the terminal had the new tools without this, and omp 19.8.11 has them
+in either case.
 
 What was weighed:
 
