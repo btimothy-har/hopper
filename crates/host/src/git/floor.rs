@@ -7,7 +7,7 @@ use super::copy::{
 use super::fetch::{start_of_floor, start_point};
 use super::find::is_in_repository;
 use super::leftovers::present;
-use super::moved::home_of;
+use super::moved::{belongs_to, common_dir, home_of};
 use super::remove::{is_linked_worktree, remove_with_subagents};
 use super::subagents::Subagents;
 use super::{
@@ -162,13 +162,13 @@ fn path_of(
             n => format!("{}-{n}", name(floor)),
         })
     };
+    let home = common_dir(ctx, repository)?;
     for name in names() {
         let path = root.join(&name);
-        if path.exists() && present.has_path(&real(&path)) {
-            return Ok(path);
-        }
-        if let Some(known) = present.named(&name) {
-            return Ok(known);
+        let known = present.has_path(&real(&path)).then_some(path);
+        let known = known.or_else(|| present.named(&name));
+        if let Some(own) = known.filter(|path| belongs_to(path, &home)) {
+            return Ok(own);
         }
     }
     for name in names() {

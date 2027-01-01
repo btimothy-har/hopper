@@ -182,6 +182,8 @@ export interface EnginesResponse {
 export interface Worksite {
   key: WorksiteKey;
   label: string;
+  /** The folders it was in before, by which old addresses still name it. */
+  former: WorksiteKey[];
 }
 
 export interface WorksitesResponse {
@@ -870,6 +872,8 @@ export type ChangeBody =
   | { type: "ticket_assigned"; number: TicketNumber; job_id: JobId | null }
   | { type: "scratchpad_changed"; entry: number }
   | { type: "worksite_added" }
+  /** Its name or its folder is another one. The entry has the folder of now. */
+  | { type: "worksite_changed" }
   /** A routine was set up, changed, switched, taken away or handed over. */
   | { type: "routines_changed" }
   /** `ticket` is there in a ticket's conversation only. */

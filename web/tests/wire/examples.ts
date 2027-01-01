@@ -182,7 +182,10 @@ export const worksites = {
   "worksites": [
     {
       "key": "/work/repo",
-      "label": "repo"
+      "label": "repo",
+      "former": [
+        "/work/old"
+      ]
     }
   ]
 } satisfies WorksitesResponse;
@@ -5177,6 +5180,12 @@ export const changes = [
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "routines_changed"
+  },
+  {
+    "id": 57,
+    "at": 1800000000000,
+    "worksite": "/work/repo",
+    "type": "worksite_changed"
   }
 ] satisfies Change[];
 
@@ -5195,6 +5204,7 @@ export const changesForms = {
   ticket_filed: true,
   ticket_moved: true,
   worksite_added: true,
+  worksite_changed: true,
 } satisfies Record<Change["type"], true>;
 
 export const feedPosition = {

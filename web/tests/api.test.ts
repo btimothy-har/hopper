@@ -72,8 +72,10 @@ test("each change is read again by the answers it can alter", () => {
   const tickets = touching(queries.ticket("/work/repo", 7), ticketDetail);
   const all = touching(queries.agents({ worksite: null }), { agents: [] });
   // One from another machine brings its tickets, agents and conversations along, and says no more than this.
-  const comes = changes.filter((one) => one.type === "worksite_added").map((one) => one.id);
-  expect(comes).toHaveLength(1);
+  // So does one that has another folder.
+  const types = ["worksite_added", "worksite_changed"];
+  const comes = changes.filter((one) => types.includes(one.type)).map((one) => one.id);
+  expect(comes).toHaveLength(2);
   expect(all).toEqual([...tickets, ...agents, ...comes].sort());
   expect(touching(queries.tickets({ worksite: null }), { tickets: [], more: false })).toEqual([
     ...tickets,
@@ -83,5 +85,5 @@ test("each change is read again by the answers it can alter", () => {
     expect.arrayContaining(comes),
   );
   expect(touching(queries.agents({ worksite: "/work/other" }), { agents: [] })).toEqual([]);
-  expect(touching(queries.worksites(), { worksites: [] })).toEqual([47]);
+  expect(touching(queries.worksites(), { worksites: [] })).toEqual(comes);
 });

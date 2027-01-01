@@ -86,7 +86,7 @@ fn any_working_copy_that_hopper_knows_of_is_enough_without_an_open_job() {
 #[test]
 fn a_copied_folder_takes_no_working_copy_from_the_first_one() {
     let s = Scratch::new("moved-copied");
-    let (_, copy) = at_work(&s, &s.main_dir);
+    let (floor, copy) = at_work(&s, &s.main_dir);
     let new = s.root.join("copied");
     let (from, to) = (s.main_dir.to_str().unwrap(), new.to_str().unwrap());
     let copied = SandboxRunner.run("cp", &["-R", from, to], RunOptions::default());
@@ -100,8 +100,40 @@ fn a_copied_folder_takes_no_working_copy_from_the_first_one() {
     // Also where the worksite was a folder in it that is gone.
     let gone = s.main_dir.join("areas/gone");
     assert_eq!(kin(&s, &gone, &new, ours), Kin::Unknown);
-    let home = run_git(&copy, &["rev-parse", "--git-common-dir"]);
-    assert_eq!(PathBuf::from(home), s.main_dir.join(".git"));
+
+    // Nor when the copied one has work of its own, and is then moved itself.
+    let ctx = s.ctx(&SandboxRunner);
+    let floor_of = |main: &Path| {
+        floor_folder(&ctx, main, &FloorId::mint(7), None)
+            .unwrap()
+            .path
+    };
+    assert_ne!(floor_of(&new), floor);
+    let copied = find_repository(&ctx, &new).unwrap();
+    let (own, _) = make_copy(&ctx, &copied, &new, None).unwrap();
+    let moved = s.root.join("copied-and-moved");
+    fs::rename(&new, &moved).unwrap();
+    let open = [own.path.clone()];
+    let ours = Ours {
+        open: &open,
+        known: &[],
+    };
+    assert_eq!(kin(&s, &new, &moved, ours), Kin::Same);
+    reconnect(&ctx, &moved, &open).unwrap();
+    for (folder, main) in [
+        (&copy, &s.main_dir),
+        (&floor, &s.main_dir),
+        (&own.path, &moved),
+    ] {
+        let home = run_git(folder, &["rev-parse", "--git-common-dir"]);
+        assert_eq!(
+            PathBuf::from(home),
+            main.join(".git"),
+            "{}",
+            folder.display()
+        );
+    }
+    assert!(reconnect(&ctx, &moved, &[copy]).is_err());
 }
 
 #[test]

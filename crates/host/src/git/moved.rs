@@ -5,10 +5,11 @@ use super::branches::ask;
 use super::find::is_in_repository;
 use super::leftovers::present;
 use super::locks::with_worktree_lock;
-use super::{Context, Git, GitError, Repository, TREE_TIMEOUT, find_repository, first_line, real};
+use super::{Context, Git, GitError, Repository, find_repository, real};
 use hopper_domain::worksite::Kin;
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 /// The working copies by which a repository is known again.
@@ -86,28 +87,37 @@ pub fn recognise(
 
 /// Connects the working copies of the repository that `folder` is in to where it is now, and makes sure that git works in
 /// each of `open`. Doing it again changes nothing.
+///
+/// `git worktree repair` would do it for all that the repository lists. In a copied folder that takes the working copies
+/// of the first repository away from it, so here only those follow whose repository is not where they say.
 pub fn reconnect(ctx: &Context<'_>, folder: &Path, open: &[PathBuf]) -> Result<(), GitError> {
     if !is_in_repository(ctx, folder)? {
         return Ok(());
     }
     let repository = find_repository(ctx, folder)?;
-    let git = Git {
-        ctx,
-        dir: &repository.main,
-    };
-    let repaired = with_worktree_lock(&repository.main, || {
-        git.timed(&["worktree", "repair"], TREE_TIMEOUT)
-    });
     let own = common_dir(ctx, &repository)?;
+    let connected = with_worktree_lock(&repository.main, || {
+        let entries = match fs::read_dir(own.join("worktrees")) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        for entry in entries {
+            connect(&entry?.path(), &own)?;
+        }
+        Ok(())
+    });
+    connected.map_err(|e| {
+        GitError::new(format!(
+            "the working copies could not be connected to {}: {e}",
+            repository.main.display()
+        ))
+    })?;
     for path in open {
-        // git goes on past a working copy that it could not repair, so what it says is asked for only now.
-        if home_of(path).as_ref() != Some(&own) {
-            let said = match first_line(&repaired.stderr) {
-                said if said.is_empty() => "git said nothing about it".to_owned(),
-                said => said,
-            };
+        ask(&Git { ctx, dir: path }, &["rev-parse", "--verify", "HEAD"])?;
+        if !belongs_to(path, &own) {
             return Err(GitError::new(format!(
-                "the working copy {} could not be connected to {}: {said}",
+                "the working copy {} belongs to another repository than {}",
                 path.display(),
                 repository.main.display()
             )));
@@ -116,8 +126,38 @@ pub fn reconnect(ctx: &Context<'_>, folder: &Path, open: &[PathBuf]) -> Result<(
     Ok(())
 }
 
+/// Has the working copy that a repository lists under `entry` name that place, unless it names a repository that is
+/// there.
+fn connect(entry: &Path, own: &Path) -> io::Result<()> {
+    let Ok(listed) = fs::read_to_string(entry.join("gitdir")) else {
+        return Ok(());
+    };
+    // The `.git` file of the working copy.
+    let file = entry.join(listed.trim_end_matches('\n'));
+    let Some(copy) = file.parent() else {
+        return Ok(());
+    };
+    let Some(named) = named_by(copy) else {
+        return Ok(());
+    };
+    let is_lost = home_of(copy).is_some_and(|home| home != own && !home.exists());
+    if !is_lost || named.file_name() != entry.file_name() {
+        return Ok(());
+    }
+    // In one move, since a working copy whose file is cut off belongs to nobody.
+    let new = copy.join(".git.hopper-new");
+    fs::write(&new, format!("gitdir: {}\n", entry.display()))?;
+    fs::rename(&new, &file)
+}
+
+/// Whether a working copy says that it is of the repository with its files there. Being listed by it is not enough, as a
+/// copied folder lists those of the first one too.
+pub(super) fn belongs_to(copy: &Path, home: &Path) -> bool {
+    home_of(copy).as_deref() == Some(home)
+}
+
 /// Where a repository keeps its files.
-fn common_dir(ctx: &Context<'_>, repository: &Repository) -> Result<PathBuf, GitError> {
+pub(super) fn common_dir(ctx: &Context<'_>, repository: &Repository) -> Result<PathBuf, GitError> {
     let git = Git {
         ctx,
         dir: &repository.main,
@@ -126,12 +166,17 @@ fn common_dir(ctx: &Context<'_>, repository: &Repository) -> Result<PathBuf, Git
     Ok(real(Path::new(&ask(&git, &args)?)))
 }
 
+/// The place in its repository that a working copy names.
+fn named_by(copy: &Path) -> Option<PathBuf> {
+    let said = fs::read_to_string(copy.join(".git")).ok()?;
+    Some(copy.join(said.strip_prefix("gitdir: ")?.trim_end_matches('\n')))
+}
+
 /// Where the repository of a working copy keeps its files, as the working copy itself says. It may not be there any more.
 pub(super) fn home_of(copy: &Path) -> Option<PathBuf> {
-    let said = fs::read_to_string(copy.join(".git")).ok()?;
-    let own = copy.join(said.strip_prefix("gitdir: ")?.trim_end_matches('\n'));
     // `HOME/worktrees/NAME`
-    let worktrees = own.parent()?;
+    let named = named_by(copy)?;
+    let worktrees = named.parent()?;
     let is_linked = worktrees.file_name()? == "worktrees";
     is_linked.then(|| real(worktrees.parent().unwrap_or(worktrees)))
 }

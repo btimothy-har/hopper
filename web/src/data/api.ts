@@ -149,7 +149,7 @@ const aboutTickets = (change: Change) => change.type.startsWith("ticket_");
 const within = (worksite: WorksiteKey | null, change: Change) =>
   worksite === null || change.worksite === worksite;
 /** One that comes from another machine brings its tickets, agents and conversations along at once. */
-const comes = (change: Change) => change.type === "worksite_added";
+const comes = ({ type }: Change) => type === "worksite_added" || type === "worksite_changed";
 
 export const queries = {
   worksites: (): Query<WorksitesResponse> => ({

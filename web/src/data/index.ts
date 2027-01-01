@@ -59,7 +59,9 @@ const feed = new SharedFeed(
       if (status === "signed_out") signIn.set("out");
     },
     onReset: () => cache.reset(),
-    onChange: (change) => cache.changed(change),
+    // Every address that names a worksite may name another folder now.
+    onChange: (change) =>
+      change.type === "worksite_changed" ? cache.reset() : cache.changed(change),
   },
   {
     connection: (listener) => new Connection((path, init) => fetch(path, init), listener),

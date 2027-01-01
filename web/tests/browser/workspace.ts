@@ -136,7 +136,7 @@ export class Workspace {
   addWorksite(key: string, label = key.split("/").at(-1) ?? key): Worksite {
     const known = this.worksites.find((worksite) => worksite.key === key);
     if (known) return known;
-    const worksite = { key, label };
+    const worksite = { key, label, former: [] };
     this.worksites.push(worksite);
     this.converse(key, { channel: "general", archived_at: null });
     this.tell({ type: "worksite_added", worksite: key });
