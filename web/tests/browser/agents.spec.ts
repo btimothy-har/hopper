@@ -83,7 +83,7 @@ test("a message brings a Foreman online, and wakes nobody who is there", async (
   workspace.setState("ag_1", { state: "stopped" });
   await expect(
     page
-      .getByRole("link", { name: /^Foreman/ })
+      .getByRole("link", { name: /stopped/i })
       .filter({ visible: true })
       .last(),
   ).toBeVisible();
