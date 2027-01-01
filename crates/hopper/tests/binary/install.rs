@@ -268,9 +268,41 @@ fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
                 .unwrap_or_else(|| panic!("no {what:?} in {said}"))
         };
         assert!(at(why) < at("is back"), "{said}");
+        assert!(at("is back") < at("run `hopper upgrade` again"), "{said}");
         assert!(same(&home.program(), &old));
         assert_eq!(home.titles(), ["Before"]);
     }
+}
+
+/// The lines are long with many worksites, and a person copies them out of the terminal.
+#[test]
+fn an_upgrade_that_cannot_write_the_settings_prints_all_that_is_to_be_added() {
+    if !has_service() {
+        return;
+    }
+    let home = Installed(Home::kept());
+    let settings = home.0.path("config/settings.json");
+    let before = std::fs::read_to_string(&settings).expect("the settings");
+    // The store of a Hopper that ran an older version, with nothing set.
+    std::fs::create_dir_all(home.0.path("state")).expect("a folder");
+    std::fs::copy(crate::older::SERVED_MANY, home.0.path("state/hopper.db")).expect("a store");
+    crate::older::cannot_write(&home.0);
+
+    let said = home.0.fail(&["install"]);
+    let (_, lines) = said.split_once("\"engines\": ").expect("what to add");
+    let lines = lines.split_once(". The rest is in ").expect("its end").0;
+    let added: serde_json::Value = serde_json::from_str(&format!("{{\"engines\": {lines}}}"))
+        .unwrap_or_else(|why| panic!("{why}: {said}"));
+    let worksites = added["worksite_engines"].as_object().expect("worksites");
+    assert_eq!(worksites.len(), 30, "{said}");
+
+    // By hand, as the words say, while the file still cannot be written by Hopper.
+    let mut all: serde_json::Value = serde_json::from_str(&before).expect("JSON");
+    for (name, value) in added.as_object().expect("two entries") {
+        all[name] = value.clone();
+    }
+    std::fs::write(&settings, all.to_string()).expect("settings");
+    home.0.say(&["install"]);
 }
 
 #[test]

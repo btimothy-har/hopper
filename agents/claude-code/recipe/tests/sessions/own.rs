@@ -6,7 +6,7 @@ use hopper_claude_code::Recipe;
 use hopper_engine::wire::{self, Ending, Mark, Reference};
 use hopper_engine::{Engine, EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{self, Rig, Run};
-use hopper_fake_engine::real::{git, play, returned};
+use hopper_fake_engine::real::{git, play, returned, try_git, until_git};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
 use hopper_rig::is_running;
@@ -420,6 +420,13 @@ fn until(run: &Run, what: &str, holds: impl Fn() -> bool) {
         assert!(Instant::now() < patience, "it never came: {what}");
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+fn until_no_copy_is_left(run: &Run, what: &str, work: &Path) {
+    let list = || try_git(work, &["worktree", "list"]);
+    until_git(run.rig.patience, what, list, |said| {
+        said.lines().count() == 1
+    });
 }
 
 fn pid_in(run: &Run, file: &Path) -> u32 {
@@ -906,9 +913,7 @@ fn a_stopped_turn_leaves_nothing_running_and_keeps_what_a_subagent_did() {
         until(&run, "the end of all it started", || !is_running(pid));
     }
     // A Job does not close while a copy is inside it.
-    until(&run, "the end of the copy", || {
-        git(&work, &["worktree", "list"]).lines().count() == 1
-    });
+    until_no_copy_is_left(&run, "the end of the copy", &work);
     let left = left(&work);
     assert!(
         matches!(&left[..], [(_, files)] if files == "A\thalf.txt"),
@@ -948,9 +953,7 @@ fn after_escape_the_agent_reads_with_its_next_turn_where_the_work_of_its_subagen
     let before = model.requests().len();
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&post).how, Ending::Stopped);
-    until(&run, "the end of the copy", || {
-        git(&work, &["worktree", "list"]).lines().count() == 1
-    });
+    until_no_copy_is_left(&run, "the end of the copy", &work);
     std::thread::sleep(Duration::from_secs(3));
     assert_eq!(
         model.requests().len(),
@@ -1015,9 +1018,7 @@ fn after_escape_the_agent_reads_of_a_subagent_that_it_waited_for() {
     let before = model.requests().len();
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&post).how, Ending::Stopped);
-    until(&run, "the end of the copies", || {
-        git(&work, &["worktree", "list"]).lines().count() == 1
-    });
+    until_no_copy_is_left(&run, "the end of the copies", &work);
     std::thread::sleep(Duration::from_secs(3));
     assert_eq!(
         model.requests().len(),
@@ -1233,9 +1234,7 @@ fn a_stopped_turn_puts_a_copy_inside_another_away_first() {
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&post).how, Ending::Stopped);
 
-    until(&run, "the end of both copies", || {
-        git(&work, &["worktree", "list"]).lines().count() == 1
-    });
+    until_no_copy_is_left(&run, "the end of both copies", &work);
     let mut files: Vec<_> = left(&work).into_iter().map(|(_, files)| files).collect();
     files.sort();
     assert_eq!(files, ["A\tin.txt", "A\tout.txt"]);
@@ -1566,9 +1565,12 @@ fn reads_with_our_tools(typed: &Script, after: Duration, line: Option<&str>) -> 
     Some(read.map(has).collect())
 }
 
-/// A tool that Claude Code adds during a turn is listed as one still to be loaded, and a message loads it.
 fn has_our_tools(request: &Value) -> bool {
-    let name = "mcp__hopper__read_ticket";
+    has_tool(request, "mcp__hopper__read_ticket")
+}
+
+/// A tool that Claude Code adds during a turn is listed as one still to be loaded, and a message loads it.
+fn has_tool(request: &Value, name: &str) -> bool {
     let messages = request["messages"].as_array().into_iter().flatten();
     let mut blocks = messages.flat_map(|one| one["content"].as_array().into_iter().flatten());
     let is_added =
@@ -1597,6 +1599,65 @@ fn a_post_that_joins_the_turn_of_a_late_answer_is_read_with_the_tools() {
     let typed = Script::then_say([Step::Wait(8000)], "Typed.");
     if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(1), None) {
         assert_eq!(has, [true]);
+    }
+}
+
+/// A conversation begins without one of Hopper's tools, as an older version would have it, and goes on once the program
+/// is ended. Then a line is typed, or a post comes. The tools that the first request after that lacks.
+fn lacks_after_going_on(typed: bool) -> Option<Vec<String>> {
+    let (rig, model) = support::set_up(&json!({}))?;
+    let server = StandIn::start();
+    server.lacks(&["read_ticket"]);
+    let mut run = rig.run(server, None);
+    let first = run.server.post(&Script::say("One.").words());
+    run.end_of(&first);
+    let conversation = run.conversation();
+    run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
+    run.terminal.kill();
+    assert!(!has_tool(&model.requests()[0], "mcp__hopper__read_ticket"));
+    run.server.lacks(&[]);
+    let asked = model.requests().len();
+
+    let Run { server, rig, .. } = run;
+    let mut run = rig.run(server, Some(conversation));
+    if typed {
+        until(&run, "the session that goes on", || {
+            let heard = run.server.heard();
+            let opened = heard.iter().filter(|one| matches!(one, Heard::Opened(_)));
+            opened.count() == 2
+        });
+        std::thread::sleep(Duration::from_secs(2));
+        run.types(&Script::say("Two.").words());
+    } else {
+        run.server.post(&Script::say("Two.").words());
+    }
+    // The request for a title has the words too, and no tools at all.
+    let turn = || {
+        let reads = |request: &Value| {
+            !tools(request).is_empty() && request["messages"].to_string().contains("Two.")
+        };
+        model.requests().into_iter().skip(asked).find(reads)
+    };
+    until(&run, "a turn of the session that goes on", || {
+        turn().is_some()
+    });
+    let request = &turn().expect("its request");
+    let ours = hopper_engine::tools::of(Role::Foreman).into_iter();
+    let lacked = ours.filter(|tool| !has_tool(request, &format!("mcp__hopper__{}", tool.name)));
+    Some(lacked.map(|tool| tool.name).collect())
+}
+
+#[test]
+fn a_line_typed_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since() {
+    if let Some(lacked) = lacks_after_going_on(true) {
+        assert_eq!(lacked, Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_post_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since() {
+    if let Some(lacked) = lacks_after_going_on(false) {
+        assert_eq!(lacked, Vec::<String>::new());
     }
 }
 

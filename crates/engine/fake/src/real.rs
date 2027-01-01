@@ -192,23 +192,63 @@ pub fn returned(entries: &[Entry]) -> Vec<(String, bool)> {
 
 /// Runs git as somebody with a name, and answers with what it said.
 pub fn git(folder: &Path, args: &[&str]) -> String {
+    try_git(folder, args).unwrap_or_else(|said| panic!("{args:?}: {said}"))
+}
+
+/// Like `git`, but a git that fails is an answer too, for who polls with `until_git`.
+pub fn try_git(folder: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
         .args(args)
         .current_dir(folder)
         .output()
         .expect("git");
-    assert!(out.status.success(), "{args:?}: {out:?}");
-    String::from_utf8(out.stdout)
+    if !out.status.success() {
+        return Err(format!("{out:?}"));
+    }
+    Ok(String::from_utf8(out.stdout)
         .expect("text")
         .trim()
-        .to_owned()
+        .to_owned())
+}
+
+/// Asks until what git says holds. A git that fails means "not yet": `git worktree list` can fail while a worktree is
+/// being removed.
+pub fn until_git(
+    limit: Duration,
+    what: &str,
+    mut ask: impl FnMut() -> Result<String, String>,
+    holds: impl Fn(&str) -> bool,
+) {
+    let deadline = Instant::now() + limit;
+    loop {
+        let said = ask();
+        if said.as_deref().is_ok_and(&holds) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "it never came: {what}: {said:?}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::process::Stdio;
+
+    #[test]
+    fn a_git_that_fails_once_is_asked_again() {
+        let mut answers = [Err("fatal: Invalid path".to_owned()), Ok("one".to_owned())].into_iter();
+        let ask = || answers.next().expect("no more is asked");
+        until_git(Duration::from_secs(5), "one", ask, |said| said == "one");
+    }
+
+    #[test]
+    #[should_panic(expected = "fatal: Invalid path")]
+    fn a_git_that_goes_on_failing_fails_the_poll_with_its_words() {
+        let ask = || Err("fatal: Invalid path".to_owned());
+        until_git(Duration::from_millis(100), "one", ask, |_| true);
+    }
 
     #[test]
     fn a_helper_that_outlives_its_session_does_not_bring_the_folder_back() {

@@ -2,8 +2,9 @@
 
 use crate::{Refusal, hiding};
 
-/// The most of a server's line that a person is shown.
-const LAST_WORDS: usize = 500;
+/// The most of a server's line that a person is shown. A line may hold what they are to copy into the settings, an
+/// entry for each worksite, and this is enough for more than thirty.
+const LAST_WORDS: usize = 5000;
 
 /// One line of text from outside as a terminal or a message may show it. A tab becomes a space. Every other control
 /// character, and each mark that reorders text, becomes U+FFFD, so the line can neither break nor lie about itself.
