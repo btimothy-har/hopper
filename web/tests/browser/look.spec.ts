@@ -203,7 +203,7 @@ for (const spacing of ["tight", "normal", "roomy"]) {
 
     // In the form of a worksite there is the least room.
     await tab(page, "Worksites").click();
-    await page.getByRole("button", { name: "Edit Tea shop" }).click();
+    await page.getByRole("button", { name: "Setup: Tea shop" }).click();
     const jobs = page.getByRole("dialog").getByRole("region", { name: "Jobs" });
     await jobs.getByRole("button", { name: "Give it its own models" }).click();
     const boxes = await jobs.locator(".levels .field").all();

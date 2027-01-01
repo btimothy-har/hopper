@@ -80,11 +80,11 @@ export function WorksiteList({
             <button
               type="button"
               class="button small"
-              aria-label={`Edit ${one.label}`}
+              aria-label={`Setup: ${one.label}`}
               disabled={settings.problem !== null}
               onClick={() => onOpen(one)}
             >
-              Edit
+              Setup
             </button>
             {known.worksites.some(({ key }) => key === one.key) && (
               <>
