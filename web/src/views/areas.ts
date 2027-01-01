@@ -181,7 +181,7 @@ export function inWords(engine: EngineState | undefined, { model, effort }: Mode
   return [label, effort && `${effort} effort`].filter(Boolean).join(", ");
 }
 
-/** The models of an area on an engine, such as "Large, high effort", by level where there are several. */
+/** The models of an area on an engine, such as "Large, high effort", by level where the levels differ. */
 export function modelsInWords(
   set: Chosen,
   worksite: WorksiteKey | null,
@@ -190,23 +190,11 @@ export function modelsInWords(
   engines: EngineState[] | undefined,
 ): string {
   const engine = engines?.find((one) => one.name === name);
-  const said = area.rows.map((row) => {
-    const words = inWords(engine, lookUp(set, worksite, name, row.role)) || `as set in ${name}`;
-    return area.rows.length > 1 ? `${row.name}: ${words}` : words;
-  });
-  return said.join(". ");
-}
-
-/** All that an area comes to, such as "omega. Large, high effort". */
-export function areaInWords(
-  set: Chosen,
-  worksite: WorksiteKey | null,
-  area: Area,
-  first: string,
-  engines: EngineState[] | undefined,
-): string {
-  const name = engineOf(set, worksite, area.name, first);
-  return `${name}. ${modelsInWords(set, worksite, area, name, engines)}`;
+  const words = area.rows.map(
+    (row) => inWords(engine, lookUp(set, worksite, name, row.role)) || "engine default",
+  );
+  if (words.every((one) => one === words[0])) return words[0] ?? "";
+  return area.rows.map((row, n) => `${row.name}: ${words[n]}`).join(". ");
 }
 
 /** What a worksite has for an engine that does not do that there, by engine. It counts once somebody chooses that one. */

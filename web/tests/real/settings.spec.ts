@@ -23,7 +23,9 @@ test("settings are written to the file, and count without a restart", async ({ p
 
   // The second engine of this Hopper can be chosen. The first one is what a new Hopper has.
   await tab("Agents").click();
-  const operator = page.getByRole("group", { name: "Jobs" }).getByLabel("Engine");
+  const operator = page
+    .getByRole("group", { name: "Jobs" })
+    .getByRole("combobox", { name: "Engine", exact: true });
   await operator.selectOption({ index: 1 });
   const second = await operator.inputValue();
   expect(second).not.toBe("");

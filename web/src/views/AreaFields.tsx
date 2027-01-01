@@ -85,10 +85,9 @@ export function AreaFields({
     // so the line under it names what that is.
     if (other === "job_default") {
       const from = "Same as Default";
-      const under = `${from}: ${word || `as set in ${name}`}`;
-      return { word: word || `As set in ${name}`, from, under };
+      return { word, from, under: `${from}: ${word || "engine default"}` };
     }
-    return { word, from: part?.same ?? `As set in ${name}` };
+    return { word, from: part?.same ?? "Engine default" };
   };
 
   const picker = (
@@ -112,7 +111,7 @@ export function AreaFields({
     let line: string | null = null;
     if (value) {
       if (field === "model") line = inWords(engine, { ...UNSET, model: value });
-    } else if (worksite || word) {
+    } else if (worksite || word || under) {
       line = under ?? (field === "model" && word ? `${from}: ${word}` : from);
     }
     return (
