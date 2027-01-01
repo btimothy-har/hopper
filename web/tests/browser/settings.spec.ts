@@ -145,7 +145,6 @@ test("a worksite keeps its engine when the one for all is changed", async ({ pag
   const all = { foreman: "one", operator: "one", checker: "one" };
   workspace.setSettings({ engines: all, worksite_engines: { [REPO]: all } });
   await page.goto("/#/settings");
-  await expect(page.getByText("is for worksites you add from now on")).toBeVisible();
   await area(page, "Jobs")
     .getByRole("combobox", { name: "Engine", exact: true })
     .selectOption("two");
