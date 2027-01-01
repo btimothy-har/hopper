@@ -6,12 +6,17 @@ areas: [agents/claude-code]
 ## 133. Claude Code asks anew about Hopper's tools when a conversation goes on
 
 Claude Code goes on with a conversation and lists the tools that the conversation had, until a tool is called. So after
-an upgrade, a turn that a post started lacked the new version's tools. The adapter now treats every tool of a
-conversation that has begun as it treats one that came late: it holds it back once, has Claude Code ask again and
-answers that the prompt cache may be lost. It does so after `/clear` too, which makes a conversation with a file,
-although a cleared one lists its tools anew by itself: each try to leave it out opened a race. A post in the first tenth
-of a second after `/clear` can still be read with the old tools, and those after it are not. On Claude Code 2.1.355 a
-line typed at the terminal had the new tools without this, and omp 19.8.11 has them in either case.
+an upgrade, a turn that a post started lacked the new version's tools. When the program starts with a conversation that
+has begun, the adapter now treats every tool as it treats one that came late: it holds it back once, has Claude Code ask
+again and answers that the prompt cache may be lost. On Claude Code 2.1.355 a line typed at the terminal had the new
+tools without this, and omp 19.8.11 has them in either case.
+
+After `/clear` and `/resume` nothing is held back, unless tools came late. Holding back after `/clear` too was tried: in
+a turn that began right after it, a request could reach the model with none of Hopper's tools, `post` among them, which
+is worse than lacking a new one. So there a conversation may lack a new version's tools until its first tool call. A
+Restart starts its turns right after the tools are registered too, so it was measured, on 18 cores with a load of 31 to
+42: in 20 runs with a post waiting, and 10 with a line typed up to half a second after the session opened, neither the
+first request nor a later one lacked a tool.
 
 What was weighed:
 

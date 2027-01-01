@@ -1662,44 +1662,6 @@ fn a_post_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since(
     }
 }
 
-/// The server is away, as while it restarts, so the first turn after /clear lists what the program had.
-#[test]
-fn a_cleared_conversation_is_read_with_new_tools_also_after_a_turn_without_the_server() {
-    let Some((rig, model)) = support::set_up(&json!({})) else {
-        return;
-    };
-    let server = StandIn::start();
-    server.lacks(&["read_ticket"]);
-    let mut run = rig.run(server, None);
-    let first = run.server.post(&Script::say("One.").words());
-    run.end_of(&first);
-    run.server.lacks(&[]);
-    run.server.set_down(true);
-    let asked = model.requests().len();
-    run.types("/clear");
-    assert!(run.server.until_missed(wire::SESSION, run.rig.patience));
-    run.types(&Script::say("Typed.").words());
-    until(&run, "a turn of the typed line", || {
-        let reads = |request: &Value| request["messages"].to_string().contains("Typed.");
-        model.requests().iter().skip(asked).any(reads)
-    });
-    std::thread::sleep(Duration::from_secs(1));
-    run.server.set_down(false);
-    until(&run, "the new conversation", || {
-        let heard = run.server.heard();
-        let opened = heard.iter().filter(|one| matches!(one, Heard::Opened(_)));
-        opened.count() == 2
-    });
-    std::thread::sleep(Duration::from_secs(2));
-    let post = run.server.post(&Script::say("Later.").words());
-    assert_eq!(run.end_of(&post).answer.as_deref(), Some("Later."));
-    let reads = |request: &Value| {
-        !tools(request).is_empty() && request["messages"].to_string().contains("Later.")
-    };
-    let later = model.requests().into_iter().find(reads);
-    assert!(has_our_tools(&later.expect("a request with the post")));
-}
-
 #[test]
 fn what_a_subagent_left_is_saved_at_a_start_before_the_server_has_answered() {
     let Some((mut rig, model)) = support::set_up(&json!({})) else {

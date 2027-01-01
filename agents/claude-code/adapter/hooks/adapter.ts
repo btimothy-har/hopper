@@ -325,7 +325,7 @@ function askAgain($: Claude): void {
 }
 
 /** Says which conversation this is, and takes on what the server answers. */
-async function open($: Claude): Promise<void> {
+async function open($: Claude, atStart = false): Promise<void> {
   conversation = (await $.session.info()).transcriptPath;
   folder = await $.session.cwd();
   try {
@@ -333,12 +333,14 @@ async function open($: Claude): Promise<void> {
   } catch {
     return;
   }
-  // A conversation that goes on has a file. One that /clear made has one too: to hold its tools back costs one question
-  // of Claude Code's, and to tell the two apart opened races.
-  const goesOn = await $.fs.stat(conversation).then(
-    () => true,
-    () => false,
-  );
+  // A program that starts with a conversation that has a file goes on with it. Not so after /clear or /resume: there, to
+  // hold back can take every tool out of a request.
+  const goesOn =
+    atStart &&
+    (await $.fs.stat(conversation).then(
+      () => true,
+      () => false,
+    ));
   late = new Set(lacksRules || goesOn ? brief.tools.map(({ name }) => PREFIX + name) : []);
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
@@ -374,7 +376,7 @@ async function start($: Claude): Promise<void> {
   folder = await $.session.cwd();
   // Work is saved also while no server answers. Outside git there is none.
   leftIsPutAway = putAwayLeft($).catch(() => {});
-  await open($);
+  await open($, true);
 }
 
 /** Where the agent stands, since its conversation was shortened. A server that is away must not hold it up for long. */
