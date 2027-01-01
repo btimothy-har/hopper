@@ -3,6 +3,7 @@
 import type {
   ActOnBlueprint,
   ActOnTicket,
+  ActOnWorksite,
   AddWorksite,
   Agent,
   AgentTerminal,
@@ -184,8 +185,19 @@ export const worksites = {
       "key": "/work/repo",
       "label": "repo"
     }
+  ],
+  "inactive": [
+    {
+      "key": "/work/repo",
+      "label": "old"
+    }
   ]
 } satisfies WorksitesResponse;
+
+export const actOnWorksite = {
+  "worksite": "/work/repo",
+  "action": "make_inactive"
+} satisfies ActOnWorksite;
 
 export const addWorksite = {
   "key": "/work/repo",
@@ -5116,12 +5128,18 @@ export const changes = [
     "id": 48,
     "at": 1800000000000,
     "worksite": "/work/repo",
+    "type": "worksite_changed"
+  },
+  {
+    "id": 49,
+    "at": 1800000000000,
+    "worksite": "/work/repo",
     "type": "posted",
     "conversation_id": 1,
     "post_id": 20
   },
   {
-    "id": 49,
+    "id": 50,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "posted",
@@ -5130,21 +5148,21 @@ export const changes = [
     "ticket": 4
   },
   {
-    "id": 50,
+    "id": 51,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "channel_changed",
     "conversation_id": 1
   },
   {
-    "id": 51,
+    "id": 52,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "read",
     "conversation_id": 1
   },
   {
-    "id": 52,
+    "id": 53,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "receipt",
@@ -5152,28 +5170,28 @@ export const changes = [
     "post_id": 21
   },
   {
-    "id": 53,
+    "id": 54,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "agent_changed",
     "agent_id": "ag_0000000000000002"
   },
   {
-    "id": 54,
+    "id": 55,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "blueprint_changed",
     "blueprint_id": 6
   },
   {
-    "id": 55,
+    "id": 56,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "summary_changed",
     "conversation_id": 1
   },
   {
-    "id": 56,
+    "id": 57,
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "routines_changed"
@@ -5195,6 +5213,7 @@ export const changesForms = {
   ticket_filed: true,
   ticket_moved: true,
   worksite_added: true,
+  worksite_changed: true,
 } satisfies Record<Change["type"], true>;
 
 export const feedPosition = {

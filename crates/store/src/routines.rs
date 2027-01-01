@@ -1,5 +1,6 @@
 //! Routines, and how a due one gets to a foreman.
 
+use crate::worksites::INACTIVE;
 use crate::{Result, Store, changes, conversations, fleet, news, stored, unreadable, worksites};
 use hopper_domain::conversations::{channel_name, check_takes_posts};
 use hopper_domain::deliveries::News;
@@ -100,8 +101,8 @@ fn remove(tx: &Transaction<'_>, routine: &Routine, now: i64) -> Result<()> {
 
 /// The routine, unless it was changed or handed over since it was found due.
 fn still_due(db: &Connection, due: &DueRoutine) -> Result<Option<Routine>> {
-    let which = "WHERE r.id = ?1 AND r.next_at = ?2";
-    Ok(select(db, which, params![due.id, due.due_at])?.pop())
+    let which = format!("WHERE r.id = ?1 AND r.next_at = ?2 AND r.worksite NOT IN {INACTIVE}");
+    Ok(select(db, &which, params![due.id, due.due_at])?.pop())
 }
 
 impl Store {
@@ -230,7 +231,10 @@ impl Store {
     /// The routines of all worksites whose time has come, the one that has waited longest first.
     pub fn due_routines(&self, now: i64) -> Result<Vec<DueRoutine>> {
         self.read(|db| {
-            let due = select(db, "WHERE r.next_at <= ?1 ORDER BY r.next_at, r.id", [now])?;
+            let which = format!(
+                "WHERE r.next_at <= ?1 AND r.worksite NOT IN {INACTIVE} ORDER BY r.next_at, r.id"
+            );
+            let due = select(db, &which, [now])?;
             let due = due.into_iter().filter_map(|routine| {
                 Some(DueRoutine {
                     id: routine.id,

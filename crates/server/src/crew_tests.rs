@@ -32,6 +32,8 @@ mod checks;
 mod engines;
 #[path = "history_tests.rs"]
 mod history;
+#[path = "inactive_tests.rs"]
+mod inactive;
 #[path = "leftovers_tests.rs"]
 mod leftovers;
 #[path = "restart_due_tests.rs"]

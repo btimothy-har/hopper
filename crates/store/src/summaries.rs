@@ -1,6 +1,7 @@
 //! The running summaries of channels.
 
 use crate::conversations::{find, posts_before};
+use crate::worksites::INACTIVE;
 use crate::{Result, Store, stored, unreadable};
 use hopper_domain::summaries::{to_fold, to_show};
 use hopper_domain::{AgentId, Caller, WorksiteKey};
@@ -115,10 +116,11 @@ impl Store {
     pub fn due_fold(&self, skipped: &[i64]) -> Result<Option<DueFold>> {
         self.read(|db| {
             let channels: Vec<(i64, String, String)> = db
-                .prepare_cached(
+                .prepare_cached(&format!(
                     "SELECT id, worksite, channel FROM conversations
-                     WHERE channel IS NOT NULL AND archived_at IS NULL ORDER BY id",
-                )?
+                     WHERE channel IS NOT NULL AND archived_at IS NULL AND worksite NOT IN {INACTIVE}
+                     ORDER BY id"
+                ))?
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             for (conversation, worksite, channel) in channels {

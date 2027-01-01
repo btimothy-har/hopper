@@ -36,6 +36,8 @@ pub enum ChangeBody {
         entry: i64,
     },
     WorksiteAdded,
+    /// A worksite was made inactive, or active again.
+    WorksiteChanged,
     /// A routine was set up, changed, switched, taken away or handed over.
     RoutinesChanged,
     /// Somebody posted, or a ticket's change was recorded in its conversation.

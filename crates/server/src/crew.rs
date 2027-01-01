@@ -6,6 +6,7 @@
 
 mod asked;
 mod follow;
+mod inactive;
 mod launch;
 mod restart_due;
 mod routines;
@@ -155,6 +156,8 @@ pub(crate) struct Crew {
     carries: Mutex<HashMap<SessionId, Carries>>,
     /// What this program would start a Foreman with, and an Operator.
     handed_out: OnceLock<[HandedOut; 2]>,
+    /// The checks that this server has set about, by blueprint and number, so that none runs twice.
+    begun: Mutex<HashSet<(i64, u32)>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -235,6 +238,7 @@ impl Crew {
             unfinished: Mutex::new(HashMap::new()),
             carries: Mutex::default(),
             handed_out: OnceLock::new(),
+            begun: Mutex::default(),
         };
         // The first engine is the one there was before a session had a name for it.
         crew.store.name_engine(&crew.machine.first_engine())?;
@@ -307,6 +311,11 @@ impl Crew {
             own: look(runs)?,
             subagents: look(Runs::Subagents)?,
         })
+    }
+
+    /// Whether nobody here has set about this check yet.
+    pub(crate) fn is_first_for(&self, blueprint: i64, check: u32) -> bool {
+        lock(&self.begun).insert((blueprint, check))
     }
 
     fn locks_of(&self, agent: &AgentId) -> Arc<Locks> {
