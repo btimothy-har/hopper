@@ -33,13 +33,16 @@ asked, and nothing that Hopper noted earlier is needed.
 
 | What is found | What it is | What happens |
 | --- | --- | --- |
-| The new repository lists the worksite's working copies, and none at the old path does | Moved or renamed | Taken. `git worktree repair` connects the copies |
+| The new repository lists the worksite's working copies, and none at the old path does | Moved or renamed | Taken, and the working copies are connected to it |
 | It is the repository that the worksite is in now | Another folder inside it | Taken. Nothing is to be connected |
 | It lists them, and the one at the old path is there and does too | A copy of the folder | Taken as a clone is. The working copies stay with the first one, since repairing would take them away from it |
 | It does not list them, and shares a first commit with the one at the old path | A clone | Taken when no Job is open. Otherwise the refusal names the open Jobs: their work is tied to the other repository |
 | It shares no first commit with the one at the old path | Another repository | Refused |
 | The old path has nothing to compare with, and no working copy says anything | Nobody can know | As a clone, and only once the person says that they are sure |
 
+- **Hopper connects the working copies itself,** by the one line in each that names its repository, and only where that
+  repository is not there any more. `git worktree repair` does it for every working copy on the list. In a copied folder
+  these are also those of the first repository, which would lose them without a word.
 - **A Foreman may be open over a clone.** Its old checkout is of the other repository, so it gets a new one there. The old
   one is not touched, as it may have work in it. Where the old repository is still there, it is cleared away after 30
   days like everything an agent leaves (decision 73). Otherwise the Foreman is told where it is.
