@@ -135,13 +135,13 @@ test("a worksite keeps its engine when the one for all is changed", async ({ pag
   const all = { foreman: "one", operator: "one", checker: "one" };
   workspace.setSettings({ engines: all, worksite_engines: { [REPO]: all } });
   await page.goto("/#/settings");
-  await expect(page.getByText("is for worksites added from now on")).toBeVisible();
+  await expect(page.getByText("is for worksites you add from now on")).toBeVisible();
   await area(page, "Jobs").getByLabel("Engine").selectOption("two");
   await save(page).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(area(page, "Jobs")).toContainText("Different in repo");
   await tab(page, "Worksites").click();
-  await expect(card(page, "repo")).toContainText("Jobs one");
+  await expect(card(page, "repo")).toContainText("Engineone");
   expect(workspace.settings.worksite_engines[REPO]).toEqual(all);
 });
 
@@ -461,7 +461,7 @@ test("a worksite is given models of its own, and gives them up", async ({ page, 
   const jobs = { job_high: X, job_low: { model: "b/big", effort: null } };
   workspace.setSettings({ models: { one: { ...NONE, ...jobs } } });
   await page.goto("/#/settings/worksites");
-  await expect(card(page, "repo")).toContainText("Foreman one, Jobs one, Checker one");
+  await expect(card(page, "repo")).toContainText("Engineone");
   const change = page.getByRole("button", { name: "Change repo" });
   await change.click();
   const dialog = page.getByRole("dialog", { name: "repo" });
@@ -504,7 +504,7 @@ test("a worksite has its own folders, and gives them up", async ({ page, server 
   // The file may name one that Hopper does not have.
   workspace.setSettings({ worksite_engines: { "/work/other": other } });
   await page.goto("/#/settings/worksites");
-  await expect(card(page, "/work/other")).toContainText("Foreman");
+  await expect(card(page, "/work/other")).toContainText("Engine");
   const change = page.getByRole("button", { name: "Change repo" });
   await change.click();
   const dialog = page.getByRole("dialog", { name: "repo" });

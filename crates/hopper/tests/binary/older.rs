@@ -82,7 +82,7 @@ fn add(server: &Server, worksite: &str) -> Value {
 }
 
 #[test]
-fn a_start_on_what_0_1_0_left_changes_no_settings_and_adds_no_file() {
+fn a_start_on_what_0_1_0_left_adds_only_the_engines_to_the_settings_and_no_file() {
     // Only the default level is set, which the other levels of a Job take by themselves.
     let settings = r#"{"port": 0,  "models": {"one": {"job_default": {"model": "m"}}}}"#;
     let old = Home::with(settings);

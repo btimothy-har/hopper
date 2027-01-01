@@ -239,7 +239,11 @@ export function inWorksite(
   first: string,
   engines: EngineState[] | undefined,
 ): [string, string][] {
-  const works = AREAS.map((area) => `${area.title} ${engineOf(set, worksite, area.name, first)}`);
+  const names = AREAS.map((area) => engineOf(set, worksite, area.name, first));
+  // One that every role has is said once.
+  const works: [string, string] = names.every((name) => name === names[0])
+    ? ["Engine", names[0] ?? first]
+    : ["Engines", AREAS.map((area, n) => `${area.title} ${names[n]}`).join(", ")];
   const own: [string, string][] = AREAS.filter((area) =>
     hasOwnModels(set, worksite, area, first),
   ).flatMap((area) => {
@@ -255,5 +259,5 @@ export function inWorksite(
       ]),
     ];
   });
-  return [["Engines", works.join(", ")], ...own, ...keptInWords(set, worksite, first)];
+  return [works, ...own, ...keptInWords(set, worksite, first)];
 }

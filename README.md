@@ -30,10 +30,9 @@ starts after a reboot. Where you may not do that yourself, it ends with the comm
 off.
 
 Hopper starts with Claude Code, signed in on that machine (`claude auth login`). To use omp, choose it under Settings in
-the web app, for each worksite that is there and for those you add later. A Hopper from before 0.6 goes on with omp,
-and Settings shows it as chosen. Claude Code asks once whether
-you trust a repository, and its agents wait at their terminals until you answer. To answer beforehand, open the
-repository in Claude Code yourself.
+the web app, for each worksite that is there and for those you add later. A Hopper from before 0.6 keeps the engines it
+had, and Settings shows them as chosen. Claude Code asks once whether you trust a repository, and its agents wait at
+their terminals until you answer. To answer beforehand, open the repository in Claude Code yourself.
 
 ### From source
 
