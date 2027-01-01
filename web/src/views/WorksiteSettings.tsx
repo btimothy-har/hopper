@@ -11,7 +11,15 @@ import type {
   WorksitesResponse,
 } from "../wire";
 import { AreaFields } from "./AreaFields";
-import { AREAS, areaInWords, type Chosen, giveUp, isApart, ownInWords } from "./areas";
+import {
+  AREAS,
+  type Chosen,
+  engineOf,
+  giveUp,
+  hasOwnModels,
+  inWorksite,
+  modelsInWords,
+} from "./areas";
 import { InactiveWorksites, MakeInactive } from "./Inactive";
 import { ExportWorksite } from "./Moving";
 import { RoutineList } from "./Routines";
@@ -39,7 +47,7 @@ export function worksitesOf(
   return [...named].map(([key, label]) => ({ key, label }));
 }
 
-/** What each worksite has of its own. */
+/** What each worksite works with. */
 export function WorksiteList({
   settings,
   engines,
@@ -60,7 +68,6 @@ export function WorksiteList({
   return (
     <section class="settings-group" aria-labelledby="settings-worksites">
       <h2 id="settings-worksites">Worksites</h2>
-      <p class="quiet">Each works as set for all, but for what it has of its own.</p>
       {!engines.data && <Loaded answer={engines}>{() => null}</Loaded>}
       {worksites.length === 0 && known.inactive.length === 0 && (
         <p class="quiet">There is no worksite yet.</p>
@@ -74,11 +81,11 @@ export function WorksiteList({
             <button
               type="button"
               class="button small"
-              aria-label={`Change ${one.label}`}
+              aria-label={`Setup: ${one.label}`}
               disabled={settings.problem !== null}
               onClick={() => onOpen(one)}
             >
-              Change
+              Setup
             </button>
             {known.worksites.some(({ key }) => key === one.key) && (
               <>
@@ -109,7 +116,7 @@ function WorksiteFacts({
 }) {
   const { folder, only } = settings.copies[worksite] ?? NO_COPIES;
   const setup = settings.setup[worksite];
-  const facts: [string, ComponentChildren][] = ownInWords(
+  const facts: [string, ComponentChildren][] = inWorksite(
     settings,
     worksite,
     settings.known_engines[0] ?? "",
@@ -118,7 +125,6 @@ function WorksiteFacts({
   if (folder) facts.push(["Working copies in", <code>{folder}</code>]);
   if (only) facts.push(["They have only", ["the worksite's own folder", ...only].join(", ")]);
   if (setup) facts.push(["Set up with", <code class="command">{setup}</code>]);
-  if (facts.length === 0) return <p>The same as everywhere.</p>;
   return (
     <dl class="facts">
       {facts.map(([name, value]) => (
@@ -262,7 +268,7 @@ export function WorksiteDialog({
   );
 }
 
-/** Each area as a sentence, or with its pickers where the worksite is different. */
+/** The engine of each area, and its models: as a sentence, or with their pickers where the worksite has its own. */
 function WorksiteAreas({
   worksite,
   set,
@@ -278,44 +284,52 @@ function WorksiteAreas({
 }) {
   const first = names[0] ?? "";
   const [open, setOpen] = useState(() =>
-    AREAS.filter((area) => isApart(set, worksite, area, first)).map(({ name }) => name),
+    AREAS.filter((area) => hasOwnModels(set, worksite, area, first)).map(({ name }) => name),
   );
   return (
     <>
       {AREAS.map((area) => (
         <section key={area.name} class="area" aria-label={area.title}>
           <h3>{area.title}</h3>
+          <AreaFields
+            area={area}
+            set={set}
+            worksite={worksite}
+            names={names}
+            engines={engines}
+            engineOnly={!open.includes(area.name)}
+            onChange={onChange}
+          />
           {open.includes(area.name) ? (
-            <>
-              <AreaFields
-                area={area}
-                set={set}
-                worksite={worksite}
-                names={names}
-                engines={engines}
-                onChange={onChange}
-              />
-              <button
-                type="button"
-                class="link"
-                onClick={() => {
-                  onChange(giveUp(set, worksite, area, first));
-                  setOpen((held) => held.filter((name) => name !== area.name));
-                }}
-              >
-                Use the same as everywhere
-              </button>
-            </>
+            <button
+              type="button"
+              class="link"
+              onClick={() => {
+                onChange(giveUp(set, worksite, area, first));
+                setOpen((held) => held.filter((name) => name !== area.name));
+              }}
+            >
+              Use the same models as everywhere
+            </button>
           ) : (
             <>
-              <p>As everywhere: {areaInWords(set, null, area, first, engines?.engines)}</p>
+              <p>
+                Models as everywhere:{" "}
+                {modelsInWords(
+                  set,
+                  worksite,
+                  area,
+                  engineOf(set, worksite, area.name, first),
+                  engines?.engines,
+                )}
+              </p>
               <button
                 type="button"
                 class="button small"
-                aria-label={`Make it different here: ${area.title}`}
+                aria-label={`Give it its own models: ${area.title}`}
                 onClick={() => setOpen((held) => [...held, area.name])}
               >
-                Make it different here
+                Give it its own models
               </button>
             </>
           )}

@@ -131,7 +131,7 @@ export interface SettingsResponse extends OpenSettings {
   port: number;
   /** What the file says and the running server does not do yet. */
   waits_for_restart: string[];
-  /** The names of the engines here, which need not be asked for that. The first does what nobody set. */
+  /** The names of the engines here, which need not be asked for that. The first is the default. */
   known_engines: string[];
 }
 
@@ -173,7 +173,7 @@ export interface OfferedModel {
 }
 
 export interface EnginesResponse {
-  /** The first does what nobody set. */
+  /** The first is the default. */
   engines: EngineState[];
 }
 

@@ -187,6 +187,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 98. [A code of six digits signs a browser in where a link cannot reach it](098-a-code-of-six-digits-signs-a-browser-in-where-a-link-cannot.md)
 - 126. [The install on Linux turns lingering on, and uninstall leaves it on](126-the-install-on-linux-turns-lingering-on-and-uninstall.md)
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
+- 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 
 ### crates/host
 
@@ -296,6 +297,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 130. [Agents get the file of a conversation, and no search inside Hopper](130-agents-get-the-file-of-a-conversation-and-no-search.md)
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
+- 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 
 ### crates/store
 
@@ -322,6 +324,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 130. [Agents get the file of a conversation, and no search inside Hopper](130-agents-get-the-file-of-a-conversation-and-no-search.md)
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
+- 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 
 ### scripts
 
@@ -351,6 +354,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
+- 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 
 ### No one area
 

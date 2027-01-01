@@ -16,11 +16,16 @@ test("settings are written to the file, and count without a restart", async ({ p
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   const { port } = new URL(hopper.url);
-  expect(await hopper.settings()).toEqual({ port: Number(port), check_minutes: 90 });
+  // A first start has saved one engine for every role, and the page changed nothing else.
+  const engine = expect.any(String);
+  const engines = { foreman: engine, operator: engine, checker: engine };
+  expect(await hopper.settings()).toEqual({ port: Number(port), check_minutes: 90, engines });
 
-  // The second engine of this Hopper can be chosen. The first one is what nobody set.
+  // The second engine of this Hopper can be chosen. The first one is what a new Hopper has.
   await tab("Agents").click();
-  const operator = page.getByRole("group", { name: "Jobs" }).getByLabel("Engine");
+  const operator = page
+    .getByRole("group", { name: "Jobs" })
+    .getByRole("combobox", { name: "Engine", exact: true });
   await operator.selectOption({ index: 1 });
   const second = await operator.inputValue();
   expect(second).not.toBe("");

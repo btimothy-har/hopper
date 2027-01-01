@@ -136,6 +136,18 @@ pub async fn serve(
     store
         .set_key(&token, now())
         .map_err(|e| format!("keep the key: {e}"))?;
+    // Before anything can start an agent. Cut off in between, the next start does it again.
+    let owed = store.has_unwritten_engines().map_err(|e| e.to_string())?;
+    if owed {
+        // The inactive ones too, since they can be made active again.
+        let mut all = store.worksites().map_err(|e| e.to_string())?;
+        all.extend(store.inactive_worksites().map_err(|e| e.to_string())?);
+        let all: Vec<_> = all.into_iter().map(|worksite| worksite.key).collect();
+        file.name_engines(engines.earlier(), &all)?;
+        store.engines_are_written().map_err(|e| e.to_string())?;
+    } else {
+        file.name_engines(engines.first(), &[])?;
+    }
 
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, settings.port));
     let listener = TcpListener::bind(address).await.map_err(|e| {

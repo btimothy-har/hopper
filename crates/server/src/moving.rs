@@ -242,7 +242,8 @@ impl Moving {
             .map_err(ApiError::internal)
             .and_then(|()| {
                 let last = || {
-                    let along = arrived.along.clone();
+                    let mut along = arrived.along.clone();
+                    along.engines = settings.engines_for_new(&along.engines);
                     match settings.put(&wanted.folder, along, wanted.with_setup) {
                         Ok(it) => {
                             before = Some(it);
