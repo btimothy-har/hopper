@@ -212,11 +212,12 @@ let prompt: string | undefined;
 /** A turn began before the server had answered, so this conversation's system prompt lacks the rules for good. */
 let lacksRules = false;
 /**
- * Tools that came late and that Claude Code has not asked about yet. It would not list a new one with the next turn that
- * a post starts, only after a tool call. One that was held back it lists once it has asked again.
+ * Tools that Claude Code may not know of and has not asked about yet: they came late, or the conversation goes on and may
+ * have had fewer, as one that an older version began. Claude Code would go on listing what the conversation had until a
+ * tool is called. One that was held back it lists once it has asked again.
  */
 let late = new Set<string>();
-/** Late tools that were held back. The model never gets one that Claude Code does not ask about again. */
+/** Those that were held back. The model never gets one that Claude Code does not ask about again. */
 const heldBack = new Set<string>();
 /** Where the main session works. */
 let folder = "";
@@ -324,15 +325,25 @@ function askAgain($: Claude): void {
 }
 
 /** Says which conversation this is, and takes on what the server answers. */
-async function open($: Claude): Promise<void> {
-  conversation = (await $.session.info()).transcriptPath;
+async function open($: Claude, atStart = false): Promise<void> {
+  // /clear can open the next conversation while this one still waits for the server.
+  const own = (await $.session.info()).transcriptPath;
+  conversation = own;
   folder = await $.session.cwd();
   try {
     brief = await ask<Brief>($, "session", { conversation });
   } catch {
     return;
   }
-  late = new Set(lacksRules ? brief.tools.map(({ name }) => PREFIX + name) : []);
+  // A program that starts with a conversation that has a file goes on with it. Not so after /clear or /resume: there, to
+  // hold back can take every tool out of a request.
+  const goesOn =
+    atStart &&
+    (await $.fs.stat(own).then(
+      () => conversation === own,
+      () => false,
+    ));
+  late = new Set(lacksRules || goesOn ? brief.tools.map(({ name }) => PREFIX + name) : []);
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
   await Promise.all(brief.tools.map(offer));
@@ -367,7 +378,7 @@ async function start($: Claude): Promise<void> {
   folder = await $.session.cwd();
   // Work is saved also while no server answers. Outside git there is none.
   leftIsPutAway = putAwayLeft($).catch(() => {});
-  await open($);
+  await open($, true);
 }
 
 /** Where the agent stands, since its conversation was shortened. A server that is away must not hold it up for long. */

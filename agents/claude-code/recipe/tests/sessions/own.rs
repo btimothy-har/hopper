@@ -1565,9 +1565,12 @@ fn reads_with_our_tools(typed: &Script, after: Duration, line: Option<&str>) -> 
     Some(read.map(has).collect())
 }
 
-/// A tool that Claude Code adds during a turn is listed as one still to be loaded, and a message loads it.
 fn has_our_tools(request: &Value) -> bool {
-    let name = "mcp__hopper__read_ticket";
+    has_tool(request, "mcp__hopper__read_ticket")
+}
+
+/// A tool that Claude Code adds during a turn is listed as one still to be loaded, and a message loads it.
+fn has_tool(request: &Value, name: &str) -> bool {
     let messages = request["messages"].as_array().into_iter().flatten();
     let mut blocks = messages.flat_map(|one| one["content"].as_array().into_iter().flatten());
     let is_added =
@@ -1596,6 +1599,65 @@ fn a_post_that_joins_the_turn_of_a_late_answer_is_read_with_the_tools() {
     let typed = Script::then_say([Step::Wait(8000)], "Typed.");
     if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(1), None) {
         assert_eq!(has, [true]);
+    }
+}
+
+/// A conversation begins without one of Hopper's tools, as an older version would have it, and goes on once the program
+/// is ended. Then a line is typed, or a post comes. The tools that the first request after that lacks.
+fn lacks_after_going_on(typed: bool) -> Option<Vec<String>> {
+    let (rig, model) = support::set_up(&json!({}))?;
+    let server = StandIn::start();
+    server.lacks(&["read_ticket"]);
+    let mut run = rig.run(server, None);
+    let first = run.server.post(&Script::say("One.").words());
+    run.end_of(&first);
+    let conversation = run.conversation();
+    run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
+    run.terminal.kill();
+    assert!(!has_tool(&model.requests()[0], "mcp__hopper__read_ticket"));
+    run.server.lacks(&[]);
+    let asked = model.requests().len();
+
+    let Run { server, rig, .. } = run;
+    let mut run = rig.run(server, Some(conversation));
+    if typed {
+        until(&run, "the session that goes on", || {
+            let heard = run.server.heard();
+            let opened = heard.iter().filter(|one| matches!(one, Heard::Opened(_)));
+            opened.count() == 2
+        });
+        std::thread::sleep(Duration::from_secs(2));
+        run.types(&Script::say("Two.").words());
+    } else {
+        run.server.post(&Script::say("Two.").words());
+    }
+    // The request for a title has the words too, and no tools at all.
+    let turn = || {
+        let reads = |request: &Value| {
+            !tools(request).is_empty() && request["messages"].to_string().contains("Two.")
+        };
+        model.requests().into_iter().skip(asked).find(reads)
+    };
+    until(&run, "a turn of the session that goes on", || {
+        turn().is_some()
+    });
+    let request = &turn().expect("its request");
+    let ours = hopper_engine::tools::of(Role::Foreman).into_iter();
+    let lacked = ours.filter(|tool| !has_tool(request, &format!("mcp__hopper__{}", tool.name)));
+    Some(lacked.map(|tool| tool.name).collect())
+}
+
+#[test]
+fn a_line_typed_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since() {
+    if let Some(lacked) = lacks_after_going_on(true) {
+        assert_eq!(lacked, Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_post_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since() {
+    if let Some(lacked) = lacks_after_going_on(false) {
+        assert_eq!(lacked, Vec::<String>::new());
     }
 }
 
