@@ -96,32 +96,32 @@ pub fn reconnect(ctx: &Context<'_>, folder: &Path, open: &[PathBuf]) -> Result<(
     }
     let repository = find_repository(ctx, folder)?;
     let own = common_dir(ctx, &repository)?;
-    let connected = with_worktree_lock(&repository.main, || {
-        let entries = match fs::read_dir(own.join("worktrees")) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(e),
-        };
-        for entry in entries {
-            connect(&entry?.path(), &own)?;
+    // One that cannot be written to keeps no other from its repository. Of the open ones it is told below.
+    let mut trouble = None;
+    with_worktree_lock(&repository.main, || {
+        for entry in fs::read_dir(own.join("worktrees"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if let Err(e) = connect(&entry.path(), &own) {
+                trouble = Some(e);
+            }
         }
-        Ok(())
     });
-    connected.map_err(|e| {
-        GitError::new(format!(
-            "the working copies could not be connected to {}: {e}",
-            repository.main.display()
-        ))
-    })?;
     for path in open {
-        ask(&Git { ctx, dir: path }, &["rev-parse", "--verify", "HEAD"])?;
         if !belongs_to(path, &own) {
+            let why = match &trouble {
+                Some(e) => format!("it could not be written to: {e}"),
+                None => "it belongs to another repository".to_owned(),
+            };
             return Err(GitError::new(format!(
-                "the working copy {} belongs to another repository than {}",
+                "the working copy {} could not be connected to {}: {why}",
                 path.display(),
                 repository.main.display()
             )));
         }
+        ask(&Git { ctx, dir: path }, &["rev-parse", "--verify", "HEAD"])?;
     }
     Ok(())
 }
@@ -146,8 +146,12 @@ fn connect(entry: &Path, own: &Path) -> io::Result<()> {
     }
     // In one move, since a working copy whose file is cut off belongs to nobody.
     let new = copy.join(".git.hopper-new");
-    fs::write(&new, format!("gitdir: {}\n", entry.display()))?;
-    fs::rename(&new, &file)
+    let line = format!("gitdir: {}\n", entry.display());
+    match fs::write(&new, &line).and_then(|()| fs::rename(&new, &file)) {
+        // Nothing new can be made in that folder. The file itself may still be written to.
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => fs::write(&file, &line),
+        done => done,
+    }
 }
 
 /// Whether a working copy says that it is of the repository with its files there. Being listed by it is not enough, as a

@@ -3,6 +3,7 @@ use crate::git::test_support::*;
 use crate::git::{Checkout, floor_folder, make_copy, refresh_floor_folder};
 use crate::run::{CommandRunner, RunOptions};
 use hopper_domain::FloorId;
+use std::os::unix::fs::PermissionsExt;
 
 const NONE: Ours<'static> = Ours {
     open: &[],
@@ -66,6 +67,31 @@ fn git_works_again_in_the_working_copies_of_a_renamed_repository() {
     let again = floor_folder(&ctx, &new, &FloorId::mint(7), None).unwrap();
     assert_eq!(again.path, floor);
     assert!(refresh_floor_folder(&ctx, &new, &FloorId::mint(7), &|| true).is_ok());
+}
+
+#[test]
+fn a_working_copy_that_cannot_be_written_to_keeps_no_other_from_its_repository() {
+    let s = Scratch::new("moved-closed");
+    let ctx = s.ctx(&SandboxRunner);
+    let (floor, first) = at_work(&s, &s.main_dir);
+    let (_, second) = at_work(&s, &s.main_dir);
+    let new = s.root.join("renamed");
+    fs::rename(&s.main_dir, &new).unwrap();
+    let allow =
+        |path: &Path, mode| fs::set_permissions(path, PermissionsExt::from_mode(mode)).unwrap();
+    // Neither the folder nor the file in the first one, and only the file in the second.
+    allow(&first.join(".git"), 0o444);
+    allow(&first, 0o555);
+    allow(&second, 0o555);
+    reconnect(&ctx, &new, &[floor, second.clone()]).unwrap();
+    let refused = reconnect(&ctx, &new, std::slice::from_ref(&first)).unwrap_err();
+    assert!(
+        refused.message.contains("could not be written to"),
+        "{refused}"
+    );
+    allow(&first, 0o755);
+    allow(&second, 0o755);
+    reconnect(&ctx, &new, &[first, second]).unwrap();
 }
 
 #[test]
