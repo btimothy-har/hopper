@@ -326,7 +326,9 @@ function askAgain($: Claude): void {
 
 /** Says which conversation this is, and takes on what the server answers. */
 async function open($: Claude, atStart = false): Promise<void> {
-  conversation = (await $.session.info()).transcriptPath;
+  // /clear can open the next conversation while this one still waits for the server.
+  const own = (await $.session.info()).transcriptPath;
+  conversation = own;
   folder = await $.session.cwd();
   try {
     brief = await ask<Brief>($, "session", { conversation });
@@ -337,8 +339,8 @@ async function open($: Claude, atStart = false): Promise<void> {
   // hold back can take every tool out of a request.
   const goesOn =
     atStart &&
-    (await $.fs.stat(conversation).then(
-      () => true,
+    (await $.fs.stat(own).then(
+      () => conversation === own,
       () => false,
     ));
   late = new Set(lacksRules || goesOn ? brief.tools.map(({ name }) => PREFIX + name) : []);

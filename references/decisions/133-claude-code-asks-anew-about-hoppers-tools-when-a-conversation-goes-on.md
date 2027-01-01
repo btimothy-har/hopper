@@ -11,12 +11,12 @@ has begun, the adapter now treats every tool as it treats one that came late: it
 again and answers that the prompt cache may be lost. On Claude Code 2.1.355 a line typed at the terminal had the new
 tools without this, and omp 19.8.11 has them in either case.
 
-After `/clear` and `/resume` nothing is held back, unless tools came late. Holding back after `/clear` too was tried: in
-a turn that began right after it, a request could reach the model with none of Hopper's tools, `post` among them, which
-is worse than lacking a new one. So there a conversation may lack a new version's tools until its first tool call. A
-Restart starts its turns right after the tools are registered too, so it was measured, on 18 cores with a load of 31 to
-42: in 20 runs with a post waiting, and 10 with a line typed up to half a second after the session opened, neither the
-first request nor a later one lacked a tool.
+After `/clear` and `/resume` it is as before: nothing is held back, unless tools came late, and a request there can now
+and then still lack tools until the first tool call. Holding back after `/clear` too was tried: in a turn that began
+right after it, a request could reach the model with none of Hopper's tools, `post` among them, which is worse than
+lacking a new one. A Restart starts its turns right after the tools are registered too, so it was measured, on 18 cores
+with a load of 31 to 42: in 20 runs with a post waiting, and 10 with a line typed up to half a second after the session
+opened, no tool was missing from the first request or a later one.
 
 What was weighed:
 
