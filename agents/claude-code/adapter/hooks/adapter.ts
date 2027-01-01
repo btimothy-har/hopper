@@ -211,6 +211,8 @@ let brief: Brief | undefined;
 let prompt: string | undefined;
 /** A turn began before the server had answered, so this conversation's system prompt lacks the rules for good. */
 let lacksRules = false;
+/** A turn began in this conversation, so Claude Code has listed tools for it. */
+let begun = false;
 /**
  * Tools that Claude Code may not know of and has not asked about yet: they came late, or the conversation goes on and may
  * have had fewer, as one that an older version began. Claude Code would go on listing what the conversation had until a
@@ -333,13 +335,13 @@ async function open($: Claude, isCleared = false): Promise<void> {
   } catch {
     return;
   }
-  // Only a conversation that has begun has a file. One that /clear made has one too, and lists the tools anew by itself.
-  const goesOn =
-    !isCleared &&
-    (await $.fs.stat(conversation).then(
-      () => true,
-      () => false,
-    ));
+  // Only a conversation that has begun has a file. One that /clear made has one too, and lists the tools anew by itself,
+  // unless a turn began in it before the server answered.
+  const hasFile = await $.fs.stat(conversation).then(
+    () => true,
+    () => false,
+  );
+  const goesOn = begun || (hasFile && !isCleared);
   late = new Set(lacksRules || goesOn ? brief.tools.map(({ name }) => PREFIX + name) : []);
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
@@ -756,6 +758,7 @@ export function register(on: On): void {
 
   on("session.end", async ($, event, next) => {
     late.clear();
+    begun = false;
     if (event.reason === "clear" || event.reason === "resume")
       openNext($, event.reason === "clear").catch(() => {});
     // It may start itself again, with this environment.
@@ -793,6 +796,7 @@ export function register(on: On): void {
   on("turn.start", ($, event, next) => {
     if (event.agentId === undefined) {
       askAgain($);
+      begun = true;
       turn = { id: event.turnId, posts: [], hasAsked: false };
       lacksRules ||= brief === undefined;
     }
