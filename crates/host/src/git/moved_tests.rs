@@ -95,6 +95,45 @@ fn a_working_copy_that_cannot_be_written_to_keeps_no_other_from_its_repository()
 }
 
 #[test]
+fn a_list_of_working_copies_that_cannot_be_read_is_told() {
+    let s = Scratch::new("moved-unlisted");
+    let ctx = s.ctx(&SandboxRunner);
+    // Without a list there is nothing to connect.
+    reconnect(&ctx, &s.main_dir, &[]).unwrap();
+    let (floor, copy) = at_work(&s, &s.main_dir);
+    let new = s.root.join("renamed");
+    fs::rename(&s.main_dir, &new).unwrap();
+    let list = new.join(".git/worktrees");
+    let allow = |mode| fs::set_permissions(&list, PermissionsExt::from_mode(mode)).unwrap();
+    allow(0o311);
+    let refused = [&[][..], std::slice::from_ref(&copy)]
+        .map(|open| reconnect(&ctx, &new, open).unwrap_err().message);
+    allow(0o755);
+    for said in refused {
+        assert!(
+            said.contains("could not be listed: Permission denied"),
+            "{said}"
+        );
+    }
+    reconnect(&ctx, &new, &[floor, copy]).unwrap();
+}
+
+#[test]
+fn an_open_working_copy_that_is_gone_is_told_as_that() {
+    let s = Scratch::new("moved-gone");
+    let ctx = s.ctx(&SandboxRunner);
+    let (_, copy) = at_work(&s, &s.main_dir);
+    let new = s.root.join("renamed");
+    fs::rename(&s.main_dir, &new).unwrap();
+    fs::remove_dir_all(&copy).unwrap();
+    let said = reconnect(&ctx, &new, &[copy]).unwrap_err().message;
+    assert!(
+        said.ends_with("is not there. Put it back, or close its Job"),
+        "{said}"
+    );
+}
+
+#[test]
 fn any_working_copy_that_hopper_knows_of_is_enough_without_an_open_job() {
     let s = Scratch::new("moved-known");
     let (floor, _) = at_work(&s, &s.main_dir);

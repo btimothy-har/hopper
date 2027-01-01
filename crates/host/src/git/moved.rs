@@ -96,19 +96,28 @@ pub fn reconnect(ctx: &Context<'_>, folder: &Path, open: &[PathBuf]) -> Result<(
     }
     let repository = find_repository(ctx, folder)?;
     let own = common_dir(ctx, &repository)?;
+    if let Some(gone) = open.iter().find(|path| !path.is_dir()) {
+        return Err(GitError::new(format!(
+            "the working copy {} is not there. Put it back, or close its Job",
+            gone.display()
+        )));
+    }
     // One that cannot be written to keeps no other from its repository. Of the open ones it is told below.
     let mut trouble = None;
     with_worktree_lock(&repository.main, || {
-        for entry in fs::read_dir(own.join("worktrees"))
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            if let Err(e) = connect(&entry.path(), &own) {
+        for entry in entries_of(&own)? {
+            if let Err(e) = connect(&entry, &own) {
                 trouble = Some(e);
             }
         }
-    });
+        Ok(())
+    })
+    .map_err(|e: io::Error| {
+        GitError::new(format!(
+            "the working copies of {} could not be listed: {e}",
+            repository.main.display()
+        ))
+    })?;
     for path in open {
         if !belongs_to(path, &own) {
             let why = match &trouble {
@@ -124,6 +133,15 @@ pub fn reconnect(ctx: &Context<'_>, folder: &Path, open: &[PathBuf]) -> Result<(
         ask(&Git { ctx, dir: path }, &["rev-parse", "--verify", "HEAD"])?;
     }
     Ok(())
+}
+
+/// What a repository keeps of each of its working copies. It has no folder for that before the first one.
+fn entries_of(own: &Path) -> io::Result<Vec<PathBuf>> {
+    match fs::read_dir(own.join("worktrees")) {
+        Ok(entries) => entries.map(|entry| Ok(entry?.path())).collect(),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Has the working copy that a repository lists under `entry` name that place, unless it names a repository that is
