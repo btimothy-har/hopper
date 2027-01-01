@@ -2,7 +2,7 @@ import { agentMoved, api, mayBeLost, queries, useQuery } from "../data";
 import { hrefTo } from "../route";
 import { ActionButton } from "../ui/Dialog";
 import type { Agent, AgentId, WorksiteKey } from "../wire";
-import { agentId, agentStates, leadsFloor } from "../words";
+import { agentId, agentStates, leadsFloor, worksiteHead } from "../words";
 
 /** The Foreman of a worksite. `undefined` until it is known, and `null` when there is none. */
 export function useForeman(worksite: WorksiteKey): Agent | null | undefined {
@@ -42,6 +42,45 @@ export async function bringOnline(worksite: WorksiteKey, foreman: Agent | null):
   const { person } = had ? await api.restartAgent(had) : await api.startForeman({ worksite });
   const id = agentId(person);
   if (id) agentMoved(worksite, id);
+}
+
+/**
+ * What a worksite's agents do, as a dot and a word, for the head of the worksite in the side bar. The description says
+ * who it is about, on a hover and to a screen reader.
+ */
+export function WorksitePresence({
+  agents,
+  hrefOf = (agent) => hrefTo({ view: "agents", agent }),
+}: {
+  agents: readonly Agent[];
+  /** Where the way to the agent that the head is about leads. */
+  hrefOf?: ((agent: AgentId) => string) | undefined;
+}) {
+  const head = worksiteHead(agents);
+  const id = head.target && agentId(head.target.person);
+  const said = (
+    <>
+      <span
+        class={head.state ? `presence-dot agent-${head.state}` : "presence-dot"}
+        aria-hidden="true"
+      />
+      <span class="hidden">{head.about}</span>
+      <span class="presence-word" aria-hidden="true">
+        {head.state ? agentStates[head.state] : "Offline"}
+      </span>
+    </>
+  );
+  if (!id)
+    return (
+      <span class="presence" title={head.about}>
+        {said}
+      </span>
+    );
+  return (
+    <a class="presence" href={hrefOf(id)} title={head.about}>
+      {said}
+    </a>
+  );
 }
 
 /** What the Foreman is doing, as a dot and a word, with the way to its page once it has one. */

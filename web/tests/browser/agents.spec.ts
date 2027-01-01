@@ -14,11 +14,13 @@ test("each worksite shows whether its Foreman is there", async ({ page, server }
   workspace.addAgent(REPO, FOREMAN);
   await page.goto("/#/channels");
   const site = (name: string) => page.getByRole("region", { name, exact: true });
-  await expect(site("repo")).toContainText("Foreman · Idle");
-  await expect(site("other")).toContainText("Foreman · Offline");
+  await expect(site("repo")).toContainText("Idle");
+  await expect(site("repo").locator(".presence")).toHaveAttribute("title", "Foreman idle");
+  await expect(site("other")).toContainText("Offline");
   await expect.poll(() => server.feeds.size).toBe(1);
   workspace.setState("ag_2", { state: "working" });
-  await expect(site("repo")).toContainText("Foreman · Working");
+  await expect(site("repo")).toContainText("Working");
+  await expect(site("repo").locator(".presence")).toHaveAttribute("title", "Foreman working");
   await site("repo")
     .getByRole("link", { name: /Foreman/ })
     .click();
@@ -79,7 +81,12 @@ test("a message brings a Foreman online, and wakes nobody who is there", async (
 
   // The person stopped this one, so only they start it again. What they write waits for it.
   workspace.setState("ag_1", { state: "stopped" });
-  await expect(page.getByRole("link", { name: "Foreman · Stopped" }).last()).toBeVisible();
+  await expect(
+    page
+      .getByRole("link", { name: /^Foreman/ })
+      .filter({ visible: true })
+      .last(),
+  ).toBeVisible();
   const stopped = page.getByText(
     "You stopped the Foreman. It reads your messages once you restart it.",
   );

@@ -104,7 +104,7 @@ test.describe("in a real core", () => {
     await addWorksite(page, hopper, await hopper.repository());
     await page.goto("/#/channels");
     const site = page.getByRole("region", { name: "repo", exact: true });
-    await expect(site).toContainText("Foreman · Offline");
+    await expect(site).toContainText("Offline");
 
     const posts = page.getByRole("list", { name: "Posts" });
     const answers = async (question: string, text: string) => {
@@ -131,7 +131,7 @@ test.describe("in a real core", () => {
     await dialog(page).getByRole("button", { name: "Close" }).click();
     await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 });
     await page.goto("/#/channels");
-    await expect(site).toContainText("Foreman · Offline");
+    await expect(site).toContainText("Offline");
     await write(page, "And now?");
     await answers("And now?", "Still nothing.");
   });
