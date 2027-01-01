@@ -212,11 +212,12 @@ let prompt: string | undefined;
 /** A turn began before the server had answered, so this conversation's system prompt lacks the rules for good. */
 let lacksRules = false;
 /**
- * Tools that came late and that Claude Code has not asked about yet. It would not list a new one with the next turn that
- * a post starts, only after a tool call. One that was held back it lists once it has asked again.
+ * Tools that Claude Code may not know of and has not asked about yet: they came late, or the conversation goes on and may
+ * have had fewer, as one that an older version began. Claude Code would go on listing what the conversation had until a
+ * tool is called. One that was held back it lists once it has asked again.
  */
 let late = new Set<string>();
-/** Late tools that were held back. The model never gets one that Claude Code does not ask about again. */
+/** Those that were held back. The model never gets one that Claude Code does not ask about again. */
 const heldBack = new Set<string>();
 /** Where the main session works. */
 let folder = "";
@@ -332,7 +333,7 @@ async function open($: Claude): Promise<void> {
   } catch {
     return;
   }
-  late = new Set(lacksRules ? brief.tools.map(({ name }) => PREFIX + name) : []);
+  late = new Set(brief.tools.map(({ name }) => PREFIX + name));
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
   await Promise.all(brief.tools.map(offer));

@@ -509,6 +509,42 @@ fn what_an_operators_subagent_changes_comes_back() {
     }
 }
 
+/// The conversation begins without one of Hopper's tools, as an older version would have it.
+#[test]
+fn a_post_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since() {
+    let Some((rig, model)) = support::set_up("") else {
+        return;
+    };
+    let server = StandIn::start();
+    server.lacks(&["read_ticket"]);
+    let mut run = rig.run(server, None);
+    let first = run.server.post(&Script::say("One.").words());
+    run.end_of(&first);
+    let conversation = run.conversation();
+    run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
+    run.terminal.kill();
+    run.server.lacks(&[]);
+    let asked = turns(&model).len();
+
+    let Run { server, rig, .. } = run;
+    let mut run = rig.run(server, Some(conversation));
+    let second = run.server.post(&Script::say("Two.").words());
+    assert_eq!(run.end_of(&second).answer.as_deref(), Some("Two."));
+    let turns = turns(&model);
+    let lacked = |request: &Value| {
+        let tools = request["tools"].as_array().expect("tools");
+        let shown: BTreeSet<_> = tools
+            .iter()
+            .filter_map(|tool| tool["function"]["name"].as_str())
+            .collect();
+        let ours = hopper_engine::tools::of(Role::Foreman).into_iter();
+        let lacked = ours.filter(|tool| !shown.contains(tool.name.as_str()));
+        lacked.map(|tool| tool.name).collect::<Vec<_>>()
+    };
+    assert_eq!(lacked(&turns[0]), ["read_ticket"], "at first");
+    assert_eq!(lacked(&turns[asked]), Vec::<String>::new());
+}
+
 /// As when a foreman gets a checkout of its own, and goes on with what it said in the person's folder.
 #[test]
 fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
