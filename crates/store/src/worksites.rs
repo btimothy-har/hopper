@@ -1,3 +1,7 @@
+mod folder;
+
+pub use folder::{NewFolder, taken_by};
+
 use crate::{Result, Store, changes, conversations, stored, unreadable};
 use hopper_domain::conversations::GENERAL;
 use hopper_domain::{AgentId, Caller, Refusal, WorksiteKey, printable_line};
@@ -12,18 +16,39 @@ fn row(r: &Row<'_>) -> rusqlite::Result<(String, String)> {
     Ok((r.get(0)?, r.get(1)?))
 }
 
-fn worksite((key, label): (String, String)) -> Result<Worksite> {
+fn worksite(db: &Connection, (key, label): (String, String)) -> Result<Worksite> {
+    let former = db
+        .prepare_cached("SELECT folder FROM former_folders WHERE worksite = ?1 ORDER BY folder")?
+        .query_map([&key], |r| r.get::<_, String>(0))?
+        .map(|folder| stored::worksite_key(&folder?))
+        .collect::<Result<_>>()?;
     Ok(Worksite {
         key: stored::worksite_key(&key)?,
         label,
+        former,
     })
+}
+
+/// What a worksite is called on screen: what the person typed, or else the folder's own name.
+fn label_of(wanted: Option<&str>, key: &WorksiteKey) -> Result<String> {
+    let label = match wanted.map(str::trim) {
+        None | Some("") => printable_line(key.folder_name()),
+        Some(label) => printable_line(label),
+    };
+    if label.chars().count() > MAX_LABEL {
+        return Err(Refusal::invalid(format!(
+            "a worksite's name is at most {MAX_LABEL} characters"
+        ))
+        .into());
+    }
+    Ok(label)
 }
 
 pub(crate) fn find(db: &Connection, key: &WorksiteKey) -> Result<Option<Worksite>> {
     db.prepare_cached(&format!("{WORKSITE} WHERE p.key = ?1"))?
         .query_row([key.as_str()], row)
         .optional()?
-        .map(worksite)
+        .map(|found| worksite(db, found))
         .transpose()
 }
 
@@ -88,7 +113,7 @@ fn list(db: &Connection, inactive: bool) -> Result<Vec<Worksite>> {
         "{WORKSITE} WHERE (p.inactive_at IS NOT NULL) = ?1 ORDER BY p.label COLLATE NOCASE, p.key"
     ))?
     .query_map([inactive], row)?
-    .map(|r| worksite(r?))
+    .map(|r| worksite(db, r?))
     .collect()
 }
 
@@ -153,16 +178,7 @@ impl Store {
         if *caller != Caller::Human {
             return Err(Refusal::forbidden("only the person may add a worksite").into());
         }
-        let label = match wanted.label.as_deref().map(str::trim) {
-            None | Some("") => printable_line(wanted.key.folder_name()),
-            Some(label) => printable_line(label),
-        };
-        if label.chars().count() > MAX_LABEL {
-            return Err(Refusal::invalid(format!(
-                "a worksite's name is at most {MAX_LABEL} characters"
-            ))
-            .into());
-        }
+        let label = label_of(wanted.label.as_deref(), &wanted.key)?;
         self.write(|tx| {
             if let Some(worksite) = find(tx, &wanted.key)? {
                 check_active(tx, wanted.key.as_str())?;
@@ -178,6 +194,31 @@ impl Store {
             let added = find(tx, &wanted.key)?.ok_or_else(|| unreadable("a worksite"))?;
             last()?;
             Ok(added)
+        })
+    }
+
+    /// Changes what a worksite is called on screen. An empty name is the folder's own.
+    pub fn rename_worksite(
+        &self,
+        caller: &Caller,
+        worksite: &WorksiteKey,
+        label: &str,
+        now: i64,
+    ) -> Result<Worksite> {
+        if *caller != Caller::Human {
+            return Err(Refusal::forbidden("only the person renames a worksite").into());
+        }
+        let label = label_of(Some(label), worksite)?;
+        self.write(|tx| {
+            check_exists(tx, worksite)?;
+            let is_new = tx.execute(
+                "UPDATE worksites SET label = ?2 WHERE key = ?1 AND label <> ?2",
+                params![worksite.as_str(), label],
+            )?;
+            if is_new > 0 {
+                changes::record(tx, now, worksite, &ChangeBody::WorksiteChanged)?;
+            }
+            find(tx, worksite)?.ok_or_else(|| unreadable("a worksite"))
         })
     }
 }

@@ -387,6 +387,10 @@ fn make_room(tx: &Transaction<'_>, key: &WorksiteKey) -> Result<()> {
             [key.as_str()],
         )?;
         tx.execute("DELETE FROM labels WHERE worksite = ?1", [key.as_str()])?;
+        tx.execute(
+            "DELETE FROM former_folders WHERE worksite = ?1",
+            [key.as_str()],
+        )?;
         tx.execute("DELETE FROM worksites WHERE key = ?1", [key.as_str()])?;
     }
     Ok(())

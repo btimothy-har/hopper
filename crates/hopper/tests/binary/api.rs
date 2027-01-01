@@ -384,3 +384,28 @@ fn the_log_has_every_request_and_no_secret_or_words() {
         assert!(!log.contains(hidden), "{log}");
     }
 }
+
+#[test]
+fn a_worksite_gets_another_name_and_says_whether_its_folder_is_there() {
+    let home = Home::new();
+    let server = home.serve();
+    let folder = crate::machine::empty_repository(&home);
+    for key in [folder.as_str(), "/work/gone"] {
+        server.post("/api/v1/worksites", &json!({"key": key}));
+        let asked = format!("/api/v1/worksites/folder?worksite={key}");
+        assert_eq!(server.get(&asked)["is_there"], key == folder);
+    }
+    let wanted = json!({"worksite": folder, "label": "Shop"});
+    let renamed = server.ask("PATCH", "/api/v1/worksites", Some(&wanted));
+    assert_eq!(
+        renamed.json(),
+        json!({"key": folder, "label": "Shop", "former": []})
+    );
+    // Without a name it has that of its folder again.
+    let blank = json!({"worksite": folder, "label": " "});
+    let answer = server.ask("PATCH", "/api/v1/worksites", Some(&blank));
+    assert_eq!(answer.json()["label"], "repo");
+    server
+        .ask("GET", "/api/v1/worksites/folder?worksite=/work/other", None)
+        .refused(404, "not_found");
+}

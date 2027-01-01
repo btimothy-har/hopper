@@ -10,6 +10,7 @@ import type {
   Attachment,
   BlueprintsResponse,
   Change,
+  ChangeFolder,
   ChannelSummaryResponse,
   CheckAccount,
   Conversation,
@@ -25,11 +26,15 @@ import type {
   Export,
   ExportWorksite,
   FileTicket,
+  FolderLook,
+  FolderResponse,
   Import,
+  LookAtFolder,
   OpenChannel,
   Post,
   PostsResponse,
   PressKey,
+  RenameWorksite,
   Routine,
   RoutinesResponse,
   Screen,
@@ -149,15 +154,23 @@ export interface Query<T> {
 const aboutTickets = (change: Change) => change.type.startsWith("ticket_");
 const within = (worksite: WorksiteKey | null, change: Change) =>
   worksite === null || change.worksite === worksite;
-/** One that comes from another machine brings its tickets, agents and conversations along at once. */
-/** The same goes for one that is made inactive or active. */
-const comes = (change: Change) =>
-  change.type === "worksite_added" || change.type === "worksite_changed";
+/**
+ * One that comes from another machine brings its tickets, agents and conversations along at once. The same goes for one
+ * that is made inactive or active, or has another folder.
+ */
+const comes = ({ type }: Change) => type === "worksite_added" || type === "worksite_changed";
 
 export const queries = {
   worksites: (): Query<WorksitesResponse> => ({
     path: "/api/v1/worksites",
     touchedBy: comes,
+  }),
+
+  /** Whether its folder is there. Nothing tells of one that goes, but an agent may notice. */
+  folder: (worksite: WorksiteKey): Query<FolderResponse> => ({
+    path: withQuery("/api/v1/worksites/folder", { worksite }),
+    touchedBy: (change) =>
+      change.worksite === worksite && (comes(change) || change.type === "agent_changed"),
   }),
 
   /** By name. Archiving a channel puts its routines to rest. */
@@ -268,6 +281,11 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     signInByLink: (body: SignInByLink) => request<void>("POST", "/api/v1/sign-in-by-link", body),
     signOut: () => request<void>("POST", "/api/v1/sign-out"),
     addWorksite: (body: AddWorksite) => request<Worksite>("POST", "/api/v1/worksites", body),
+    renameWorksite: (body: RenameWorksite) => request<Worksite>("PATCH", "/api/v1/worksites", body),
+    lookAtFolder: (body: LookAtFolder) =>
+      request<FolderLook>("POST", "/api/v1/worksites/folder/look", body),
+    changeFolder: (body: ChangeFolder) =>
+      request<Worksite>("POST", "/api/v1/worksites/folder", body),
     actOnWorksite: (body: ActOnWorksite) => request<void>("POST", "/api/v1/worksites/act", body),
     /** Answers when the file is ready to be saved. */
     exportWorksite: (body: ExportWorksite) => request<Export>("POST", "/api/v1/exports", body),

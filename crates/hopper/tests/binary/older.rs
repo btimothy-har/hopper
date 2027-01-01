@@ -1,7 +1,7 @@
 //! Starting on what an older version left. `older/store-0.1.0.db` is an empty store as the migrations of 0.1.0 make it.
 //! `older/store-0.5.1.db` is one as 0.5.1 leaves it after it has served it: the key, and the worksite `/work/repo`.
 
-use crate::machine::{Home, Server};
+use crate::machine::{Home, Server, empty_repository};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -167,6 +167,32 @@ fn a_new_hopper_is_given_the_new_engine_and_no_worksite_follows_a_later_change()
     let here = &said_in(&home)["worksite_engines"];
     assert_eq!(here["/work/one"], for_each_role(&new));
     assert_eq!(here["/work/two"], for_each_role(&before));
+}
+
+#[test]
+fn a_worksite_whose_folder_changed_takes_its_engines_along() {
+    let [new, before] = engines();
+    let home = Home::new();
+    let old = empty_repository(&home);
+    let server = home.serve();
+    add(&server, &old);
+    // Only the worksite has the new engine from here on.
+    let shown = server.get(SETTINGS);
+    let change = json!({"version": shown["version"], "engines": for_each_role(&before)});
+    server.good("PATCH", SETTINGS, Some(&change));
+
+    let moved = home.path("moved").display().to_string();
+    std::fs::rename(&old, &moved).expect("renamed");
+    let change = json!({"worksite": old, "folder": moved, "sure": true});
+    server.post("/api/v1/worksites/folder", &change);
+    let there = json!({&moved: for_each_role(&new)});
+    assert_eq!(said_in(&home)["worksite_engines"], there);
+    assert!(server.stop());
+
+    // The next start has nothing to give it.
+    let written = settings_of(&home);
+    assert!(home.serve().stop());
+    assert_eq!(settings_of(&home), written);
 }
 
 #[test]

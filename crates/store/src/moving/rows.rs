@@ -397,6 +397,7 @@ pub(super) const STAYS: &[(&str, &str)] = &[
         "the live feed, and the other side writes its own",
     ),
     ("leftovers", "branches and worktrees on the old machine"),
+    ("former_folders", "folders of the old machine"),
     ("tokens", "they let somebody in"),
     ("sign_in_code", "it lets somebody in"),
     (

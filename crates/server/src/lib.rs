@@ -189,6 +189,13 @@ pub async fn serve(
         records::Records::new(folders.records()),
     )
     .map_err(|e| format!("take up what the last server left: {e}"))?;
+    // Otherwise they stay until the next change, and count for nobody until then.
+    if let Err(why) = crew.tidy_settings(&file) {
+        eprintln!(
+            "hopper: old settings of a worksite stay for now: {}",
+            why.told().0
+        );
+    }
     let following = std::thread::spawn({
         let (crew, stopped) = (Arc::clone(&crew), stopped.clone());
         move || crew.follow(&stopped)

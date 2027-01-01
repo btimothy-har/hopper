@@ -21,6 +21,7 @@ import { Checks } from "./Checks";
 import { Scratchpad } from "./Scratchpad";
 import { Terminal } from "./Terminal";
 import { CheckRecord, Transcript } from "./Transcript";
+import { FolderGone } from "./WorksitePlace";
 import { WorksiteMark } from "./worksites";
 
 const LIST = hrefTo({ view: "agents", agent: null });
@@ -142,6 +143,7 @@ function About({
         )}
       </p>
       {line && <p class="session-line">{line}</p>}
+      {agent.person.kind === "foreman" && <FolderGone worksite={agent.worksite} />}
       {agent.state === "stopped" && (
         <>
           <p class="session-line quiet">

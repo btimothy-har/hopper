@@ -17,15 +17,17 @@ use hopper_domain::{AgentId, Refusal, WorksiteKey};
 use hopper_host::terminals::Key;
 use hopper_protocol::{
     ActOnBlueprint, ActOnTicket, ActOnWorksite, AddWorksite, Agent, AgentTerminal, AgentsResponse,
-    AssignResponse, AssignTicket, Blueprint, BlueprintsResponse, ChannelSummaryResponse,
-    CheckAccount, Conversation, ConversationsResponse, EditChannel, EditRoutine, EditSettings,
-    EditTicket, EnginesResponse, EntriesResponse, FileTicket, LabelsResponse, MarkRead,
-    OpenChannel, OpenJob, Person, Post, PostsResponse, PressKey, Routine, RoutinesResponse, Screen,
+    AssignResponse, AssignTicket, Blueprint, BlueprintsResponse, ChangeFolder,
+    ChannelSummaryResponse, CheckAccount, Conversation, ConversationsResponse, EditChannel,
+    EditRoutine, EditSettings, EditTicket, EnginesResponse, EntriesResponse, FileTicket,
+    FolderLook, FolderResponse, LabelsResponse, LookAtFolder, MarkRead, OpenChannel, OpenJob,
+    Person, Post, PostsResponse, PressKey, RenameWorksite, Routine, RoutinesResponse, Screen,
     SettingsResponse, StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse,
     TranscriptResponse, WaitingResponse, Worksite, WorksitesResponse, WritePost,
 };
 use hopper_store::{StoreError, TicketFilter};
 use serde::Deserialize;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -42,7 +44,12 @@ pub(crate) fn router(app: App) -> Router {
         ("/sign-in", post(sign_in::use_code)),
         ("/sign-in-by-link", post(sign_in::use_link)),
         ("/sign-out", post(sign_in::sign_out)),
-        ("/worksites", get(worksites).post(add_worksite)),
+        (
+            "/worksites",
+            get(worksites).post(add_worksite).patch(rename_worksite),
+        ),
+        ("/worksites/folder", get(folder).post(change_folder)),
+        ("/worksites/folder/look", post(look_at_folder)),
         ("/worksites/act", post(act_on_worksite)),
         ("/exports", post(moving::export)),
         ("/exports/{id}", get(moving::fetch)),
@@ -202,27 +209,82 @@ async fn add_worksite(
     Human(who): Human,
     Body(wanted): Body<AddWorksite>,
 ) -> Answer<Worksite> {
-    let settings = Arc::clone(&app.settings);
+    crew(app.clone(), move |crew| {
+        crew.placing(&app.settings, || {
+            let (mut before, mut refused) = (None, None);
+            // The settings are written before the worksite is committed, so that one that is there has its engines.
+            let last = || match app.settings.name_engines_of(&wanted.key) {
+                Ok(it) => {
+                    before = it;
+                    Ok(())
+                }
+                Err(why) => {
+                    refused = Some(why);
+                    Err(StoreError::Broken("the settings were not written".into()))
+                }
+            };
+            let added = crew
+                .store
+                .add_worksite_then(&who.caller, &wanted, now(), last);
+            if added.is_err()
+                && let Some(before) = before
+            {
+                app.settings.put_back(before).map_err(ApiError::internal)?;
+            }
+            added.map_err(|why| refused.unwrap_or_else(|| why.into()))
+        })
+    })
+    .await
+    .map(Json)
+}
+
+async fn rename_worksite(
+    State(app): State<App>,
+    Human(who): Human,
+    Body(wanted): Body<RenameWorksite>,
+) -> Answer<Worksite> {
+    let RenameWorksite { worksite, label } = wanted;
+    app.store(move |store| store.rename_worksite(&who.caller, &worksite, &label, now()))
+        .await
+        .map(Json)
+}
+
+async fn folder(
+    State(app): State<App>,
+    Human(_): Human,
+    Asked(asked): Asked<InWorksite>,
+) -> Answer<FolderResponse> {
     app.work(move |store| {
-        let (mut before, mut refused) = (None, None);
-        // The settings are written before the worksite is committed, so that one that is there has its engines.
-        let last = || match settings.name_engines_of(&wanted.key) {
-            Ok(it) => {
-                before = it;
-                Ok(())
-            }
-            Err(why) => {
-                refused = Some(why);
-                Err(StoreError::Broken("the settings were not written".into()))
-            }
-        };
-        let added = store.add_worksite_then(&who.caller, &wanted, now(), last);
-        if added.is_err()
-            && let Some(before) = before
-        {
-            settings.put_back(before).map_err(ApiError::internal)?;
+        let all = [store.worksites()?, store.inactive_worksites()?];
+        if !all.iter().flatten().any(|one| one.key == asked.worksite) {
+            return Err(ApiError::not_found("there is no such worksite"));
         }
-        added.map_err(|why| refused.unwrap_or_else(|| why.into()))
+        let is_there = Path::new(asked.worksite.as_str()).is_dir();
+        Ok(Json(FolderResponse { is_there }))
+    })
+    .await
+}
+
+async fn look_at_folder(
+    State(app): State<App>,
+    Human(who): Human,
+    Body(wanted): Body<LookAtFolder>,
+) -> Answer<FolderLook> {
+    crew(app.clone(), move |crew| {
+        let asked = (&wanted.worksite, &wanted.folder);
+        crew.look_at_folder(&who.caller, asked, &app.settings)
+    })
+    .await
+    .map(Json)
+}
+
+async fn change_folder(
+    State(app): State<App>,
+    Human(who): Human,
+    Body(wanted): Body<ChangeFolder>,
+) -> Answer<Worksite> {
+    crew(app.clone(), move |crew| {
+        crew.change_folder(&who.caller, &wanted, &app.settings)
     })
     .await
     .map(Json)

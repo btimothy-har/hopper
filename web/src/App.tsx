@@ -1,6 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { arrive, queries, useFeed, useFeedStatus, useQuery, useSignIn } from "./data";
-import { BOARD, hrefTo, type Route, sectionOf, useRoute } from "./route";
+import { routeNow, takeAlong } from "./former";
+import {
+  BOARD,
+  type BoardRoute,
+  hrefTo,
+  type KnownRoute,
+  type Route,
+  sectionOf,
+  swap,
+  useRoute,
+} from "./route";
 import { SignInPage } from "./SignIn";
 import { Empty, Page, Shell } from "./ui/Shell";
 import { AgentsView } from "./views/Agents";
@@ -43,7 +53,7 @@ function Knock() {
 function Workspace() {
   useFeed();
   const feed = useFeedStatus();
-  const route = useRoute();
+  const [route, now] = useRouteNow();
   const conversations = useQuery(queries.conversations()).data?.conversations ?? [];
   const channels = conversations.filter((one) => one.kind === "channel");
   const agents = useQuery(queries.agents({ worksite: null })).data?.agents ?? [];
@@ -58,13 +68,27 @@ function Workspace() {
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
     >
       <OrInactive route={route}>
-        <View route={route} />
+        <View route={route} now={now} />
       </OrInactive>
     </Shell>
   );
 }
 
-function View({ route }: { route: Route }) {
+/** The page that is open, and how any page is called now: an address can name a folder that its worksite had. */
+function useRouteNow(): [Route, (route: Route) => Route] {
+  const asked = useRoute();
+  const known = useQuery(queries.worksites()).data;
+  // Before anything below is drawn, which reads what this browser remembers.
+  useMemo(() => known && takeAlong(known), [known]);
+  const now = useCallback((route: Route) => (known ? routeNow(known, route) : route), [known]);
+  const route = useMemo(() => now(asked), [now, asked]);
+  useLayoutEffect(() => {
+    if (route !== asked) swap(hrefTo(route as KnownRoute));
+  }, [route, asked]);
+  return [route, now];
+}
+
+function View({ route, now }: { route: Route; now: (route: Route) => Route }) {
   // A ticket opens beside the board that was there before, whatever that showed.
   const board = useRef(BOARD);
   if (route.view === "board") board.current = route;
@@ -86,7 +110,7 @@ function View({ route }: { route: Route }) {
       if (route.alone) return <TicketAlone worksite={route.worksite} number={route.number} />;
       return (
         <BoardView
-          board={board.current}
+          board={now(board.current) as BoardRoute}
           open={{ worksite: route.worksite, number: route.number }}
         />
       );

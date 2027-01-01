@@ -63,6 +63,7 @@ when the store has one that is not named there. So whoever adds one has to say w
 | `counts`, `owed_answers`, `asked` | No | What is in flight for a session that runs |
 | `changes` | No | The live feed. The other side writes its own |
 | `leftovers` | No | Branches and worktrees on the old machine |
+| `former_folders` | No | Folders of the old machine |
 | `tokens`, `sign_in_code` | No | They let somebody in |
 | `meta` | No | About the store and no worksite |
 

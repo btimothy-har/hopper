@@ -134,7 +134,7 @@ has, the person's plugins and a person who is signed out.
 | Consent to report a tool problem | `dev.autoqa` is off | |
 | Sign-in expired, or a usage limit | The turn ends as `error`, with the reason, and its agent counts under Agents. Signing in again happens on the machine | Asked before each session, so somebody who is signed out is told that |
 | No model chosen, or no sign-in for it | omp would sit at `idle` with the post unsent. The adapter reports an error with the reason, and the post goes in once turns work | |
-| First start | The setup wizard and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it | Claude Code asks once whether you trust a repository, and its agents wait at their terminals until the person answers |
+| First start | The setup wizard and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it | Claude Code asks once whether you trust a repository, and again when its folder is another one (decision 132). Its agents wait at their terminals until the person answers |
 | After Escape cut a turn off at its terminal | | Takes no post until somebody has typed at its terminal (decision 77) |
 | Resuming when the folder is gone | By the session file's path, never by its id | By the file's path |
 | Updates | The check at start and updates are off | `DISABLE_AUTOUPDATER=1` |
