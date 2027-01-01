@@ -293,3 +293,32 @@ test("what was saved and what was not is said, and what was typed stays", async 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(changes).toEqual(["POST worksites/folder/look", "POST worksites/folder"]);
 });
+
+test("a link to a worksite opens its dialog while the list of worksites does not come", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.engines = [engine("one"), engine("two")];
+  workspace.addWorksite(OLD, "shop");
+  workspace.setSettings({
+    engines: { foreman: "one", operator: "one", checker: "one" },
+    worksite_engines: { [OLD]: { foreman: "one", operator: "two", checker: "one" } },
+  });
+  let listed = false;
+  await page.route("**/api/v1/worksites", (route) =>
+    listed ? route.fallback() : route.fulfill({ status: 500, body: "" }),
+  );
+  await page.goto("/#/settings/agents");
+  await page.getByRole("group", { name: "Jobs" }).getByRole("button", { name: OLD }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("region", { name: "Jobs" })).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: /^Name/ })).toHaveCount(0);
+
+  // Once the list is there, the name and the folder join what was chosen meanwhile.
+  await dialog.getByRole("textbox", { name: /^Set-up command/ }).fill("make");
+  listed = true;
+  workspace.addWorksite("/work/other");
+  await expect(dialog.getByRole("textbox", { name: /^Name/ })).toHaveValue("shop");
+  await expect(dialog.getByRole("textbox", { name: /^Set-up command/ })).toHaveValue("make");
+});

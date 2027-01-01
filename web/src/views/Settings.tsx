@@ -221,10 +221,10 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
       {/* Outside the form, since a name counts when it is added and not when the rest is saved. */}
       {tab === "upkeep" && held && <Names settings={held} locked={locked} onSaved={replaced} />}
       {leaving && <RemoveRoutineDialog routine={leaving} onClose={() => setLeaving(null)} />}
-      {worksite && held && worksites.data && (
+      {worksite && held && (
         <WorksiteDialog
           worksite={worksite}
-          isKnown={[...worksites.data.worksites, ...worksites.data.inactive].some(
+          known={[...(worksites.data?.worksites ?? []), ...(worksites.data?.inactive ?? [])].find(
             ({ key }) => key === worksite.key,
           )}
           settings={held}

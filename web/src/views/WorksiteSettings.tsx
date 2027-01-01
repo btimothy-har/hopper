@@ -157,15 +157,15 @@ const readLines = (text: string) =>
 
 export function WorksiteDialog({
   worksite: now,
-  isKnown,
+  known,
   settings: latest,
   engines,
   onClose,
   onSaved,
 }: {
   worksite: NamedWorksite;
-  /** Whether Hopper has it, so that it has a name and a folder to change. */
-  isKnown: boolean;
+  /** As Hopper has it, with a name and a folder to change. Missing until the list of worksites has come. */
+  known: NamedWorksite | undefined;
   settings: SettingsResponse;
   engines: Answer<EnginesResponse>;
   onClose: () => void;
@@ -173,14 +173,20 @@ export function WorksiteDialog({
   onSaved: (from: string, to: string) => void;
 }) {
   // As it was when this opened: the folder, by which the worksite is named, may change while this is open.
-  const [{ key, label }] = useState({ key: now.key, label: now.label });
-  const [hasPlace] = useState(isKnown);
+  const [key] = useState(now.key);
+  // Once it is known it stays, also while its new folder is not the one that this was opened with.
+  const [place, setPlace] = useState(known);
+  if (!place && known) setPlace(known);
+  const hasPlace = place !== undefined;
+  const label = place?.label ?? now.label;
   // What the person looks at while they choose, and after a save from here what that wrote. A newer file is seen by
   // opening this again.
   const [settings, setSettings] = useState(latest);
   const [set, setSet] = useState<Chosen>(settings);
-  const [name, setName] = useState(label);
-  const [typed, setTyped] = useState(key);
+  /** The name as typed, or `null` while nobody has touched it. */
+  const [typedName, setName] = useState<string | null>(null);
+  const name = typedName ?? label;
+  const [typed, setTyped] = useState<string>(key);
   const copies = settings.copies[key] ?? NO_COPIES;
   const [folder, setFolder] = useState(copies.folder ?? "");
   const [some, setSome] = useState(copies.only !== null);
@@ -191,8 +197,8 @@ export function WorksiteDialog({
   /** Why the yes of the second step did not do all of it. */
   const [failure, setFailure] = useState<string | null>(null);
 
-  const place = typed.trim();
-  const isElsewhere = hasPlace && place !== key;
+  const wanted = typed.trim();
+  const isElsewhere = hasPlace && wanted !== key;
   const isRenamed = hasPlace && name.trim() !== label;
 
   /** Saves what was changed here, and says whether there was anything. */
@@ -255,8 +261,8 @@ export function WorksiteDialog({
         onSubmit={async () => {
           setFailure(null);
           if (!isElsewhere) return save(null);
-          const look = await api.lookAtFolder({ worksite: key, folder: place });
-          setAsked({ folder: place, look });
+          const look = await api.lookAtFolder({ worksite: key, folder: wanted });
+          setAsked({ folder: wanted, look });
           return false;
         }}
       >
