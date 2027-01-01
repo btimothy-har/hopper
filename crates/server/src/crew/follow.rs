@@ -54,6 +54,7 @@ impl Crew {
             if checked.elapsed() >= LOOK_AROUND {
                 checked = Instant::now();
                 self.finish_asked();
+                self.stop_inactive();
                 let _ = self.tell_of_stopped(now());
                 let _ = self.remind_foremen(now());
                 let _ = self.refresh_floors(now());
@@ -150,6 +151,7 @@ impl Crew {
                 }
                 self.end_strangers(&live, &records);
                 self.finish_asked();
+                self.stop_inactive();
                 self.announce_all()
             }
         }

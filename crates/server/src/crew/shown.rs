@@ -102,7 +102,12 @@ impl Crew {
         worksite: Option<&WorksiteKey>,
         closed: bool,
     ) -> Result<Vec<Agent>, ApiError> {
-        let found = self.store.agents(worksite, closed)?;
+        let mut found = self.store.agents(worksite, closed)?;
+        // One that is asked for by name is shown, for whoever follows an old link.
+        if worksite.is_none() {
+            let inactive = self.inactive()?;
+            found.retain(|record| !inactive.contains(&record.worksite));
+        }
         Ok(found.into_iter().map(|record| self.view(record)).collect())
     }
 

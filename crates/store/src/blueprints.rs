@@ -1,6 +1,7 @@
 //! Blueprints. Every change loads the whole blueprint, lets `hopper-domain` make the next one, writes that, and tells
 //! whoever could not know.
 
+use crate::worksites::INACTIVE;
 use crate::{
     CopyRecord, Result, Run, Store, StoreError, agents, changes, fleet, news, people, stored,
     unreadable, worksites,
@@ -568,9 +569,10 @@ impl Store {
             }
             let found = select(
                 db,
-                "WHERE (?1 IS NULL OR d.worksite = ?1) AND (?2 IS NULL OR a.id = ?2)
+                &format!("WHERE (?1 IS NULL AND (?2 IS NOT NULL OR d.worksite NOT IN {INACTIVE}) OR d.worksite = ?1)
+                   AND (?2 IS NULL OR a.id = ?2)
                    AND (?3 OR p.stage NOT IN ('finished', 'stopped'))
-                 ORDER BY p.stage IN ('finished', 'stopped'), p.id DESC",
+                 ORDER BY p.stage IN ('finished', 'stopped'), p.id DESC"),
                 params![
                     worksite.map(WorksiteKey::as_str),
                     operator.map(AgentId::as_str),
@@ -586,6 +588,10 @@ fn due(db: &Connection, row: Row) -> Result<Option<DueCheck>> {
     let Stage::Checking { check } = row.blueprint.blueprint.stage else {
         return Ok(None);
     };
+    // It waits until its worksite is active again.
+    if worksites::is_inactive(db, row.blueprint.worksite.as_str())? {
+        return Ok(None);
+    }
     let copy = agents::one(db, &row.operator)?.copy;
     Ok(Some(DueCheck {
         check,

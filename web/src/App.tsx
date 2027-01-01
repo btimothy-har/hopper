@@ -7,6 +7,7 @@ import { AgentsView } from "./views/Agents";
 import { BoardView } from "./views/Board";
 import { ChannelsView } from "./views/Channels";
 import { FileTicketView } from "./views/FileTicket";
+import { OrInactive } from "./views/Inactive";
 import { SettingsView } from "./views/Settings";
 import { TicketAlone } from "./views/Ticket";
 import { isStuck } from "./words";
@@ -56,7 +57,9 @@ function Workspace() {
       }}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
     >
-      <View route={route} />
+      <OrInactive route={route}>
+        <View route={route} />
+      </OrInactive>
     </Shell>
   );
 }

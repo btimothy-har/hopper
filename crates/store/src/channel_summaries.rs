@@ -1,6 +1,7 @@
 //! The summaries of channels for the person. Those that foremen read are in `summaries.rs`.
 
 use crate::conversations::{find, posts_before};
+use crate::worksites::INACTIVE;
 use crate::{Result, Store, changes, stored};
 use hopper_domain::channel_summaries::{Channel, Failed, due_from, may_read, summary, to_read};
 use hopper_domain::{Caller, Refusal, WorksiteKey};
@@ -52,15 +53,15 @@ fn of(db: &Connection, conversation: i64) -> Result<Option<ChannelSummary>> {
 
 /// Every open channel with posts.
 fn channels(db: &Connection, failed: &HashMap<i64, Failed>) -> Result<Vec<(i64, Channel)>> {
-    let mut query = db.prepare_cached(
+    let mut query = db.prepare_cached(&format!(
         "SELECT c.id, n.posts, n.newest, s.at, m.through
          FROM conversations c
          JOIN (SELECT conversation_id, COUNT(*) AS posts, MAX(id) AS newest FROM posts GROUP BY conversation_id) n
              ON n.conversation_id = c.id
          JOIN posts s ON s.id = n.newest
          LEFT JOIN channel_summaries m ON m.conversation_id = c.id
-         WHERE c.channel IS NOT NULL AND c.archived_at IS NULL",
-    )?;
+         WHERE c.channel IS NOT NULL AND c.archived_at IS NULL AND c.worksite NOT IN {INACTIVE}"
+    ))?;
     let rows = query.query_map([], |r| {
         let id = r.get(0)?;
         let channel = Channel {

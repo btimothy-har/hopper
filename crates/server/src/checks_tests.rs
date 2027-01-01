@@ -985,3 +985,30 @@ fn a_foreman_is_reminded_of_nothing_in_a_job_that_the_person_stopped() {
     crew.restart(&Caller::Human, &work.job).expect("restart");
     assert_eq!((reminders(301), reminders(312)), (1, 2), "it goes on");
 }
+
+#[test]
+fn a_check_of_an_inactive_worksite_waits_until_it_is_active_also_over_a_restart() {
+    let mut work = Work::new(&[StepKind::Build]);
+    let worksite = work.world.worksite();
+    // Marked, and its Operator is not stopped yet.
+    work.world
+        .store
+        .set_worksite_active(&Caller::Human, &worksite, false, 5)
+        .expect("inactive");
+    work.end("done");
+    work.world.restart_server();
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(work.world.memory().asked.is_empty(), "a model was asked");
+
+    work.answer(|_| Ok(nothing()));
+    let active = hopper_protocol::WorksiteAction::MakeActive;
+    for _ in 0..2 {
+        let done = work
+            .world
+            .crew
+            .act_on_worksite(&Caller::Human, &worksite, active);
+        assert!(done.is_ok());
+    }
+    assert_eq!(work.after_check().blueprint.stage, Stage::Finished);
+    assert_eq!(work.world.memory().asked.len(), 1, "checked once");
+}
