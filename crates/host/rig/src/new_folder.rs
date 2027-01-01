@@ -1,5 +1,6 @@
 use crate::server::Agent;
 use crate::{Rig, Server, until};
+use hopper_fake_engine::{Script, Step};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -63,7 +64,6 @@ pub fn renamed(rig: &Rig) {
     std::fs::rename(old, &new).expect("renamed");
     let wanted = json!({"worksite": old, "folder": new});
     let look = server.post(&format!("{CHANGE}/look"), &wanted);
-    assert_eq!(look["kin"], "same", "{look}");
     assert_eq!(look["restarts"].as_array().map(Vec::len), Some(2), "{look}");
     let before = [floor.session(), job.session()];
     let changed = server.post(CHANGE, &wanted);
@@ -97,39 +97,77 @@ pub fn renamed(rig: &Rig) {
     server.open_job(&new, "bittern").reaches(READY);
 }
 
-/// The person goes on in a new clone, and the first repository stays where it is.
-pub fn a_clone(rig: &Rig) {
+/// The project went on in another repository, which has no commit in common with the first one.
+pub fn another_repository(rig: &Rig) {
     let old = &rig.repository;
-    let new = rig.folder.join("clone");
+    let new = rig.folder.join("another");
+    rig.set("setup", &json!({old.display().to_string(): "true"}));
     let server = rig.serve();
     let floor = server.open_floor(old);
     floor.reaches(READY);
+    let call = |tool: &str, arguments: Value| Step::Call {
+        tool: tool.to_owned(),
+        arguments,
+    };
+    let note = call("write_note", json!({"text": "Blue is the colour."}));
+    let wanted = json!({
+        "name": "look", "words": "Look at the board.", "channel": "general",
+        "days": ["friday"], "time": "08:00",
+    });
+    floor.tell(&Script::then_say(
+        [note, call("set_routine", wanted)],
+        "noted",
+    ));
+    floor.said_once("noted");
+    let ideas = json!({"worksite": old, "name": "ideas"});
+    server.post("/api/v1/channels", &ideas);
+    let ticket = json!({"worksite": old, "title": "Stays", "body": "Do it."});
+    server.post("/api/v1/tickets", &ticket);
     let job = server.open_job(old, "avocet");
     job.reaches(READY);
-    let [from, to] = [old, &new].map(|path| path.display().to_string());
-    rig.git(&rig.folder, &["clone", "-q", &from, &to]);
 
-    let wanted = json!({"worksite": old, "folder": new, "sure": true});
-    let refused = server.ask("POST", CHANGE, Some(&wanted));
-    assert_eq!(refused.status, 409, "{}", refused.body);
-    let why = refused.body["message"].as_str().expect("words");
-    assert!(why.contains("the open Jobs: avocet"), "{why}");
+    rig.git(&rig.folder, &["init", "-q", "-b", "main", "another"]);
+    commits(rig, &new, "begun.txt");
+    let wanted = json!({"worksite": old, "folder": new});
+    for path in [format!("{CHANGE}/look"), CHANGE.to_owned()] {
+        let refused = server.ask("POST", &path, Some(&wanted));
+        assert_eq!(refused.status, 409, "{}", refused.body);
+        let why = refused.body["message"].as_str().expect("words");
+        assert!(why.contains("in that folder: avocet. Close"), "{why}");
+    }
     assert_eq!(worksites(&server)[0]["key"], json!(old));
 
     job.act("/close");
     job.reaches(&["closed"]);
     let first = rig.floor_folder().expect("a checkout");
+    let look = server.post(&format!("{CHANGE}/look"), &wanted);
+    assert_eq!(look["new_checkout"], true, "{look}");
     let before = floor.session();
-    let wanted = json!({"worksite": old, "folder": new});
     server.post(CHANGE, &wanted);
     floor.is_back(&before);
+
     let name = first.file_name().expect("a name");
-    let second = rig.home.join("state/copies/clone").join(name);
+    let second = rig.home.join("state/copies/another").join(name);
+    assert!(second.join("begun.txt").is_file());
     let commit = commits(rig, &second, "new.txt");
     assert_eq!(rig.git(&new, &["cat-file", "-t", &commit]), "commit\n");
     // What it may have left in the first one is still there.
     assert_eq!(rig.git(&first, &["status", "--porcelain"]), "");
     assert!(told(&floor).contains(&first.display().to_string()));
+
+    let in_new = format!("?worksite={}", new.display());
+    let ticket = server.get(&format!("/api/v1/tickets/1{in_new}"));
+    assert_eq!(ticket["title"], "Stays", "{ticket}");
+    let channels = server
+        .get(&format!("/api/v1/conversations{in_new}"))
+        .to_string();
+    assert!(channels.contains("ideas"), "{channels}");
+    let routines = server.get(&format!("/api/v1/routines{in_new}"));
+    assert_eq!(routines["routines"][0]["name"], "look", "{routines}");
+    let notes = server.get(&floor.path("/scratchpad"));
+    assert!(notes.to_string().contains("Blue is the colour."), "{notes}");
+    let set = server.get("/api/v1/settings")["setup"].clone();
+    assert_eq!(set, json!({new.display().to_string(): "true"}));
     floor.answers("goes on");
     server.open_job(&new, "bittern").reaches(READY);
 }

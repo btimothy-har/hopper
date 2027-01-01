@@ -22,7 +22,6 @@ import type {
   Export,
   ExportWorksite,
   FileTicket,
-  FolderKin,
   FolderLook,
   Import,
   JobLevel,
@@ -151,8 +150,8 @@ export class Workspace {
     }
   }
 
-  /** What a folder is to a worksite, where it is not the same repository. */
-  readonly kinds = new Map<string, FolderKin>();
+  /** Folders with another repository, where the Foreman gets a new checkout. */
+  readonly others = new Set<string>();
   /** Why a folder cannot be changed after the look at it, if so. */
   refusesChange: string | null = null;
   /** Worksites whose folder is not on the machine. */
@@ -168,8 +167,9 @@ export class Workspace {
     const runs = this.agents.filter(
       ({ agent }) => agent.worksite === from && !["stopped", "closed"].includes(agent.state),
     );
-    const kin = this.kinds.get(folder) ?? "same";
-    return { kin, restarts: runs.map(({ agent }) => agent.person), new_checkout: kin === "clone" };
+    const restarts = runs.map(({ agent }) => agent.person);
+    const isOpen = restarts.some((person) => person.kind === "foreman");
+    return { restarts, new_checkout: isOpen && this.others.has(folder) };
   }
 
   /** As after the person moved the repository and said so. */
@@ -179,6 +179,19 @@ export class Workspace {
     const all = [...this.tickets, ...this.conversations, ...this.routines];
     for (const one of [...all, ...this.agents.map(({ agent }) => agent)]) {
       if (one.worksite === from) one.worksite = folder;
+    }
+    // As the server does, what is set for the old folder goes along.
+    const { worksite_engines, worksite_models, copies, setup } = this.settings;
+    const byWorksite: Record<string, unknown>[] = [
+      worksite_engines,
+      worksite_models,
+      copies,
+      setup,
+    ];
+    for (const set of byWorksite) {
+      if (set[from] === undefined) continue;
+      set[folder] = set[from];
+      delete set[from];
     }
     if (this.inactive.delete(from)) this.inactive.add(folder);
     worksite.key = folder;
@@ -682,10 +695,9 @@ export class Workspace {
       case "GET worksites/folder":
         return answer({ is_there: !this.gone.has(worksite) });
       case "POST worksites/folder": {
-        const { worksite: from, folder, label, sure } = body as ChangeFolder;
+        const { worksite: from, folder, label } = body as ChangeFolder;
         if (this.refusesChange) throw new Refused("conflict", this.refusesChange);
-        const { kin } = this.placeFor(from, folder);
-        if (kin === "unknown" && !sure) throw new Refused("conflict", "say that you are sure");
+        this.placeFor(from, folder);
         const changed = this.changeFolder(from, folder);
         if (label !== null) changed.label = label || (folder.split("/").at(-1) ?? folder);
         return answer(changed);

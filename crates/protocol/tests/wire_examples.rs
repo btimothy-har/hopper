@@ -677,18 +677,19 @@ fn examples() -> String {
             worksite: worksite(),
             folder: new,
             label: Some("shop".into()),
-            sure: true,
         },
     );
-    let looks = [FolderKin::Same, FolderKin::Clone, FolderKin::Unknown].map(|kin| FolderLook {
-        kin,
-        restarts: vec![Person::Foreman {
-            agent_id: AgentId::mint(1),
-            floor_id: FloorId::mint(1),
-        }],
-        new_checkout: kin == FolderKin::Clone,
-    });
-    out.each("folderLooks", "FolderLook", "kin", &looks);
+    out.one(
+        "folderLook",
+        "FolderLook",
+        FolderLook {
+            restarts: vec![Person::Foreman {
+                agent_id: AgentId::mint(1),
+                floor_id: FloorId::mint(1),
+            }],
+            new_checkout: true,
+        },
+    );
     out.one(
         "folder",
         "FolderResponse",

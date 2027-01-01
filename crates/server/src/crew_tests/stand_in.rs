@@ -2,13 +2,12 @@
 
 use super::*;
 use crate::engines::Runs;
-use crate::machine::{Ours, Ready, Recognised, Watching};
+use crate::machine::{Ready, Recognised, Watching};
 use crate::records::Records;
 use crate::waits::Times;
 use hopper_domain::blueprints::Used;
 use hopper_domain::fleet::SetupFailed;
 use hopper_domain::routines::Zones;
-use hopper_domain::worksite::Kin;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
     Answered, Can, Carried, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel,
@@ -260,8 +259,10 @@ pub(super) struct Memory {
     pub(super) answers: VecDeque<Play>,
     /// How the files are, for every working copy.
     pub(super) files: String,
-    /// What a new folder is to a worksite, and the checkout that its floor has until then.
-    pub(super) kin: Option<Kin>,
+    /// Whether a new folder has none of a worksite's working copies, whether it is outside git, and the checkout that
+    /// the floor has until then.
+    pub(super) strange: bool,
+    pub(super) plain: Option<WorksiteKey>,
     pub(super) checkout: Option<PathBuf>,
     /// The folders whose working copies were connected.
     pub(super) connected: Vec<WorksiteKey>,
@@ -442,6 +443,9 @@ impl Machine for Shared {
     }
 
     fn repository(&self, worksite: &WorksiteKey) -> Result<String, String> {
+        if lock(&self.0.0).plain.as_ref() == Some(worksite) {
+            return Err("it is not in a git repository".into());
+        }
         Ok(worksite.to_string())
     }
 
@@ -547,13 +551,16 @@ impl Machine for Shared {
         &self,
         _: &WorksiteKey,
         _: &WorksiteKey,
-        ours: &Ours<'_>,
+        copies: &[PathBuf],
+        floor: Option<&FloorId>,
     ) -> Result<Recognised, String> {
         let memory = lock(&self.0.0);
+        let checkout = floor.and(memory.checkout.clone());
+        let all = copies.iter().chain(&checkout).cloned();
         Ok(Recognised {
-            kin: memory.kin.unwrap_or(Kin::Same),
+            own: all.filter(|_| !memory.strange).collect(),
             were: Vec::new(),
-            checkout: ours.floor.and(memory.checkout.clone()),
+            checkout,
         })
     }
 

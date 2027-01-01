@@ -27,36 +27,41 @@ With the key changed, none of this can be written down. What it costs: every tab
 one list. A test reads the tables of the store and fails when a column is missing from it. Ids, numbers and the
 worksite's `identity` (decision 129) stay, so nothing else points at the folder.
 
-### How Hopper knows that it is the same repository
+### Any folder is taken
+
+The person says where the worksite's folder is, and Hopper takes it: a moved repository, a new clone, another repository,
+or a folder outside git. What is refused for a new worksite is refused here too. The owner, on the second step of the
+dialog: "i dont understand \"this is the same repository\". i dont think we should gate this. sometimes the repo is
+different but the project is the same".
+
+**Weighed, built first and dropped: comparing the two repositories.** Hopper looked for the worksite's working copies in
+the new folder's list and for a first commit that both had. It named a clone, refused an unrelated repository, and where
+it could not tell, asked the person to tick that they were sure. No release had it. A worksite stands for a project, and
+git cannot say whether two repositories are the same project.
+
+### What is left to ask git: which working copies are its own
 
 git keeps a list of its working copies inside the repository, and that list moves along with it. So the new folder is
-asked, and nothing that Hopper noted earlier is needed.
+asked, and nothing that Hopper noted earlier is needed. A working copy belongs to the repository there when it names that
+repository, or when that repository lists it and the one it names is not there any more. In a copied folder the list is
+the same, but the working copies stay with the first one for as long as it is there.
 
-| What is found | What it is | What happens |
-| --- | --- | --- |
-| The new repository lists the worksite's working copies, and none at the old path does | Moved or renamed | Taken, and the working copies are connected to it |
-| It is the repository that the worksite is in now | Another folder inside it | Taken. Nothing is to be connected |
-| It lists them, and the one at the old path is there and does too | A copy of the folder | Taken as a clone is. The working copies stay with the first one, since repairing would take them away from it |
-| It does not list them, and shares a first commit with the one at the old path | A clone | Taken when no Job is open. Otherwise the refusal names the open Jobs: their work is tied to the other repository |
-| It shares no first commit with the one at the old path | Another repository | Refused |
-| The old path has nothing to compare with, and no working copy says anything | Nobody can know | As a clone, and only once the person says that they are sure |
-
+- **One refusal is about Jobs.** An open Job whose working copy does not belong to the repository in the new folder holds
+  the worksite where it is, since its unfinished work is there. So does one whose working copy is not where it was. That
+  also covers copies kept inside the repository by the person's own setting, which moved with it. The refusal names the
+  Jobs and says to close them first.
 - **Hopper connects the working copies itself,** by the one line in each that names its repository, and only where that
   repository is not there any more. `git worktree repair` does it for every working copy on the list. In a copied folder
   these are also those of the first repository, which would lose them without a word.
-- **A Foreman may be open over a clone.** Its old checkout is of the other repository, so it gets a new one there. The
-  old one is not touched, as it may have work in it. Where the old repository is still there, it is cleared away after
+- **A Foreman may be open.** Where its checkout does not belong to the new repository, it gets a new one there. The old
+  one is not touched, as it may have work in it. Where the old repository is still there, it is cleared away after
   30 days like everything an agent leaves (decision 73). Otherwise the Foreman is told where it is.
-- **Refused besides:** the folder of another worksite, also through a link; a folder that is not there; and, with a Job
-  open, a working copy that is not where it was. That also covers copies kept inside the repository by the person's
-  own setting, which moved with it.
+- **Refused besides:** the folder of another worksite, also through a link, and a folder that is not there.
 - **A worksite that is a folder inside a repository** is changed to the folder inside the moved one. The working copies
   are those of the whole repository, so the first worksite of it connects the copies of all of them. The others are
   then changed one by one, and find nothing left to connect.
 - **An inactive worksite** (decision 131) can get another folder too, since its repository can move as well. It stays
   inactive, and nobody is started.
-- **Outside git** there is no list and no history. No Job can be open there, so it is the last row: the person says that
-  they are sure.
 
 ### A disk that is not there is no renamed folder
 
@@ -108,5 +113,5 @@ line for the agents, and for each that runs the note of a Restart (decision 117)
 it, the same. With both there for a moment, the worksite has them at every point.
 
 What it costs: a repository at the old path that has its entries written by hand before it is added, in the moment
-between the commit and the next server, loses them. And a repository on a disk that is not there, of which the person
-gives a clone as the new folder, can only be taken on their word.
+between the commit and the next server, loses them. And a mistyped path that leads to some other folder is taken: the
+dialog shows from and to, and the person changes it again.

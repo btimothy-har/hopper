@@ -8,7 +8,6 @@ use crate::waits::Times;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::routines::Zones;
-use hopper_domain::worksite::Kin;
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
 use hopper_host::git::{
@@ -141,12 +140,14 @@ pub(crate) trait Machine: Send + Sync {
     ) -> Result<Option<LeftBehind>, String>;
     /// Says what became of that checkout, when there was one.
     fn remove_floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Option<Removed>;
-    /// Whether `new` has the repository that a worksite is in. Changes nothing.
+    /// Which of a worksite's working copies belong to the repository that `new` is in, the checkout of `floor` among
+    /// them. Changes nothing.
     fn recognise(
         &self,
         worksite: &WorksiteKey,
         new: &WorksiteKey,
-        ours: &Ours<'_>,
+        copies: &[PathBuf],
+        floor: Option<&FloorId>,
     ) -> Result<Recognised, String>;
     /// Has git work again in the working copies of the repository that a folder is in, and makes sure of it in `open`.
     fn reconnect(&self, folder: &WorksiteKey, open: &[PathBuf]) -> Result<(), String>;
@@ -174,18 +175,9 @@ pub(crate) trait Machine: Send + Sync {
     fn watch(&self) -> Watching;
 }
 
-/// By what a worksite's repository is known again.
-pub(crate) struct Ours<'a> {
-    /// The working copies of the open jobs.
-    pub open: &'a [PathBuf],
-    /// Others that were made in it.
-    pub known: &'a [PathBuf],
-    /// The floor that is open.
-    pub floor: Option<&'a FloorId>,
-}
-
 pub(crate) struct Recognised {
-    pub kin: Kin,
+    /// The working copies that belong to the repository in the new folder.
+    pub own: Vec<PathBuf>,
     /// The main checkouts that the repository had, and that are not there any more.
     pub were: Vec<String>,
     /// The checkout that the floor has now.
@@ -593,20 +585,16 @@ impl Machine for RealMachine {
         &self,
         worksite: &WorksiteKey,
         new: &WorksiteKey,
-        ours: &Ours<'_>,
+        copies: &[PathBuf],
+        floor: Option<&FloorId>,
     ) -> Result<Recognised, String> {
         self.at_worksite(worksite, |ctx, folder| {
-            let floor = ours.floor;
             let checkout = floor.and_then(|floor| git::floor_checkout(ctx, folder, floor));
-            let known: Vec<PathBuf> = ours.known.iter().chain(&checkout).cloned().collect();
-            let ours = git::Ours {
-                open: ours.open,
-                known: &known,
-            };
-            let found = git::recognise(ctx, folder, Path::new(new.as_str()), ours)?;
+            let all: Vec<PathBuf> = copies.iter().chain(&checkout).cloned().collect();
+            let found = git::recognise(ctx, Path::new(new.as_str()), &all)?;
             let were = found.were.iter().map(|main| main.display().to_string());
             Ok(Recognised {
-                kin: found.kin,
+                own: found.own,
                 were: were.collect(),
                 checkout,
             })

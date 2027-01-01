@@ -5,8 +5,7 @@ use super::*;
 use crate::Settings;
 use crate::crew::new_folder::Reached;
 use crate::settings::SettingsFile;
-use hopper_domain::worksite::Kin;
-use hopper_protocol::{AddWorksite, ChangeFolder, FolderKin, FolderLook, Worksite};
+use hopper_protocol::{AddWorksite, ChangeFolder, FolderLook, Worksite};
 use serde_json::{Value, json};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::PathBuf;
@@ -52,12 +51,11 @@ impl Renamed {
         (renamed, opened)
     }
 
-    fn wanted(&self, sure: bool) -> ChangeFolder {
+    fn wanted(&self) -> ChangeFolder {
         ChangeFolder {
             worksite: self.old.clone(),
             folder: self.new.clone(),
             label: None,
-            sure,
         }
     }
 
@@ -68,9 +66,9 @@ impl Renamed {
         seen.map_err(|why| why.into_words().expect("a refusal"))
     }
 
-    fn change(&self, sure: bool) -> Result<Worksite, String> {
+    fn change(&self) -> Result<Worksite, String> {
         let crew = &self.world.crew;
-        let changed = crew.change_folder(&Caller::Human, &self.wanted(sure), &self.settings);
+        let changed = crew.change_folder(&Caller::Human, &self.wanted(), &self.settings);
         changed.map_err(|why| why.into_words().expect("a refusal"))
     }
 
@@ -82,7 +80,7 @@ impl Renamed {
                     resume_unwind(Box::new(point));
                 }
             };
-            let wanted = self.wanted(false);
+            let wanted = self.wanted();
             let who = Caller::Human;
             let crew = &self.world.crew;
             crew.change_folder_by_steps(&who, &wanted, &self.settings, &reached)
@@ -196,7 +194,7 @@ fn a_renamed_folder_takes_everything_along_and_restarts_who_runs_once() {
     let (renamed, three) = Renamed::with(three);
     let world = &renamed.world;
     let look = renamed.look().expect("it can be");
-    assert_eq!((look.kin, look.new_checkout), (FolderKin::Same, false));
+    assert!(!look.new_checkout);
     let agents = three.running.iter().map(|(agent, _)| agent);
     let people = agents.map(|agent| world.crew.agent(agent).expect("one").person);
     let mut named = look.restarts.clone();
@@ -211,7 +209,7 @@ fn a_renamed_folder_takes_everything_along_and_restarts_who_runs_once() {
 
     let started = world.memory().started.len();
     world.follow();
-    let changed = renamed.change(false).expect("changed");
+    let changed = renamed.change().expect("changed");
     assert_eq!(changed.former, std::slice::from_ref(&renamed.old));
     all_went_along(&renamed, &three, started, "no crash");
     assert_eq!(world.memory().connected, std::slice::from_ref(&renamed.new));
@@ -239,7 +237,7 @@ fn a_server_that_dies_on_the_way_leaves_nothing_half_changed() {
                 assert!(record.asked.is_none(), "{case}");
             }
             renamed.world.follow();
-            renamed.change(false).expect("changed");
+            renamed.change().expect("changed");
         } else {
             assert_eq!(
                 renamed.folders(),
@@ -254,7 +252,7 @@ fn a_server_that_dies_on_the_way_leaves_nothing_half_changed() {
 }
 
 #[test]
-fn a_clone_is_taken_when_no_job_is_open_and_its_foreman_starts_there() {
+fn another_repository_is_taken_when_no_job_is_open_and_its_foreman_starts_there() {
     let (renamed, [floor, job]) = Renamed::with(|world, worksite| {
         let floor = open_floor(world, worksite);
         world.opened(&floor, "talk");
@@ -263,22 +261,24 @@ fn a_clone_is_taken_when_no_job_is_open_and_its_foreman_starts_there() {
         [floor, job]
     });
     let world = &renamed.world;
-    world.memory().kin = Some(Kin::Clone);
+    world.memory().strange = true;
     world.memory().checkout = Some(PathBuf::from("/copies/floor-1"));
     for refused in [
         renamed.look().expect_err("looked"),
-        renamed.change(true).expect_err("changed"),
+        renamed.change().expect_err("changed"),
     ] {
-        assert!(refused.contains("the open Jobs: avocet"), "{refused}");
+        assert!(refused.contains("in that folder: avocet"), "{refused}");
     }
     assert_eq!(renamed.folders(), std::slice::from_ref(&renamed.old));
+    assert_eq!(renamed.set_up()[renamed.old.as_str()], "make");
+    assert!(world.memory().connected.is_empty());
 
     world.crew.close(&Caller::Human, &job).expect("closed");
     let look = renamed.look().expect("it can be");
-    assert_eq!((look.kin, look.new_checkout), (FolderKin::Clone, true));
+    assert!(look.new_checkout);
     let before = world.session(&floor);
     let started = world.memory().started.len();
-    renamed.change(false).expect("changed");
+    renamed.change().expect("changed");
     is_done(world, Wish::Restart, &floor, &before);
     // The store has the session a moment before the machine starts it.
     let folder = until("the start", || {
@@ -303,7 +303,7 @@ fn an_inactive_worksite_gets_another_folder_and_nobody_is_started() {
     let started = world.memory().started.len();
     let look = renamed.look().expect("it can be");
     assert!(look.restarts.is_empty());
-    renamed.change(false).expect("changed");
+    renamed.change().expect("changed");
     let inactive = world.store.inactive_worksites().expect("worksites");
     assert_eq!(inactive[0].key, renamed.new);
     world.hears_all();
@@ -325,32 +325,29 @@ fn an_inactive_worksite_gets_another_folder_and_nobody_is_started() {
 }
 
 #[test]
-fn where_nobody_can_tell_the_person_has_to_be_sure() {
-    let (renamed, ()) = Renamed::with(|_, _| ());
-    renamed.world.memory().kin = Some(Kin::Unknown);
-    let look = renamed.look().expect("it can be");
-    assert_eq!((look.kin, look.restarts.len()), (FolderKin::Unknown, 0));
-    let refused = renamed.change(false).expect_err("not sure");
-    assert!(refused.contains("say that you are sure"), "{refused}");
-    assert_eq!(renamed.folders(), std::slice::from_ref(&renamed.old));
-    renamed.change(true).expect("sure");
+fn a_new_checkout_is_announced_only_where_the_folder_has_a_repository() {
+    let (renamed, _) = Renamed::with(|world, worksite| {
+        let floor = open_floor(world, worksite);
+        world.opened(&floor, "talk");
+    });
+    renamed.world.memory().strange = true;
+    renamed.world.memory().checkout = Some(PathBuf::from("/copies/floor-1"));
+    assert!(renamed.look().expect("it can be").new_checkout);
+    renamed.world.memory().plain = Some(renamed.new.clone());
+    assert!(!renamed.look().expect("it can be").new_checkout);
+    renamed.world.follow();
+    renamed.change().expect("changed");
     assert_eq!(renamed.folders(), std::slice::from_ref(&renamed.new));
-
-    let (renamed, ()) = Renamed::with(|_, _| ());
-    renamed.world.memory().kin = Some(Kin::Stranger);
-    let refused = renamed.change(true).expect_err("another repository");
-    assert!(refused.contains("another repository"), "{refused}");
 }
 
 #[test]
 fn a_name_goes_with_the_folder_and_stays_when_that_is_refused() {
     let (renamed, ()) = Renamed::with(|_, _| ());
-    renamed.world.memory().kin = Some(Kin::Unknown);
-    let change = |label: &str, sure| {
+    let change = |label: &str| {
         let label = Some(label.to_owned());
         let wanted = ChangeFolder {
             label,
-            ..renamed.wanted(sure)
+            ..renamed.wanted()
         };
         let crew = &renamed.world.crew;
         crew.change_folder(&Caller::Human, &wanted, &renamed.settings)
@@ -359,11 +356,10 @@ fn a_name_goes_with_the_folder_and_stays_when_that_is_refused() {
         let all = renamed.world.store.worksites().expect("worksites");
         all.into_iter().find(|it| it.key == *key).map(|it| it.label)
     };
-    assert!(change("Web shop", false).is_err());
-    assert!(change(&"x".repeat(61), true).is_err());
+    assert!(change(&"x".repeat(61)).is_err());
     assert_eq!(label_of(&renamed.old).as_deref(), Some("shop"));
     assert_eq!(renamed.set_up()[renamed.old.as_str()], "make");
-    assert!(change("", true).is_ok());
+    assert!(change("").is_ok());
     assert_eq!(label_of(&renamed.new).as_deref(), Some("store"));
 }
 
@@ -374,7 +370,7 @@ fn what_cannot_be_the_new_folder_is_refused_and_nothing_is_changed() {
     let refused = |renamed: &Renamed, words: &str| {
         for said in [
             renamed.look().expect_err(words),
-            renamed.change(true).expect_err(words),
+            renamed.change().expect_err(words),
         ] {
             assert!(said.contains(words), "{said}");
         }
@@ -418,7 +414,7 @@ fn a_change_waits_for_no_start_and_leaves_the_settings_as_they_were() {
         });
         hold
     });
-    let refused = renamed.change(false).expect_err("it is being started");
+    let refused = renamed.change().expect_err("it is being started");
     assert!(refused.contains("try again shortly"), "{refused}");
     assert_eq!(renamed.folders(), std::slice::from_ref(&renamed.old));
     assert_eq!(renamed.set_up()[renamed.old.as_str()], "make");

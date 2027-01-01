@@ -37,7 +37,7 @@ pub use checked::a_step_is_checked;
 pub use comes_back::comes_back;
 pub use dies_in::{dies_in, dies_while_a_copy_is_put_away};
 pub use keeper::Keeper;
-pub use new_folder::{a_clone, renamed};
+pub use new_folder::{another_repository, renamed};
 pub use off_the_disk::off_the_disk;
 pub use own_folders::own_folders;
 pub use phase_2::phase_2;

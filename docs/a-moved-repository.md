@@ -8,7 +8,7 @@ Until you do, nothing new starts in that worksite, and git does not work in the 
 ## Change the folder
 
 1. Move or rename the repository yourself. Hopper moves no folder.
-2. Open **Settings**, **Worksites**, and press **Name and folder** under the worksite.
+2. Open **Settings**, **Worksites**, and press **Edit** under the worksite.
 3. Enter the new folder by its full path, and press **Next**. Nothing has changed yet.
 4. Read what it means. Hopper names the agents that it restarts once. What they are in the middle of is cut off.
 5. Press **Change the folder**.
@@ -20,19 +20,14 @@ Old links and bookmarks go on working.
 
 If the folder is on a disk that is not connected, connect the disk. You need not change anything then.
 
-## When Hopper asks whether you are sure
+## Another repository
 
-Hopper asks git whether the new folder is the same repository. Sometimes git cannot tell, such as when the old folder is
-gone and no agent ever had a working copy, or when the folder is not in git. Look at the path again, and tick the box if
-it is right.
+You can give any folder that could be a worksite of its own: a new clone, or another repository that the project went on
+in. Hopper does not compare it with the old one. The worksite's channels, tickets, notes, routines and settings go
+along, and the Foreman gets a new checkout in the new repository. Its old one is left as it is.
 
-## When you cloned the repository again
-
-You can give the folder of a new clone too, once no Job is open: the work of a Job is tied to the repository that it
-began in. Hopper names the Jobs that are in the way. The Foreman gets a new checkout in the clone, and its old one is
-left as it is.
-
-Hopper refuses another repository. Add that as a worksite of its own.
+One thing holds the worksite where it is: an open Job whose working copy belongs to another repository than the one in
+the new folder, since its unfinished work is there. Hopper names these Jobs. Close them first.
 
 ## Change only the name
 
