@@ -196,6 +196,7 @@ const WRITES: &[Work] = &[
         let wanted = NewFolder {
             worksite: &other(),
             folder: &key("/work/renamed"),
+            label: Some("Renamed"),
             open: &open,
             repository: Some(("/work/renamed", &["/work/other".to_owned()])),
             left_checkout: None,

@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
-import { named, running } from "../src/views/Inactive";
+import { running } from "../src/views/Inactive";
 import { worksitesOf } from "../src/views/WorksiteSettings";
 import type { Agent, SettingsResponse } from "../src/wire";
+import { named } from "../src/words";
 
 const settings = {
   worksite_engines: {},

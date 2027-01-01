@@ -154,8 +154,10 @@ export interface Query<T> {
 const aboutTickets = (change: Change) => change.type.startsWith("ticket_");
 const within = (worksite: WorksiteKey | null, change: Change) =>
   worksite === null || change.worksite === worksite;
-/** One that comes from another machine brings its tickets, agents and conversations along at once. */
-/** The same goes for one that is made inactive or active, or has another folder. */
+/**
+ * One that comes from another machine brings its tickets, agents and conversations along at once. The same goes for one
+ * that is made inactive or active, or has another folder.
+ */
 const comes = ({ type }: Change) => type === "worksite_added" || type === "worksite_changed";
 
 export const queries = {
@@ -164,13 +166,14 @@ export const queries = {
     touchedBy: comes,
   }),
 
-  /** By name. Archiving a channel puts its routines to rest. */
   /** Whether its folder is there. Nothing tells of one that goes, but an agent may notice. */
   folder: (worksite: WorksiteKey): Query<FolderResponse> => ({
     path: withQuery("/api/v1/worksites/folder", { worksite }),
     touchedBy: (change) =>
       change.worksite === worksite && (comes(change) || change.type === "agent_changed"),
   }),
+
+  /** By name. Archiving a channel puts its routines to rest. */
   routines: (worksite: WorksiteKey): Query<RoutinesResponse> => ({
     path: withQuery("/api/v1/routines", { worksite }),
     touchedBy: (change) =>

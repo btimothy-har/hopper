@@ -84,6 +84,9 @@ pub struct FolderLook {
 pub struct ChangeFolder {
     pub worksite: WorksiteKey,
     pub folder: WorksiteKey,
+    /// Another name along with it. A blank one is the new folder's own. Without it the name stays.
+    #[serde(default)]
+    pub label: Option<String>,
     /// The person's word that it is the same repository, for when nobody can tell.
     #[serde(default)]
     pub sure: bool,

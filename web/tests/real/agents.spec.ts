@@ -208,7 +208,7 @@ test.describe("in a real core", () => {
       .getByRole("textbox", { name: /^Folder/ })
       .fill(renamed);
     await dialog(page).getByRole("button", { name: "Next" }).click();
-    await expect(dialog(page)).toContainText("This is the repository that the worksite had.");
+    await expect(dialog(page)).toContainText("This is the same repository.");
     await expect(dialog(page)).toContainText("This restarts the Foreman and kestrel once.");
     await dialog(page).getByRole("button", { name: "Change the folder" }).click();
     await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 });

@@ -226,6 +226,7 @@ export const lookAtFolder = {
 export const changeFolder = {
   "worksite": "/work/repo",
   "folder": "/work/renamed",
+  "label": "shop",
   "sure": true
 } satisfies ChangeFolder;
 

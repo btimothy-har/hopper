@@ -37,4 +37,4 @@ Hopper refuses another repository. Add that as a worksite of its own.
 ## Change only the name
 
 The same place has the **Name** that the web app shows. Changing it restarts nobody. Left empty, it is the folder's own
-name.
+name. You can also change the name together with the folder.

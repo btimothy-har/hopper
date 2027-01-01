@@ -11,20 +11,21 @@ folder. The name that is shown changes on its own, and restarts nobody.
 
 ### The key changes, and it stays the folder
 
-The path of its folder is a worksite's key, in eight tables, in `settings.json` and in addresses of the web app. Changing
-the folder writes the new path into all of these tables in one transaction.
+The path of its folder is a worksite's key, in eight tables, in `settings.json` and in addresses of the web app.
+Changing the folder writes the new path into all of these tables in one transaction.
 
-**Weighed: keeping the key for ever, with a folder of its own beside it.** It looks cleaner, and would write one row. But
-the key would then be a path that is not the worksite's:
+**Weighed: keeping the key for ever, with a folder of its own beside it.** It looks cleaner, and would write one row.
+But the key would then be a path that is not the worksite's:
 
-- Whatever uses the key as a path, or shows it, would be wrong without an error wherever it was overlooked: the checkouts,
-  the commands in a terminal, the titles in the web app, and what is written later.
-- The person writes `settings.json` by hand, by the folder they know. An entry under the new folder would count for nothing.
+- Whatever uses the key as a path, or shows it, would be wrong without an error wherever it was overlooked: the
+  checkouts, the commands in a terminal, the titles in the web app, and what is written later.
+- The person writes `settings.json` by hand, by the folder they know. An entry under the new folder would count for
+  nothing.
 - A new repository at the old path could not be added, since its key is taken, or would be taken for the old worksite.
 
-With the key changed, none of this can be written down. What it costs: every table that names a worksite has to be in one
-list. A test reads the tables of the store and fails when a column is missing from it. Ids, numbers and the worksite's
-`identity` (decision 129) stay, so nothing else points at the folder.
+With the key changed, none of this can be written down. What it costs: every table that names a worksite has to be in
+one list. A test reads the tables of the store and fails when a column is missing from it. Ids, numbers and the
+worksite's `identity` (decision 129) stay, so nothing else points at the folder.
 
 ### How Hopper knows that it is the same repository
 
@@ -43,9 +44,9 @@ asked, and nothing that Hopper noted earlier is needed.
 - **Hopper connects the working copies itself,** by the one line in each that names its repository, and only where that
   repository is not there any more. `git worktree repair` does it for every working copy on the list. In a copied folder
   these are also those of the first repository, which would lose them without a word.
-- **A Foreman may be open over a clone.** Its old checkout is of the other repository, so it gets a new one there. The old
-  one is not touched, as it may have work in it. Where the old repository is still there, it is cleared away after 30
-  days like everything an agent leaves (decision 73). Otherwise the Foreman is told where it is.
+- **A Foreman may be open over a clone.** Its old checkout is of the other repository, so it gets a new one there. The
+  old one is not touched, as it may have work in it. Where the old repository is still there, it is cleared away after
+  30 days like everything an agent leaves (decision 73). Otherwise the Foreman is told where it is.
 - **Refused besides:** the folder of another worksite, also through a link; a folder that is not there; and, with a Job
   open, a working copy that is not where it was. That also covers copies kept inside the repository by the person's
   own setting, which moved with it.
@@ -67,8 +68,8 @@ settings if it was moved or renamed.
 
 Its working copy and its conversation stay where they are, but its environment names the old repository, for the record
 of the branches it makes. So each agent that runs is restarted once, in its conversation, and the dialog names them
-before the yes. Each open agent reads one line from Hopper with the old and the new folder, since its conversation is full
-of the old one. One that the person stopped stays stopped, and reads it when it is back. While an agent is being
+before the yes. Each open agent reads one line from Hopper with the old and the new folder, since its conversation is
+full of the old one. One that the person stopped stays stopped, and reads it when it is back. While an agent is being
 started, stopped or closed, the change is refused, to be tried again shortly.
 
 An engine that trusts a repository by its path asks the person about the new path, as it does for every new repository.
@@ -82,8 +83,8 @@ there, and never be cleared away.
 
 The store remembers each former folder with its worksite, in `former_folders`. The web app gets them with the worksites,
 and opens an address with a former folder as the same page under the folder of now. So bookmarks, open pages and links
-in posts go on working, and nobody's words are rewritten. What a browser remembers by worksite, such as drafts and folded
-categories, is taken along there in the same way.
+in posts go on working, and nobody's words are rewritten. What a browser remembers by worksite, such as drafts and
+folded categories, is taken along there in the same way.
 
 A former folder that is added as a worksite is that one from then on, and old links to it lead there. Only one of the
 two can have the address, and the folder that is there now is the one that people mean. An export leaves former folders

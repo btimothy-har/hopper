@@ -29,8 +29,8 @@ fn rig() -> Option<(Rig, Model)> {
     let rig = Rig::new(Binary::AsItShips, Recipe::NAME, &env, Arc::new(own))?;
     // On a Mac it keeps the machine awake with a helper that it starts and ends by itself.
     let rig = rig.comes_and_goes(&["caffeinate"]);
-    // The person trusts their repository, also where a test renames it to, and the test's folder. Nothing says so for the
-    // copies of a repository.
+    // The person trusts their repository, also where a test renames it to, and the test's folder. Nothing says so for
+    // the copies of a repository.
     let known = std::fs::read_to_string(&known_to).expect("what it knows");
     let mut known: Value = serde_json::from_str(&known).expect("JSON");
     let renamed = rig.folder.join("renamed");

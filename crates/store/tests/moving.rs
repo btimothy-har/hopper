@@ -1172,6 +1172,7 @@ fn change(
     let wanted = NewFolder {
         worksite: from,
         folder: to,
+        label: None,
         open,
         repository: None,
         left_checkout: None,
@@ -1260,6 +1261,7 @@ fn a_folder_is_not_changed_by_an_agent_nor_to_another_worksite_nor_behind_an_age
     let wanted = NewFolder {
         worksite: &repo(),
         folder: &new,
+        label: None,
         open: &open,
         repository: None,
         left_checkout: None,
@@ -1326,6 +1328,7 @@ fn what_agents_left_in_a_repository_is_known_under_its_new_place() {
     let wanted = NewFolder {
         worksite: &repo(),
         folder: &key("/work/renamed"),
+        label: None,
         open: &noted(&store, &repo()),
         repository: Some(("/work/renamed", &["/work/repo".to_owned()])),
         left_checkout: None,
@@ -1366,4 +1369,37 @@ fn only_the_person_gives_a_worksite_another_name() {
         .iter()
         .filter(|one| one.body == ChangeBody::WorksiteChanged);
     assert_eq!(told.count(), 2);
+}
+
+#[test]
+fn a_name_changes_with_the_folder_or_not_at_all() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    settle(&store, &repo());
+    let first = store.rename_worksite(&Human, &repo(), "Shop", 70);
+    assert_eq!(first.expect("named").label, "Shop");
+    let change = |from: &WorksiteKey, to: &str, label: Option<&str>, fails: bool| {
+        let wanted = NewFolder {
+            worksite: from,
+            folder: &key(to),
+            label,
+            open: &noted(&store, from),
+            repository: None,
+            left_checkout: None,
+        };
+        let last = || match fails {
+            true => Err(StoreError::Broken("no".into())),
+            false => Ok(()),
+        };
+        store.change_folder(&Human, &wanted, last, 71)
+    };
+    assert!(change(&repo(), "/work/web", Some(""), true).is_err());
+    assert!(change(&repo(), "/work/web", Some(&"x".repeat(61)), false).is_err());
+    let all = store.worksites().expect("worksites");
+    assert!(all.iter().any(|it| it.key == repo() && it.label == "Shop"));
+
+    // A blank name is the one of the new folder.
+    let blank = change(&repo(), "/work/web", Some(" "), false).expect("changed");
+    assert_eq!((blank.key, blank.label.as_str()), (key("/work/web"), "web"));
 }

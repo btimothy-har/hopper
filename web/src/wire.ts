@@ -210,6 +210,8 @@ export interface FolderLook {
 export interface ChangeFolder {
   worksite: WorksiteKey;
   folder: WorksiteKey;
+  /** Another name along with it. A blank one is the new folder's own, and `null` leaves the name. */
+  label: string | null;
   sure: boolean;
 }
 
@@ -911,7 +913,7 @@ export type ChangeBody =
   | { type: "ticket_assigned"; number: TicketNumber; job_id: JobId | null }
   | { type: "scratchpad_changed"; entry: number }
   | { type: "worksite_added" }
-  /** Its name or its folder is another one, or it was made inactive or active again. The entry has the folder of now. */
+  /** Another name or folder, or made inactive or active again. The entry has the folder of now. */
   | { type: "worksite_changed" }
   /** A routine was set up, changed, switched, taken away or handed over. */
   | { type: "routines_changed" }

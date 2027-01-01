@@ -3,22 +3,22 @@ import { api, queries, useQuery, worksitesMoved } from "../data";
 import { hrefTo } from "../route";
 import { Field, FormDialog } from "../ui/Dialog";
 import type { FolderLook, Worksite, WorksiteKey } from "../wire";
-import { named } from "./Inactive";
+import { named } from "../words";
 
 type Named = Pick<Worksite, "key" | "label">;
 
 /** What the person typed, and what the server says that it would mean. */
 interface Asked {
   worksite: Named;
-  label: string;
+  /** Another name, or `null` where that stays. */
+  label: string | null;
   folder: WorksiteKey;
   look: FolderLook;
 }
 
-async function rename({ key, label }: Named, wanted: string): Promise<void> {
-  if (wanted === label) return;
+async function rename(worksite: WorksiteKey, label: string): Promise<void> {
   try {
-    await api.renameWorksite({ worksite: key, label: wanted });
+    await api.renameWorksite({ worksite, label });
   } finally {
     worksitesMoved();
   }
@@ -61,6 +61,8 @@ function PlaceDialog({
   const [typed, setTyped] = useState(worksite.key);
   const folder = typed.trim();
   const isElsewhere = folder !== worksite.key;
+  const name = label.trim();
+  const isRenamed = name !== worksite.label;
 
   return (
     <FormDialog
@@ -68,9 +70,12 @@ function PlaceDialog({
       submit={isElsewhere ? "Next" : "Save"}
       onClose={onClose}
       onSubmit={async () => {
-        if (!isElsewhere) return rename(worksite, label.trim());
+        if (!isElsewhere) {
+          if (isRenamed) await rename(worksite.key, name);
+          return;
+        }
         const look = await api.lookAtFolder({ worksite: worksite.key, folder });
-        onAsk({ worksite, label: label.trim(), folder, look });
+        onAsk({ worksite, label: isRenamed ? name : null, folder, look });
       }}
     >
       <Field label="Name" hint="The folder's own name when left empty.">
@@ -118,9 +123,8 @@ function SureDialog({
       submit="Change the folder"
       onClose={onClose}
       onSubmit={async () => {
-        await rename(worksite, label);
         try {
-          await api.changeFolder({ worksite: worksite.key, folder, sure });
+          await api.changeFolder({ worksite: worksite.key, folder, label, sure });
         } finally {
           // Also after a failure: an answer can get lost although it is done.
           worksitesMoved();
@@ -141,7 +145,7 @@ function SureDialog({
           </dd>
         </div>
       </dl>
-      {kin === "same" && <p>This is the repository that the worksite had.</p>}
+      {kin === "same" && <p>This is the same repository.</p>}
       {kin === "clone" && <p>This is another clone of the worksite's repository.</p>}
       {kin === "unknown" && (
         <p>
@@ -152,15 +156,15 @@ function SureDialog({
       {restarts.length > 0 ? (
         <p>
           <strong>This restarts {named(restarts.map((person) => ({ person })))} once.</strong> What
-          they are in the middle of is cut off, and they go on in the same conversation. An engine
-          can ask you first whether you trust the folder.
+          they are in the middle of is cut off, and they go on in the same conversation. You may
+          have to confirm in their terminals that you trust the new folder before they go on.
         </p>
       ) : (
         <p>No agent runs in it now, so none is restarted.</p>
       )}
       {new_checkout && (
         <p>
-          The Foreman gets a new checkout there. What is only in its old one stays behind in that.
+          The Foreman gets a new checkout there. Anything that is only in its old one stays there.
         </p>
       )}
       <p>

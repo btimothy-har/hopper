@@ -153,6 +153,8 @@ export class Workspace {
 
   /** What a folder is to a worksite, where it is not the same repository. */
   readonly kinds = new Map<string, FolderKin>();
+  /** Why a folder cannot be changed after the look at it, if so. */
+  refusesChange: string | null = null;
   /** Worksites whose folder is not on the machine. */
   readonly gone = new Set<string>();
 
@@ -680,10 +682,13 @@ export class Workspace {
       case "GET worksites/folder":
         return answer({ is_there: !this.gone.has(worksite) });
       case "POST worksites/folder": {
-        const { worksite: from, folder, sure } = body as ChangeFolder;
+        const { worksite: from, folder, label, sure } = body as ChangeFolder;
+        if (this.refusesChange) throw new Refused("conflict", this.refusesChange);
         const { kin } = this.placeFor(from, folder);
         if (kin === "unknown" && !sure) throw new Refused("conflict", "say that you are sure");
-        return answer(this.changeFolder(from, folder));
+        const changed = this.changeFolder(from, folder);
+        if (label !== null) changed.label = label || (folder.split("/").at(-1) ?? folder);
+        return answer(changed);
       }
       case "POST worksites/act": {
         const { worksite: key, action } = body as ActOnWorksite;

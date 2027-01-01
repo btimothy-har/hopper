@@ -1,5 +1,5 @@
-//! Another folder for a worksite, on a machine in memory and with a settings file on the disk. What git says of a folder
-//! has its tests in the host's crate.
+//! Another folder for a worksite, on a machine in memory and with a settings file on the disk. What git says of a
+//! folder has its tests in the host's crate.
 
 use super::*;
 use crate::Settings;
@@ -56,6 +56,7 @@ impl Renamed {
         ChangeFolder {
             worksite: self.old.clone(),
             folder: self.new.clone(),
+            label: None,
             sure,
         }
     }
@@ -276,9 +277,14 @@ fn a_clone_is_taken_when_no_job_is_open_and_its_foreman_starts_there() {
     let look = renamed.look().expect("it can be");
     assert_eq!((look.kin, look.new_checkout), (FolderKin::Clone, true));
     let before = world.session(&floor);
+    let started = world.memory().started.len();
     renamed.change(false).expect("changed");
     is_done(world, Wish::Restart, &floor, &before);
-    let (_, folder, _) = world.memory().started.last().cloned().expect("a start");
+    // The store has the session a moment before the machine starts it.
+    let folder = until("the start", || {
+        let memory = world.memory();
+        memory.started.get(started).map(|start| start.1.clone())
+    });
     assert_eq!(folder, Path::new(renamed.new.as_str()));
     let told = renamed.told_of_it(&floor);
     assert!(told[0].contains("/copies/floor-1"), "{told:?}");
@@ -334,6 +340,31 @@ fn where_nobody_can_tell_the_person_has_to_be_sure() {
     renamed.world.memory().kin = Some(Kin::Stranger);
     let refused = renamed.change(true).expect_err("another repository");
     assert!(refused.contains("another repository"), "{refused}");
+}
+
+#[test]
+fn a_name_goes_with_the_folder_and_stays_when_that_is_refused() {
+    let (renamed, ()) = Renamed::with(|_, _| ());
+    renamed.world.memory().kin = Some(Kin::Unknown);
+    let change = |label: &str, sure| {
+        let label = Some(label.to_owned());
+        let wanted = ChangeFolder {
+            label,
+            ..renamed.wanted(sure)
+        };
+        let crew = &renamed.world.crew;
+        crew.change_folder(&Caller::Human, &wanted, &renamed.settings)
+    };
+    let label_of = |key: &WorksiteKey| {
+        let all = renamed.world.store.worksites().expect("worksites");
+        all.into_iter().find(|it| it.key == *key).map(|it| it.label)
+    };
+    assert!(change("Web shop", false).is_err());
+    assert!(change(&"x".repeat(61), true).is_err());
+    assert_eq!(label_of(&renamed.old).as_deref(), Some("shop"));
+    assert_eq!(renamed.set_up()[renamed.old.as_str()], "make");
+    assert!(change("", true).is_ok());
+    assert_eq!(label_of(&renamed.new).as_deref(), Some("store"));
 }
 
 #[test]

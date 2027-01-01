@@ -1,6 +1,6 @@
 //! Changes the folder of a worksite, which is its key. Decision 132 has the reasons.
 
-use super::{check_exists, find, is_inactive};
+use super::{check_exists, find, is_inactive, label_of};
 use crate::agents::{AgentRecord, Run, announce};
 use crate::{Result, Store, agents, changes, news, stored, unreadable};
 use hopper_domain::asked::Wish;
@@ -29,6 +29,8 @@ const TABLES: &[&str] = &[
 pub struct NewFolder<'a> {
     pub worksite: &'a WorksiteKey,
     pub folder: &'a WorksiteKey,
+    /// Another name along with it. A blank one is the new folder's own.
+    pub label: Option<&'a str>,
     /// Every open agent of the worksite, and what runs of it, as the machine noted it.
     pub open: &'a [(AgentId, Option<String>)],
     /// The main checkout that the repository has now, and those that it had and that are not there any more.
@@ -128,10 +130,18 @@ impl Store {
         let NewFolder {
             worksite, folder, ..
         } = *wanted;
+        let label = wanted.label.map(|label| label_of(Some(label), folder));
+        let label = label.transpose()?;
         self.write(|tx| {
             may_go(tx, worksite, folder)?;
             let open = all_settled(tx, worksite, wanted.open)?;
             rename(tx, worksite, folder)?;
+            if let Some(label) = &label {
+                tx.execute(
+                    "UPDATE worksites SET label = ?2 WHERE key = ?1",
+                    params![folder.as_str(), label],
+                )?;
+            }
             if let Some((main, were)) = wanted.repository {
                 repository_moved(tx, main, were)?;
             }

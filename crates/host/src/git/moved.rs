@@ -65,7 +65,8 @@ pub fn recognise(
     if all_open && !some.is_empty() {
         let own = common_dir(ctx, &now)?;
         let homes: Vec<PathBuf> = some.iter().filter_map(|path| home_of(path)).collect();
-        // A copy of a folder has the same list, but the working copies belong to the first one for as long as it is there.
+        // A copy of a folder has the same list, but the working copies belong to the first one for as long as it is
+        // there.
         if homes.iter().all(|home| *home == own || !home.exists()) {
             let gone = homes.iter().filter(|home| **home != own);
             let were: BTreeSet<PathBuf> = gone.filter_map(|home| main_of(home)).collect();
@@ -85,11 +86,11 @@ pub fn recognise(
     })
 }
 
-/// Connects the working copies of the repository that `folder` is in to where it is now, and makes sure that git works in
-/// each of `open`. Doing it again changes nothing.
+/// Connects the working copies of the repository that `folder` is in to where it is now, and makes sure that git works
+/// in each of `open`. Doing it again changes nothing.
 ///
-/// `git worktree repair` would do it for all that the repository lists. In a copied folder that takes the working copies
-/// of the first repository away from it, so here only those follow whose repository is not where they say.
+/// `git worktree repair` would do it for all that the repository lists. In a copied folder that takes the working
+/// copies of the first repository away from it, so here only those follow whose repository is not where they say.
 pub fn reconnect(ctx: &Context<'_>, folder: &Path, open: &[PathBuf]) -> Result<(), GitError> {
     if !is_in_repository(ctx, folder)? {
         return Ok(());
@@ -172,8 +173,8 @@ fn connect(entry: &Path, own: &Path) -> io::Result<()> {
     }
 }
 
-/// Whether a working copy says that it is of the repository with its files there. Being listed by it is not enough, as a
-/// copied folder lists those of the first one too.
+/// Whether a working copy says that it is of the repository with its files there. Being listed by it is not enough, as
+/// a copied folder lists those of the first one too.
 pub(super) fn belongs_to(copy: &Path, home: &Path) -> bool {
     home_of(copy).as_deref() == Some(home)
 }
@@ -194,7 +195,8 @@ fn named_by(copy: &Path) -> Option<PathBuf> {
     Some(copy.join(said.strip_prefix("gitdir: ")?.trim_end_matches('\n')))
 }
 
-/// Where the repository of a working copy keeps its files, as the working copy itself says. It may not be there any more.
+/// Where the repository of a working copy keeps its files, as the working copy itself says. It may not be there any
+/// more.
 pub(super) fn home_of(copy: &Path) -> Option<PathBuf> {
     // `HOME/worktrees/NAME`
     let named = named_by(copy)?;

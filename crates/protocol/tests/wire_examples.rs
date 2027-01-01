@@ -676,6 +676,7 @@ fn examples() -> String {
         ChangeFolder {
             worksite: worksite(),
             folder: new,
+            label: Some("shop".into()),
             sure: true,
         },
     );

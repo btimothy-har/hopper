@@ -285,6 +285,7 @@ impl Crew {
         let change = NewFolder {
             worksite: old,
             folder: new,
+            label: wanted.label.as_deref(),
             open: &noted,
             repository: seen.main.as_deref().map(|main| (main, &seen.were[..])),
             left_checkout: seen.left_checkout.as_deref(),

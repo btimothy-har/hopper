@@ -1,5 +1,6 @@
 //! Runs the agents: starts, stops, restarts and closes them. `launch` starts one, `asked` ends one, `follow` hears how
-//! they are, `new_folder` takes them along when their worksite's folder changes, `routines` hands over what is due, `shown` says how they are, and `transcript` reads what was said.
+//! they are, `new_folder` takes them along when their worksite's folder changes, `routines` hands over what is due,
+//! `shown` says how they are, and `transcript` reads what was said.
 //!
 //! The store says which agents there should be, the machine says which there are, and this brings the two together. One
 //! thing at a time happens to an agent: whoever starts, ends or closes it holds its locks.

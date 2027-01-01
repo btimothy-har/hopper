@@ -79,7 +79,7 @@ it. A code works once and for five minutes. The fifth wrong try ends it, and so 
 | `PATCH /api/v1/worksites` | `RenameWorksite`: the name that is shown. A blank one is the folder's own | `Worksite` |
 | `GET /api/v1/worksites/folder?worksite=` | | `FolderResponse`: whether the folder is there now |
 | `POST /api/v1/worksites/folder/look` | `LookAtFolder` | `FolderLook`: what another folder would mean. Nothing is changed |
-| `POST /api/v1/worksites/folder` | `ChangeFolder` | `Worksite` in its new folder, with all that is its own |
+| `POST /api/v1/worksites/folder` | `ChangeFolder` | `Worksite` in its new folder, with all that is its own. A `label` is written with it: a blank one is the new folder's own, and without one the name stays |
 
 A worksite starts with one channel, `general`, which cannot be archived.
 
@@ -88,8 +88,8 @@ A worksite starts with one channel, `general`, which cannot be archived.
 For a repository that the person moved or renamed on the disk (decision 132). Hopper moves no folder itself.
 
 - `restarts` has the agents that run. Name them before the person says yes: each is restarted once, in its conversation.
-- `kin` is `same`, `clone`, or `unknown` when nobody can tell whether it is the same repository. That is refused with `409`
-  until the person says that they are `sure`. With a `clone`, `new_checkout` says that the Foreman gets a new one.
+- `kin` is `same`, `clone`, or `unknown` when nobody can tell whether it is the same repository. That is refused with
+  `409` until the person says that they are `sure`. With a `clone`, `new_checkout` says that the Foreman gets a new one.
 - Refused with `400` for a folder that is not there. Refused with `409` for the folder of another worksite, for another
   repository, for a clone while Jobs are open, which the message names, for a working copy that is not where it was, and
   while an agent is being started or stopped. The message says what to do, and nothing has changed.

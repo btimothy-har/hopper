@@ -59,7 +59,7 @@ test("a worksite gets another name, and another folder after its repository was 
   await again.getByRole("button", { name: "Next" }).click();
 
   const sure = page.getByRole("dialog", { name: "Change the folder of web shop" });
-  await expect(sure).toContainText("This is the repository that the worksite had.");
+  await expect(sure).toContainText("This is the same repository.");
   await expect(sure).toContainText("This restarts the Foreman and kestrel once.");
   await expect(sure).toContainText(OLD);
   await expect(sure).toContainText(NEW);
@@ -152,4 +152,28 @@ test("the page of a Foreman says where to change a folder that is not there", as
   await expectToFit(page, "the Foreman's page");
   await page.getByRole("link", { name: "Settings, under Worksites" }).click();
   await expect(button(page, "Name and folder: shop")).toBeVisible();
+});
+
+test("a name changes with the folder, and not when that is refused", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addWorksite(OLD, "My shop");
+  await page.goto("/#/settings/worksites");
+  const ask = async (name: string) => {
+    await button(page, "Name and folder: My shop").click();
+    const edit = page.getByRole("dialog");
+    await edit.getByRole("textbox", { name: /^Name/ }).fill(name);
+    await edit.getByRole("textbox", { name: /^Folder/ }).fill(NEW);
+    await edit.getByRole("button", { name: "Next" }).click();
+    await button(page, "Change the folder").click();
+  };
+  workspace.refusesChange = "try again shortly";
+  await ask("Another name");
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("try again shortly");
+  await button(page, "Cancel").click();
+  expect(workspace.worksites[0]).toMatchObject({ key: OLD, label: "My shop" });
+
+  workspace.refusesChange = null;
+  await ask("");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "web-shop", exact: true })).toContainText(NEW);
 });
