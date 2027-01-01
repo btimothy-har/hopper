@@ -23,8 +23,8 @@ An Operator asks its Foreman in the ticket, and a Foreman asks the person. Go on
 
 End the text with one line that tells its readers who has seen it. Use the one that is true of the text as published. Titles and commit messages have none.
 
-- `[posted by <Name>'s AI agent, without human review]` when the person has not seen this exact text. This holds too when you changed it after their yes, or when only another agent has seen it.
-- `[posted by <Name>'s AI agent, after human review]` when the person approved this exact text.
-- `[posted by <Name>'s AI agent, after human edits]` when the person changed it and you publish it as they left it.
+- `[posted by an AI agent, without human review]` when the person has not seen this exact text. This holds too when you changed it after their yes, or when only another agent has seen it.
+- `[posted by an AI agent, after human review]` when the person approved this exact text.
+- `[posted by an AI agent, after human edits]` when the person changed it and you publish it as they left it.
 
-`<Name>` is the person's name, from `git config user.name`. When you edit something that is already published, check that its last line is still true.
+When you edit something that is already published, check that its last line is still true.
