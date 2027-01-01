@@ -19,8 +19,8 @@ where the default could not move and a role with no engine took one from elsewhe
   nobody chose. Without that an upgrade would move somebody's agents to another program, another account and another
   bill, or to one that is not installed.
 - **The store says which Hopper needs that.** The migration that brought the change marks a store that holds a key, which
-  every server has written at its start. A new store holds none while it is brought up, also when that was cut off part
-  of the way. The mark goes when the settings say it all, so a start that dies in between is done again by the next.
+  every server has written at its start, or that was restored, which takes the key out and notes where the change feed
+  was cut. A new store has neither while it is brought up, also when that was cut off part of the way. The mark goes when the settings say it all, so a start that dies in between is done again by the next.
 - **Not asked of the sessions in the store,** since a Hopper that was installed and never used has none. **Not written at
   the upgrade,** since a build from source has no upgrade. **No new field in `settings.json`,** which an older release
   would refuse after a way back.

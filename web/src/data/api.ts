@@ -1,5 +1,6 @@
 import type {
   ActOnTicket,
+  ActOnWorksite,
   AddWorksite,
   Agent,
   AgentId,
@@ -149,7 +150,9 @@ const aboutTickets = (change: Change) => change.type.startsWith("ticket_");
 const within = (worksite: WorksiteKey | null, change: Change) =>
   worksite === null || change.worksite === worksite;
 /** One that comes from another machine brings its tickets, agents and conversations along at once. */
-const comes = (change: Change) => change.type === "worksite_added";
+/** The same goes for one that is made inactive or active. */
+const comes = (change: Change) =>
+  change.type === "worksite_added" || change.type === "worksite_changed";
 
 export const queries = {
   worksites: (): Query<WorksitesResponse> => ({
@@ -265,6 +268,7 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     signInByLink: (body: SignInByLink) => request<void>("POST", "/api/v1/sign-in-by-link", body),
     signOut: () => request<void>("POST", "/api/v1/sign-out"),
     addWorksite: (body: AddWorksite) => request<Worksite>("POST", "/api/v1/worksites", body),
+    actOnWorksite: (body: ActOnWorksite) => request<void>("POST", "/api/v1/worksites/act", body),
     /** Answers when the file is ready to be saved. */
     exportWorksite: (body: ExportWorksite) => request<Export>("POST", "/api/v1/exports", body),
     /** Sends such a file, and answers with what is in it. */

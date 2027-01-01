@@ -512,6 +512,7 @@ fn changes() -> Vec<Change> {
         },
         ChangeBody::ScratchpadChanged { entry: 3 },
         ChangeBody::WorksiteAdded,
+        ChangeBody::WorksiteChanged,
         ChangeBody::Posted {
             conversation_id: 1,
             post_id: 20,
@@ -627,6 +628,18 @@ fn examples() -> String {
                 key: worksite(),
                 label: "repo".into(),
             }],
+            inactive: vec![Worksite {
+                key: worksite(),
+                label: "old".into(),
+            }],
+        },
+    );
+    out.one(
+        "actOnWorksite",
+        "ActOnWorksite",
+        ActOnWorksite {
+            worksite: worksite(),
+            action: WorksiteAction::MakeInactive,
         },
     );
     out.one(

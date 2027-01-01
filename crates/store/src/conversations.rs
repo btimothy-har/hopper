@@ -7,6 +7,7 @@ mod say;
 pub(crate) use read::{by_id, find, holder, posts as posts_before, update_kind};
 pub(crate) use say::{Audience, NewPost, find_key, key_taken, say};
 
+use crate::worksites::INACTIVE;
 use crate::{Result, Store, attachments, changes, deliveries, fleet, news, worksites};
 use hopper_domain::attachments::{check_files, may_send};
 use hopper_domain::conversations::{
@@ -126,12 +127,13 @@ impl Store {
             }
             let mut found = select(
                 db,
-                "WHERE (?1 IS NULL OR c.worksite = ?1) AND (?2 OR c.archived_at IS NULL)
+                &format!("WHERE (?1 IS NULL AND c.worksite NOT IN {INACTIVE} OR c.worksite = ?1)
+                   AND (?2 OR c.archived_at IS NULL)
                    AND (t.state IS NULL OR t.state <> 'closed' OR unread > 0)
                    AND (c.agent_id IS NULL OR unread > 0 OR EXISTS (
                        SELECT 1 FROM agents a JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
                        WHERE a.id = c.agent_id AND d.ended_at IS NULL AND b.closed_at IS NULL))
-                 ORDER BY c.channel IS NULL, c.channel, c.agent_id IS NULL, newest DESC, c.worksite, c.id",
+                 ORDER BY c.channel IS NULL, c.channel, c.agent_id IS NULL, newest DESC, c.worksite, c.id"),
                 params![worksite.map(WorksiteKey::as_str), archived],
             )?;
             found.retain(|c| may_take_part(caller, &c.worksite, topic(c)).is_ok());
@@ -324,6 +326,10 @@ impl Store {
         let author = caller.as_actor();
         self.write(|tx| {
             let conversation = find(tx, caller, id)?;
+            // An agent that is still being stopped may say its last words.
+            if *caller == Caller::Human {
+                worksites::check_active(tx, conversation.worksite.as_str())?;
+            }
             if let Some(key) = &key
                 && let Some(used) = find_key(tx, key)?
             {

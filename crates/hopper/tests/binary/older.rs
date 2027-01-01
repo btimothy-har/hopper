@@ -21,6 +21,12 @@ const UNUSED: &str = concat!(
     "/tests/binary/older/store-0.5.1-unused.db"
 );
 
+/// The same as `hopper restore` of 0.5.1 leaves it, before any start: no key, and a change feed that was cut.
+const RESTORED: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/binary/older/store-0.5.1-restored.db"
+);
+
 const HERE: &str = "/work/repo";
 const NOTHING_SET: &str = r#"{"port": 0}"#;
 const SETTINGS: &str = "/api/v1/settings";
@@ -110,6 +116,20 @@ fn an_upgraded_hopper_goes_on_with_what_it_ran_for_all_and_in_each_worksite() {
     let written = settings_of(&home);
     assert!(home.serve().stop());
     assert_eq!(settings_of(&home), written);
+}
+
+#[test]
+fn a_store_that_was_restored_and_upgraded_before_any_start_goes_on_with_what_it_ran() {
+    let [_, before] = engines();
+    let home = Home::with(NOTHING_SET);
+    std::fs::create_dir_all(home.path("state")).expect("a folder");
+    std::fs::copy(RESTORED, home.path("state/hopper.db")).expect("a store");
+    assert!(home.serve().stop());
+    assert_eq!(said_in(&home)["engines"], for_each_role(&before));
+    assert_eq!(
+        said_in(&home)["worksite_engines"][HERE],
+        for_each_role(&before)
+    );
 }
 
 #[test]

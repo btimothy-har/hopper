@@ -30,6 +30,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0020_routines.sql"),
     include_str!("../migrations/0021_numbers_by_worksite.sql"),
     include_str!("../migrations/0022_worksite_identity.sql"),
+    include_str!("../migrations/0023_inactive_worksites.sql"),
     include_str!("../migrations/0025_unwritten_engines.sql"),
 ];
 
@@ -483,6 +484,12 @@ mod tests {
         // A new store whose first start was cut off part of the way.
         assert_eq!(open("cut", 3, "").has_unwritten_engines(), Ok(false));
 
+        // `hopper restore` takes every token out, and may be followed by an upgrade before any start.
+        let cut = "INSERT INTO meta (key, value) VALUES ('changes_pruned_through', '7')";
+        assert_eq!(
+            open("restored", before, cut).has_unwritten_engines(),
+            Ok(true)
+        );
         let served = open("served", before, key);
         assert_eq!(served.has_unwritten_engines(), Ok(true));
         drop(served);

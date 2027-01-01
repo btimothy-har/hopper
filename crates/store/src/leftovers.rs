@@ -1,6 +1,7 @@
 //! What Hopper and its agents made in the repositories of a person, and who used it last. No client is shown this,
 //! so nothing is announced.
 
+use crate::worksites::INACTIVE;
 use crate::{Result, Store, unreadable};
 use hopper_domain::leftovers::{Change, Thing, Touch};
 use rusqlite::{Row, params};
@@ -74,7 +75,8 @@ impl Store {
     /// All of it by repository. Worktrees come first, since they hold branches.
     pub fn leftovers(&self) -> Result<Vec<Leftover>> {
         self.read(|db| {
-            let mut query = db.prepare_cached(
+            // What an inactive worksite left stays as it is.
+            let mut query = db.prepare_cached(&format!(
                 "SELECT l.repository, l.kind, l.name, l.made_at, l.touched_at,
                      EXISTS (SELECT 1 FROM jobs b JOIN floors d ON d.id = b.floor_id
                              WHERE b.closed_at IS NULL AND d.ended_at IS NULL
@@ -82,8 +84,13 @@ impl Store {
                                  OR (l.kind = 'branch' AND b.copy_branch = l.name)))
                      OR (l.kind = 'worktree' AND EXISTS (
                          SELECT 1 FROM sessions s WHERE s.id = l.session_id AND s.ended_at IS NULL))
-                 FROM leftovers l ORDER BY l.repository, l.kind DESC, l.name",
-            )?;
+                     OR EXISTS (SELECT 1 FROM jobs b JOIN floors d ON d.id = b.floor_id
+                                WHERE b.id = l.job_id AND d.worksite IN {INACTIVE})
+                     OR EXISTS (SELECT 1 FROM sessions s JOIN agents a ON a.id = s.agent_id
+                                JOIN floors d ON d.id = a.floor_id
+                                WHERE s.id = l.session_id AND d.worksite IN {INACTIVE})
+                 FROM leftovers l ORDER BY l.repository, l.kind DESC, l.name"
+            ))?;
             let rows = query.query_map([], read)?;
             rows.map(|row| {
                 let (kind, name, mut leftover) = row?;

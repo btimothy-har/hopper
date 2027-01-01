@@ -41,7 +41,7 @@ An import happens as a whole or not at all. If Hopper refuses it, it says why, a
 ## 4. Go on
 
 Stop the Foreman on the old machine, or two of them work on the same repository. The old worksite stays there, so you
-can look things up.
+can look things up. **Make inactive**, beside **Export**, stops its agents and takes it out of your lists.
 
 On the new machine, write to the Foreman. It starts a new conversation with the notes, the board and the channels.
 

@@ -80,6 +80,7 @@ pub(super) const GOES: &[Table] = &[
             ("added_at", Same),
             ("last_post", Number),
             ("identity", Same),
+            ("inactive_at", Stays("it arrives active")),
         ],
     },
     Table {

@@ -73,8 +73,9 @@ it. A code works once and for five minutes. The fifth wrong try ends it, and so 
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `GET /api/v1/worksites` | | `WorksitesResponse`, by label |
-| `POST /api/v1/worksites` | `AddWorksite` | `Worksite`. An added worksite answers as it is. Fails, and adds nothing, when its engines cannot be saved |
+| `GET /api/v1/worksites` | | `WorksitesResponse`, by label: the active ones and the inactive ones |
+| `POST /api/v1/worksites` | `AddWorksite` | `Worksite`. An added worksite answers as it is, and an inactive one is refused with `409`. Fails, and adds nothing, when its engines cannot be saved |
+| `POST /api/v1/worksites/act` | `ActOnWorksite` | `204`. Make inactive answers once the worksite's agents have stopped, as Stop does (decision 131) |
 
 A worksite starts with one channel, `general`, which cannot be archived.
 
