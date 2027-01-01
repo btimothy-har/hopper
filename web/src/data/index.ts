@@ -59,7 +59,9 @@ const feed = new SharedFeed(
       if (status === "signed_out") signIn.set("out");
     },
     onReset: () => cache.reset(),
-    onChange: (change) => cache.changed(change),
+    // Every address that names a worksite may name another folder now.
+    onChange: (change) =>
+      change.type === "worksite_changed" ? cache.reset() : cache.changed(change),
   },
   {
     connection: (listener) => new Connection((path, init) => fetch(path, init), listener),
@@ -74,9 +76,8 @@ const feed = new SharedFeed(
 export const ticketsMoved = (worksite: WorksiteKey) =>
   cache.changed({ id: 0, at: 0, worksite, type: "ticket_moved", number: 0, state: "new" });
 
-/** The same for a worksite that was made inactive or active. */
-export const worksiteMoved = (worksite: WorksiteKey) =>
-  cache.changed({ id: 0, at: 0, worksite, type: "worksite_changed" });
+/** The same for a worksite that was changed. Every answer may be another one then, as the feed takes it too. */
+export const worksitesMoved = () => cache.reset();
 
 /** The same for something that was done to an agent. */
 export const agentMoved = (worksite: WorksiteKey, agent_id: AgentId) =>

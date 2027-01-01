@@ -627,10 +627,12 @@ fn examples() -> String {
             worksites: vec![Worksite {
                 key: worksite(),
                 label: "repo".into(),
+                former: vec![WorksiteKey::parse("/work/old").expect("a worksite")],
             }],
             inactive: vec![Worksite {
                 key: worksite(),
                 label: "old".into(),
+                former: vec![],
             }],
         },
     );
@@ -651,6 +653,47 @@ fn examples() -> String {
         },
     );
 
+    out.one(
+        "renameWorksite",
+        "RenameWorksite",
+        RenameWorksite {
+            worksite: worksite(),
+            label: "Main".into(),
+        },
+    );
+    let new = WorksiteKey::parse("/work/renamed").expect("a worksite");
+    out.one(
+        "lookAtFolder",
+        "LookAtFolder",
+        LookAtFolder {
+            worksite: worksite(),
+            folder: new.clone(),
+        },
+    );
+    out.one(
+        "changeFolder",
+        "ChangeFolder",
+        ChangeFolder {
+            worksite: worksite(),
+            folder: new,
+            label: Some("shop".into()),
+            sure: true,
+        },
+    );
+    let looks = [FolderKin::Same, FolderKin::Clone, FolderKin::Unknown].map(|kin| FolderLook {
+        kin,
+        restarts: vec![Person::Foreman {
+            agent_id: AgentId::mint(1),
+            floor_id: FloorId::mint(1),
+        }],
+        new_checkout: kin == FolderKin::Clone,
+    });
+    out.each("folderLooks", "FolderLook", "kin", &looks);
+    out.one(
+        "folder",
+        "FolderResponse",
+        FolderResponse { is_there: false },
+    );
     out.one(
         "exportWorksite",
         "ExportWorksite",

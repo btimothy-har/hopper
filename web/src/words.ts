@@ -28,6 +28,18 @@ export function personName(person: Person): string {
   }
 }
 
+/** Those agents as part of a sentence, the Foreman first: "the Foreman, kestrel and merlin". */
+export function named(agents: Pick<Agent, "person">[]): string {
+  const foremanFirst = [...agents].sort(
+    (a, b) => Number(b.person.kind === "foreman") - Number(a.person.kind === "foreman"),
+  );
+  const names = foremanFirst.map(({ person }) =>
+    person.kind === "foreman" ? "the Foreman" : personName(person),
+  );
+  const last = names.pop() ?? "";
+  return names.length > 0 ? `${names.join(", ")} and ${last}` : last;
+}
+
 /** Why something did not work, in words for the person. */
 export const whyOf = (error: unknown, otherwise = "That did not work. Try again."): string =>
   error instanceof Error ? error.message : otherwise;

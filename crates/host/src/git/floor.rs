@@ -7,16 +7,20 @@ use super::copy::{
 use super::fetch::{start_of_floor, start_point};
 use super::find::is_in_repository;
 use super::leftovers::present;
+use super::moved::{belongs_to, common_dir, home_of};
 use super::remove::{is_linked_worktree, remove_with_subagents};
 use super::subagents::Subagents;
 use super::{
     Context, Git, GitError, Removed, Repository, TREE_TIMEOUT, WorkingCopy, find_repository,
-    first_line, private_dir,
+    first_line, private_dir, real,
 };
 use hopper_domain::FloorId;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed, Unsaved};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+/// How often a worksite can go to a clone while one floor is open.
+const MOST_CHECKOUTS: usize = 20;
 
 fn name(floor: &FloorId) -> String {
     format!("floor-{floor}")
@@ -143,18 +147,65 @@ fn setting_up(ctx: &Context<'_>, checkout: &Path) -> Option<PathBuf> {
     (out.code == 0).then(|| Path::new(out.stdout.trim()).join(SETTING_UP))
 }
 
-/// Where a floor's checkout is, or is to be. One that was made before another folder was set stays where it is.
+/// The names that a floor's checkouts can have, the first one first.
+fn names(floor: &FloorId) -> impl DoubleEndedIterator<Item = String> {
+    let name = name(floor);
+    (1..=MOST_CHECKOUTS).map(move |n| match n {
+        1 => name.clone(),
+        n => format!("{name}-{n}"),
+    })
+}
+
+/// The checkout that a floor has now, also when the repository of its worksite is not there any more. Then it is looked
+/// for where that repository's checkouts went, by the names of the folders that the worksite was in.
+pub fn floor_checkout(ctx: &Context<'_>, worksite: &Path, floor: &FloorId) -> Option<PathBuf> {
+    if worksite.is_dir() {
+        let repository = find_repository(ctx, worksite).ok()?;
+        let path = path_of(ctx, &repository, floor).ok()?;
+        return path.exists().then_some(path);
+    }
+    let roots = worksite.ancestors().filter_map(|folder| {
+        let label = folder.file_name()?.to_string_lossy().into();
+        Some(ctx.checkouts_for(&Repository {
+            main: folder.to_owned(),
+            label,
+        }))
+    });
+    // The last one is the one that it works in.
+    let mut all = roots.flat_map(|root| names(floor).rev().map(move |name| root.join(name)));
+    all.find(|path| home_of(path).is_some())
+}
+
+/// Where a floor's checkout is, or is to be. One that was made before another folder was set stays where it is. So does
+/// one of another repository, which the worksite was in before the person gave it a clone: the next name is free then.
 fn path_of(
     ctx: &Context<'_>,
     repository: &Repository,
     floor: &FloorId,
 ) -> Result<PathBuf, GitError> {
-    let path = ctx.checkouts_for(repository).join(name(floor));
-    if path.exists() {
-        return Ok(path);
+    let root = ctx.checkouts_for(repository);
+    let present = present(ctx, repository)?;
+    let names = || names(floor);
+    let home = common_dir(ctx, repository)?;
+    for name in names() {
+        let path = root.join(&name);
+        let known = present.has_path(&real(&path)).then_some(path);
+        let known = known.or_else(|| present.named(&name));
+        if let Some(own) = known.filter(|path| belongs_to(path, &home)) {
+            return Ok(own);
+        }
     }
-    let known = present(ctx, repository)?.named(&name(floor));
-    Ok(known.unwrap_or(path))
+    for name in names() {
+        let path = root.join(&name);
+        // Somebody's own folder is not passed by: whoever asks refuses it with its path.
+        if !path.exists() || home_of(&path).is_none() {
+            return Ok(path);
+        }
+    }
+    Err(GitError::new(format!(
+        "there are {MOST_CHECKOUTS} old checkouts of this Foreman in {}. Remove those that nobody needs",
+        root.display()
+    )))
 }
 
 /// Moves a floor's checkout to the default branch as the remote has it now. One that would lose something stays as it

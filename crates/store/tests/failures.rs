@@ -9,10 +9,13 @@ use hopper_domain::blueprints::{Outcome, Stage, StepKind};
 use hopper_domain::deliveries::Ending;
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::fleet::Trouble;
+use hopper_domain::leftovers::{Change, Thing, Touch};
 use hopper_domain::tickets::{CloseReason, HandIn};
 use hopper_domain::{AgentId, FloorId, JobId, SessionId};
 use hopper_protocol::*;
-use hopper_store::{Ended, NewToken, Store, StoreError, Told, WriteEntry};
+use hopper_store::{
+    AgentRecord, Ended, NewFolder, NewToken, Run, Store, StoreError, Told, WriteEntry,
+};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
@@ -178,6 +181,33 @@ const WRITES: &[Work] = &[
         };
         s.add_worksite(&Human, &new, 50).map(drop)
     }),
+    ("change a worksite's folder", |s| {
+        let runs = |agent: &AgentRecord| matches!(agent.run, Run::Running { .. });
+        let open = s.agents(Some(&other()), false)?;
+        let open: Vec<_> = open
+            .iter()
+            .map(|agent| {
+                (
+                    agent.id.clone(),
+                    runs(agent).then(|| "what runs".to_owned()),
+                )
+            })
+            .collect();
+        let wanted = NewFolder {
+            worksite: &other(),
+            folder: &key("/work/renamed"),
+            label: Some("Renamed"),
+            open: &open,
+            repository: Some(("/work/renamed", &["/work/other".to_owned()])),
+            left_checkout: None,
+        };
+        s.change_folder(&Human, &wanted, || Ok(()), 50)?;
+        // The restart was noted with the folder: whoever reads one finds the other.
+        let asked = s.agents(Some(&key("/work/renamed")), false)?;
+        let asked = asked.iter().filter(|agent| agent.asked.is_some()).count();
+        assert_eq!(asked, 1);
+        Ok(())
+    }),
     ("write a note", |s| {
         let new = WriteEntry {
             text: "x".into(),
@@ -285,6 +315,28 @@ fn fill(store: &Store) {
         .start_session(&session, &floor_agent(1), "one", &token, 40)
         .expect("start");
     store.next_post(&session, &[], "count", 40).expect("next");
+    // In the other worksite one job runs, and nobody is being started.
+    let token = NewToken {
+        id: hopper_domain::TokenId::mint(3),
+        secret: "running there",
+    };
+    store
+        .start_session(&SessionId::mint(3), &AgentId::mint(5), "one", &token, 40)
+        .expect("start");
+    for agent in [AgentId::mint(6), floor_agent(3)] {
+        store
+            .agent_ended(&agent, "It was cut off", 40)
+            .expect("ended");
+    }
+    let branch = Touch {
+        repository: "/work/other".into(),
+        thing: Thing::Branch("job/x".into()),
+        change: Change::Made,
+        job: None,
+        session: None,
+        at: 40,
+    };
+    store.touched(&[branch]).expect("noted");
 }
 
 #[test]

@@ -15,6 +15,7 @@ import { AREAS, areaInWords, type Chosen, giveUp, isApart, ownInWords } from "./
 import { InactiveWorksites, MakeInactive } from "./Inactive";
 import { ExportWorksite } from "./Moving";
 import { RoutineList } from "./Routines";
+import { ChangePlace } from "./WorksitePlace";
 
 export interface NamedWorksite {
   key: WorksiteKey;
@@ -81,6 +82,7 @@ export function WorksiteList({
             </button>
             {known.worksites.some(({ key }) => key === one.key) && (
               <>
+                <ChangePlace worksite={one} />
                 <MakeInactive worksite={one} />
                 <ExportWorksite worksite={one} />
               </>

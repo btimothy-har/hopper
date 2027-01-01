@@ -15,6 +15,7 @@ mod dies_in;
 mod keeper;
 #[cfg(test)]
 mod killed;
+mod new_folder;
 mod off_the_disk;
 mod own_folders;
 #[cfg(test)]
@@ -36,6 +37,7 @@ pub use checked::a_step_is_checked;
 pub use comes_back::comes_back;
 pub use dies_in::{dies_in, dies_while_a_copy_is_put_away};
 pub use keeper::Keeper;
+pub use new_folder::{a_clone, renamed};
 pub use off_the_disk::off_the_disk;
 pub use own_folders::own_folders;
 pub use phase_2::phase_2;
@@ -80,6 +82,7 @@ macro_rules! server_tests {
             an_upgrade_leaves_the_agents_working: $crate::upgrade,
             a_person_works_from_a_terminal: $crate::by_hand,
             a_workspace_shows_a_foreman_with_its_operators: $crate::in_a_workspace,
+            a_renamed_repository_takes_its_agents_along: $crate::renamed,
             checkouts_go_where_the_person_wants_them_with_what_they_named: $crate::own_folders,
         );
     };

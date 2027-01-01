@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
-import { named, running } from "../src/views/Inactive";
+import { running } from "../src/views/Inactive";
 import { worksitesOf } from "../src/views/WorksiteSettings";
 import type { Agent, SettingsResponse } from "../src/wire";
+import { named } from "../src/words";
 
 const settings = {
   worksite_engines: {},
@@ -12,8 +13,8 @@ const settings = {
 
 test("an inactive worksite is not listed, also where the settings file names it", () => {
   const known = {
-    worksites: [{ key: "/work/repo", label: "repo" }],
-    inactive: [{ key: "/work/old", label: "old" }],
+    worksites: [{ key: "/work/repo", label: "repo", former: [] }],
+    inactive: [{ key: "/work/old", label: "old", former: [] }],
   };
   expect(worksitesOf(settings, known).map(({ key }) => key)).toEqual([
     "/work/repo",

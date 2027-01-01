@@ -303,7 +303,7 @@ fn a_worksite_moves_to_another_hopper_and_its_foreman_works_on() {
     );
 
     let added = to.post(&taking(&import), &json!({"folder": clone}));
-    assert_eq!(added, json!({"key": clone, "label": "Shop"}));
+    assert_eq!(added, json!({"key": clone, "label": "Shop", "former": []}));
     let mut before = shown(&from, &folder);
     let mut after = shown(&to, &clone);
     for part in ["tickets", "details", "talks", "labels", "routines"] {

@@ -1,42 +1,33 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { api, queries, useQuery, worksiteMoved } from "../data";
+import { api, queries, useQuery, worksitesMoved } from "../data";
 import { BOARD, hrefTo, type Route } from "../route";
 import { ActionButton, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
 import type { ActOnWorksite, Agent, Worksite } from "../wire";
-import { personName } from "../words";
+import { named } from "../words";
+import { ChangePlace } from "./WorksitePlace";
 
 const SETTINGS = hrefTo({ view: "settings", tab: "worksites" });
+
+type Named = Pick<Worksite, "key" | "label">;
 
 /** Those whose program runs, or is about to. */
 export const running = (agents: Agent[]) =>
   agents.filter(({ state }) => !["stopped", "ended", "closed"].includes(state));
-
-/** Those agents as part of a sentence, the Foreman first: "the Foreman, kestrel and merlin". */
-export function named(agents: Agent[]): string {
-  const foremanFirst = [...agents].sort(
-    (a, b) => Number(b.person.kind === "foreman") - Number(a.person.kind === "foreman"),
-  );
-  const names = foremanFirst.map(({ person }) =>
-    person.kind === "foreman" ? "the Foreman" : personName(person),
-  );
-  const last = names.pop() ?? "";
-  return names.length > 0 ? `${names.join(", ")} and ${last}` : last;
-}
 
 async function act(body: ActOnWorksite): Promise<void> {
   try {
     await api.actOnWorksite(body);
   } finally {
     // Also after a failure: the worksite may be inactive with something still to stop.
-    worksiteMoved(body.worksite);
+    worksitesMoved();
   }
 }
 
 /** The button on a worksite, with the dialog that says what it stops. */
-export function MakeInactive({ worksite: { key, label } }: { worksite: Worksite }) {
+export function MakeInactive({ worksite: { key, label } }: { worksite: Named }) {
   const [asking, setAsking] = useState(false);
   return (
     <>
@@ -53,13 +44,7 @@ export function MakeInactive({ worksite: { key, label } }: { worksite: Worksite 
   );
 }
 
-function Dialog({
-  worksite: { key, label },
-  onClose,
-}: {
-  worksite: Worksite;
-  onClose: () => void;
-}) {
+function Dialog({ worksite: { key, label }, onClose }: { worksite: Named; onClose: () => void }) {
   const agents = useQuery(queries.agents({ worksite: key }));
   return (
     <FormDialog
@@ -114,6 +99,7 @@ export function InactiveWorksites({ worksites }: { worksites: Worksite[] }) {
               look="button small"
               action={() => act({ worksite: one.key, action: "make_active" })}
             />
+            <ChangePlace worksite={one} />
           </div>
         </section>
       ))}

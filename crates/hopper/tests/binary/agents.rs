@@ -519,6 +519,15 @@ fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
     for path in ["/api/v1/me", "/api/v1/tickets", "/api/v1/changes"] {
         server.plain("GET", path, &[&key]).refused(403, "forbidden");
     }
+    for (method, path) in [
+        ("PATCH", "/api/v1/worksites"),
+        ("GET", "/api/v1/worksites/folder?worksite=/work/a"),
+        ("POST", "/api/v1/worksites/folder/look"),
+        ("POST", "/api/v1/worksites/folder"),
+    ] {
+        let answer = server.plain(method, path, &[&key]);
+        answer.refused(403, "forbidden");
+    }
     crew.ask(&server, "/agent/v1/nothing", &ask)
         .refused(404, "not_found");
 

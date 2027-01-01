@@ -37,7 +37,8 @@ pub use tickets::{
     Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel, TicketRef, TicketsResponse,
 };
 pub use worksites::{
-    ActOnWorksite, AddWorksite, Export, ExportWorksite, Import, TakeIn, Worksite, WorksiteAction,
+    ActOnWorksite, AddWorksite, ChangeFolder, Export, ExportWorksite, FolderKin, FolderLook,
+    FolderResponse, Import, LookAtFolder, RenameWorksite, TakeIn, Worksite, WorksiteAction,
     WorksitesResponse,
 };
 

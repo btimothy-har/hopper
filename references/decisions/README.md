@@ -129,6 +129,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
+- 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 
 ### crates/domain/src/tickets
 
@@ -215,6 +216,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 73. [What agents leave in a repository goes 30 days after somebody last used it](073-what-agents-leave-in-a-repository-goes-30-days-after.md)
 - 76. [A worksite can say where its checkouts go, and which folders are in them](076-a-worksite-can-say-where-its-checkouts-go-and-which-folders.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
+- 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 
 ### crates/host/src/terminals
 
@@ -293,6 +295,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
 - 130. [Agents get the file of a conversation, and no search inside Hopper](130-agents-get-the-file-of-a-conversation-and-no-search.md)
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
+- 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 
 ### crates/store
 
@@ -318,6 +321,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
 - 130. [Agents get the file of a conversation, and no search inside Hopper](130-agents-get-the-file-of-a-conversation-and-no-search.md)
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
+- 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 
 ### scripts
 
@@ -346,6 +350,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 - 129. [A worksite moves to another machine as one file](129-a-worksite-moves-as-one-file.md)
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
+- 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 
 ### No one area
 
