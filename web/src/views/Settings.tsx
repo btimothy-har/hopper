@@ -224,6 +224,9 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
       {worksite && held && (
         <WorksiteDialog
           worksite={worksite}
+          known={[...(worksites.data?.worksites ?? []), ...(worksites.data?.inactive ?? [])].find(
+            ({ key }) => key === worksite.key,
+          )}
           settings={held}
           engines={engines}
           onClose={() => setWorksite(null)}

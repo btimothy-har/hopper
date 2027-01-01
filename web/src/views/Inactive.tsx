@@ -7,7 +7,6 @@ import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
 import type { ActOnWorksite, Agent, Worksite } from "../wire";
 import { named } from "../words";
-import { ChangePlace } from "./WorksitePlace";
 
 const SETTINGS = hrefTo({ view: "settings", tab: "worksites" });
 
@@ -78,7 +77,13 @@ function Dialog({ worksite: { key, label }, onClose }: { worksite: Named; onClos
 }
 
 /** The inactive worksites, at the end of the settings of worksites. */
-export function InactiveWorksites({ worksites }: { worksites: Worksite[] }) {
+export function InactiveWorksites({
+  worksites,
+  onOpen,
+}: {
+  worksites: Worksite[];
+  onOpen: (worksite: Named) => void;
+}) {
   if (worksites.length === 0) return null;
   return (
     <>
@@ -99,7 +104,14 @@ export function InactiveWorksites({ worksites }: { worksites: Worksite[] }) {
               look="button small"
               action={() => act({ worksite: one.key, action: "make_active" })}
             />
-            <ChangePlace worksite={one} />
+            <button
+              type="button"
+              class="button small"
+              aria-label={`Edit: ${one.label}`}
+              onClick={() => onOpen(one)}
+            >
+              Edit
+            </button>
           </div>
         </section>
       ))}

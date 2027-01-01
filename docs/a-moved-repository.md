@@ -8,7 +8,7 @@ Until you do, nothing new starts in that worksite, and git does not work in the 
 ## Change the folder
 
 1. Move or rename the repository yourself. Hopper moves no folder.
-2. Open **Settings**, **Worksites**, and press **Name and folder** under the worksite.
+2. Open **Settings**, **Worksites**, and press **Edit** under the worksite.
 3. Enter the new folder by its full path, and press **Next**. Nothing has changed yet.
 4. Read what it means. Hopper names the agents that it restarts once. What they are in the middle of is cut off.
 5. Press **Change the folder**.

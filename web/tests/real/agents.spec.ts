@@ -203,14 +203,16 @@ test.describe("in a real core", () => {
     await page.getByRole("link", { name: /^Foreman/ }).click();
     await expect(about(page)).toContainText(`${old}, is not there`);
     await about(page).getByRole("link", { name: "Settings, under Worksites" }).click();
-    await page.getByRole("button", { name: "Name and folder: repo" }).click();
+    await page.getByRole("button", { name: "Edit: repo" }).click();
     await dialog(page)
-      .getByRole("textbox", { name: /^Folder/ })
+      .getByRole("textbox", { name: /^Folder The/ })
       .fill(renamed);
     await dialog(page).getByRole("button", { name: "Next" }).click();
-    await expect(dialog(page)).toContainText("This is the same repository.");
-    await expect(dialog(page)).toContainText("This restarts the Foreman and kestrel once.");
-    await dialog(page).getByRole("button", { name: "Change the folder" }).click();
+    // The second step lies over the dialog that it came from.
+    const sure = page.getByRole("dialog", { name: "Change the folder of repo" });
+    await expect(sure).toContainText("This is the same repository.");
+    await expect(sure).toContainText("This restarts the Foreman and kestrel once.");
+    await sure.getByRole("button", { name: "Change the folder" }).click();
     await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByRole("region", { name: "repo", exact: true })).toContainText(renamed);
 

@@ -132,9 +132,9 @@ test("levels that come to the same are said once on a worksite", async ({ page, 
   server.workspace.engines = TWO;
   server.workspace.addWorksite(REPO);
   await page.goto("/#/settings/worksites");
-  await page.getByRole("button", { name: "Setup: repo" }).click();
+  await page.getByRole("button", { name: "Edit: repo" }).click();
   const jobs = page.getByRole("dialog").getByRole("region", { name: "Jobs" });
-  await expect(jobs).toContainText("Models as everywhere: engine default");
+  await expect(jobs).toContainText("Models: engine default");
   await expect(jobs).not.toContainText("High:");
 });
 
@@ -323,13 +323,13 @@ test("a phone shows the full name of the model of a Foreman, a Checker and every
   // In a worksite's dialog, also what is taken from what is set everywhere.
   await discard(page).click();
   await page.goto("/#/settings/worksites");
-  await page.getByRole("button", { name: "Setup: repo" }).click();
+  await page.getByRole("button", { name: "Edit: repo" }).click();
   const dialog = page.getByRole("dialog", { name: "repo" });
   for (const [title, model] of [
     ["Foreman", "Atlas Large 5.6"],
     ["Checker", "Atlas Small 5.6"],
   ] as const) {
-    await dialog.getByRole("button", { name: `Give it its own models: ${title}` }).click();
+    await dialog.getByRole("button", { name: `Configure: ${title}` }).click();
     const here = dialog.getByRole("region", { name: title });
     await expect(lines(here).filter({ hasText: model })).toHaveText(`As everywhere: ${model}`);
     await here.getByLabel("Model").selectOption("Atlas Large 5.6");
@@ -351,7 +351,7 @@ test("a model id the engine does not list stays inside a worksite's dialog on a 
     worksite_models: { [REPO]: { one: { ...NONE, job_high: { model: id, effort: null } } } },
   });
   await page.goto("/#/settings/worksites");
-  await page.getByRole("button", { name: "Setup: repo" }).click();
+  await page.getByRole("button", { name: "Edit: repo" }).click();
   const dialog = page.getByRole("dialog", { name: "repo" });
   const line = dialog.getByRole("region", { name: "Jobs" }).locator(".levels .area-from:visible");
   await expect(line.first()).toHaveText(id);
@@ -477,7 +477,7 @@ test("a worksite is given models of its own, and gives them up", async ({ page, 
   workspace.setSettings({ models: { one: { ...NONE, ...jobs } } });
   await page.goto("/#/settings/worksites");
   await expect(card(page, "repo")).toContainText("Engineone");
-  const change = page.getByRole("button", { name: "Setup: repo" });
+  const change = page.getByRole("button", { name: "Edit: repo" });
   await change.click();
   const dialog = page.getByRole("dialog", { name: "repo" });
   const here = dialog.getByRole("region", { name: "Jobs" });
@@ -490,9 +490,9 @@ test("a worksite is given models of its own, and gives them up", async ({ page, 
     here.getByRole("combobox", { name: "Engine", exact: true }).locator("option"),
   ).toHaveText(["one", "two (not ready)"]);
   await expect(here).toContainText(
-    "Models as everywhere: High: Model X, low effort. Default: engine default. Low: Big",
+    "Models: High: Model X, low effort. Default: engine default. Low: Big",
   );
-  await here.getByRole("button", { name: "Give it its own models" }).click();
+  await here.getByRole("button", { name: "Configure: Jobs" }).click();
   await expect(chosen(here.getByLabel("High model"))).toHaveText("Model X (as everywhere)");
   await expect(chosen(here.getByLabel("Default model"))).toHaveText("Engine default");
   await here.getByLabel("High model").selectOption("Tiny");
@@ -508,7 +508,7 @@ test("a worksite is given models of its own, and gives them up", async ({ page, 
   await expect(area(page, "Foreman")).not.toContainText("Different in");
   await area(page, "Jobs").getByRole("button", { name: "repo" }).click();
   await here.getByRole("button", { name: "Use the same models as everywhere" }).click();
-  await expect(here).toContainText("Models as everywhere: High: Model X");
+  await expect(here).toContainText("Models: High: Model X");
   await save(dialog).click();
   await expect(dialog).toHaveCount(0);
   expect(workspace.settings.worksite_models).toEqual({ [REPO]: { one: NONE } });
@@ -524,7 +524,7 @@ test("a worksite has its own folders, and gives them up", async ({ page, server 
   workspace.setSettings({ worksite_engines: { "/work/other": other } });
   await page.goto("/#/settings/worksites");
   await expect(card(page, "/work/other")).toContainText("Engine");
-  const change = page.getByRole("button", { name: "Setup: repo" });
+  const change = page.getByRole("button", { name: "Edit: repo" });
   await change.click();
   const dialog = page.getByRole("dialog", { name: "repo" });
   const checker = dialog.getByRole("region", { name: "Checker" });
@@ -561,9 +561,9 @@ test("an empty picker of a worksite says in sight where its value comes from", a
   workspace.addWorksite(REPO);
   workspace.setSettings({ models: { one: { ...NONE, job_high: X } } });
   await page.goto("/#/settings/worksites");
-  await page.getByRole("button", { name: "Setup: repo" }).click();
+  await page.getByRole("button", { name: "Edit: repo" }).click();
   const jobs = page.getByRole("dialog").getByRole("region", { name: "Jobs" });
-  await jobs.getByRole("button", { name: "Give it its own models" }).click();
+  await jobs.getByRole("button", { name: "Configure: Jobs" }).click();
   // Wide enough, only a level that takes Default's says so under its picker as well.
   const words = jobs.locator(".area-from:visible");
   const [everywhere, engine] = ["As everywhere", "Engine default"];
@@ -589,7 +589,7 @@ test("what waits in the tabs outlasts a worksite's own change, and hides no othe
   workspace.addWorksite(REPO);
   const saveWorksite = async (folder: string) => {
     await tab(page, "Worksites").click();
-    await page.getByRole("button", { name: "Setup: repo" }).click();
+    await page.getByRole("button", { name: "Edit: repo" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Folder for working copies").fill(folder);
     await save(dialog).click();
@@ -703,7 +703,7 @@ for (const [how, stop] of [
     ]) {
       await expect(repo).toContainText(words);
     }
-    await page.getByRole("button", { name: "Setup: repo" }).click();
+    await page.getByRole("button", { name: "Edit: repo" }).click();
     const dialog = page.getByRole("dialog");
     const own = (name: string) => dialog.getByRole("region", { name, exact: true });
     await expect(picker(own("Foreman"), "Engine")).toHaveValue("one");
@@ -711,7 +711,7 @@ for (const [how, stop] of [
     await expect(picker(own("Jobs"), "High model")).toHaveValue("big");
     await picker(own("Jobs"), "High effort").selectOption("");
     await own("Foreman")
-      .getByRole("button", { name: /^Give it its own models/ })
+      .getByRole("button", { name: /^Configure:/ })
       .click();
     await picker(own("Foreman"), "Engine").selectOption("two");
     await picker(own("Jobs"), "Engine").selectOption("one");
@@ -792,7 +792,7 @@ test("a change made in the file meanwhile is shown and not written over", async 
 
   // The same in the form of a worksite, which stays open with what was written in it.
   await tab(page, "Worksites").click();
-  await page.getByRole("button", { name: "Setup: repo" }).click();
+  await page.getByRole("button", { name: "Edit: repo" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Folder for working copies").fill("/mine");
   workspace.setSettings({ copies: { [REPO]: { folder: "/theirs", only: null } } });
@@ -834,7 +834,7 @@ test("a worksite's set-up command is set, changed and removed, and the rest stay
   const field = dialog.getByRole("textbox", { name: "Set-up command" });
   /** Saves the dialog of `repo` with what `write` does in it, and answers with what was sent. */
   const change = async (write: () => Promise<void>) => {
-    await page.getByRole("button", { name: "Setup: repo" }).click();
+    await page.getByRole("button", { name: "Edit: repo" }).click();
     await write();
     const sent = nextChange(page);
     await save(dialog).click();
@@ -948,7 +948,11 @@ test("a file that is broken is said, and nothing can be changed", async ({ page,
   await expect(page.getByRole("alert")).toContainText("expected a comma");
   await expect(page.getByLabel("Daily backups to keep")).toBeDisabled();
   await tab(page, "Worksites").click();
-  await expect(page.getByRole("button", { name: "Setup: repo" })).toBeDisabled();
+  await page.getByRole("button", { name: "Edit: repo" }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("combobox", { name: "Engine", exact: true }).first(),
+  ).toBeDisabled();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await tab(page, "Agents").click();
   await expect(
     area(page, "Foreman").getByRole("combobox", { name: "Engine", exact: true }),
@@ -978,7 +982,7 @@ test("nothing is wider than the screen", async ({ page, server }) => {
   await page.goto("/#/settings/worksites");
   await expect(card(page, "repo")).toContainText("deep");
   await expectToFit(page, "worksites");
-  await page.getByRole("button", { name: "Setup: repo" }).click();
+  await page.getByRole("button", { name: "Edit: repo" }).click();
   await expect(page.getByRole("textbox", { name: "Set-up command" })).toBeVisible();
   await expectToFit(page, "a worksite's dialog");
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();

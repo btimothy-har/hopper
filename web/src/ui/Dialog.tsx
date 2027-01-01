@@ -13,7 +13,8 @@ export function FormDialog({
   title: string;
   /** The words on the button that sends it. */
   submit: string;
-  onSubmit: () => Promise<void>;
+  /** `false` keeps the dialog open, for one that has something to ask before it is done. */
+  onSubmit: () => Promise<unknown>;
   onClose: () => void;
   children: ComponentChildren;
 }) {
@@ -48,7 +49,7 @@ export function FormDialog({
 }
 
 /** Runs something that takes a while, once at a time, and keeps the reason when it fails. */
-export function useSending(action: () => Promise<void>, onDone?: () => void) {
+export function useSending(action: () => Promise<unknown>, onDone?: () => void) {
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const busy = useRef(false);
@@ -59,8 +60,7 @@ export function useSending(action: () => Promise<void>, onDone?: () => void) {
     setSending(true);
     setFailure(null);
     try {
-      await action();
-      onDone?.();
+      if ((await action()) !== false) onDone?.();
     } catch (error) {
       setFailure(whyOf(error));
     } finally {

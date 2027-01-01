@@ -180,6 +180,19 @@ export class Workspace {
     for (const one of [...all, ...this.agents.map(({ agent }) => agent)]) {
       if (one.worksite === from) one.worksite = folder;
     }
+    // As the server does, what is set for the old folder goes along.
+    const { worksite_engines, worksite_models, copies, setup } = this.settings;
+    const byWorksite: Record<string, unknown>[] = [
+      worksite_engines,
+      worksite_models,
+      copies,
+      setup,
+    ];
+    for (const set of byWorksite) {
+      if (set[from] === undefined) continue;
+      set[folder] = set[from];
+      delete set[from];
+    }
     if (this.inactive.delete(from)) this.inactive.add(folder);
     worksite.key = folder;
     worksite.former = [...worksite.former, from].filter((one) => one !== folder);
