@@ -294,31 +294,39 @@ test("what was saved and what was not is said, and what was typed stays", async 
   expect(changes).toEqual(["POST worksites/folder/look", "POST worksites/folder"]);
 });
 
-test("a link to a worksite opens its dialog while the list of worksites does not come", async ({
-  page,
-  server,
-}) => {
-  const { workspace } = server;
-  workspace.engines = [engine("one"), engine("two")];
-  workspace.addWorksite(OLD, "shop");
-  workspace.setSettings({
-    engines: { foreman: "one", operator: "one", checker: "one" },
-    worksite_engines: { [OLD]: { foreman: "one", operator: "two", checker: "one" } },
-  });
-  let listed = false;
-  await page.route("**/api/v1/worksites", (route) =>
-    listed ? route.fallback() : route.fulfill({ status: 500, body: "" }),
-  );
-  await page.goto("/#/settings/agents");
-  await page.getByRole("group", { name: "Jobs" }).getByRole("button", { name: OLD }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("region", { name: "Jobs" })).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: /^Name/ })).toHaveCount(0);
+for (const list of ["fails", "is late"]) {
+  test(`a link to a worksite opens its dialog when the list of worksites ${list}`, async ({
+    page,
+    server,
+  }) => {
+    const { workspace } = server;
+    workspace.engines = [engine("one"), engine("two")];
+    workspace.addWorksite(OLD, "shop");
+    workspace.setSettings({
+      engines: { foreman: "one", operator: "one", checker: "one" },
+      worksite_engines: { [OLD]: { foreman: "one", operator: "two", checker: "one" } },
+    });
+    // Every read waits until this is called, however many there are.
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/api/v1/worksites", async (route) => {
+      if (list === "fails") return route.fulfill({ status: 500, body: "" });
+      await answered;
+      await route.fallback();
+    });
+    await page.goto("/#/settings/agents");
+    await page.getByRole("group", { name: "Jobs" }).getByRole("button", { name: OLD }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("region", { name: "Jobs" })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: /^Name/ })).toHaveCount(0);
+    if (list === "fails") return;
 
-  // Once the list is there, the name and the folder join what was chosen meanwhile.
-  await dialog.getByRole("textbox", { name: /^Set-up command/ }).fill("make");
-  listed = true;
-  workspace.addWorksite("/work/other");
-  await expect(dialog.getByRole("textbox", { name: /^Name/ })).toHaveValue("shop");
-  await expect(dialog.getByRole("textbox", { name: /^Set-up command/ })).toHaveValue("make");
-});
+    // Once the list is there, the name and the folder join what was typed meanwhile.
+    await dialog.getByRole("textbox", { name: /^Set-up command/ }).fill("make");
+    answer();
+    await expect(dialog.getByRole("textbox", { name: /^Name/ })).toHaveValue("shop");
+    await expect(dialog.getByRole("textbox", { name: /^Set-up command/ })).toHaveValue("make");
+  });
+}
