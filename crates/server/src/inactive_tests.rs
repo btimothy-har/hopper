@@ -25,6 +25,7 @@ impl Used {
         world.opened(&foreman, "talk");
         let job = world.job("kestrel");
         world.opened(&job, "talk");
+        claim_a_ticket(&world, &job);
         let used = Self {
             world,
             foreman,
@@ -120,11 +121,76 @@ impl Used {
     }
 }
 
+fn claim_a_ticket(world: &World, job: &AgentId) {
+    let worksite = world.worksite();
+    let wanted = FileTicket {
+        worksite: worksite.clone(),
+        title: "Work".into(),
+        body: "Do it.".into(),
+        parent: None,
+        waits_for: vec![],
+        labels: vec![],
+        key: None,
+    };
+    let filed = world.store.file_ticket(&Caller::Human, &wanted, 0, 1);
+    let number = filed.expect("a ticket").number;
+    let operator = world.store.caller_for_agent(job).expect("a caller");
+    for (who, action) in [
+        (&Caller::Human, TicketAction::Promote { rank: None }),
+        (&operator, TicketAction::Claim),
+    ] {
+        let act = ActOnTicket {
+            action,
+            text: String::new(),
+            branch: None,
+            pull: None,
+        };
+        let done = world.store.act_on_ticket(who, &worksite, number, &act, 2);
+        done.expect("act");
+    }
+}
+
+#[test]
+fn a_start_that_an_inactive_worksite_overtook_does_not_happen_once_it_is_active() {
+    let world = World::new();
+    world.hears_all();
+    world.floor();
+    let set_up = world.hold_setup();
+    let wanted = OpenJob {
+        worksite: world.worksite(),
+        name: "kestrel".into(),
+        level: None,
+    };
+    let job = id(&world.crew.open_job(&Caller::Human, &wanted).expect("a job"));
+    until("the set-up command", || {
+        world.memory().hold_setup.is_none().then_some(())
+    });
+    for action in [MakeInactive, MakeActive] {
+        let done = world
+            .crew
+            .act_on_worksite(&Caller::Human, &world.worksite(), action);
+        assert!(done.is_ok(), "{action:?}");
+    }
+    let started = world.memory().started.len();
+    drop(set_up);
+    // Free once the start is over.
+    drop(world.crew.locks_of(&job).hold());
+    let record = world.store.agent(&job).expect("one");
+    assert!(
+        matches!(record.run, Run::Stopped { .. }),
+        "{:?}",
+        record.run
+    );
+    assert_eq!(world.memory().started.len(), started);
+}
+
 #[test]
 fn an_inactive_worksite_is_stopped_and_stays_so_also_for_the_next_server() {
     let mut used = Used::new();
     let started = used.world.memory().started.len();
-    let (copies, holds) = (used.world.memory().copies.len(), 0);
+    let copies = used.world.memory().copies.len();
+    let holds = used.world.store.agent(&used.job).expect("one").holds;
+    assert_eq!(holds.len(), 1);
 
     used.act(MakeInactive);
 
@@ -139,7 +205,7 @@ fn an_inactive_worksite_is_stopped_and_stays_so_also_for_the_next_server() {
     assert!(used.world.crew.waiting().expect("reads").agents.is_empty());
     let job = used.world.store.agent(&used.job).expect("one");
     assert_eq!(
-        (used.world.memory().copies.len(), job.holds.len()),
+        (used.world.memory().copies.len(), job.holds),
         (copies, holds)
     );
     assert!(job.copy.is_some());

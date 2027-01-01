@@ -20,7 +20,7 @@ The store has the mark and refuses, or finds nothing due. The words are one rule
 | --- | --- |
 | Open a Foreman or a Job, also by a Foreman's tool or `hopper` | Refused |
 | Restart and reopen, by the person or a Foreman | Refused |
-| Any other start, such as after a lost terminal or a set-up command that ends late | Refused where the session is written down |
+| Any other start, such as after a lost terminal or a set-up command that ends late | Refused where the session is written down, also once the worksite is active again, since the agent is stopped |
 | A post of the person's | Refused. Nothing of the person's waits there unseen |
 | A post that waits for an agent | Not handed out |
 | A routine | Not due |

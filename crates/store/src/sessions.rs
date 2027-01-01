@@ -42,6 +42,15 @@ impl Store {
         self.write(|tx| {
             fleet::caller(tx, agent)?;
             worksites::check_active(tx, &worksites::of_agent(tx, agent)?)?;
+            // A start that was under way when it was stopped, such as one that waited for a set-up command.
+            let stopped: bool = tx
+                .prepare_cached(
+                    "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND stopped_at IS NOT NULL)",
+                )?
+                .query_row([agent.as_str()], |r| r.get(0))?;
+            if stopped {
+                return Err(Refusal::conflict("that agent was stopped: restart it first").into());
+            }
             let running: bool = tx
                 .prepare_cached(
                     "SELECT EXISTS (SELECT 1 FROM sessions WHERE agent_id = ?1 AND ended_at IS NULL)",
