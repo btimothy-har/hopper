@@ -36,6 +36,8 @@ struct State {
     reminder: Reminder,
     standing: Option<String>,
     without_rules: bool,
+    /// Tools that it does not have.
+    lacks: Vec<&'static str>,
     /// Paths whose next request is done but not answered.
     lose: Vec<&'static str>,
     down: bool,
@@ -117,6 +119,11 @@ impl StandIn {
     /// Has no rules for the sessions that open from now on.
     pub fn has_no_rules(&self) {
         self.lock().without_rules = true;
+    }
+
+    /// Offers the sessions that open from now on all tools but these, as an older version would.
+    pub fn lacks(&self, tools: &[&'static str]) {
+        self.lock().lacks = tools.to_vec();
     }
 
     /// Does what the next request to this path asks, and hangs up instead of answering.
@@ -256,7 +263,10 @@ impl StandIn {
                 let state = self.lock();
                 write(&Brief {
                     rules: (!state.without_rules).then(|| RULES.to_owned()),
-                    tools: tools::of(Role::Foreman),
+                    tools: tools::of(Role::Foreman)
+                        .into_iter()
+                        .filter(|tool| !state.lacks.contains(&tool.name.as_str()))
+                        .collect(),
                     state: state.standing.clone(),
                 })
             }

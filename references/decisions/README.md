@@ -91,6 +91,7 @@ date. When a choice is reversed, the old file keeps its words:
 
 - 77. [How Claude Code runs as an engine](077-how-claude-code-runs-as-an-engine.md)
 - 80. [A Claude Code agent works without the person's plugins, and with a fixed list of tools](080-a-claude-code-agent-works-without-the-persons-plugins.md)
+- 133. [Claude Code asks anew about Hopper's tools when a conversation goes on](133-claude-code-asks-anew-about-hoppers-tools-when-a-conversation-goes-on.md)
 
 ### agents/omp
 
