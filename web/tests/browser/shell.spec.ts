@@ -1,4 +1,4 @@
-import { expect, expectToFit, test } from "./stand";
+import { addStyle, expect, expectToFit, test, WIDE_FONT } from "./stand";
 import { OPERATOR } from "./workspace";
 
 test("every section opens and says which one it is", async ({ page }) => {
@@ -57,34 +57,49 @@ test("the sections stand at the side, and on a phone along the bottom", async ({
   }
 });
 
-test("every section fits on a narrow phone with the largest text", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.addInitScript(() => localStorage.setItem("hopper:text", "larger"));
-  await page.goto("/");
-  await expect(page.locator(".sections a")).toHaveCount(5);
-  await expectToFit(page, "the board");
-  const words = await page.locator(".sections a > span").evaluateAll((all) =>
-    all.map((word) => {
-      const { left, right, top, bottom } = word.getBoundingClientRect();
-      const cut = word.scrollWidth - word.clientWidth;
-      return { name: word.textContent, left, right, top, bottom, cut };
-    }),
-  );
-  let past = 0;
-  for (const { name, left, right, cut } of words) {
-    expect(cut, `${name} is there as a whole`).toBeLessThanOrEqual(0);
-    expect(left, `${name} begins after the one before it`).toBeGreaterThanOrEqual(past);
-    past = right;
-  }
-  expect(past).toBeLessThanOrEqual(320);
-  const short = words.filter(({ name }) => name !== "Walkthroughs");
-  expect(new Set(short.map(({ bottom }) => bottom)).size, "they stand side by side").toBe(1);
-  const size = await page
-    .locator(".sections a")
-    .first()
-    .evaluate((one) => Number.parseFloat(getComputedStyle(one).lineHeight));
-  expect(short.map(({ top, bottom }) => Math.round(bottom - top))).toEqual(Array(4).fill(size));
-});
+for (const [font, style] of [
+  ["its own font", ""],
+  ["a wide font", WIDE_FONT],
+] as const) {
+  test(`every section fits on a narrow phone with the largest text in ${font}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript(() => localStorage.setItem("hopper:text", "larger"));
+    await page.goto("/");
+    await expect(page.locator(".sections a")).toHaveCount(5);
+    await addStyle(page, style);
+    await expectToFit(page, "the board");
+    const entries = await page.locator(".sections a").evaluateAll((all) =>
+      all.map((entry) => {
+        const box = entry.getBoundingClientRect();
+        const word = entry.querySelector("span") as HTMLElement;
+        const { left, right, height } = word.getBoundingClientRect();
+        const lines = Math.round(height / Number.parseFloat(getComputedStyle(word).lineHeight));
+        const isWhole = left >= box.left - 0.5 && right <= box.right + 0.5;
+        const isCut = word.scrollWidth > word.clientWidth || !isWhole;
+        return {
+          name: word.textContent,
+          left: box.left,
+          right: box.right,
+          top: box.top,
+          isCut,
+          lines,
+        };
+      }),
+    );
+    const start = entries[0]?.left;
+    let before = entries[0];
+    for (const entry of entries) {
+      expect(entry.isCut, `${entry.name} is cut`).toBe(false);
+      expect(entry.right, `${entry.name} ends in the window`).toBeLessThanOrEqual(320);
+      // Only the first of a row may stand lower than the one before it.
+      if (entry.left !== start) expect(entry.top, `${entry.name} is in line`).toBe(before?.top);
+      if (entry.name !== "Walkthroughs") expect(entry.lines, `${entry.name} has one line`).toBe(1);
+      before = entry;
+    }
+  });
+}
 
 test("an address that changes as soon as the page is there still opens", async ({ page }) => {
   await page.addInitScript(() => {

@@ -28,7 +28,8 @@ long as there's a seal".
   in a post. The owner saw it and "would put walkthroughs in the left bar, then organise them by repo /worksite". The
   panel is gone, so there is one list.
 - **Only the word "Walkthroughs" gives way where five entries have no room,** on a narrow phone with large text. It is
-  broken into two lines there, and the other entries keep their size.
+  broken into two lines there, and the other entries keep their size. With a wide font that is not enough, and the bar
+  takes two rows: cutting the words was tried, and then four of five could not be read whole.
 
 **What is left:** a browser may look up the name of an address that a page only mentions, and a name can say something.
 It was not tried whether the policy stops that. Such a page knows what its agent wrote and what is typed in it, and
