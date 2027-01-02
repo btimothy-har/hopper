@@ -29,9 +29,10 @@ to choose from. Handing out the files of a walkthrough as paths would leave copi
 
 **What it costs:** an agent that reads one gets no picture, only its caption and the name of its file.
 
-**The tries:** 21 runs of a real model with these words, on both engines, in a made-up repository. A run is one task, or
-one round of comments, given to one agent. 14 were planned, half on each engine. The Foremen among them handed out the
-other 7, which were ordinary work and say nothing about walkthroughs.
+**The tries:** 23 runs of a real model with these words, on both engines, in a made-up repository. A run is one task, or
+one round of comments, given to one agent. 14 came first, half on each engine. The Foremen among them handed out
+7 more, which were ordinary work and say nothing about walkthroughs. The last 2 were on one engine, with the words as
+they stand now.
 
 | What was asked | Did it right |
 | --- | --- |
@@ -41,6 +42,7 @@ other 7, which were ordinary work and say nothing about walkthroughs.
 | A change that can be seen, with no word of a walkthrough | 0 of 2 made one, and neither spoke of it |
 | A number that was measured for an older change | 2 of 2 took it out of that walkthrough, and named it |
 | A Foreman's plan: two ways to choose from, nothing built | 2 of 2, without a diff |
+| The Foreman is asked for a walkthrough of what its Operator did | 1 of 1 asked the Operator, who made it, and named it |
 
 - **The output of a command, pictures and a link** to a running page were in each of the first four. The output and the
   pictures came from files that the program itself had written, before and after the change.
@@ -52,5 +54,7 @@ other 7, which were ordinary work and say nothing about walkthroughs.
 - **That nobody made one unasked** was left as it is. The person can ask at any time, and a push at the moment of
   finishing would bring pages that nobody wants.
 
-Not tried: a Foreman who is asked for a walkthrough of what its Operator did, a page of the agent's own, and the words
-that were changed after the tries.
+- **After a merge the diff is empty,** since main has the change already. The one made last was asked for after the merge,
+  and the page calls the code of its change "Unchanged".
+
+Not tried: a Foreman who is asked when the Job that did the work is closed, and a page of the agent's own.
