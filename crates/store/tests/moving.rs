@@ -352,8 +352,8 @@ fn texts(store: &Store, ticket: TicketNumber) {
         key: Some("key-of-a-version"),
     };
     store
-        .file_next_version(&foreman(3), &repo(), back, &next, 52)
-        .expect("filed by a Foreman of another worksite");
+        .file_next_version(&foreman(1), &repo(), back, &next, 52)
+        .expect("filed by the Foreman");
     let edit = ActOnText::Edit {
         on: 2,
         text: "2.".into(),
