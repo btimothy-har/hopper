@@ -144,6 +144,7 @@
 
 .stops-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: calc(0.5rem * var(--room));
@@ -154,7 +155,7 @@
 
 .stops-foot > :first-child,
 .stops-foot > :last-child {
-  min-width: calc(5rem * var(--text-scale));
+  min-width: min(5rem * var(--text-scale), 26%);
   justify-content: center;
 }
 
@@ -165,6 +166,7 @@
   border: 0;
   background: none;
   color: var(--muted);
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -583,7 +585,16 @@
 }
 
 /* Every file that changed. */
-.diff-group h3 {
+.whole-diff {
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+  padding: calc(1rem * var(--room)) calc(1.25rem * var(--room))
+    calc(2rem * var(--room) + var(--safe-bottom));
+  background: var(--list);
+}
+
+.diff-group h2 {
   margin: 0 0 calc(0.5rem * var(--room));
   font-size: var(--text-body);
 }
@@ -607,16 +618,58 @@
   padding-top: calc(0.5625rem * var(--room));
 }
 
-/* Where a ticket and the board lead to them. */
-.ticket-walkthrough {
-  display: flex;
-  align-items: center;
-  gap: calc(0.5rem * var(--room));
+/* The list of them, in their section and in a ticket. What belongs together stands closer than two entries do. */
+.walkthrough-list {
+  display: grid;
+  gap: calc(0.75rem * var(--room));
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.ticket-walkthrough .icon {
-  flex: none;
+.walkthrough-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(0.5rem * var(--room));
+  padding: calc(0.375rem * var(--room)) calc(0.5rem * var(--room));
+  border-radius: 0.5rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.walkthrough-list a:hover {
+  background: var(--hover);
+}
+
+.walkthrough-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.walkthrough-number {
   color: var(--muted);
+  font-weight: 400;
+}
+
+.walkthrough-time {
+  grid-row: 2;
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.link.walkthroughs-more {
+  min-height: calc(2.5rem * var(--control-room));
+  margin: calc(0.375rem * var(--room)) calc(0.5rem * var(--room)) 0;
+}
+
+/* In a ticket they stand in line with the rest of it. */
+.children > .walkthrough-list {
+  margin-inline: calc(-0.5rem * var(--room));
+}
+
+.children > .link.walkthroughs-more {
+  margin-inline: 0;
 }
 
 .walkthroughs {
@@ -637,15 +690,6 @@
 /* The first one stands right under the search. */
 .walkthroughs-search + .worksite-group {
   border-top: 0;
-}
-
-.walkthroughs .ticket-more {
-  grid-column: 1 / -1;
-  margin: 0 0 calc(0.5rem * var(--room)) calc(1.25rem * var(--room));
-}
-
-.walkthroughs .ticket-more summary {
-  padding: calc(0.125rem * var(--room)) calc(0.5rem * var(--room));
 }
 
 /* Files of the repository. */
@@ -1072,5 +1116,9 @@
 
   .walkthrough .page-head .page-tools {
     width: 100%;
+  }
+
+  .walkthrough .tabs button {
+    padding-inline: calc(0.5rem * var(--room));
   }
 }

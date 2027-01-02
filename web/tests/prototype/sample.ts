@@ -243,9 +243,25 @@ export function fill(workspace: Workspace): void {
   tellOfCheckout(workspace, SHOP, FOREMAN);
 }
 
-/** Two walkthroughs of one ticket in the shop, and one of every other kind of work in a worksite of their own. */
+/** In the shop more than are shown at once, and one of every other kind of work in a worksite of their own. */
 function show(workspace: Workspace): void {
   workspace.addWorksite(EXAMPLES, "Examples");
+  const DAY = 24 * 60 * MINUTE;
+  const earlier = [
+    "The basket is still there after signing in",
+    "Receipts come from the shop's own address",
+    "Search finds a tea by its harvest",
+    "The warehouse count wins over the shop's",
+    "A gift card can pay for a part",
+  ];
+  const { stops, ...rest } = readSample("hold-stock");
+  for (const [index, title] of earlier.entries()) {
+    const at = Date.now() - (earlier.length + 1 - index) * DAY - index * 47 * MINUTE;
+    const made = { ...rest, title, stops: stops.slice(0, 1), at };
+    workspace.walkthroughs.add(SHOP, index + 1, KESTREL, made);
+  }
+  const place = { on: "stop", stop: 1 } as const;
+  workspace.walkthroughs.say(SHOP, 2, KESTREL, place, "I left the old address in for a week.");
   for (const name of sampleNames()) {
     const made = readSample(name);
     const body = "Something to walk through.";
@@ -260,6 +276,7 @@ function show(workspace: Workspace): void {
         ...made,
         title,
         stops: made.stops.slice(0, 2),
+        at: Date.now() - DAY,
       });
     }
     workspace.walkthroughs.add(worksite, ticket, KESTREL, made);

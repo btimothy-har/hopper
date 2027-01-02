@@ -27,6 +27,12 @@ long as there's a seal".
   hours, so that the bar at the bottom of a phone stayed as it was: one is mostly opened from its ticket or from a `W12`
   in a post. The owner saw it and "would put walkthroughs in the left bar, then organise them by repo /worksite". The
   panel is gone, so there is one list.
+- **An entry of the list is a number, a title and a time.** At first it also named the ticket and the agent, and said
+  "older than W3", with the older ones of a ticket folded under the newest. The owner asked for "more spacing between
+  the walkthroughs", found that "a timestamp might be sufficient", and did not understand what "older" means. So the
+  five newest of a worksite are shown and "View more" has the rest. Where that hides unread comments, it says so.
+- **The diff is beside the stops, in the bar at the top, and is none of them.** It was the last entry of their list,
+  marked ±, and Next led to it. The owner: "i think diff shouldn't be a +/- step". It has the whole width there.
 - **Only the word "Walkthroughs" gives way where five entries have no room,** on a narrow phone with large text. It is
   broken into two lines there, and the other entries keep their size. With a wide font that is not enough, and the bar
   takes two rows: cutting the words was tried, and then four of five could not be read whole.

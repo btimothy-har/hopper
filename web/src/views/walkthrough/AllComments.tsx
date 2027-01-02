@@ -1,6 +1,6 @@
 import { useMemo } from "preact/hooks";
 import { sendComments } from "../../data/comments";
-import { hrefTo, type StopAt } from "../../route";
+import { hrefTo, type WalkthroughAt } from "../../route";
 import { Failure, useSending } from "../../ui/Dialog";
 import { Empty } from "../../ui/Shell";
 import type { Comment, WalkthroughDetail } from "../../wire";
@@ -8,7 +8,8 @@ import { CommentCard } from "./Comments";
 import { useCommenting } from "./commenting";
 
 /** Where a comment stands. The diff has every file that changed. */
-const stopOf = ({ place }: Comment): StopAt => (place.on !== "comment" && place.stop) || "diff";
+const stopOf = ({ place }: Comment): WalkthroughAt =>
+  (place.on !== "comment" && place.stop) || "diff";
 
 /** Every comment in one list, each with a link to its place. What waits is sent from here. */
 export function AllComments({ detail }: { detail: WalkthroughDetail }) {

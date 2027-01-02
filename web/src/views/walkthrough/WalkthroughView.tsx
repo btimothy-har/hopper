@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { queries, useQuery } from "../../data";
-import { cameFrom, go, hrefTo, retreat, type StopAt, type WalkthroughAt } from "../../route";
+import { cameFrom, go, hrefTo, retreat, type WalkthroughAt } from "../../route";
 import { Unread } from "../../ui/bits";
 import { FoldIcon } from "../../ui/icons";
 import { Loaded } from "../../ui/Loaded";
 import { Empty, Page } from "../../ui/Shell";
-import type { ChangedFile, Stop, Thing, WalkthroughDetail } from "../../wire";
+import type { Stop, Thing, WalkthroughDetail } from "../../wire";
 import { AllComments } from "./AllComments";
 import { CommentingContext, useCommentingOn } from "./commenting";
 import { DiffFiles } from "./DiffFiles";
@@ -25,9 +25,9 @@ export function WalkthroughView({ worksite, number, stop = 1 }: From & { stop?: 
   const ticket = answer.data?.walkthrough.ticket.number;
   const back = came || (ticket ? hrefTo({ view: "ticket", worksite, number: ticket }) : "#/");
   const title = answer.data?.walkthrough.title;
-  /** The stop that was read last, which the comments lead back to. */
-  const last = useRef<StopAt>(1);
-  if (stop !== "comments") last.current = stop;
+  /** The stop that was read last, which the diff and the comments lead back to. */
+  const last = useRef(1);
+  if (typeof stop === "number") last.current = stop;
 
   /** Goes back in the history, so that the browser's own back button does not return here. */
   const backed = (event: MouseEvent) => {
@@ -47,11 +47,7 @@ export function WalkthroughView({ worksite, number, stop = 1 }: From & { stop?: 
           title={title ? `W${number} ${title}` : `W${number}`}
           back={back}
           scrolls={false}
-          tools={
-            answer.data && (
-              <Tabs detail={answer.data} isOnComments={stop === "comments"} last={last.current} />
-            )
-          }
+          tools={answer.data && <Tabs detail={answer.data} at={stop} last={last.current} />}
         >
           <Loaded answer={answer}>{(detail) => <Opened detail={detail} at={stop} />}</Loaded>
         </Page>
@@ -60,24 +56,34 @@ export function WalkthroughView({ worksite, number, stop = 1 }: From & { stop?: 
   );
 }
 
-/** The stops, or all comments. */
+/** The files that changed. A stop may show one that did not, which is not in the diff. */
+const changedIn = ({ changes }: WalkthroughDetail) =>
+  changes.filter(({ kind }) => kind !== "unchanged");
+
+/** The stops, all that changed, or all comments. */
 function Tabs({
-  detail: { walkthrough },
-  isOnComments,
+  detail,
+  at,
   last,
 }: {
   detail: WalkthroughDetail;
-  isOnComments: boolean;
-  last: StopAt;
+  at: WalkthroughAt;
+  last: number;
 }) {
+  const { walkthrough } = detail;
   const { worksite, number, unsent, unread } = walkthrough;
   const turn = (stop: WalkthroughAt) => go({ view: "walkthrough", worksite, number, stop });
   return (
     <div class="tabs">
-      <button type="button" aria-pressed={!isOnComments} onClick={() => turn(last)}>
+      <button type="button" aria-pressed={typeof at === "number"} onClick={() => turn(last)}>
         Stops
       </button>
-      <button type="button" aria-pressed={isOnComments} onClick={() => turn("comments")}>
+      {changedIn(detail).length > 0 && (
+        <button type="button" aria-pressed={at === "diff"} onClick={() => turn("diff")}>
+          Diff
+        </button>
+      )}
+      <button type="button" aria-pressed={at === "comments"} onClick={() => turn("comments")}>
         Comments <Count all={unsent} what="not sent" /> <Unread count={unread} what="new" />
       </button>
     </div>
@@ -95,23 +101,20 @@ const Count = ({ all, what }: { all: number; what: string }) =>
 function Opened({ detail, at }: { detail: WalkthroughDetail; at: WalkthroughAt }) {
   return (
     <CommentingContext.Provider value={useCommentingOn(detail)}>
-      {at === "comments" ? <AllComments detail={detail} /> : <Stops detail={detail} at={at} />}
+      {at === "comments" && <AllComments detail={detail} />}
+      {at === "diff" && <Diff detail={detail} />}
+      {typeof at === "number" && <Stops detail={detail} at={at} />}
     </CommentingContext.Provider>
   );
 }
 
-function Stops({ detail, at }: { detail: WalkthroughDetail; at: StopAt }) {
-  const { walkthrough, stops, changes } = detail;
+function Stops({ detail, at }: { detail: WalkthroughDetail; at: number }) {
+  const { walkthrough, stops } = detail;
   const { worksite, number } = walkthrough;
-  // A stop may show a file that did not change, which is not in the diff.
-  const changed = useMemo(() => changes.filter(({ kind }) => kind !== "unchanged"), [changes]);
-  const order: StopAt[] = stops.map((_, index) => index + 1);
-  if (changed.length > 0) order.push("diff");
-  const index = order.indexOf(at);
-  const before = order[index - 1];
-  const after = order[index + 1];
-
-  const hrefOf = (to: StopAt) => hrefTo({ view: "walkthrough", worksite, number, stop: to });
+  const stop = stops[at - 1];
+  const before = at > 1 ? at - 1 : undefined;
+  const after = at < stops.length ? at + 1 : undefined;
+  const hrefOf = (to: number) => hrefTo({ view: "walkthrough", worksite, number, stop: to });
   const [isListing, setListing] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another stop closes the list
   useEffect(() => setListing(false), [at]);
@@ -130,10 +133,9 @@ function Stops({ detail, at }: { detail: WalkthroughDetail; at: StopAt }) {
     return () => document.removeEventListener("keydown", turn);
   }, [before, after, worksite, number]);
 
-  const stop = at === "diff" ? null : stops[at - 1];
-  if (index < 0) {
+  if (!stop) {
     return (
-      <Empty title={at === "diff" ? "No file changed here" : `There is no stop ${at} here`}>
+      <Empty title={`There is no stop ${at} here`}>
         <a href={hrefOf(1)}>Open the first stop</a>
       </Empty>
     );
@@ -141,17 +143,12 @@ function Stops({ detail, at }: { detail: WalkthroughDetail; at: StopAt }) {
   const story = {
     detail,
     at,
-    hasDiff: changed.length > 0,
     hrefOf,
     onChoose: () => setListing(false),
   };
   return (
     <div class={isListing ? "stops listing" : "stops"}>
-      {stop && at !== "diff" ? (
-        <OpenStop key={at} stop={stop} number={at} story={story} />
-      ) : (
-        <OpenDiff files={changed} story={story} />
-      )}
+      <OpenStop key={at} stop={stop} number={at} story={story} />
       <footer class="stops-foot">
         {before ? (
           <a class="button" href={hrefOf(before)}>
@@ -166,13 +163,13 @@ function Stops({ detail, at }: { detail: WalkthroughDetail; at: StopAt }) {
           aria-expanded={isListing}
           onClick={() => setListing(!isListing)}
         >
-          {at === "diff" ? "Diff" : `${at} of ${stops.length}`}
+          {at} of {stops.length}
           <span class="hidden"> Show all stops</span>
           <FoldIcon />
         </button>
         {after ? (
           <a class="button strong" href={hrefOf(after)}>
-            {after === "diff" ? "Diff" : "Next"}
+            Next
           </a>
         ) : walkthrough.unsent > 0 ? (
           <a
@@ -218,19 +215,21 @@ function ThingIn({ stop, at, thing }: { stop: number; at: number; thing: Thing }
   );
 }
 
-function OpenDiff({ files, story }: { files: ChangedFile[]; story: StoryOf }) {
-  const rest = files.filter(({ stop }) => stop === null).length;
-  const said = { 0: "Every file that changed is in a stop.", 1: "One file isn't in any stop." }[
-    rest
-  ];
+/** Every file that changed, over the full width. */
+function Diff({ detail }: { detail: WalkthroughDetail }) {
+  const { worksite, number } = detail.walkthrough;
+  const hrefOf = (stop: number) => hrefTo({ view: "walkthrough", worksite, number, stop });
+  const files = useMemo(() => changedIn(detail), [detail]);
+  if (files.length === 0) {
+    return (
+      <Empty title="No file changed here">
+        <a href={hrefOf(1)}>Open the first stop</a>
+      </Empty>
+    );
+  }
   return (
-    <div class="stops-scroll">
-      <Story {...story}>
-        <p class="stop-words">{said ?? `${rest} files aren't in any stop.`}</p>
-      </Story>
-      <div class="stop-things">
-        <DiffFiles files={files} hrefOf={story.hrefOf} />
-      </div>
+    <div class="whole-diff">
+      <DiffFiles files={files} hrefOf={hrefOf} />
     </div>
   );
 }
