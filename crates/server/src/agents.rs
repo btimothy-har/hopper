@@ -12,7 +12,7 @@ pub(crate) use tools::Calls;
 
 use crate::answer::{ApiError, Body};
 use crate::sign_in::SignedIn;
-use crate::{App, attachments, blocking, now, random};
+use crate::{App, attachments, blocking, now, random, walkthroughs};
 use axum::Json;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, State};
 use axum::http::request::Parts;
@@ -227,14 +227,15 @@ async fn jobs_line(app: App, caller: Caller) -> Result<Option<String>, ApiError>
 fn delivery(app: &App, caller: &Caller, handed: &Handed) -> Result<Delivery, ApiError> {
     let mark = Mark::try_from(handed.mark.clone()).map_err(ApiError::internal)?;
     let hint = posts::with_handed(caller, handed);
-    let words = format!("{}{hint}", with_files(app, handed));
+    let words = format!("{}{hint}", with_what_came(app, handed));
     Ok(Delivery::new(mark, &heading(handed), &words))
 }
 
-/// The words of a post, and after them what files came with it.
-fn with_files(app: &App, handed: &Handed) -> String {
+/// The words of a post, and after them the comments and the files that came with it.
+fn with_what_came(app: &App, handed: &Handed) -> String {
     let files = attachments::told(&app.attachments, &handed.attachments);
-    format!("{}{files}", handed.text)
+    let comments = walkthroughs::told(handed.comments.as_ref());
+    format!("{}{comments}{files}", handed.text)
 }
 
 /// Who wrote a post and where, on one line and in our own words.

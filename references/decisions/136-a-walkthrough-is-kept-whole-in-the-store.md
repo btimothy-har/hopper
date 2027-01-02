@@ -31,7 +31,8 @@ store of data".
   with it and be in one place only.
 - **Sending makes one post in the ticket's conversation.** It reaches agents in the way that every post does, and no
   second way to hear of something was made. The agent that made the walkthrough hears of it, also when somebody else
-  holds the ticket by now. Once its Job is closed, the Foreman alone does.
+  holds the ticket by now. Once its Job is closed, the Foreman alone does: another Operator that took the ticket did not
+  make what the comment is about, so the Foreman decides who deals with it.
 - **The post names the comments by their numbers,** and their texts stay with the walkthrough, so that each is in one
   place. An agent is handed the texts with the post, each with its place in words, such as `Stop 1, "Time for one
   page", Now, row 2 "second"`.

@@ -2,12 +2,13 @@
 
 use super::*;
 use crate::engines::Runs;
-use crate::machine::{Ready, Recognised, Watching};
+use crate::machine::{Ready, Recognised, Watching, changes_in};
 use crate::records::Records;
 use crate::waits::Times;
 use hopper_domain::blueprints::Used;
 use hopper_domain::fleet::SetupFailed;
 use hopper_domain::routines::Zones;
+use hopper_domain::walkthroughs::FileChange;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
     Answered, Can, Carried, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel,
@@ -16,7 +17,8 @@ use hopper_engine::{
 use hopper_host::git::{FloorFolder, Removed};
 use hopper_host::terminals::{Carries, Start};
 use hopper_protocol::AddWorksite;
-use hopper_store::CopyRecord;
+use hopper_store::{AgentRecord, CopyRecord};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -593,6 +595,15 @@ impl Machine for Shared {
 
     fn changed(&self, _: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String> {
         Ok(vec![format!("{from}-{to}.rs")])
+    }
+
+    /// Of the real repository that a test put there.
+    fn changes(
+        &self,
+        agent: &AgentRecord,
+        shown: &BTreeSet<String>,
+    ) -> Result<Vec<FileChange>, String> {
+        changes_in(agent.copy.as_ref().ok_or("no copy")?, shown)
     }
 
     fn wake(&self) -> Result<(), String> {

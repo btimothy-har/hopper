@@ -8,10 +8,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-struct TempDir(PathBuf);
+pub(super) struct TempDir(pub(super) PathBuf);
 
 impl TempDir {
-    fn new() -> Result<Self, GitError> {
+    pub(super) fn new() -> Result<Self, GitError> {
         let name = format!(
             "hopper-tree-{}-{:016x}",
             std::process::id(),
@@ -31,7 +31,7 @@ impl Drop for TempDir {
 }
 
 /// Settings of the person's own that would run a program or write a second index file.
-const PLAIN: &[&str] = &[
+pub(super) const PLAIN: &[&str] = &[
     "-c",
     "core.hooksPath=/dev/null",
     "-c",
@@ -41,7 +41,7 @@ const PLAIN: &[&str] = &[
 ];
 
 /// Runs git in `dir` and gives what it printed.
-fn git_ok(
+pub(super) fn git_ok(
     runner: &dyn CommandRunner,
     dir: &Path,
     args: &[&str],

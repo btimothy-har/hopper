@@ -8,6 +8,7 @@ use crate::waits::Times;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::routines::Zones;
+use hopper_domain::walkthroughs::FileChange;
 use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
 use hopper_host::git::{
@@ -19,12 +20,28 @@ use hopper_host::terminals::{
     Carries, Key, News, Session, Start, TerminalError, Terminals, core_socket,
 };
 use hopper_host::{SystemRandom, SystemZones, shell, unpack};
-use hopper_store::CopyRecord;
+use hopper_protocol::Person;
+use hopper_store::{AgentRecord, CopyRecord};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::watch;
+
+/// What the work in a working copy changes, as its files are now.
+pub(crate) fn changes_in(
+    copy: &CopyRecord,
+    shown: &BTreeSet<String>,
+) -> Result<Vec<FileChange>, String> {
+    let folder = Path::new(&copy.path);
+    git::base_commit(folder, &copy.base, &SystemRunner)
+        .and_then(|from| {
+            let to = git::capture_tree(folder, &SystemRunner)?;
+            git::changes(folder, (&from, &to), shown, &SystemRunner)
+        })
+        .map_err(|e| e.message)
+}
 
 /// An engine, and the environment its sessions run in.
 #[derive(Clone)]
@@ -159,6 +176,13 @@ pub(crate) trait Machine: Send + Sync {
     fn base(&self, copy: &CopyRecord) -> Result<String, String>;
     /// The files that differ between two trees.
     fn changed(&self, copy: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String>;
+    /// What an agent's work changes, line by line, as its files are now, and the files of `shown` that it leaves alone. A
+    /// foreman changes nothing.
+    fn changes(
+        &self,
+        agent: &AgentRecord,
+        shown: &BTreeSet<String>,
+    ) -> Result<Vec<FileChange>, String>;
     /// Makes sure that something runs which can hold terminals. Never stops or restarts it.
     fn wake(&self) -> Result<(), String>;
     /// Where that listens.
@@ -621,6 +645,27 @@ impl Machine for RealMachine {
 
     fn changed(&self, copy: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String> {
         git::changed_paths(Path::new(&copy.path), from, to, &SystemRunner).map_err(|e| e.message)
+    }
+
+    fn changes(
+        &self,
+        agent: &AgentRecord,
+        shown: &BTreeSet<String>,
+    ) -> Result<Vec<FileChange>, String> {
+        if let Some(copy) = &agent.copy {
+            return changes_in(copy, shown);
+        }
+        let Person::Foreman { floor_id, .. } = &agent.person else {
+            return Err("there is no working copy".into());
+        };
+        let folder = self.at_worksite(&agent.worksite, |ctx, folder| {
+            git::floor_checkout(ctx, folder, floor_id).unwrap_or_else(|| folder.to_owned())
+        });
+        // Outside git, and before the first commit, there is nothing to show.
+        let Ok(head) = git::base_commit(&folder, "HEAD", &SystemRunner) else {
+            return Ok(Vec::new());
+        };
+        git::changes(&folder, (&head, &head), shown, &SystemRunner).map_err(|e| e.message)
     }
 
     fn wake(&self) -> Result<(), String> {

@@ -278,8 +278,6 @@ An agent leads the person through its work, one stop at a time, and they comment
 walkthrough belongs to a ticket and has a number in its worksite, written `W12`. It never changes and is never deleted.
 When the work changed, its agent makes another one, and `newer` names the newest of the same ticket.
 
-The shapes are there, and no server answers these routes yet.
-
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `GET /api/v1/walkthroughs?worksite=` | `search`, `ticket`, `limit` | `WalkthroughsResponse`, the newest first |
@@ -289,7 +287,7 @@ The shapes are there, and no server answers these routes yet.
 | `POST /api/v1/walkthroughs/{number}/comments?worksite=` | `KeepComment` | `Comment`, which is not sent |
 | `PATCH /api/v1/walkthroughs/{number}/comments/{comment}?worksite=` | `EditComment` | `Comment` |
 | `DELETE /api/v1/walkthroughs/{number}/comments/{comment}?worksite=` | | `204`. `404` for one that is gone already |
-| `POST /api/v1/walkthroughs/{number}/send?worksite=` | Nothing | `CommentsResponse`: all of them, sent |
+| `POST /api/v1/walkthroughs/{number}/send?worksite=` | Nothing | `CommentsResponse`: every comment there is, all of them sent |
 | `POST /api/v1/walkthroughs/{number}/read?worksite=` | `ReadComments` | `204` |
 
 - `search` finds words in the title, the stops, the names of things and the ticket, spelled roughly, and a number such
@@ -309,7 +307,8 @@ The shapes are there, and no server answers these routes yet.
   answer.
 - Sending puts one post into the ticket's conversation, with `comments` naming what it brought. Its text says only their
   numbers. It reaches the agent that made the walkthrough, and the Foreman as every post in a ticket does. Once that Job
-  is closed, the Foreman alone. When nothing waits to be sent, nothing is posted, so it is safe to repeat.
+  is closed, the Foreman alone. An agent is handed the comments themselves with it, each with its place in words. When
+  nothing waits to be sent, nothing is posted, so it is safe to repeat.
 - An agent's comment is sent as it is written. `unread` counts those after `read_through`, which `read` moves and which
   never goes backwards.
 - The feed says `walkthrough_changed` for a new walkthrough and for everything about its comments.

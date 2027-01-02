@@ -1,7 +1,7 @@
 //! Shows an agent posts: the new ones, a conversation, or one of them whole.
 
 use super::tools::{From, conversation, text};
-use super::{heading, with_files};
+use super::{heading, with_what_came};
 use crate::answer::ApiError;
 use crate::{App, attachments, now};
 use hopper_domain::summaries::{self, CUT_TO};
@@ -74,8 +74,8 @@ impl<'a> Shown<'a> {
             .collect()
     }
 
-    /// With where its files are, and without a word when it has none.
-    fn words(&self, app: &App) -> Value {
+    /// With the comments that it brought, and with where its files are. Without a word when it has none.
+    fn words(&self, app: &App) -> Result<Value, ApiError> {
         let post = self.post;
         let mut shown = json!(post);
         // An agent knows a post by its number alone, and calls that its id.
@@ -91,12 +91,24 @@ impl<'a> Shown<'a> {
                 shown["attachments"][at]["path"] = json!(app.attachments.path(file));
             }
         }
+        if post.comments.is_some()
+            && let Some(brought) = app.store.comments_of_post(post.id)?
+        {
+            let comments = brought.comments.iter();
+            let comments = comments
+                .map(|one| json!({"number": one.number, "place": one.label, "text": one.text}));
+            shown["comments"] = json!({
+                "walkthrough": brought.walkthrough.to_string(),
+                "title": brought.title,
+                "comments": comments.collect::<Vec<_>>(),
+            });
+        }
         if !self.is_whole {
             let start: String = post.text.chars().take(CUT_TO).collect();
             shown["text"] = json!(format!("{start}…"));
             shown["cut"] = json!(true);
         }
-        shown
+        Ok(shown)
     }
 }
 
@@ -129,7 +141,8 @@ fn in_place(
     }
     reminders.sort_unstable();
     reminders.dedup();
-    let shown: Vec<_> = posts.iter().map(|post| post.words(app)).collect();
+    let shown = posts.iter().map(|post| post.words(app));
+    let shown = shown.collect::<Result<Vec<_>, _>>()?;
     page.insert("posts".into(), json!(shown));
     page.insert("older".into(), json!(older));
     let mut said = text(&page);
@@ -186,7 +199,7 @@ pub(super) fn read(
                         ConversationKind::Direct { .. } => "",
                         _ => reminder(caller, &post.author, post.change, post.operator_answers),
                     };
-                    format!("[{}]\n{}{remind}", heading(post), with_files(app, post))
+                    format!("[{}]\n{}{remind}", heading(post), with_what_came(app, post))
                 })
                 .collect();
             if left > 0 {
