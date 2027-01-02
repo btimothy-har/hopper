@@ -105,7 +105,7 @@ For anything else, write `command` yourself, or a script beside `outbox.json` th
 
 ## When it comes back
 
-- **Comments** come with their numbers and places. The next version is the answer: file it whole, with `replaces`. Write the context anew, with what you changed first. Where a comment asks something, or you think it is wrong, say so there, and not in the ticket.
+- **Comments** come with their numbers and places. The next version is the answer: file it whole, with `replaces`. Write the context anew: its first sentence still says why the text is before them, since a list shows it, and what you changed comes after that. Where a comment asks something, or you think it is wrong, say so there, and not in the ticket.
 - **The person changed the words:** then the newest version is theirs. Read it with `read_outbox_text`, keep their words, and make yours from it.
 - **The command failed:** read what it printed. File the next version when the command was wrong, and else leave it to the person.
 - **Nobody knows whether it was sent:** leave it. The person looks there first.
