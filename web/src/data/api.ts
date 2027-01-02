@@ -163,6 +163,8 @@ export interface Query<T> {
   /** JSON, if it does not say. */
   as?: ReadAs;
   touchedBy: (change: Change, held: T) => boolean;
+  /** For what can change without the feed telling of it. */
+  readWhenOpened?: boolean;
 }
 
 const aboutTickets = (change: Change) => change.type.startsWith("ticket_");
@@ -189,6 +191,7 @@ export const queries = {
     path: withQuery("/api/v1/worksites/folder", { worksite }),
     touchedBy: (change) =>
       change.worksite === worksite && (comes(change) || change.type === "agent_changed"),
+    readWhenOpened: true,
   }),
 
   /** By name. Archiving a channel puts its routines to rest. */
@@ -199,12 +202,18 @@ export const queries = {
       change.worksite === worksite,
   }),
 
+  /** Somebody may write in the file itself. */
   settings: (): Query<SettingsResponse> => ({
     path: "/api/v1/settings",
     touchedBy: () => false,
+    readWhenOpened: true,
   }),
 
-  engines: (): Query<EnginesResponse> => ({ path: "/api/v1/engines", touchedBy: () => false }),
+  engines: (): Query<EnginesResponse> => ({
+    path: "/api/v1/engines",
+    touchedBy: () => false,
+    readWhenOpened: true,
+  }),
 
   tickets: (filter: {
     worksite: WorksiteKey | null;

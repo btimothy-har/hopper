@@ -32,6 +32,27 @@ on main? so idk the diff could be a PR/series of commits from main".
   too narrow or too wide, and a number alone helps only who meant the right one. An empty diff is told and not
   refused: the walkthrough may be about something else.
 
+### A commit is read as it is
+
+All working copies of a repository share its `.git` folder, so any agent in one could have Hopper show the person other
+code beside a real commit's id: with `git replace`, it did in a test. So git reads commits, for a walkthrough and for a
+remark of the outbox (decision 140), without what a repository can set to change what they hold or which lines are
+marked: replacements, grafts, the commit-graph file, the multi-pack index, patterns in paths, and its own diff algorithm
+and rename limit.
+
+What can still mislead, since Hopper does not close it:
+
+- **A file of git's object store that somebody wrote over.** Git does not check an object against its id when it reads
+  it. `git fsck` does, and reading through it would mean hashing every object that is shown.
+  The same holds for a file that somebody added there, such as a pack with an index that lies.
+- **A `shallow` file** makes a commit look as if it had no parents. The change is then compared with something else.
+  Ignoring the file would break reading in a clone that really is shallow.
+- **Attributes and `core.bigFileThreshold`** can make a text pass for a binary file. Its lines are then not shown, and
+  no others are.
+- **Work in progress is no commit.** A file that was marked in the index as unchanged is shown as it was.
+- **What a change is compared with** is the agent's choice, so a line can be marked as added that the pull request did
+  not add.
+
 **What else was weighed:**
 
 - **The number of a pull request.** Hopper knows commits and nothing of where they are hosted. An agent finds the

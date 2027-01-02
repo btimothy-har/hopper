@@ -11,7 +11,7 @@ mod reading;
 mod standing;
 
 pub use draft::{
-    Draft, DraftAnswered, DraftRemark, Found, Missing, Wanted, check, edited, is_sound,
+    Draft, DraftAnswered, DraftRemark, Found, Missing, Wanted, check, edited, is_edit_of, is_sound,
 };
 pub use going_out::{AFTER_EDITS, AFTER_REVIEW, GoingOut, going_out};
 pub use places::{Place, check_place, label};

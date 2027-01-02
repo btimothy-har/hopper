@@ -54,6 +54,7 @@ agents and the sending alike.
   last call submits. When it breaks off before that, nobody else sees any of them.
 - **A yes waits for the comments that were not sent,** or nobody would ever read them. A no takes them along, as they
   are the reason for it. An agent is not refused anything because of them: it would learn that there are some.
+  When it takes the text back while some wait, the person can still send them, and the text stays taken back.
 
 ### How it is kept
 
@@ -68,7 +69,8 @@ agents and the sending alike.
 - **One post in the ticket says what came of it,** and one brings comments, in the transaction that changes the text.
   The agent that filed the text hears of it, and once its Job is closed the Foreman alone, as with walkthroughs
   (decision 136). What the command printed stays with the text.
-- **An agent that files the next version has answered the comments.** It is not reminded to write in the ticket.
+- **An agent that files the next version or takes the text back has answered the comments.** It is not reminded to write
+  in the ticket. When it had taken the text back before they came, only words are an answer, and it is reminded.
 - **Nothing is approved or sent in an inactive worksite.** What was approved before can still be stopped.
 - **On another machine nothing goes on.** What was being sent when the worksite was exported is "not known" there, and
   what was only approved waits for a new yes. Otherwise both machines could send it. An import holds each text against
@@ -94,4 +96,8 @@ agent can say that there is none.
 - **That a text was not sent is the word of its command,** and no proof.
 - **A command can do anything that the person can.** It gives agents no new power, since they can run any command
   today. The person has to read it.
+- **What runs is what the person saw only in the command's own words.** A command that runs a file, such as
+  `sh some/script`, runs what is in that file then.
+- **"As a pull request shows it" rests on what the agent compares with.** An agent chooses that, so a line can be marked
+  as added that the pull request did not add.
 - **An agent that finds a mistake in the five seconds can do nothing.** Only the person can stop a text then.

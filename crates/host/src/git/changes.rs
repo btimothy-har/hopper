@@ -1,8 +1,8 @@
 //! What changed between two trees, line by line.
 
-use super::trees::{PLAIN, TempDir, git_ok};
-use super::{GitError, TREE_TIMEOUT, io_error_code};
-use crate::run::{CommandRunner, RunOptions};
+use super::trees::{TempDir, read_ok};
+use super::{GitError, io_error_code};
+use crate::run::CommandRunner;
 use hopper_domain::walkthroughs::{ChangeKind, Cut, FileChange, MAX_CHANGES, MAX_WHOLE, Part};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -29,6 +29,10 @@ const COMPARE: &[&str] = &[
     "--no-textconv",
     "--no-relative",
     "--ignore-submodules=none",
+    // These say which lines are marked and which files are taken to have moved.
+    "--diff-algorithm=myers",
+    "--indent-heuristic",
+    "-l7000",
 ];
 
 /// What a path was or is: its mode and the id of its content.
@@ -202,10 +206,7 @@ fn inside(entry: &Entry) -> Part {
 
 impl Repo<'_> {
     fn git(&self, args: &[&str]) -> Result<String, GitError> {
-        // It would change how many lines are around a change.
-        let env = [("GIT_DIFF_OPTS", String::new())];
-        let args = [PLAIN, args].concat();
-        git_ok(self.runner, self.dir, &args, Some(TREE_TIMEOUT), &env)
+        read_ok(self.runner, self.dir, args, None)
     }
 
     /// Runs git with something to read.
@@ -213,20 +214,7 @@ impl Repo<'_> {
         let file = self.tmp.0.join("input");
         fs::write(&file, input)
             .map_err(|e| GitError::new(format!("write for git: {}", io_error_code(&e))))?;
-        let dir = self.dir.to_string_lossy();
-        let args = [&["-C", dir.as_ref()], args].concat();
-        let options = RunOptions {
-            env: &[("LC_ALL", "C".to_owned())],
-            timeout: Some(TREE_TIMEOUT),
-            stdin_file: Some(&file),
-            ..Default::default()
-        };
-        let out = self.runner.run("git", &args, options);
-        if out.code != 0 {
-            let why = super::first_line(&out.stderr);
-            return Err(GitError::new(format!("git {} failed: {why}", args[2])));
-        }
-        Ok(out.stdout)
+        read_ok(self.runner, self.dir, args, Some(&file))
     }
 
     fn compare(&self, args: &[&str]) -> Result<String, GitError> {

@@ -1,7 +1,7 @@
 //! Finds what to compare for a change that somebody names by its commits.
 
-use super::trees::{PLAIN, git_ok};
-use super::{GitError, TREE_TIMEOUT, git_exec};
+use super::GitError;
+use super::trees::{read_exec, read_ok};
 use crate::run::{CommandOutput, CommandRunner};
 use hopper_domain::walkthroughs::CommitId;
 use hopper_domain::{Refusal, printable_line};
@@ -87,13 +87,11 @@ fn failed(out: &CommandOutput) -> GitError {
 
 impl Repo<'_> {
     fn git(&self, args: &[&str]) -> CommandOutput {
-        let args = [PLAIN, args].concat();
-        git_exec(self.runner, self.dir, &args, Some(TREE_TIMEOUT), &[])
+        read_exec(self.runner, self.dir, args, None)
     }
 
     fn say(&self, args: &[&str]) -> Result<String, GitError> {
-        let args = [PLAIN, args].concat();
-        let said = git_ok(self.runner, self.dir, &args, Some(TREE_TIMEOUT), &[])?;
+        let said = read_ok(self.runner, self.dir, args, None)?;
         Ok(said.trim().to_owned())
     }
 
