@@ -35,4 +35,12 @@ on main? so idk the diff could be a PR/series of commits from main".
 - **A field for commits to leave out** of a series. Where both touched the same file, no diff shows one without the
   other. The agent takes the narrowest range and says at a stop what belongs to something else.
 
+**The tries:** four runs of a real model, two on each engine, in a made-up repository without a remote. Nobody told the
+agents of ids.
+
+- **A change merged as one commit:** 2 of 2 compared that commit and no other.
+- **Three commits in a row, with work of others before and after:** 0 of 2. Both began at the right commit and went on
+  to the newest on main, one commit too far. One of them said at a stop that this commit is about something else. The
+  skill says now that the end is often not the newest commit, which was not tried.
+
 **What it costs:** the agent has to look up ids. A walkthrough of a branch is as the branch was when it was made.
