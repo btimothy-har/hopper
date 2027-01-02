@@ -1,3 +1,6 @@
+import { createSocket } from "node:dgram";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Locator } from "@playwright/test";
 import type { FileChange, Stop } from "../../src/wire";
 import { readSample, sampleNames, tidy } from "../prototype/walkthroughs";
@@ -495,6 +498,24 @@ test.describe("an agent's own page", () => {
     expect(got?.replace('"beacon: queued"', "")).toBe("tried all. got []");
     expect(asked).toEqual([]);
     expect(server.calls).not.toContain("GET /api/v1/settings");
+  });
+
+  test("sends nothing out by WebRTC, also not from a frame of its own", async ({
+    page,
+    server,
+  }) => {
+    const outside = createSocket("udp4");
+    let arrived = 0;
+    outside.on("message", () => {
+      arrived += 1;
+    });
+    await new Promise<void>((ready) => outside.bind(0, "127.0.0.1", ready));
+    const html = readFileSync(join(import.meta.dirname, "way-out.html"), "utf8");
+    await draw(page, server, own(html.replaceAll("PORT", `${outside.address().port}`)));
+    await expect(inside(page).locator("pre")).toHaveText(/^tried all/);
+    await expect(inside(page).locator("pre")).toHaveText("tried all. got []");
+    outside.close();
+    expect(arrived).toBe(0);
   });
 
   for (const [what, to] of [

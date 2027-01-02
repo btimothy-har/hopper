@@ -27,7 +27,7 @@ const POLICY: &str = "default-src 'self'; img-src 'self' data:; frame-src 'self'
 
 /// The page that an agent's own one is written into. It may run scripts, and nothing else: it loads nothing, and with an
 /// origin of its own it reaches neither the app nor the sign-in. `frame-src` in `POLICY` keeps it from leaving for
-/// another site, which its own policy cannot.
+/// another site, which its own policy cannot. No policy stops WebRTC, so the page itself takes that away.
 const CLOSED_PAGE: &str = "closed-page.html";
 const CLOSED_POLICY: &str = "default-src 'none'; script-src 'unsafe-inline'; \
     style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; \
