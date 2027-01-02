@@ -67,17 +67,15 @@ fn written(folder: &Folder, limits: Limits, change: fn(&mut Head)) -> Result<Vec
 
 /// The file without what no store had at version 22, which is what the head says, and with its sum put right.
 fn as_of_then(file: &[u8]) -> Vec<u8> {
-    let gone = b",\"description\":\"\"";
     let end = file[..file.len() - 1]
         .iter()
         .rposition(|byte| *byte == b'\n');
-    let mut rest = &file[..=end.expect("lines before the end")];
-    let mut kept = Vec::new();
-    while let Some(at) = rest.windows(gone.len()).position(|part| part == gone) {
-        kept.extend_from_slice(&rest[..at]);
-        rest = &rest[at + gone.len()..];
+    let mut kept = file[..=end.expect("lines before the end")].to_vec();
+    for gone in [&b",\"description\":\"\""[..], b",\"last_walkthrough\":0"] {
+        while let Some(at) = kept.windows(gone.len()).position(|part| part == gone) {
+            kept.drain(at..at + gone.len());
+        }
     }
-    kept.extend_from_slice(rest);
     let sum: String = Sha256::digest(&kept)
         .iter()
         .map(|b| format!("{b:02x}"))

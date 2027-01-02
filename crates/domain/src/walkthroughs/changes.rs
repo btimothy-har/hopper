@@ -98,7 +98,26 @@ impl Part {
     }
 }
 
+/// The highest number that a line is given. No file that is kept comes near it.
+const MAX_LINES: u32 = 1_000_000_000;
+
 impl FileChange {
+    /// Whether it can be what [`fit`] leaves of a file: every line has its sign, and the counts are those of its lines.
+    pub fn is_sound(&self) -> bool {
+        let lines = || self.parts.iter().flat_map(|part| &part.lines);
+        let count = |sign| lines().filter(|line| line.starts_with(sign)).count();
+        let (added, removed) = (count('+'), count('-'));
+        if matches!(self.cut, Some(Cut::Binary | Cut::TooLarge)) {
+            return self.parts.is_empty();
+        }
+        added + removed + count(' ') == lines().count()
+            && (Ok(added), Ok(removed)) == (self.added.try_into(), self.removed.try_into())
+            && self
+                .parts
+                .iter()
+                .all(|part| part.now.max(part.before) <= MAX_LINES)
+    }
+
     /// What it takes of the limit.
     pub fn size(&self) -> usize {
         self.name_size() + self.lines_size()

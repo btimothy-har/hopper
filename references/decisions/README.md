@@ -132,6 +132,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
+- 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 
 ### crates/domain/src/tickets
 
@@ -199,6 +200,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 109. [The server starts one program at a time](109-the-server-starts-one-program-at-a-time.md)
 - 119. [A leash starts before its program](119-a-leash-starts-before-its-program.md)
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
+- 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 
 ### crates/host/rig
 
@@ -238,6 +240,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 34. [A mention is an agent's id and never its name](034-a-mention-is-an-agents-id-and-never-its-name.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
+- 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 
 ### crates/server
 
@@ -302,6 +305,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 - 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
+- 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 
 ### crates/store
 
@@ -329,6 +333,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 - 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
+- 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 
 ### scripts
 
@@ -360,6 +365,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 - 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
+- 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 
 ### No one area
 

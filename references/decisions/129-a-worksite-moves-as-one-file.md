@@ -27,7 +27,8 @@ the files between them:
 
 1. **The head:** the version of Hopper, the version of the store, when it was made, the worksite's name and old
    folder, and its entries of `settings.json`.
-2. **The rows,** a line for each, with the name of its table and its values by column.
+2. **The rows,** a line for each, with the name of its table and its values by column. Where a column holds bytes, as
+   for the files of a walkthrough, the line has their number, and they come right after it.
 3. **The files of posts,** each as a line with its id and size, and then its bytes.
 4. **The end:** the SHA-256 of everything before it. Without that line the file is cut off. The sum finds an accident
    and proves nothing about who wrote the file.
@@ -59,6 +60,7 @@ when the store has one that is not named there. So whoever adds one has to say w
 | `blueprints` | Yes | |
 | `scratchpad_entries` | Yes | Struck ones too. `key` stays, as with posts |
 | `routines` | Yes | With their next time |
+| `walkthroughs`, `walkthrough_files`, `walkthrough_changes`, `walkthrough_comments` | Yes | Whole, with the comments that were not sent. `key` stays, as with posts. Each is held against the rules for a new one |
 | `ticket_briefings`, `ticket_withdrawals` | No | They say what an open Job may do with a ticket, and every Job is closed |
 | `counts`, `owed_answers`, `asked` | No | What is in flight for a session that runs |
 | `changes` | No | The live feed. The other side writes its own |

@@ -29,9 +29,9 @@ A refused or failed request changed nothing and answers with an `ErrorResponse`.
 
 **Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket,
 writing a post, keeping a comment and assigning a ticket with a text take a `key` that the client makes up, 1 to 64
-letters, digits, hyphens or underscores. Send the same key again and the answer is what was written the first time. Adding a worksite,
-marking as read, archiving and opening a channel are safe to repeat without one. For an action on a ticket, read the
-ticket again first.
+letters, digits, hyphens or underscores. Send the same key again and the answer is what was written the first time.
+Adding a worksite, marking as read, archiving and opening a channel are safe to repeat without one. For an action on a
+ticket, read the ticket again first.
 
 ## Reaching the server
 
@@ -274,9 +274,9 @@ conversation.
 
 ## Walkthroughs
 
-An agent leads the person through its work, one stop at a time, and they comment on any part of it. A walkthrough
-belongs to a ticket and has a number in its worksite, written `W12`. It never changes and is never deleted. When the
-work changed, its agent makes another one, and `newer` names the newest of the same ticket.
+An agent leads the person through its work, one stop at a time, and they comment on any part of it (decision 136). A
+walkthrough belongs to a ticket and has a number in its worksite, written `W12`. It never changes and is never deleted.
+When the work changed, its agent makes another one, and `newer` names the newest of the same ticket.
 
 The shapes are there, and no server answers these routes yet.
 

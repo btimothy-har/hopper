@@ -12,13 +12,14 @@ use hopper_domain::blueprints::{
 use hopper_domain::leftovers::{Change, Thing, Touch};
 use hopper_domain::routines::{Days, TimeOfDay, Weekday, Zones};
 use hopper_domain::tickets::{CloseReason, HandIn, TicketNumber, TicketState};
+use hopper_domain::walkthroughs::Place;
 use hopper_domain::{
     AgentId, AttachmentId, FloorId, JobId, Refusal, SessionId, TokenId, WorksiteKey,
 };
 use hopper_protocol::*;
 use hopper_store::{
-    AgentRecord, DueFold, NewFolder, NewToken, Run, SetRoutine, Store, StoreError, Told, Unpacked,
-    WriteEntry,
+    AgentRecord, DueFold, NewFolder, NewToken, Run, SetRoutine, Store, StoreError, TicketFilter,
+    Told, Unpacked, WalkthroughFilter, WriteEntry,
 };
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -267,6 +268,58 @@ fn full(store: &Store) {
     store
         .fold(&fold, "What was said until then.", 43)
         .expect("folded");
+
+    // Comments that were sent, one that waits, one that was taken back, and one by the Foreman next door.
+    walk(store, &foreman(3), {
+        let theirs = TicketFilter {
+            worksite: Some(other()),
+            ..Default::default()
+        };
+        store.tickets(&Human, &theirs).expect("lists").tickets[0].number
+    });
+    walk(store, &operator(1), held);
+    let w = walk(store, &operator(1), held);
+    let comment = |by: &Caller, place: Place, text: &str| {
+        let kept = store.write_comment(by, &repo(), w, &about(place, text), 50);
+        kept.expect("a comment").number
+    };
+    let on_a_line = Place::File {
+        path: "src/thumbs.py".into(),
+        stop: Some(1),
+        at: None,
+    };
+    let first = comment(&Human, on_a_line, "Why sha256?");
+    comment(&Human, Place::Stop { stop: 2 }, "Good.");
+    store.send_comments(&Human, &repo(), w, 51).expect("sent");
+    let under = Place::Comment { number: first };
+    comment(&foreman(3), under.clone(), "It is short.");
+    store
+        .mark_comments_read(&Human, &repo(), w, 2, 51)
+        .expect("read");
+    let gone = comment(&Human, Place::Stop { stop: 1 }, "no");
+    store
+        .take_back_comment(&Human, &repo(), (w, gone), 52)
+        .expect("gone");
+    comment(&Human, under, "I see.");
+}
+
+/// Every walkthrough of a worksite with the bytes of its files and its diff.
+fn walkthroughs(store: &Store, at: &WorksiteKey) -> Json {
+    let all = store.walkthroughs(&Human, at, &WalkthroughFilter::default());
+    let all = all.expect("lists").walkthroughs.into_iter().map(|one| {
+        let detail = store.walkthrough(&Human, at, one.number).expect("one");
+        let files: Vec<_> = detail
+            .files
+            .iter()
+            .map(|file| store.walkthrough_file(&Human, at, one.number, &file.name))
+            .collect::<Result<_, _>>()
+            .expect("files");
+        let diff = store
+            .walkthrough_diff(&Human, at, one.number, None)
+            .expect("a diff");
+        json!([one.read_through, plain(detail), files, diff])
+    });
+    all.collect()
 }
 
 /// Ends everything, so that nothing is left to change when it moves.
@@ -400,6 +453,7 @@ fn read_all(store: &Store, at: &WorksiteKey) -> Json {
         "labels": plain(store.labels(&Human, at).expect("labels")),
         "routines": plain(store.routines(&Human, at).expect("routines")),
         "agents": store.agents(Some(at), true).expect("agents").len(),
+        "walkthroughs": walkthroughs(store, at),
         "blueprints": plain(store.blueprints(Some(at), None, true).expect("blueprints")),
         "summaries": plain(store.summaries(at).expect("summaries").iter()
             .map(|(name, it)| json!([name, it.text, it.through_number])).collect::<Vec<_>>()),
@@ -918,6 +972,53 @@ fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
             r#""last_ticket":9007199254740993"#,
         ),
         (r#""table":"posts""#, r#""id":1,"#, r#""id":-1,"#),
+        (
+            r#""table":"worksites""#,
+            r#""last_walkthrough":2"#,
+            r#""last_walkthrough":1"#,
+        ),
+        // A walkthrough that the rules would not have made, and comments on no place of it.
+        (
+            r#""table":"walkthroughs""#,
+            "https://example.com/",
+            "javascript:alert(1)",
+        ),
+        (
+            r#""table":"walkthroughs""#,
+            r#"\"kind\":\"link\""#,
+            r#"\"kind\":\"frame\""#,
+        ),
+        (
+            r#""table":"walkthrough_files""#,
+            r#""image/png""#,
+            r#""text/html""#,
+        ),
+        (r#""table":"walkthrough_files""#, "one.png", "../one.png"),
+        (
+            r#""table":"walkthrough_changes""#,
+            r#"\"+Read me\""#,
+            r#"\"Read me\""#,
+        ),
+        (
+            r#""table":"walkthrough_changes""#,
+            r#"\"now\":1"#,
+            r#"\"now\":4294967295"#,
+        ),
+        (
+            r#""table":"walkthrough_comments""#,
+            r#"\"stop\":1"#,
+            r#"\"stop\":9"#,
+        ),
+        (
+            r#""table":"walkthrough_comments""#,
+            "src/thumbs.py",
+            "src/other.py",
+        ),
+        (
+            r#""table":"walkthrough_comments""#,
+            r#""post_id":"#,
+            r#""post_id":1,"at":"#,
+        ),
         // Ids of files and agents that are not ids.
         (r#""table":"floors""#, "fl_", "xx_"),
         (r#"{"file":"#, r#""size":16"#, r#""size":15"#),
