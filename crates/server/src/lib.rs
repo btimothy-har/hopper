@@ -26,6 +26,7 @@ mod settings;
 mod sign_in;
 mod summaries;
 mod waits;
+mod walkthroughs;
 mod web;
 
 pub use backups::{Kept, kept};

@@ -199,19 +199,24 @@ pub(crate) async fn read(
         AttachmentType::Text => "text/plain; charset=utf-8",
         kind => kind.as_str(),
     };
+    Ok(harmless(kind, disposition(&file)?, content))
+}
+
+/// A file that somebody else wrote, sent so that nothing in it can run as a page of ours.
+pub(crate) fn harmless(kind: &'static str, disposition: HeaderValue, content: Vec<u8>) -> Response {
     let headers = [
         (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
         (
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(POLICY),
         ),
-        (header::CONTENT_DISPOSITION, disposition(&file)?),
+        (header::CONTENT_DISPOSITION, disposition),
         (
             header::HeaderName::from_static("cross-origin-resource-policy"),
             HeaderValue::from_static("same-origin"),
         ),
     ];
-    Ok((headers, content).into_response())
+    (headers, content).into_response()
 }
 
 /// Only images are shown. A browser saves everything else, under the name that it came with.

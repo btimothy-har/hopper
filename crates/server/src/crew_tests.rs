@@ -46,6 +46,8 @@ mod routines;
 mod stand_in;
 #[path = "summaries_tests.rs"]
 mod summaries;
+#[path = "walkthroughs_tests.rs"]
+mod walkthroughs;
 
 use stand_in::*;
 

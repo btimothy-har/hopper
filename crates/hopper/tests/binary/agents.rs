@@ -49,16 +49,16 @@ impl Engineer {
     }
 }
 
-fn foreman() -> AgentId {
+pub fn foreman() -> AgentId {
     AgentId::mint(2)
 }
 
-fn operator() -> AgentId {
+pub fn operator() -> AgentId {
     AgentId::mint(4)
 }
 
 impl Crew {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let home = Home::new();
         let server = home.serve();
         let repository = empty_repository(&home);
@@ -174,12 +174,18 @@ impl Crew {
     }
 
     /// A request as the recorded run sends it.
-    fn ask(&self, server: &Server, path: &str, body: &Value) -> Answer {
+    pub fn ask(&self, server: &Server, path: &str, body: &Value) -> Answer {
         let key = format!("Authorization: Bearer {}", self.secret());
         send(&server.host, "POST", path, &[&key], Some(body)).expect("an answer")
     }
 
-    fn tool(&self, server: &Server, call: &str, name: &str, arguments: Value) -> (bool, String) {
+    pub fn tool(
+        &self,
+        server: &Server,
+        call: &str,
+        name: &str,
+        arguments: Value,
+    ) -> (bool, String) {
         let body =
             json!({"call": call, "name": name, "arguments": arguments, "by_subagent": false});
         let answer = self.ask(server, "/agent/v1/tool", &body);
