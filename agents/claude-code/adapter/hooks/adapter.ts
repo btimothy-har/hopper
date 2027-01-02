@@ -226,7 +226,7 @@ let fetching = false;
 /**
  * Done once Hopper's tools are registered, or after a while. When one of them changed, Claude Code lists none for a moment,
  * and a conversation whose turn starts in it goes on without them until a tool is called. So each prompt waits for this,
- * and so do the result of a tool call and the start of a subagent.
+ * and a turn that runs waits at the end of a tool call.
  */
 let registered: Promise<unknown> = Promise.resolve();
 let leftIsPutAway: Promise<unknown> = Promise.resolve();
@@ -834,11 +834,7 @@ export function register(on: On): void {
 
   on("session.append", ($, event, next) => {
     if (event.origin.kind === "task-notification") hearOfEnds(textOf(event.message));
-    // After a late answer a turn may be running. What comes of each tool call passes here, also of a call that failed, and
-    // the tools for the next request are listed after it.
-    const isResult = event.message.content.some((block) => block.type === "tool_result");
-    const go = () => (isResult ? untilRegistered().then(() => next(event)) : next(event));
-    if (event.agentId !== undefined || event.door === "queue") return go();
+    if (event.agentId !== undefined || event.door === "queue") return next(event);
     if (event.message.type === "assistant") {
       turn?.posts.push(...unread.splice(0));
       said = event.uuid;
@@ -855,7 +851,7 @@ export function register(on: On): void {
         tell($, "taken", { mark }, event.uuid).then(() => holding.delete(mark));
       }
     }
-    return go();
+    return next(event);
   });
 
   on("turn.complete", ($, event, next) => {
@@ -879,8 +875,7 @@ export function register(on: On): void {
     return done;
   });
 
-  on("agent.spawn", async (_, event, next) => {
-    await untilRegistered();
+  on("agent.spawn", (_, event, next) => {
     const { model } = subagents;
     return next(model === undefined ? event : { ...event, model });
   });
@@ -921,6 +916,8 @@ export function register(on: On): void {
   on("tool.call", async ($, event, next) => {
     if (event.tool.startsWith(PREFIX)) return callTool($, event, next.signal);
     const done = await next(event);
+    // After a late answer a turn may be running. Claude Code lists the tools for its next request once this has returned.
+    await untilRegistered();
     const { backgroundTaskId, agentId, isAsync } = (done.result ?? {}) as {
       backgroundTaskId?: string;
       agentId?: string;
