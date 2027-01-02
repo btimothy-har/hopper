@@ -3,9 +3,10 @@
 use crate::support;
 use crate::support::model::{BROKEN, Model, THE_LAST, is_judge, words};
 use hopper_claude_code::Recipe;
+use hopper_domain::comeback::ProgramEnd;
 use hopper_engine::wire::{self, Ending, Mark, Reference};
 use hopper_engine::{Engine, EntryKind, ModelChoice, Models, Once, Position, Role};
-use hopper_fake_engine::contract::{self, Rig, Run};
+use hopper_fake_engine::contract::{self, Quit, Rig, Run};
 use hopper_fake_engine::real::{git, play, returned, try_git, until_git};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
@@ -1841,4 +1842,19 @@ fn what_a_subagent_left_is_saved_at_a_start_before_the_server_has_answered() {
     let read = read.expect("a turn").to_string();
     let merge = "git merge --squash worktree-agent-a1";
     assert_eq!(read.matches(merge).count(), 1, "{read}");
+}
+
+/// Hopper would start a foreman again otherwise (decision 141).
+#[test]
+fn whoever_quits_it_at_its_terminal_has_quit_it_for_hopper_too() {
+    for in_a_turn in [false, true] {
+        for how in [Quit::Exit, Quit::CtrlC, Quit::CtrlCInHaste, Quit::CtrlD] {
+            let Some((rig, _model)) = support::set_up(&json!({})) else {
+                return;
+            };
+            let code = rig.start().quit(how, in_a_turn);
+            let is_quit = code.is_some_and(|code| ProgramEnd::Exited(code).is_quit());
+            assert!(is_quit, "{how:?}, in a turn: {in_a_turn}: {code:?}");
+        }
+    }
 }

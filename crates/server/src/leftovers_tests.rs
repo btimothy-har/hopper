@@ -128,7 +128,7 @@ fn nothing_goes_that_an_open_job_or_a_running_session_has() {
 
     world
         .store
-        .agent_ended(&floor, "test", now())
+        .agent_ended(&floor, "test", (ProgramEnd::Exited(0), now()), now())
         .expect("ends");
     world.memory().clearing = VecDeque::from([Cleared::Worktree {
         branch: Some("loose".into()),

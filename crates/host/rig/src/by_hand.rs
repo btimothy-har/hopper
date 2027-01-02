@@ -190,13 +190,11 @@ pub fn by_hand(rig: &Rig) {
     let mut terminal = types(rig, &rig.repository, &["open"]);
     has_it_say(&mut terminal, &floor, "typed three");
 
-    // It ends by itself, which is said. The same command then starts it again, in the same conversation.
+    // Its program is killed, and Hopper starts it again. This terminal goes on with it, in the same conversation.
     kill(&working.all);
-    let said = ends(&mut terminal);
-    assert!(said.contains("`hopper open` starts it again"), "{said}");
-    let mut terminal = types(rig, &rig.repository, &["open"]);
-    until("it starts again", || {
-        (floor.now()["state"] != "ended").then_some(())
+    until("another program", || {
+        let now = programs_in(&own);
+        (!now.is_empty() && !now.iter().any(|pid| working.all.contains(pid))).then_some(())
     });
     has_it_say(&mut terminal, &floor, "typed four");
     let all = floor.transcript();
@@ -210,6 +208,18 @@ pub fn by_hand(rig: &Rig) {
     let job = server.open_job(&rig.repository, "fix it");
     let mut terminal = types(rig, &rig.folder, &["open", "fix it"]);
     has_it_say(&mut terminal, &job, "typed to an operator");
+    // Nobody but a Foreman or the person starts an Operator again, which is said.
+    kill(&programs_in(&job.folder()));
+    let said = ends(&mut terminal);
+    assert!(
+        said.contains("`hopper open 'fix it'` starts it again"),
+        "{said}"
+    );
+    let mut terminal = types(rig, &rig.folder, &["open", "fix it"]);
+    until("it starts again", || {
+        (job.now()["state"] != "ended").then_some(())
+    });
+    has_it_say(&mut terminal, &job, "typed to it again");
     terminal.press("\x1c");
     let said = ends(&mut terminal);
     assert!(

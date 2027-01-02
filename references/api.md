@@ -375,10 +375,13 @@ Operator that the person stopped (decision 117). Read it again on every change t
   wrong, the agent is `ended` and says why, and it can be restarted or closed. While the worksite's set-up command runs
   for it, `starting` has a `line` that says so, and `null` otherwise. That is kept in memory only: after a server
   restart in the middle of the command the agent is `ended`.
+- `ended` has `again` while Hopper is to start a Foreman again by itself, since its program ended although nobody asked
+  for that (decision 141): `tries` is how many there were since it last stayed up, and `at` when the next one is due.
+  `stop` keeps it down. `again` is `null` for everybody else.
 - `stop` ends the agent's program, and with it the turn and what it left running. The agent is `stopped` then and keeps
   its conversation, its tickets and its working copy. Neither a post nor a start of the server starts it: `restart`
-  does. One that does not run is refused with `409`. A program that the agent set loose from itself, such as with
-  `nohup`, can go on.
+  does. One that does not run and has no `again` is refused with `409`. A program that the agent set loose from itself,
+  such as with `nohup`, can go on.
 - `stop`, `restart` and `close` can answer with a `503` that begins with "Its Stop is not finished", or Restart or
   Close. The program is gone then and something that it had started may still run, or the terminals stopped answering on
   the way and nobody can tell whether it runs. That is no refusal: the agent is `failed` with the same line, and what

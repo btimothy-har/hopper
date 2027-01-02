@@ -3,6 +3,7 @@
 
 use crate::machine::{Answer, Home, Server, empty_repository, example, in_address, send, until};
 use hopper_domain::attachments::AttachmentType;
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::{
     AgentId, AttachmentId, Caller, FloorId, JobId, SessionId, TokenId, WorksiteKey,
 };
@@ -571,7 +572,7 @@ fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
     assert!(!log.contains(&crew.secret()), "{log}");
 
     crew.store()
-        .agent_ended(&operator(), "it stopped", 70)
+        .agent_ended(&operator(), "it stopped", (ProgramEnd::Exited(0), 70), 70)
         .expect("end");
     crew.ask(&server, "/agent/v1/next", &ask)
         .refused(401, "unauthorized");

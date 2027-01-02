@@ -1,6 +1,6 @@
 //! What somebody asked to be done with an agent, for as long as that is under way.
 
-use crate::agents::{AgentRecord, Run, announce, may_close, one, post};
+use crate::agents::{AgentRecord, Run, announce, check_stops, may_close, one, post};
 use crate::{Result, Store, stored, worksites};
 use hopper_domain::asked::{Door, UnderWay, Wish, check_door};
 use hopper_domain::fleet::check_runs;
@@ -54,9 +54,7 @@ fn may_ask(db: &Connection, caller: &Caller, agent: &AgentId, wish: Wish) -> Res
         if !matches!(caller, Caller::Human) {
             return Err(Refusal::forbidden("only the person stops an agent").into());
         }
-        if !matches!(record.run, Run::Running { .. }) {
-            return Err(Refusal::conflict("that agent does not run").into());
-        }
+        check_stops(&record)?;
     }
     check_runs(caller, post(&record)?)?;
     if matches!(record.run, Run::Closed { .. }) {

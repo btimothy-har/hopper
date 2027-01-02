@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
 use hopper_domain::asked::Wish;
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::fleet::{Finding, JobLevel, Known, Unreached};
 use hopper_domain::tickets::{HandIn, TicketState};
 use hopper_domain::{AgentId, Caller, Caller::Human, FloorId, JobId, SessionId, TokenId};
@@ -190,7 +191,9 @@ fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
 
     let number = ready(&store, "work");
     moved(&store, &operator(1), number, TicketAction::Claim);
-    store.agent_ended(&id, "it crashed", 40).expect("end");
+    store
+        .agent_ended(&id, "it crashed", (ProgramEnd::Exited(0), 40), 40)
+        .expect("end");
     let ended = agent(&store, 1);
     let why = Run::Ended {
         why: "it crashed".into(),
@@ -236,14 +239,18 @@ fn an_agent_that_the_person_stopped_stays_so_until_it_runs_again() {
     let now = agent(&store, 1);
     assert_eq!((&now.run, now.holds.len()), (&stopped, 1));
     assert_eq!(store.identify("session 1", 41), Ok(None));
-    store.agent_ended(&id, "late news", 50).expect("late");
+    store
+        .agent_ended(&id, "late news", (ProgramEnd::Exited(0), 50), 50)
+        .expect("late");
     assert_eq!(agent(&store, 1).run, stopped);
     assert_eq!(refused(&Human), Conflict, "it does not run");
 
     let again = store.run_again(&Human, &id, 60).expect("again");
     assert_eq!(again.run, Run::Preparing);
     start(&store, 2, &id);
-    store.agent_ended(&id, "it crashed", 70).expect("end");
+    store
+        .agent_ended(&id, "it crashed", (ProgramEnd::Exited(0), 70), 70)
+        .expect("end");
     assert!(matches!(agent(&store, 1).run, Run::Ended { .. }));
 }
 
@@ -288,7 +295,9 @@ fn what_is_asked_of_an_agent_is_kept_until_its_last_word() {
     its(Close, Some("at first"));
     ask(&Human, Restart, "later").expect("asked");
     its(Restart, Some("at first"));
-    store.agent_ended(&id, "late news", 37).expect("late");
+    store
+        .agent_ended(&id, "late news", (ProgramEnd::Exited(0), 37), 37)
+        .expect("late");
     assert!(matches!(agent(&store, 1).run, Run::Running { .. }));
     let times = announced(&store, &id, || {
         store.take_back(&id, 38).expect("taken back")
@@ -382,7 +391,9 @@ fn closing_gives_back_what_a_job_had_and_a_floor_goes_last() {
 
     // Closed is the end of it, whatever arrives late.
     let times = announced(&store, &id, || {
-        store.agent_ended(&id, "late news", 50).expect("late");
+        store
+            .agent_ended(&id, "late news", (ProgramEnd::Exited(0), 50), 50)
+            .expect("late");
     });
     assert_eq!(times, 0);
     let again = store.close_agent(&Human, &id, Some("twice"), 50);

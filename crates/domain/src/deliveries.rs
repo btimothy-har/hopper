@@ -35,6 +35,8 @@ pub enum Origin {
 pub enum News {
     /// The person wrote it. It comes before everything else.
     Person,
+    /// The agent's own program ended, and Hopper started it again.
+    Comeback,
     Ticket(UpdateKind),
     /// A blueprint is held.
     Blueprint,
@@ -53,6 +55,7 @@ impl News {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Person => "person",
+            Self::Comeback => "comeback",
             Self::Ticket(change) => change.as_str(),
             Self::Blueprint => "blueprint",
             Self::Job(trouble) => trouble.as_str(),
@@ -66,6 +69,7 @@ impl News {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "person" => Some(Self::Person),
+            "comeback" => Some(Self::Comeback),
             "blueprint" => Some(Self::Blueprint),
             "folder" => Some(Self::Folder),
             "reminder" => Some(Self::Reminder),
@@ -197,6 +201,7 @@ pub fn count_line(waiting: &[News]) -> String {
             let n = same.len();
             match same[0] {
                 News::Person => format!("{n} from the person"),
+                News::Comeback => "your program ended and was started again".to_owned(),
                 News::Ticket(change) => {
                     let noun = match std::mem::replace(&mut ticket_named, true) {
                         false => format!(" ticket{}", s(n)),
