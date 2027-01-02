@@ -124,6 +124,9 @@ and for a Foreman Jobs and the scratchpad too.
 An agent opens the files of a post with the engine's own tool for reading files (decision 88). For an image that tool
 has to show it to a model that takes one, and must not have another model describe it to one that does not.
 
+A post that brought comments on a walkthrough says only their numbers. The server puts the comments themselves below it,
+each with its place in words, when it hands the post over and when `read_posts` shows it (decision 136).
+
 ## Code rules
 
 `crates/engine/rules` has rules for code in Python, Ruby, SQL, TypeScript and Rust, one file each. An agent that breaks

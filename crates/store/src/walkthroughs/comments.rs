@@ -196,7 +196,7 @@ fn write(
 }
 
 /// Puts the post into the ticket that brings these comments. The maker of the walkthrough hears of it as long as it is
-/// open, whoever holds the ticket now.
+/// open, whoever holds the ticket now. After that the foreman alone does, and not another agent that took the ticket.
 fn post(
     tx: &Transaction<'_>,
     caller: &Caller,
@@ -213,7 +213,10 @@ fn post(
         .query_row([found.id], |r| r.get(0))
         .optional()?;
     let maker: Option<AgentId> = maker.map(|raw| stored::agent_id(&raw)).transpose()?;
-    let holder = conversations::holder(tx, found.conversation)?;
+    let holder = match maker {
+        Some(_) => conversations::holder(tx, found.conversation)?,
+        None => None,
+    };
     let new = NewPost {
         text: &sent_words(found.number, numbers),
         change: None,

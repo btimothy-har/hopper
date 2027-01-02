@@ -2,6 +2,7 @@
 //! before what was not committed is saved.
 
 mod branches;
+mod changes;
 mod copy;
 mod fetch;
 mod find;
@@ -17,6 +18,7 @@ mod test_support;
 mod trees;
 
 pub use branches::{Standing, delete_branch, standing};
+pub use changes::changes;
 pub use copy::{Setup, WorkingCopy, make_copy, subfolder_of};
 pub use fetch::has_remote;
 pub use find::find_repository;

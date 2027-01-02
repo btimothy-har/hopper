@@ -4,7 +4,9 @@ use crate::answer::{ApiError, Asked, Body, Number, Reason, Which};
 use crate::crew::Crew;
 use crate::log::Line;
 use crate::sign_in::{self, Human, Who};
-use crate::{App, agents, attachments, blocking, feed, hosts, moving, now, random, web};
+use crate::{
+    App, agents, attachments, blocking, feed, hosts, moving, now, random, walkthroughs, web,
+};
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -107,6 +109,7 @@ pub(crate) fn router(app: App) -> Router {
         ("/agents/{id}/scratchpad", get(scratchpad)),
     ];
     api.iter()
+        .chain(&walkthroughs::routes())
         .fold(Router::new(), |router, (path, methods)| {
             router.route(&format!("/api/v1{path}"), methods.clone())
         })
