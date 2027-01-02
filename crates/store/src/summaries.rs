@@ -145,29 +145,6 @@ impl Store {
         })
     }
 
-    /// The summaries of a worksite's open channels, by the name of the channel, with the newest post first.
-    pub fn summaries(&self, worksite: &WorksiteKey) -> Result<Vec<(String, Summary)>> {
-        self.read(|db| {
-            let found = db
-                .prepare_cached(
-                    "SELECT c.channel, m.through, t.number, m.text
-                     FROM summaries m JOIN conversations c ON c.id = m.conversation_id JOIN posts t ON t.id = m.through
-                     WHERE c.worksite = ?1 AND c.archived_at IS NULL
-                     ORDER BY (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id) DESC",
-                )?
-                .query_map([worksite.as_str()], |r| {
-                    let summary = Summary {
-                        through: r.get(1)?,
-                        through_number: r.get(2)?,
-                        text: r.get(3)?,
-                    };
-                    Ok((r.get(0)?, summary))
-                })?
-                .collect::<rusqlite::Result<_>>()?;
-            Ok(found)
-        })
-    }
-
     /// Puts a new summary in the place of the one that it was made from. It is for foremen alone, who read it when
     /// they read the channel, so the feed says nothing of it.
     pub fn fold(&self, due: &DueFold, text: &str, now: i64) -> Result<()> {

@@ -1356,6 +1356,7 @@ fn examples() -> String {
                     receipts: vec![],
                     attachments: vec![],
                     comments: None,
+                    text_comments: None,
                 },
                 Post {
                     id: 21,
@@ -1381,6 +1382,7 @@ fn examples() -> String {
                     .into(),
                     attachments: vec![attachment(None), attachment(Some(1_800_000_030_000))],
                     comments: None,
+                    text_comments: None,
                 },
                 Post {
                     id: 22,
@@ -1394,6 +1396,22 @@ fn examples() -> String {
                     comments: Some(SentComments {
                         walkthrough: WalkthroughNumber(12),
                         comments: vec![1, 2],
+                    }),
+                    text_comments: None,
+                },
+                Post {
+                    id: 23,
+                    number: 16,
+                    author: Person::Human,
+                    at: 1_800_000_050_000,
+                    text: "Comment 3 on O7.".into(),
+                    change: None,
+                    receipts: vec![],
+                    attachments: vec![],
+                    comments: None,
+                    text_comments: Some(SentTextComments {
+                        text: OutboxNumber(7),
+                        comments: vec![3],
                     }),
                 },
             ],

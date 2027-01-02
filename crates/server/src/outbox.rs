@@ -1,5 +1,7 @@
 //! The outbox: reads the lines of code under the remarks of a text from the commits that they name.
 
+pub(crate) mod routes;
+
 use crate::machine::{NoComparison, named_in};
 use hopper_domain::Refusal;
 use hopper_domain::outbox::{Found, Missing, Wanted, lines_of};

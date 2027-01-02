@@ -29,8 +29,8 @@ pub use conversations::{
     Progress, Receipt, WritePost,
 };
 pub use outbox::{
-    ActOnText, KeepTextComment, OutboxDetail, OutboxResponse, OutboxText, RemarkWords, TextComment,
-    TextVersion, for_the_command, read_outbox_draft,
+    ActOnText, KeepTextComment, OutboxDetail, OutboxResponse, OutboxText, RemarkWords,
+    SentTextComments, TextComment, TextVersion, for_the_command, read_outbox_draft,
 };
 pub use people::{JobRef, Person};
 pub use routines::{EditRoutine, Routine, RoutinesResponse};

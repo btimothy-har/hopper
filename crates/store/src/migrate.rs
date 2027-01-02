@@ -649,6 +649,15 @@ mod tests {
             .query_row("SELECT number FROM outbox_texts", [], |r| r.get(0))
             .expect("the text");
         assert_eq!(number, 1);
+        let about = |version: u32| {
+            db.execute(
+                "INSERT INTO outbox_comments (text_id, number, version, about, text, at)
+                 VALUES (1, ?1, ?1, '{}', 'Why?', 3)",
+                [version],
+            )
+        };
+        about(9).expect_err("no such version");
+        about(1).expect("a comment");
     }
 
     #[test]

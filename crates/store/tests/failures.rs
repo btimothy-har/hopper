@@ -11,11 +11,13 @@ use hopper_domain::deliveries::Ending;
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::fleet::Trouble;
 use hopper_domain::leftovers::{Change, Thing, Touch};
+use hopper_domain::outbox::{OutboxNumber, Outcome as Ran, Place, STOP_FOR, Unsure};
 use hopper_domain::tickets::{CloseReason, HandIn};
 use hopper_domain::{AgentId, FloorId, JobId, SessionId};
 use hopper_protocol::*;
 use hopper_store::{
-    AgentRecord, Ended, NewFolder, NewToken, Run, Store, StoreError, Told, WriteEntry,
+    AgentRecord, Ended, NewFolder, NewText, NewToken, NewVersion, Run, Store, StoreError, Told,
+    WriteEntry,
 };
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -230,6 +232,85 @@ const WRITES: &[Work] = &[
         s.blueprint_checked(2, 1, (&failed, &[], None), "tree", Told::ByPost, 50)
             .map(drop)
     }),
+    ("file a text", |s| {
+        let new = NewText {
+            ticket: number(1),
+            content: &content("x"),
+            key: None,
+        };
+        s.file_text(&operator(1), &new, 50).map(drop)
+    }),
+    ("file its next version", |s| {
+        let content = content("x");
+        let new = NewVersion {
+            on: 1,
+            content: &content,
+            key: None,
+        };
+        s.file_next_version(&operator(1), &repo(), OutboxNumber(1), &new, 50)
+            .map(drop)
+    }),
+    ("edit a text", |s| {
+        let edit = ActOnText::Edit {
+            on: 1,
+            text: "x".into(),
+            remarks: vec![],
+        };
+        decided(s, OutboxNumber(1), &edit, 50).map(drop)
+    }),
+    ("take a text back", |s| {
+        s.take_back_text(&operator(1), &repo(), OutboxNumber(1), 50)
+            .map(drop)
+    }),
+    ("comment on a text", |s| {
+        s.write_text_comment(&Human, &repo(), OutboxNumber(1), &on_a_text("x"), 50)
+            .map(drop)
+    }),
+    ("change a comment on a text", |s| {
+        s.edit_text_comment(&Human, &repo(), (OutboxNumber(1), 1), "x", 50)
+            .map(drop)
+    }),
+    ("take back a comment on a text", |s| {
+        s.take_back_text_comment(&Human, &repo(), (OutboxNumber(1), 1), 50)
+    }),
+    ("send a text back", |s| {
+        decided(s, OutboxNumber(1), &ActOnText::SendBack, 50).map(drop)
+    }),
+    ("say no to a text", |s| {
+        let no = ActOnText::Refuse { why: "no".into() };
+        decided(s, OutboxNumber(1), &no, 50).map(drop)
+    }),
+    ("approve a text", |s| {
+        let yes = ActOnText::Approve {
+            version: 1,
+            approvals: 0,
+        };
+        decided(s, OutboxNumber(4), &yes, 50).map(drop)
+    }),
+    ("stop a text", |s| {
+        decided(s, OutboxNumber(2), &ActOnText::Stop, 50).map(drop)
+    }),
+    ("start a sending", |s| {
+        let due = s.due_texts()?.remove(0);
+        let sent = s.start_sending(due.text, due.approval, due.at)?;
+        assert!(sent.is_some());
+        Ok(())
+    }),
+    ("end a sending", |s| {
+        let outcome = Ran::Ended {
+            code: 1,
+            said: "x".into(),
+        };
+        s.end_sending(3, 1, outcome, 50)
+    }),
+    ("interrupt the sendings", |s| s.interrupt_sendings(50)),
+    ("say whether a text was sent", |s| {
+        let settle = ActOnText::Settle {
+            approvals: 1,
+            was_sent: true,
+        };
+        decided(s, OutboxNumber(5), &settle, 50).map(drop)
+    }),
     ("use a link", |s| {
         let browser = NewToken {
             id: hopper_domain::TokenId::mint(8),
@@ -241,6 +322,43 @@ const WRITES: &[Work] = &[
 
 fn number(n: u32) -> hopper_domain::tickets::TicketNumber {
     hopper_domain::tickets::TicketNumber(n)
+}
+
+fn on_a_text(text: &str) -> KeepTextComment {
+    KeepTextComment {
+        version: 1,
+        place: Place::Text { first: 1, last: 1 },
+        text: text.into(),
+        key: None,
+    }
+}
+
+/// Text 1 waits with a comment that was not sent, 2 is approved, 3 is being sent, 4 waits, and of 5 nobody knows whether
+/// it was sent. The row of each is its number.
+fn fill_outbox(store: &Store) {
+    for n in 1..=5 {
+        let text = put_out(store, &operator(1), number(1), "words");
+        assert_eq!(text, OutboxNumber(n));
+    }
+    store
+        .write_text_comment(&Human, &repo(), OutboxNumber(1), &on_a_text("Why?"), 40)
+        .expect("a comment");
+    for n in [3, 5, 2] {
+        let yes = ActOnText::Approve {
+            version: 1,
+            approvals: 0,
+        };
+        decided(store, OutboxNumber(n), &yes, 40).expect("approved");
+        if n != 2 {
+            let started = store.start_sending(n.into(), 1, 40 + STOP_FOR);
+            assert!(started.expect("starts").is_some());
+        }
+    }
+    let outcome = Ran::Lost {
+        because: Unsure::TookTooLong,
+        said: String::new(),
+    };
+    store.end_sending(5, 1, outcome, 41).expect("ends");
 }
 
 /// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by job 2, which has a blueprint for them,
@@ -351,6 +469,7 @@ fn a_write_that_fails_anywhere_leaves_nothing_behind() {
     let folder = Folder::new();
     let store = folder.open();
     fill(&store);
+    fill_outbox(&store);
     let raw = folder.raw();
     let before = dump(&raw);
     let mut failures = 0;
