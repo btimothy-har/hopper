@@ -1,6 +1,6 @@
 //! Texts as they are read back.
 
-use super::{Found, find, standing};
+use super::{Found, comments, find, standing};
 use crate::people::{Named, People};
 use crate::worksites::INACTIVE;
 use crate::{Result, Store, fleet, stored, tickets, unreadable, worksites};
@@ -21,25 +21,22 @@ pub struct OutboxFilter {
     pub limit: Option<usize>,
 }
 
-/// How many of the person's comments wait.
-pub(super) fn unsent(db: &Connection, text: i64) -> Result<usize> {
-    Ok(db
-        .prepare_cached(
-            "SELECT COUNT(*) FROM outbox_comments WHERE text_id = ?1 AND post_id IS NULL",
-        )?
-        .query_row([text], |r| r.get(0))?)
-}
-
 fn read_content(raw: &str) -> Result<Content> {
     serde_json::from_str(raw).map_err(|_| unreadable("a version of a text"))
 }
 
-pub(super) fn content(db: &Connection, text: i64, version: u32) -> Result<Content> {
+/// The version that somebody names.
+pub(super) fn find_content(db: &Connection, text: i64, version: u32) -> Result<Content> {
     let raw: Option<String> = db
         .prepare_cached("SELECT content FROM outbox_versions WHERE text_id = ?1 AND number = ?2")?
         .query_row(params![text, version], |r| r.get(0))
         .optional()?;
     read_content(&raw.ok_or_else(|| Refusal::not_found("there is no such version of this text"))?)
+}
+
+/// A version that the store itself names.
+pub(super) fn content(db: &Connection, text: i64, version: u32) -> Result<Content> {
+    find_content(db, text, version).map_err(|_| unreadable("a version of a text"))
 }
 
 /// The rows that `which` picks, with how each stands.
@@ -110,7 +107,9 @@ fn by_id(db: &Connection, caller: &Caller, id: i64, now: i64) -> Result<OutboxTe
         standing,
         // Nobody else hears that the person is writing something.
         unsent: match caller {
-            Caller::Human => u32::try_from(unsent(db, id)?).map_err(|_| unreadable("a count"))?,
+            Caller::Human => {
+                u32::try_from(comments::unsent(db, id)?.len()).map_err(|_| unreadable("a count"))?
+            }
             _ => 0,
         },
     })
@@ -161,7 +160,7 @@ pub(super) fn detail(
     Ok(OutboxDetail {
         text: by_id(db, caller, found.id, now)?,
         versions: versions(db, found.id)?,
-        comments: vec![],
+        comments: comments::of(db, caller, found.id)?,
     })
 }
 

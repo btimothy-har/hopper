@@ -76,6 +76,13 @@ pub struct TextComment {
     pub sent_at: Option<i64>,
 }
 
+/// The comments on a text that a post brought into its ticket. Their words are with the text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SentTextComments {
+    pub text: OutboxNumber,
+    pub comments: Vec<u32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeepTextComment {
