@@ -23,6 +23,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const REFS: &str = "reference-transaction";
 const CHECKOUT: &str = "post-checkout";
+/// What the names of our hooks begin with in git's settings.
+const OURS: &str = "hook.hopper-";
 
 /// Who works in a repository, and where to write down what they do to it.
 pub struct Recording<'a> {
@@ -68,7 +70,7 @@ pub fn recording_env(
         for (key, value) in [("command", command.as_str()), ("event", event)] {
             env.push((
                 format!("GIT_CONFIG_KEY_{at}"),
-                format!("hook.hopper-{event}.{key}"),
+                format!("{OURS}{event}.{key}"),
             ));
             env.push((format!("GIT_CONFIG_VALUE_{at}"), value.to_owned()));
             at += 1;
@@ -76,6 +78,36 @@ pub fn recording_env(
     }
     env.push(("GIT_CONFIG_COUNT".to_owned(), at.to_string()));
     Ok(env)
+}
+
+/// Takes those settings out again, for an environment that came from a session, as when an agent started the server. The
+/// person's own stay, and are numbered anew.
+pub(crate) fn without_recording(mut env: Vec<(String, String)>) -> Vec<(String, String)> {
+    let get = |name: &str| {
+        env.iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    };
+    let all = (0..env.len()).map_while(|at| {
+        let key = get(&format!("GIT_CONFIG_KEY_{at}"))?;
+        Some((key.clone(), get(&format!("GIT_CONFIG_VALUE_{at}"))?.clone()))
+    });
+    let (ours, theirs): (Vec<_>, Vec<_>) = all.partition(|(key, _)| key.starts_with(OURS));
+    if ours.is_empty() {
+        return env;
+    }
+    env.retain(|(name, _)| {
+        !name.starts_with("GIT_CONFIG_KEY_") && !name.starts_with("GIT_CONFIG_VALUE_")
+    });
+    env.retain(|(name, _)| name != "GIT_CONFIG_COUNT");
+    if !theirs.is_empty() {
+        env.push(("GIT_CONFIG_COUNT".to_owned(), theirs.len().to_string()));
+    }
+    for (at, (key, value)) in theirs.into_iter().enumerate() {
+        env.push((format!("GIT_CONFIG_KEY_{at}"), key));
+        env.push((format!("GIT_CONFIG_VALUE_{at}"), value));
+    }
+    env
 }
 
 fn quoted(word: &str) -> String {

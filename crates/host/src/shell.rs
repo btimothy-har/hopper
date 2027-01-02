@@ -4,6 +4,7 @@
 //! person's shell files build, so the shell is run once to ask for it. Agents then start without a shell, and nothing in
 //! those files can hold one up.
 
+use crate::git::without_recording;
 use crate::run::{CommandRunner, RunOptions};
 use hopper_domain::printable_line;
 use std::time::Duration;
@@ -57,13 +58,13 @@ fn environment_within(
             printable_line(shell)
         ));
     };
-    Ok(found
+    let env = found
         .trim_start_matches(['\r', '\n'])
         .split('\0')
         .filter_map(|entry| entry.split_once('='))
         .filter(|(name, _)| belongs_to_the_person(name))
-        .map(|(name, value)| (name.to_owned(), value.to_owned()))
-        .collect())
+        .map(|(name, value)| (name.to_owned(), value.to_owned()));
+    Ok(without_recording(env.collect()))
 }
 
 /// Whether a variable is the person's, and not about the shell that was asked, a terminal, or Hopper itself.
@@ -111,6 +112,43 @@ mod tests {
         assert!(get(&env, "PATH").is_some());
         for name in ["Welcome", "HOPPER_KEY", "TERM", "HC_PANE", "PWD", "_"] {
             assert_eq!(get(&env, name), None, "{name}");
+        }
+    }
+
+    /// The server has them when a session started it.
+    #[test]
+    fn what_has_git_record_a_session_is_left_out_and_the_persons_own_settings_stay() {
+        let set = |settings: &[(&str, &str)]| {
+            let count = format!("export GIT_CONFIG_COUNT={}\n", settings.len());
+            let each = (0..).zip(settings).map(|(at, (key, value))| {
+                format!("export GIT_CONFIG_KEY_{at}={key} GIT_CONFIG_VALUE_{at}={value}\n")
+            });
+            count + &each.collect::<String>()
+        };
+        let ours = ("hook.hopper-post-checkout.command", "record");
+        let event = ("hook.hopper-post-checkout.event", "post-checkout");
+        let theirs = ("user.name", "Nora");
+        for (settings, expected) in [
+            (&[theirs, ours, event][..], &[theirs][..]),
+            (&[ours, theirs, event], &[theirs]),
+            (&[ours, event], &[]),
+            (&[theirs], &[theirs]),
+        ] {
+            let folder = Folder::new("shell-recording");
+            let env = environment(&SystemRunner, &shell(&folder, &set(settings))).unwrap();
+            let count = (!expected.is_empty()).then(|| expected.len().to_string());
+            assert_eq!(get(&env, "GIT_CONFIG_COUNT"), count.as_deref());
+            let names = env
+                .iter()
+                .filter(|(name, _)| name.starts_with("GIT_CONFIG_"));
+            assert_eq!(
+                names.count(),
+                2 * expected.len() + usize::from(count.is_some())
+            );
+            for (at, (key, value)) in expected.iter().enumerate() {
+                assert_eq!(get(&env, &format!("GIT_CONFIG_KEY_{at}")), Some(*key));
+                assert_eq!(get(&env, &format!("GIT_CONFIG_VALUE_{at}")), Some(*value));
+            }
         }
     }
 

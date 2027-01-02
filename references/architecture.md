@@ -168,6 +168,9 @@ keys.
   on top of the channel's page shows it.
 - **Routine:** the person's words, days, a time and its zone, and a channel. At that time Hopper gives a worksite's
   Foreman the words as a message of its own (decision 128).
+- **Text of the outbox:** what an agent wrote for others, with its versions and the command that sends it. Once the
+  person approved it, the server runs that command, at most once for each yes (`crates/server/src/outbox/sending.rs`,
+  decision 140).
 - **Scratchpad:** private to the Foreman. The person can read it from that agent's page.
 - **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
   can.

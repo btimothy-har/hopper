@@ -32,6 +32,7 @@ pub use leftovers::{
     Cleared, Present, clear_branch, clear_worktree, forget_kept, present, renamed,
 };
 pub use moved::{Found, recognise, reconnect};
+pub(crate) use record::without_recording;
 pub use record::{Recording, record, recording_env, take_records};
 pub use remove::{PATCH_DAYS, Removed, close_copy, remove_copy};
 pub use subagents::Subagents;

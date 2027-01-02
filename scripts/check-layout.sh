@@ -90,7 +90,8 @@ how="Tests start Hopper, the core and the system's services through Apart, Rig o
 ships=(agents/claude-code/recipe/src/lib.rs agents/omp/recipe/src/lib.rs crates/hopper/src/install.rs
   crates/hopper/src/lib.rs crates/hopper/src/terminal.rs crates/host/src/below.rs crates/host/src/git/record.rs
   crates/host/src/hold.rs
-  crates/host/src/run.rs crates/host/src/service.rs crates/host/src/terminals/attach.rs crates/host/src/terminals/mod.rs
+  crates/host/src/run.rs crates/host/src/run/sending.rs crates/host/src/service.rs
+  crates/host/src/terminals/attach.rs crates/host/src/terminals/mod.rs
   crates/host/src/terminals/wake.rs crates/host/src/terminals/window.rs crates/server/src/machine.rs)
 rust=('crates/*.rs' 'agents/*.rs' ':!crates/host/rig/src/apart.rs' ':!crates/host/rig/src/built.rs'
   ':!crates/engine/fake/src/terminal.rs')

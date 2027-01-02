@@ -42,6 +42,8 @@ mod new_folder;
 mod restart_tests;
 #[path = "routines_tests.rs"]
 mod routines;
+#[path = "sending_tests.rs"]
+mod sending;
 #[path = "crew_tests/stand_in.rs"]
 mod stand_in;
 #[path = "summaries_tests.rs"]

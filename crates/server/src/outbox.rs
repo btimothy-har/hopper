@@ -1,4 +1,7 @@
-//! The outbox: reads the lines of code under the remarks of a text from the commits that they name.
+//! The outbox: reads the lines of code under the remarks of a text from the commits that they name. `sending` sends what
+//! the person approved.
+
+pub(crate) mod sending;
 
 pub(crate) mod routes;
 

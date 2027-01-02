@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [crates/domain, crates/protocol, crates/server, crates/store]
+areas: [crates/domain, crates/host, crates/protocol, crates/server, crates/store]
 ---
 
 ## 140. A text that needs the person's review waits in the outbox, and is never sent twice by itself
@@ -81,12 +81,38 @@ the command's work, so the server knows no such host. Hopper writes the last lin
 human edits", since it knows which is true. It stands under the text, or under each remark where there is no text. An
 agent can say that there is none.
 
+### How the command runs
+
+The server runs it (`crates/server/src/outbox/sending.rs`, `crates/host/src/run/sending.rs`).
+
+- **That it starts is in the store before it does.** So whenever a server dies, the command of a yes has run once or not
+  at all. The next server settles what was left: what was only approved waits for the person again, and of what had
+  started nobody knows.
+- **The login shell is asked first, and the start is noted after that.** The shell can take seconds, and the person can
+  still stop the text in them. So a text goes out five seconds after the yes at the earliest, and later by as long as
+  the shell takes. When the shell does not answer, nothing is sent, and the text says why.
+- **Its environment is that of the login shell and nothing else.** It does not inherit the server's, as git and a check
+  do. It does not get what Hopper adds for an agent either: the server's address, the session's key and git's settings
+  for recording. A server that was itself started from an agent's session passes some variables of its engine on, since
+  the login shell inherits them. In real use the service starts the server, and there are none.
+- **How a command ended has words of its own.** The runner for git gives one number, where 124 is both "took too long"
+  and a command that ended with 124 itself. Nobody knows whether the first was sent, and the second was not.
+- **When its shell ends, what still runs in its session is ended too,** and the exit code counts at once. What is left
+  may hold the output open, and waiting for that would turn a text that was sent into one that took too long. Programs
+  are found by their session and by who started whom, and never by a name.
+- **Output and errors are one text,** in the order in which they came. Only the end is held, since a command may print
+  without end.
+- **The server waits for no command when it stops.** An upgrade in the middle of a sending leaves a text of which nobody
+  knows, and the person looks there once.
+
 ### What else was weighed
 
 - **The agent sends after the yes.** Nothing would run a command in Hopper. But its Job has to stay open, and nothing
   shows that what it sends is what was approved.
 - **A model that judges which texts need a review.** The owner: "somewhat overdoing". The agent decides, by its skill.
 - **A state for each remark,** with about 400 lines more. The try on GitHub showed that it is not needed.
+- **Asking the shell within the five seconds,** to start on time. It would run for texts that are stopped too, and save
+  a moment that nobody waits for.
 
 ### What it costs
 
@@ -94,4 +120,9 @@ agent can say that there is none.
 - **That a text was not sent is the word of its command,** and no proof.
 - **A command can do anything that the person can.** It gives agents no new power, since they can run any command
   today. The person has to read it.
+- **Some of a command can outlive it, and could still send something:** a daemon, a program that another one starts
+  while it is being ended, and, when the server dies or stops, what is outside the command's own process group. That is
+  rare, and finding it all would take a program beside each command and a search that has to be right under load.
+- **A server that ends in the middle leaves the command's folder** among the temporary files. The text is not in there
+  unless the command wrote it.
 - **An agent that finds a mistake in the five seconds can do nothing.** Only the person can stop a text then.
