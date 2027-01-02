@@ -1,6 +1,7 @@
 import { readSample } from "../prototype/walkthroughs";
 import { make, REPO } from "./make-walkthrough";
 import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { OPERATOR } from "./workspace";
 
 const SAMPLE = readSample("hold-stock");
 const TITLES = SAMPLE.stops.map(({ title }) => title);
@@ -103,54 +104,75 @@ test("a number in a post leads to the walkthrough", async ({ page, server }) => 
   await expect(open(page)).toHaveText(TITLES[0] ?? "");
 });
 
-test("the list beside the board finds a walkthrough by a word", async ({ page, server }) => {
-  for (const folder of [REPO, "/work/other"]) server.workspace.addWorksite(folder);
-  await page.goto("/#/?walkthroughs=1");
-  const heads = page.locator(".beside").getByRole("heading", { level: 2 });
+test("the section has every worksite's walkthroughs, and finds one by a word", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  for (const folder of [REPO, "/work/none", "/work/other"]) workspace.addWorksite(folder);
+  await page.goto("/#/walkthroughs");
+  const heads = page.getByRole("heading", { level: 2 });
   await expect(page.getByText("No walkthroughs yet")).toBeVisible();
   await expect(heads).toHaveCount(0);
 
+  const sales = readSample("sales-pipeline");
+  make(server, sales, "Count once", "/work/other");
   make(server, SAMPLE, "Keep the tea");
   make(server, readSample("tidy-cli"), "A tool for photos");
-  await page.goto("about:blank");
-  await page.goto("/");
-  await page.getByRole("button", { name: "Walkthroughs" }).click();
-  // A worksite that has none is left out.
-  await expect(heads).toHaveText([/repo$/]);
-  const found = page.locator(".beside").getByRole("link");
-  await expect(found).toHaveText([/^W2 tidy asks/, /^W1 Hold the stock/]);
+  make(server, SAMPLE, "Keep the tea");
+  await page.reload();
+  // In the order of the worksites, and not of their walkthroughs. One that has none is left out.
+  await expect(heads).toHaveText([/repo$/, /other$/]);
+  const found = page.locator(".walkthroughs a.row:visible");
+  const titles = [/^W3 Hold the stock/, /^W2 tidy asks/, /^W1 A sale/];
+  await expect(found).toHaveText(titles);
+  await page.getByText("Older walkthroughs").click();
+  await expect(found).toHaveText([/^W3 Hold/, /^W1 Hold the stock.*older than W3$/, /^W2/, /^W1/]);
   await addStyle(page, WIDE_FONT);
   await expectToFit(page, "the list");
 
-  await page.getByRole("searchbox").fill("photos");
-  await expect(found).toHaveText([/^W2 tidy asks/]);
-  await page.getByRole("searchbox").fill("nowhere");
+  const search = page.getByRole("searchbox");
+  await search.fill("nowhere");
   await expect(page.getByText("Nothing found")).toBeVisible();
-  await page.getByRole("searchbox").fill("packet");
+  // What was looked for is not folded away.
+  await search.fill("packet");
+  await expect(found).toHaveText([/^W3/, /^W1/]);
+  await search.fill("sale");
+  await expect(heads).toHaveText([/other$/]);
   await found.click();
-  await expect(open(page)).toHaveText(TITLES[0] ?? "");
-
-  // Back to the list, and then to the board alone.
+  await expect(open(page)).toHaveText(sales.stops[0]?.title ?? "");
   await page.goBack();
-  await expect(found).toHaveCount(2);
-  await page.getByRole("button", { name: "Close the walkthroughs" }).click();
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(found).toHaveCount(3);
 });
 
-test("the list of walkthroughs takes the place of the agents, and gives it back", async ({
+test("the entry of the section is marked and has the number of unread comments", async ({
   page,
   server,
 }, { project }) => {
-  test.skip(project.name === "phone", "A phone shows one thing at a time.");
+  const lists: string[] = [];
+  page.on("request", (request) => {
+    if (/\/walkthroughs\?/.test(request.url())) lists.push(new URL(request.url()).search);
+  });
   make(server, SAMPLE);
+  make(server, SAMPLE, "Another", "/work/other");
+  for (const worksite of [REPO, REPO, "/work/other"]) {
+    const place = { on: "stop", stop: 1 } as const;
+    server.workspace.walkthroughs.say(worksite, 1, OPERATOR, place, "See here.");
+  }
   await page.goto("/");
-  await page.getByRole("button", { name: "Agents" }).click();
-  await expect(page.locator(".beside:visible")).toHaveCount(1);
-  await page.getByRole("button", { name: "Walkthroughs" }).click();
-  await expect(page.getByRole("searchbox")).toBeVisible();
-  await expect(page.locator(".beside:visible")).toHaveCount(1);
-  await page.keyboard.press("Tab");
-  await page.getByRole("button", { name: "Walkthroughs", exact: true }).click();
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
-  await expect(page.locator(".beside:visible")).toHaveCount(1);
+  const entry = page
+    .getByRole("navigation", { name: "Sections" })
+    .locator("a", { hasText: "Walk" });
+  await expect(entry).toHaveText("Walkthroughs3 unread");
+  await expect(page.locator('.sections [aria-current="page"]')).toHaveText(/^Board/);
+  // No list is read for it.
+  expect(lists).toEqual(["?limit=1"]);
+
+  await entry.click();
+  await expect(entry).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: /^W1 .* 2 unread$/ }).click();
+  await expect(open(page)).toBeVisible();
+  // A phone has no room for the sections while one reads, and their mark is there all the same.
+  await expect(entry).toBeVisible({ visible: project.name !== "phone" });
+  await expect(page.locator('.sections [aria-current="page"]')).toHaveText(/^Walkthroughs/);
 });

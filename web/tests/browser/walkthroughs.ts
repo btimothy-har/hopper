@@ -202,7 +202,7 @@ export class Walkthroughs {
     const ticket = Number(query.get("ticket"));
     const words = (query.get("search") ?? "").toLowerCase().split(/\s+/);
     const found = this.all
-      .filter(({ worksite }) => worksite === query.get("worksite"))
+      .filter(({ worksite }) => !query.has("worksite") || worksite === query.get("worksite"))
       .filter((one) => !ticket || one.ticket === ticket)
       .map((one) => ({ line: this.line(one), stops: one.stops }))
       .filter(({ line, stops }) => {
@@ -215,7 +215,9 @@ export class Walkthroughs {
         return words.every((word) => told.join(" ").toLowerCase().includes(word));
       })
       .map(({ line }) => line);
-    return { walkthroughs: found.reverse(), more: false };
+    const unread = found.reduce((sum, one) => sum + one.unread, 0);
+    const limit = Number(query.get("limit") ?? 100);
+    return { walkthroughs: found.reverse().slice(0, limit), more: found.length > limit, unread };
   }
 
   route({ method, path, query, body }: Call): { answer: unknown } | null {

@@ -3,7 +3,7 @@ import type { AgentId, TicketNumber, WalkthroughNumber, WorksiteKey } from "./wi
 
 // Addresses live after the `#`, so the server only ever has to answer `/`, and a sign-in that ends there works too.
 
-export type Section = "channels" | "board" | "agents" | "settings";
+export type Section = "channels" | "board" | "walkthroughs" | "agents" | "settings";
 
 export const SETTINGS_TABS = ["agents", "worksites", "look", "upkeep"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -40,11 +40,10 @@ export type Route =
       under: TicketNumber | null;
       closed: boolean;
       agents?: OpenAgents;
-      /** The walkthroughs beside it, in the place of the agents. */
-      walkthroughs?: true;
     }
   /** Beside the board, or on a page of its own with `alone`. */
   | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber; alone?: true }
+  | { view: "walkthroughs" }
   /** Without a `stop` it is the first one. */
   | { view: "walkthrough"; worksite: WorksiteKey; number: WalkthroughNumber; stop?: WalkthroughAt }
   | { view: "file"; worksite: WorksiteKey | null }
@@ -78,7 +77,7 @@ export function parseRoute(hash: string): Route {
   const [first = "", second, ...rest] = path.split("/");
   const query = new URLSearchParams(search);
   const worksite = query.get("worksite") || null;
-  if (first === "walkthroughs") {
+  if (first === "walkthroughs" && second) {
     const number = count(second);
     const [at, ...more] = rest;
     const stop = at === "diff" || at === "comments" ? at : count(at);
@@ -124,10 +123,11 @@ export function parseRoute(hash: string): Route {
         under: worksite ? count(query.get("under") ?? "") : null,
         closed: query.get("closed") === "1",
         ...agents,
-        ...(query.get("walkthroughs") === "1" && { walkthroughs: true as const }),
       };
     case "file":
       return { view: "file", worksite };
+    case "walkthroughs":
+      return { view: "walkthroughs" };
     case "settings":
       return { view: "settings" };
     default:
@@ -160,7 +160,6 @@ export function hrefTo(route: KnownRoute): string {
     for (const label of route.labels) query.append("label", label);
     if (route.under) query.set("under", `${route.under}`);
     if (route.closed) query.set("closed", "1");
-    if (route.walkthroughs) query.set("walkthroughs", "1");
   }
   const search = query.toString();
   return `#/${path}${search ? `?${search}` : ""}`;
@@ -207,9 +206,10 @@ export function swap(href: string): void {
 export function sectionOf(route: Route): Section | null {
   switch (route.view) {
     case "ticket":
-    case "walkthrough":
     case "file":
       return "board";
+    case "walkthrough":
+      return "walkthroughs";
     case "unknown":
       return null;
     default:

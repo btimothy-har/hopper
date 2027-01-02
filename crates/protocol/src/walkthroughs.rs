@@ -35,6 +35,8 @@ pub struct WalkthroughsResponse {
     pub walkthroughs: Vec<Walkthrough>,
     /// The limit cut the list short.
     pub more: bool,
+    /// What others wrote and the person has not read, in all that fit, also in those that the limit left out.
+    pub unread: u32,
 }
 
 /// A walkthrough with all but the content of its files and the lines of its diff.

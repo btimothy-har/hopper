@@ -36,7 +36,7 @@
   --text-code: calc(1.25rem * var(--text-scale));
 
   /* The side bars hold words side by side, so they grow with the text, if not as fast. */
-  --sections-width: calc(4.75rem * var(--text-scale) + 1rem * (var(--room) - 1));
+  --sections-width: calc(5.5rem * var(--text-scale) + 1rem * (var(--room) - 1));
   /* A narrow window keeps most of its width for what lies beside the list. */
   --list-width: min(36vw, 17rem * (1 + (var(--text-scale) - 1) * 0.7));
   /* Five of these fit beside the side bar in a window 1280px wide, at this spacing and every text size. */

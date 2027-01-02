@@ -232,7 +232,7 @@ export function useQuery<T>(query: Query<T> | null): Answer<T> {
 }
 
 /** The same for several at once, in their order. */
-export function useQueries<T>(all: Query<T>[]): Answer<T>[] {
+export function useQueries<T>(all: Query<T>[]): Held<T>[] {
   const [, redraw] = useState({});
   const paths = all.map(({ path }) => path).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: as in `useQuery`
@@ -242,8 +242,5 @@ export function useQueries<T>(all: Query<T>[]): Answer<T>[] {
       for (const end of ends) end();
     };
   }, [paths]);
-  return all.map((query) => ({
-    ...cache.held(query),
-    retry: () => cache.again(query.path),
-  }));
+  return all.map((query) => cache.held(query));
 }

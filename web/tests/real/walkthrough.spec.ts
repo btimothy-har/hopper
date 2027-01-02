@@ -23,9 +23,9 @@ test("a walkthrough is read, commented on and sent, and its agent answers at the
   await expect(page.getByRole("heading", { name: /Count each sale once/ })).toBeVisible();
   await hopper.walk("sales-pipeline");
 
-  await page.goto("/#/?walkthroughs=1");
+  await page.goto("/#/walkthroughs");
   await page.getByRole("searchbox").fill("sale");
-  await page.locator(".beside").getByRole("link", { name: /^W1/ }).click();
+  await page.locator(".walkthroughs").getByRole("link", { name: /^W1/ }).click();
   const title = page.locator(".stops").getByRole("heading", { level: 2 });
   await expect(title).toHaveText("Two days were wrong");
   await page.getByRole("cell", { name: "56050.49" }).first().click();
@@ -55,6 +55,7 @@ test("a walkthrough is read, commented on and sent, and its agent answers at the
   // It was written into the store behind the server's back, so the page does not hear of it by itself.
   await hopper.answer(1, "From the tills, yes.");
   await page.reload();
+  await expect(page.locator(".sections a", { hasText: "Walk" })).toHaveText("Walkthroughs1 unread");
   await page.getByRole("button", { name: "Comments 1 new" }).click();
   await page.getByRole("link", { name: /^Stop 1, .*9 Jan/ }).click();
   await expect(title).toHaveText("Two days were wrong");

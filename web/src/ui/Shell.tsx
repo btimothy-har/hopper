@@ -1,12 +1,30 @@
 import type { ComponentChildren, ComponentType } from "preact";
 import { BOARD, hrefTo, type Section } from "../route";
 import { Unread } from "./bits";
-import { AgentsIcon, BackIcon, BoardIcon, ChannelsIcon, SettingsIcon } from "./icons";
+import {
+  AgentsIcon,
+  BackIcon,
+  BoardIcon,
+  ChannelsIcon,
+  SettingsIcon,
+  WalkthroughsIcon,
+} from "./icons";
 import { useTitle } from "./title";
 
-const SECTIONS: [Section, string, string, ComponentType][] = [
+const SECTIONS: [Section, ComponentChildren, string, ComponentType][] = [
   ["board", "Board", hrefTo(BOARD), BoardIcon],
   ["channels", "Channels", hrefTo({ view: "channels", conversation: null }), ChannelsIcon],
+  [
+    "walkthroughs",
+    // The one word that is too long for a narrow phone with large text. There it takes two lines.
+    <>
+      Walk
+      <wbr />
+      throughs
+    </>,
+    hrefTo({ view: "walkthroughs" }),
+    WalkthroughsIcon,
+  ],
   ["agents", "Agents", hrefTo({ view: "agents", agent: null }), AgentsIcon],
   ["settings", "Settings", hrefTo({ view: "settings" }), SettingsIcon],
 ];
@@ -32,10 +50,7 @@ export function Shell({
           <a key={id} href={href} aria-current={id === section ? "page" : undefined}>
             <SectionIcon />
             <span>{name}</span>
-            <Unread
-              count={counts[id] ?? 0}
-              what={id === "channels" ? "unread" : "waiting for you"}
-            />
+            <Unread count={counts[id] ?? 0} what={id === "agents" ? "waiting for you" : "unread"} />
           </a>
         ))}
       </nav>

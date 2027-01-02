@@ -10,7 +10,6 @@ import { STATES } from "../words";
 import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
 import { Columns, ticketKey } from "./Columns";
 import { TicketBeside } from "./Ticket";
-import { WalkthroughsPanel, WalkthroughsToggle } from "./Walkthroughs";
 import { AddWorksite } from "./worksites";
 
 /** The board, with the open ticket beside it. A phone shows one of the two. */
@@ -19,21 +18,17 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
   const none = worksites.data?.worksites.length === 0;
   const back = hrefTo(board);
 
-  const { agents, walkthroughs = false, ...bare } = board;
+  const { agents, ...bare } = board;
   const panel = useAgentsPanel({
     page: "board",
     shows: agents,
-    covered: open !== null || walkthroughs,
+    covered: open !== null,
     hrefWith: (shows?: OpenAgents) => hrefTo({ ...bare, ...(shows && { agents: shows }) }),
   });
-  /** With the walkthroughs beside it, which lie on top of the agents, or as it is without them. */
-  const withThem = hrefTo({ ...bare, ...(agents && { agents }), walkthroughs: true });
-  const without = hrefTo({ ...bare, ...(agents && { agents }) });
-  const listed = walkthroughs && !open;
-  useEscape(open ? back : listed ? without : panel.open && panel.agent ? panel.listHref : null);
+  useEscape(open ? back : panel.open && panel.agent ? panel.listHref : null);
 
   return (
-    <div class={open || listed || panel.open ? "board-split open" : "board-split"}>
+    <div class={open || panel.open ? "board-split open" : "board-split"}>
       <div class="board-main">
         <Page
           title="Board"
@@ -43,7 +38,6 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
                 <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
                   File a ticket
                 </a>
-                <WalkthroughsToggle isOpen={listed} open={withThem} close={without} />
                 <AgentsToggle worksite={board.worksite} panel={panel} />
               </div>
             )
@@ -65,14 +59,6 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
       </div>
       {open && <TicketBeside ticket={open} back={back} />}
       {panel.open && <AgentsPanel worksite={board.worksite} panel={panel} />}
-      {listed && (
-        <WalkthroughsPanel
-          worksites={(worksites.data?.worksites ?? []).filter(
-            ({ key }) => board.worksite === null || key === board.worksite,
-          )}
-          close={without}
-        />
-      )}
     </div>
   );
 }

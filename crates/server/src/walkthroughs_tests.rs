@@ -230,9 +230,12 @@ fn what_cannot_be_made_is_refused_and_leaves_nothing() {
     fs::remove_dir_all(&bench.copy).expect("remove");
     refused("git did not give the diff");
     let worksite = bench.world.worksite();
-    let all = bench
-        .world
-        .store
-        .walkthroughs(&Caller::Human, &worksite, &Default::default());
+    let all = bench.world.store.walkthroughs(
+        &Caller::Human,
+        &hopper_store::WalkthroughFilter {
+            worksite: Some(worksite.clone()),
+            ..Default::default()
+        },
+    );
     assert!(all.expect("a list").walkthroughs.is_empty());
 }

@@ -280,7 +280,7 @@ When the work changed, its agent makes another one, and `newer` names the newest
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `GET /api/v1/walkthroughs?worksite=` | `search`, `ticket`, `limit` | `WalkthroughsResponse`, the newest first |
+| `GET /api/v1/walkthroughs` | `worksite`, `search`, `ticket`, `limit` | `WalkthroughsResponse`, the newest first |
 | `GET /api/v1/walkthroughs/{number}?worksite=` | | `WalkthroughDetail`: all but its files and the lines of its diff |
 | `GET /api/v1/walkthroughs/{number}/file?worksite=&name=` | | The bytes of a file |
 | `GET /api/v1/walkthroughs/{number}/diff?worksite=` | `path` | `DiffResponse`: every file with its lines, or the one at `path` |
@@ -292,6 +292,8 @@ When the work changed, its agent makes another one, and `newer` names the newest
 
 - `search` finds words in the title, the stops, the names of things and the ticket, spelled roughly, and a number such
   as `W12`. `limit` is 1 to 500, and 100 without it.
+- Without `worksite` the list has those of every worksite that is not inactive. `ticket` needs its `worksite`. `unread`
+  counts the comments that the person has not read in all that fit, also in those that the limit left out.
 - The content of a thing is its `text`, or the file that its `file` names. Of `code`, `file` is a path in the
   repository, and its lines are in the diff. `points` has the places that count in that version.
 - A file is sent so that nothing in it can run, and a browser that opens its address saves it. A picture, an SVG too,
