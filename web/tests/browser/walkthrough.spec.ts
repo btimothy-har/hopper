@@ -39,7 +39,8 @@ test("a walkthrough is read from the first stop to all that changed", async ({ p
   await shown.getByRole("link", { name: "Stop 3" }).first().click();
   await expect(open(page)).toHaveText("No hold, no charge");
 
-  // The way out is where it was opened, however many stops were read.
+  // The way out is where it was opened, however many stops were read, and also after the page was loaded again.
+  await page.reload();
   await page.getByRole("link", { name: "Back", exact: true }).first().click();
   await expect(page).toHaveURL(/#\/tickets\/1\?/);
 });
@@ -137,8 +138,8 @@ test("the list of walkthroughs takes the place of the agents, and gives it back"
   await page.getByRole("button", { name: "Agents" }).click();
   await expect(page.locator(".beside:visible")).toHaveCount(1);
   await page.getByRole("button", { name: "Walkthroughs" }).click();
-  await expect(page.locator(".beside:visible")).toHaveCount(1);
   await expect(page.getByRole("searchbox")).toBeVisible();
+  await expect(page.locator(".beside:visible")).toHaveCount(1);
   await page.keyboard.press("Tab");
   await page.getByRole("button", { name: "Walkthroughs", exact: true }).click();
   await expect(page.getByRole("searchbox")).toHaveCount(0);
