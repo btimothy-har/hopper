@@ -204,6 +204,76 @@ mod tests {
         );
     }
 
+    /// Nobody can put right what is kept. So whatever somebody writes, the tidy form of it is the tidy form of itself.
+    #[test]
+    fn whatever_is_taken_reads_the_same_again_however_odd_it_is() {
+        let odd = [
+            " a ",
+            "a  b",
+            "\ta\n\nb ",
+            "a\u{1}b",
+            "\u{85}a\u{2028}b",
+            "\u{202e}a",
+            "\u{a0}a\u{a0}",
+            "\u{feff}a",
+            "./ a",
+            "a /.",
+            "a/ b/ c",
+            " ./a//b/",
+            "./ ..",
+            "..a",
+            "\"a\\",
+            "(A)",
+            "1",
+            "Version 1",
+            "\0",
+        ];
+        let mut taken = 0;
+        for one in odd {
+            // The file is there under every name that the payload may mean.
+            let names = [one, one.trim(), one.trim_start_matches("./"), "b/ c", "a/b"];
+            let content = |name: &str| File {
+                name: name.into(),
+                content: "<svg/>".into(),
+            };
+            let files = names.map(content);
+            let change = |name: &str| FileChange {
+                path: name.into(),
+                was: None,
+                kind: ChangeKind::Unchanged,
+                added: 0,
+                removed: 0,
+                cut: None,
+                parts: vec![],
+            };
+            let changes = names.map(change);
+            let text = json!({"kind": " Text ", "name": one, "from": one, "points": {one: one, "A": one},
+                "versions": [{"text": one}, {"name": one, "text": [one, one], "points": {"(A)": one}}]});
+            for thing in [
+                text,
+                json!({"kind": "text", "file": one}),
+                json!({"kind": "code", "file": one, "lines": one}),
+                json!({"kind": "pictures", "steps": [{"file": one, "text": one}]}),
+                json!({"kind": "chart", "draw": one, "text": one}),
+                json!({"kind": "link", "url": format!("{one}https://example.com/{one}")}),
+            ] {
+                let raw = json!({"title": one, "stops": [{"title": one, "words": [one, one], "show": [thing]}]});
+                let tidy = |raw: &Value| {
+                    let draft = read_draft(&raw.to_string()).expect("reads");
+                    let checked = check(&draft, &files, &changes)?;
+                    Ok::<_, hopper_domain::Refusal>(
+                        json!({"title": checked.title, "stops": checked.stops}),
+                    )
+                };
+                if let Ok(once) = tidy(&raw) {
+                    taken += 1;
+                    assert_eq!(tidy(&once).as_ref(), Ok(&once), "{raw}");
+                }
+            }
+        }
+        assert!(taken > odd.len(), "only {taken} were taken");
+    }
+
     #[test]
     fn what_is_no_payload_is_refused_with_its_line() {
         for (raw, said) in [

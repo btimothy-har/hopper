@@ -187,12 +187,25 @@ fn what_cannot_be_kept_is_refused_with_where_it_is() {
         "{gone}"
     );
     let kind = refused(|draft, _| only(draft, thing("video")));
+    let kinds = "code, text, table, chart, diagram, pictures, link or page";
     assert!(kind.starts_with("stop 1, thing 1 needs a `kind`"), "{kind}");
-    let empty = refused(|draft, _| only(draft, thing("table")));
-    assert!(
-        empty.starts_with("stop 1, thing 1 has no content"),
-        "{empty}"
-    );
+    assert!(kind.contains(kinds), "{kind}");
+    let blank = DraftThing {
+        text: words(" \n"),
+        ..thing("text")
+    };
+    for empty in [thing("table"), blank] {
+        let empty = refused(|draft, _| only(draft, empty.clone()));
+        assert!(
+            empty.starts_with("stop 1, thing 1 has no content: give it"),
+            "{empty}"
+        );
+    }
+    for nothing in ["", " \n"] {
+        let empty = refused(|_, files| files[0].content = nothing.into());
+        let said = "stop 1, thing 3 has no content: the file log.txt is empty";
+        assert!(empty.starts_with(said), "{empty}");
+    }
     for url in ["shop.html", "javascript:alert(1)", "http://a b", "//x"] {
         let link = DraftThing {
             url: words(url),

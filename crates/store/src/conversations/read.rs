@@ -1,7 +1,7 @@
 //! Conversations and posts as they are read back.
 
 use crate::people::{Named, People};
-use crate::{Result, attachments, stored, unreadable};
+use crate::{Result, attachments, stored, unreadable, walkthroughs};
 use hopper_domain::conversations::{Topic, may_take_part};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
 use hopper_domain::{AgentId, Caller, Refusal};
@@ -132,6 +132,7 @@ pub(crate) fn posts(
     let ids: Vec<i64> = rows.iter().map(|row| row.0).collect();
     let mut receipts = receipts(db, &ids)?;
     let mut files = attachments::of_posts(db, &ids)?;
+    let mut comments = walkthroughs::numbers_of_posts(db, &ids)?;
     rows.into_iter()
         .map(|(id, at, text, change, author, number)| {
             Ok(Post {
@@ -145,7 +146,7 @@ pub(crate) fn posts(
                 change: change.as_deref().map(update_kind).transpose()?,
                 receipts: receipts.remove(&id).unwrap_or_default(),
                 attachments: files.remove(&id).unwrap_or_default(),
-                comments: None,
+                comments: comments.remove(&id),
             })
         })
         .collect()

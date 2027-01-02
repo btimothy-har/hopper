@@ -135,6 +135,12 @@ fn row_id(db: &Connection, worksite: &WorksiteKey, number: TicketNumber) -> Resu
         .map(RowId))
 }
 
+/// The same for the other parts of the store, which only point at the ticket with it.
+pub(crate) fn id_of(db: &Connection, worksite: &WorksiteKey, number: TicketNumber) -> Result<i64> {
+    let id = row_id(db, worksite, number)?.ok_or_else(|| no_ticket(number))?;
+    Ok(id.0)
+}
+
 impl Row {
     fn touch(&self, tx: &Transaction<'_>, now: i64) -> Result<()> {
         tx.prepare_cached("UPDATE tickets SET updated_at = ?2 WHERE id = ?1")?
