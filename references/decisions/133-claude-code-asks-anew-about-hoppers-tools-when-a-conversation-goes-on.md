@@ -20,7 +20,8 @@ After `/clear` and `/resume` nothing is held back, unless tools came late. There
 and when one of them changed, Claude Code 2.1.358 takes about a tenth of a second for it and lists none of Hopper's for
 part of that. A conversation whose turn started in that moment went on with none, `post` among them. So no post is
 handed over and no typed line goes out while tools are being registered: from the end of the old conversation on, and
-after a late answer at a start. A prompt waits 2 seconds at most for the server's answer, and registering then has 2
+after a late answer at a start. A turn that runs while a late answer comes waits at the end of its tool call, since its
+next list is made after that. A prompt waits 2 seconds at most for the server's answer, and registering then has 2
 seconds of its own. A resumed conversation still keeps the list that it had, until its first tool call.
 
 **What stays:** when the server takes longer than 2 seconds to answer after `/clear`, a conversation can go on without a
