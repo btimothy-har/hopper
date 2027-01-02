@@ -82,7 +82,7 @@ export function fillOutbox(workspace: Workspace): void {
   const taken = outbox.add(SHOP, 3, HERON, {
     title: "Ask how many packets are few",
     to: "Tomas Reed",
-    context: "Asks Tomas whether *few left* should begin at five packets or at ten.",
+    context: "Asks Tomas whether five packets are few, or ten.",
     text: "Hello Tomas, is five packets few for you, or ten?",
     at: ago(200),
   });
