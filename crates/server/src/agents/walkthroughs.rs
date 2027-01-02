@@ -95,7 +95,7 @@ fn compared(made: &Made) -> Option<String> {
 }
 
 /// A commit's id, as long as people write it.
-fn short(id: &str) -> &str {
+pub(super) fn short(id: &str) -> &str {
     id.get(..7).unwrap_or(id)
 }
 
@@ -172,7 +172,7 @@ pub(super) fn read(
 }
 
 /// One part of a long text. It ends with a line where it can.
-fn page(all: &str, wanted: usize) -> Result<String, ApiError> {
+pub(super) fn page(all: &str, wanted: usize) -> Result<String, ApiError> {
     let mut pages = Vec::new();
     let mut left = all.trim_end();
     while let Some((end, _)) = left.char_indices().nth(PAGE) {

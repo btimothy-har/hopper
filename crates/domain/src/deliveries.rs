@@ -270,12 +270,23 @@ pub enum Ending {
 /// there again. Each answer can bring the next silence, so without an end two operators could go on for ever.
 pub const SILENCES_AMONG_OPERATORS: u32 = 3;
 
+/// The comments that came with the posts that an agent left without a word. Each kind is answered in its own way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LeftComments {
+    pub on_walkthrough: bool,
+    pub on_text: bool,
+}
+
 /// What an agent is told that was written to in a ticket and finished its turn without a word there. Nobody reads what it
 /// said in its own chat, and it may think that somebody does.
-pub fn left_unanswered(ticket: TicketNumber, has_comments: bool) -> String {
-    let how = match has_comments {
-        true => "answer each comment with comment_on_walkthrough",
-        false => "answer there with post",
+pub fn left_unanswered(ticket: TicketNumber, brought: LeftComments) -> String {
+    let at_comments = "answer each comment with comment_on_walkthrough";
+    let with_version = "file the text's next version with file_outbox_text";
+    let how = match (brought.on_walkthrough, brought.on_text) {
+        (false, false) => "answer there with post".to_owned(),
+        (true, false) => at_comments.to_owned(),
+        (false, true) => with_version.to_owned(),
+        (true, true) => format!("{at_comments} and {with_version}"),
     };
     format!(
         "You ended your turn without a word in ticket {ticket}, where you were written to. If you were asked something, \
@@ -465,17 +476,27 @@ mod tests {
 
     #[test]
     fn silence_in_a_ticket_is_told_with_its_number() {
-        let told = left_unanswered(TicketNumber(7), false);
+        let told = left_unanswered(TicketNumber(7), LeftComments::default());
         assert_eq!(
             told,
             "You ended your turn without a word in ticket #7, where you were written to. If you were asked something, \
              answer there with post, also when you said it here. If not, do nothing."
         );
-        let told = left_unanswered(TicketNumber(7), true);
-        assert!(
-            told.contains("asked something, answer each comment with comment_on_walkthrough, also"),
-            "{told}"
-        );
+        let at_comments = "answer each comment with comment_on_walkthrough";
+        let with_version = "file the text's next version with file_outbox_text";
+        for (on_walkthrough, on_text, how) in [
+            (true, false, at_comments.to_owned()),
+            (false, true, with_version.to_owned()),
+            (true, true, format!("{at_comments} and {with_version}")),
+        ] {
+            let brought = LeftComments {
+                on_walkthrough,
+                on_text,
+            };
+            let told = left_unanswered(TicketNumber(7), brought);
+            let wanted = format!("asked something, {how}, also");
+            assert!(told.contains(&wanted), "{told}");
+        }
     }
 
     #[test]

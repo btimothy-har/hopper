@@ -9,6 +9,7 @@ use crate::Role;
 use crate::wire::{Tool, ToolCall};
 use hopper_domain::blueprints::{Change, ItemId, NewStep};
 use hopper_domain::fleet::JobLevel;
+use hopper_domain::outbox::OutboxNumber;
 use hopper_domain::routines::{Days, TimeOfDay};
 use hopper_domain::tickets::{BlueprintChoice, TicketNumber, TicketState};
 use hopper_domain::walkthroughs::WalkthroughNumber;
@@ -59,6 +60,40 @@ pub enum Call {
     FindWalkthroughs(FindWalkthroughs),
     ReadWalkthrough(ReadWalkthrough),
     CommentOnWalkthrough(CommentOnWalkthrough),
+    FileOutboxText(FileOutboxText),
+    ReadOutboxText(ReadOutboxText),
+    TakeBackOutboxText(OutboxNumber),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileOutboxText {
+    /// Has `outbox.json` in it.
+    pub folder: PathBuf,
+    pub to: Filing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Filing {
+    New(TicketNumber),
+    Next(Replaced),
+}
+
+/// A version that the next one was made from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replaced {
+    pub number: OutboxNumber,
+    pub version: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadOutboxText {
+    pub number: OutboxNumber,
+    /// Without it, the newest.
+    pub version: Option<u32>,
+    /// As in `ReadWalkthrough`.
+    pub page: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -355,6 +390,26 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         FIND_WALKTHROUGHS => fits(arguments).map(Call::FindWalkthroughs),
         READ_WALKTHROUGH => fits(arguments).map(Call::ReadWalkthrough),
         COMMENT_ON_WALKTHROUGH => fits(arguments).map(Call::CommentOnWalkthrough),
+        FILE_OUTBOX_TEXT => {
+            let raw: RawFiling = fits(arguments)?;
+            let to = match (raw.replaces, raw.ticket) {
+                // A text stays with its ticket.
+                (Some(one), _) => Ok(Filing::Next(one)),
+                (None, Some(ticket)) => Ok(Filing::New(ticket)),
+                (None, None) => Err(
+                    "name the ticket that a new text belongs to, or the version that yours replaces"
+                        .to_owned(),
+                ),
+            };
+            to.map(|to| {
+                let folder = raw.folder;
+                Call::FileOutboxText(FileOutboxText { folder, to })
+            })
+        }
+        READ_OUTBOX_TEXT => fits(arguments).map(Call::ReadOutboxText),
+        TAKE_BACK_OUTBOX_TEXT => {
+            fits(arguments).map(|OneText { number }| Call::TakeBackOutboxText(number))
+        }
         _ => unreachable!("every tool in the list is read above"),
     }
     .map_err(|why: String| format!("{} was not called: {why}", tool.name))
@@ -381,6 +436,20 @@ struct RawPost {
     text: String,
     #[serde(default)]
     mentions: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFiling {
+    folder: PathBuf,
+    ticket: Option<TicketNumber>,
+    replaces: Option<Replaced>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OneText {
+    number: OutboxNumber,
 }
 
 #[derive(Deserialize)]
@@ -497,6 +566,9 @@ const MAKE_WALKTHROUGH: &str = "make_walkthrough";
 const FIND_WALKTHROUGHS: &str = "find_walkthroughs";
 const READ_WALKTHROUGH: &str = "read_walkthrough";
 const COMMENT_ON_WALKTHROUGH: &str = "comment_on_walkthrough";
+const FILE_OUTBOX_TEXT: &str = "file_outbox_text";
+const READ_OUTBOX_TEXT: &str = "read_outbox_text";
+const TAKE_BACK_OUTBOX_TEXT: &str = "take_back_outbox_text";
 
 #[cfg(test)]
 mod tests {
@@ -584,8 +656,8 @@ mod tests {
                 for name in &needed {
                     base[*name] = sample(&fields[*name]);
                 }
-                // Either of the two names a conversation, and neither is needed by itself.
-                if tool.name == POST && role == Role::Foreman {
+                // One of two names what it is for, and neither is needed by itself.
+                if (tool.name == POST && role == Role::Foreman) || tool.name == FILE_OUTBOX_TEXT {
                     base["ticket"] = json!(1);
                 }
                 read(role, &call(&tool.name, base.clone())).expect(&tool.name);
@@ -668,7 +740,7 @@ mod tests {
                 for name in needed.iter().filter_map(Value::as_str) {
                     base[name] = sample(&fields[name]);
                 }
-                if tool.name == POST {
+                if [POST, FILE_OUTBOX_TEXT].contains(&tool.name.as_str()) {
                     base["ticket"] = json!(1);
                 }
                 let without = read(role, &call(&tool.name, base.clone())).expect(&tool.name);
@@ -745,6 +817,34 @@ mod tests {
             let words = format!("{} {}", tool.description, tool.parameters).to_lowercase();
             assert!(!words.contains("note"), "{words}");
         }
+    }
+
+    #[test]
+    fn a_text_is_filed_for_a_ticket_or_in_the_place_of_a_version() {
+        for role in ROLES {
+            let found = of(role).into_iter();
+            let found = found.filter(|tool| tool.name.contains("outbox"));
+            assert_eq!(found.count(), 3, "{role:?}");
+        }
+        let filing = |mut more: Value| -> Result<Filing, String> {
+            more["folder"] = json!("/tmp/x");
+            match read(Role::Operator, &call(FILE_OUTBOX_TEXT, more))? {
+                Call::FileOutboxText(FileOutboxText { to, .. }) => Ok(to),
+                other => panic!("{other:?}"),
+            }
+        };
+        let number = OutboxNumber(3);
+        let next = Filing::Next(Replaced { number, version: 2 });
+        let replaces = json!({"number": 3, "version": 2});
+        assert_eq!(filing(json!({"replaces": replaces})), Ok(next));
+        assert_eq!(filing(json!({"replaces": replaces, "ticket": 1})), Ok(next));
+        let new = Filing::New(TicketNumber(1));
+        assert_eq!(filing(json!({"ticket": 1})), Ok(new));
+        let neither = filing(json!({})).expect_err("for nothing");
+        assert!(neither.contains("name the ticket"), "{neither}");
+        // Without it, an agent could write over what the person changed.
+        let why = filing(json!({"replaces": {"number": 3}})).expect_err("from nothing");
+        assert!(why.contains("version"), "{why}");
     }
 
     #[test]

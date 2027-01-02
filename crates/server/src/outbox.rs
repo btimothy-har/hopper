@@ -13,10 +13,6 @@ use std::path::Path;
 /// of the repository: its files are not looked at. The remarks of one change need one reading.
 ///
 /// A commit that cannot be compared refuses the whole text. Lines that are not there are `check`'s to refuse.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the filing of a text is to call it")
-)]
 pub(crate) fn read_lines(
     folder: &Path,
     wanted: &[Wanted],

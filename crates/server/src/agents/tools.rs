@@ -1,7 +1,7 @@
 //! Does what an agent's tool call says, as that agent. A call that is sent again does nothing twice: what it writes
 //! carries a key made from the session and the call.
 
-use super::{ONLY_SOME_FOLDERS, posts, walkthroughs};
+use super::{ONLY_SOME_FOLDERS, outbox, posts, walkthroughs};
 use crate::answer::ApiError;
 use crate::clock::day;
 use crate::history;
@@ -30,7 +30,7 @@ const KEPT: usize = 200;
 
 type Slot = Arc<Mutex<Option<ToolResult>>>;
 
-/// Calls that start or end programs, that move a blueprint on, or that take a routine away. A key in the store cannot
+/// Calls that start or end programs, that move a blueprint on, or that take a routine or a text away. A key in the store cannot
 /// tell that they were made before, so one that comes again waits for the first and gets its answer. After a restart of
 /// the server the rules have to do: a name is taken, a job is closed.
 #[derive(Default)]
@@ -83,6 +83,7 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
             | Call::ChangeBlueprint(_)
             | Call::AnswerHold(_)
             | Call::StopBlueprint(_)
+            | Call::TakeBackOutboxText(_)
     );
     let work = || match act(app, from, wanted) {
         Ok(text) => Ok(ToolResult {
@@ -389,6 +390,20 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         Call::ReadWalkthrough(wanted) => walkthroughs::read(store, caller, &worksite, &wanted),
         Call::CommentOnWalkthrough(wanted) => {
             walkthroughs::comment(store, caller, &worksite, wanted, key)
+        }
+        Call::FileOutboxText(wanted) => outbox::file(
+            store,
+            crew.machine.as_ref(),
+            caller,
+            &worksite,
+            (&wanted, &key),
+        ),
+        Call::ReadOutboxText(wanted) => outbox::read(store, caller, &worksite, wanted),
+        Call::TakeBackOutboxText(number) => {
+            store.take_back_text(caller, &worksite, number, now())?;
+            Ok(format!(
+                "{number} is taken back, and nobody can send it any more."
+            ))
         }
     }
 }

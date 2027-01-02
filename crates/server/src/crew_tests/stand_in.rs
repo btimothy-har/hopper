@@ -611,6 +611,11 @@ impl Machine for Shared {
         }
     }
 
+    fn checkout(&self, agent: &AgentRecord) -> Result<PathBuf, NoComparison> {
+        let copy = agent.copy.as_ref().expect("a copy");
+        Ok(PathBuf::from(&copy.path))
+    }
+
     fn wake(&self) -> Result<(), String> {
         let mut memory = lock(&self.0.0);
         memory.woken += 1;

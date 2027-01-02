@@ -948,6 +948,20 @@ fn an_agent_that_files_the_next_version_has_answered() {
         store.end_turn(&maker, &ended, 60).expect("ends");
         let told = count(&folder, "posts WHERE text LIKE '%without a word%'");
         assert_eq!(told, usize::from(!answers));
+        let how = "posts WHERE text LIKE '%next version with file_outbox_text%'";
+        assert_eq!(count(&folder, how), told);
+        let post = store.text_comments_of_post(text_post(&folder));
+        let brought = post.expect("reads").expect("its comments");
+        assert_eq!(brought.is_returned, !answers);
+    }
+}
+
+/// The post that brought comments.
+fn text_post(folder: &Folder) -> i64 {
+    let found = rows(folder, "SELECT DISTINCT post_id FROM outbox_comments");
+    match found[0][0] {
+        Value::Integer(id) => id,
+        ref other => panic!("no post: {other:?}"),
     }
 }
 

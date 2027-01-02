@@ -558,7 +558,7 @@ fn a_foreman_answers_comments_on_its_own_walkthrough_at_the_comment() {
     assert!(!page.contains("post, and not in this chat"), "{page}");
 }
 
-fn git(folder: &Path, args: &[&str]) {
+pub fn git(folder: &Path, args: &[&str]) {
     let who = [
         "-c",
         "user.name=t",
