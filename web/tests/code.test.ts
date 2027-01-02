@@ -32,6 +32,11 @@ test("a change is shown with three lines around it, and a file without one is sh
   expect(keys(changedParts(FILE.filter(({ sign }) => sign === " ")))).toEqual(["n1-n20"]);
 });
 
+test("a change in the first lines of a file shows no more than what is around it", () => {
+  const file = linesIn(fileOf({ now: 1, before: 1, lines: ["+one", ...plain(2, 20)] }));
+  expect(keys(changedParts(file))).toEqual(["n1-n4"]);
+});
+
 test.each([
   ["one range", "3-5", ["n3-n5"]],
   ["two", "3-5, 12", ["n3-n5", "n12-n12"]],

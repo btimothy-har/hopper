@@ -305,7 +305,11 @@ fn full(store: &Store) {
 
 /// Every walkthrough of a worksite with the bytes of its files and its diff.
 fn walkthroughs(store: &Store, at: &WorksiteKey) -> Json {
-    let all = store.walkthroughs(&Human, at, &WalkthroughFilter::default());
+    let wanted = WalkthroughFilter {
+        worksite: Some(at.clone()),
+        ..Default::default()
+    };
+    let all = store.walkthroughs(&Human, &wanted);
     let all = all.expect("lists").walkthroughs.into_iter().map(|one| {
         let detail = store.walkthrough(&Human, at, one.number).expect("one");
         let files: Vec<_> = detail

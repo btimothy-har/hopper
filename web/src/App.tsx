@@ -20,6 +20,7 @@ import { FileTicketView } from "./views/FileTicket";
 import { OrInactive } from "./views/Inactive";
 import { SettingsView } from "./views/Settings";
 import { TicketAlone } from "./views/Ticket";
+import { WalkthroughsView } from "./views/Walkthroughs";
 import { WalkthroughView } from "./views/walkthrough/WalkthroughView";
 import { isStuck } from "./words";
 
@@ -58,12 +59,14 @@ function Workspace() {
   const conversations = useQuery(queries.conversations()).data?.conversations ?? [];
   const channels = conversations.filter((one) => one.kind === "channel");
   const agents = useQuery(queries.agents({ worksite: null })).data?.agents ?? [];
+  const walkthroughs = useQuery(queries.unreadWalkthroughs()).data;
 
   return (
     <Shell
       section={sectionOf(route)}
       counts={{
         channels: channels.reduce((sum, { unread }) => sum + unread, 0),
+        walkthroughs: walkthroughs?.unread ?? 0,
         agents: agents.filter(isStuck).length,
       }}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
@@ -115,6 +118,8 @@ function View({ route, now }: { route: Route; now: (route: Route) => Route }) {
           open={{ worksite: route.worksite, number: route.number }}
         />
       );
+    case "walkthroughs":
+      return <WalkthroughsView />;
     case "walkthrough":
       return <WalkthroughView {...route} />;
     case "agents":

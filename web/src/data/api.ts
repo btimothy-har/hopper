@@ -270,23 +270,30 @@ export const queries = {
       change.conversation_id === channel,
   }),
 
-  /** The newest first. Those of one ticket, or those in which the words are found. */
-  walkthroughs: (filter: {
-    worksite: WorksiteKey;
-    ticket?: TicketNumber;
-    search?: string;
-  }): Query<WalkthroughsResponse> => ({
-    path: withQuery("/api/v1/walkthroughs", {
-      worksite: filter.worksite,
-      ticket: filter.ticket ?? null,
-      search: filter.search || null,
-    }),
+  /** The newest first, in every worksite. With words, those in which they are found, the best first. */
+  walkthroughs: (search = ""): Query<WalkthroughsResponse> => ({
+    path: withQuery("/api/v1/walkthroughs", { search: search || null, limit: 500 }),
     // Each has the title of its ticket.
     touchedBy: (change) =>
-      change.worksite === filter.worksite &&
-      (change.type === "walkthrough_changed"
-        ? filter.ticket === undefined || change.ticket === filter.ticket
-        : filter.ticket === undefined && aboutTickets(change)),
+      change.type === "walkthrough_changed" || aboutTickets(change) || comes(change),
+  }),
+
+  /** How much in walkthroughs the person has not read. The answer has as little else as it can. */
+  unreadWalkthroughs: (): Query<WalkthroughsResponse> => ({
+    path: withQuery("/api/v1/walkthroughs", { limit: 1 }),
+    touchedBy: (change) => change.type === "walkthrough_changed" || comes(change),
+  }),
+
+  /** Those of one ticket, the newest first. */
+  ticketWalkthroughs: (
+    worksite: WorksiteKey,
+    ticket: TicketNumber,
+  ): Query<WalkthroughsResponse> => ({
+    path: withQuery("/api/v1/walkthroughs", { worksite, ticket }),
+    touchedBy: (change) =>
+      change.type === "walkthrough_changed" &&
+      change.worksite === worksite &&
+      change.ticket === ticket,
   }),
 
   walkthrough: (worksite: WorksiteKey, number: WalkthroughNumber): Query<WalkthroughDetail> => ({

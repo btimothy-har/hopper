@@ -367,14 +367,33 @@
   color: var(--muted);
 }
 
+.walkthroughs {
+  max-width: var(--reading-width);
+  margin: 0 auto;
+}
+
 .walkthroughs-search {
-  width: calc(100% - 2rem * var(--room));
-  margin: calc(0.75rem * var(--room)) calc(1rem * var(--room));
+  width: calc(100% - 1rem * var(--room));
+  margin: calc(0.75rem * var(--room)) calc(0.5rem * var(--room));
 }
 
 .walkthroughs-none {
-  margin: calc(1rem * var(--room));
+  margin: calc(1rem * var(--room)) calc(0.5rem * var(--room));
   color: var(--muted);
+}
+
+/* The first one stands right under the search. */
+.walkthroughs-search + .worksite-group {
+  border-top: 0;
+}
+
+.walkthroughs .ticket-more {
+  grid-column: 1 / -1;
+  margin: 0 0 calc(0.5rem * var(--room)) calc(1.25rem * var(--room));
+}
+
+.walkthroughs .ticket-more summary {
+  padding: calc(0.125rem * var(--room)) calc(0.5rem * var(--room));
 }
 
 /* Files of the repository. */

@@ -3,7 +3,8 @@
 use super::{Found, check_may_read, comments, find, no_walkthrough};
 use crate::people::{Named, People};
 use crate::scratchpad::{score, words_of};
-use crate::{Result, Store, stored, tickets, unreadable};
+use crate::worksites::INACTIVE;
+use crate::{Result, Store, fleet, stored, tickets, unreadable};
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::walkthroughs::{
     ChangeKind, Cut, FileChange, FileType, Stop, WalkthroughNumber, list_limit, stop_of,
@@ -16,9 +17,12 @@ use hopper_protocol::{
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use std::cmp::Reverse;
 
-/// Which walkthroughs of a worksite to list. The default is the newest ones.
+/// Which walkthroughs to list. The default is the newest ones, in every worksite.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WalkthroughFilter {
+    /// Without it an agent gets those of its own.
+    pub worksite: Option<WorksiteKey>,
+    /// Means nothing without its worksite.
     pub ticket: Option<TicketNumber>,
     /// Words to look for, spelled roughly. Blank finds everything.
     pub search: Option<String>,
@@ -35,6 +39,24 @@ SELECT w.worksite, w.number, w.ticket_id, w.title, 'agent', w.author_agent, w.at
         WHERE c.walkthrough_id = w.id AND c.author_kind <> 'human' AND c.number > w.read_through),
     w.read_through
 FROM walkthroughs w";
+
+/// Picks those of the worksite `?1`, or of all that are not inactive, and of its ticket `?2`.
+fn fits() -> String {
+    format!(
+        "(?1 IS NULL AND w.worksite NOT IN {INACTIVE} OR w.worksite = ?1)
+         AND (?2 IS NULL OR w.ticket_id = (SELECT id FROM tickets WHERE worksite = ?1 AND number = ?2))"
+    )
+}
+
+fn unread_in(db: &Connection, worksite: Option<&str>, ticket: Option<u32>) -> Result<u32> {
+    let fits = fits();
+    Ok(db
+        .prepare_cached(&format!(
+            "SELECT COUNT(*) FROM walkthrough_comments c JOIN walkthroughs w ON w.id = c.walkthrough_id
+             WHERE c.author_kind <> 'human' AND c.number > w.read_through AND {fits}"
+        ))?
+        .query_row(params![worksite, ticket], |r| r.get(0))?)
+}
 
 fn walkthrough(db: &Connection, caller: &Caller, r: &Row<'_>) -> Result<Walkthrough> {
     let author = Named::from_row(r, 4)?;
@@ -183,11 +205,10 @@ fn text_of(db: &Connection, one: &Walkthrough) -> Result<String> {
 }
 
 impl Store {
-    /// The walkthroughs of a worksite, the newest first. A search puts the best matches first.
+    /// The newest first. A search puts the best matches first.
     pub fn walkthroughs(
         &self,
         caller: &Caller,
-        worksite: &WorksiteKey,
         filter: &WalkthroughFilter,
     ) -> Result<WalkthroughsResponse> {
         let limit = list_limit(filter.limit)?;
@@ -199,14 +220,28 @@ impl Store {
             -1
         };
         self.read(|db| {
-            check_may_read(db, caller, worksite)?;
+            let own = match (&filter.worksite, caller.floor()) {
+                (None, Some(floor)) => Some(fleet::worksite_of(db, floor)?),
+                _ => None,
+            };
+            let worksite = filter.worksite.as_ref().or(own.as_ref());
+            match worksite {
+                Some(worksite) => check_may_read(db, caller, worksite)?,
+                None if filter.ticket.is_some() => {
+                    return Err(Refusal::invalid("a ticket's number needs its worksite").into());
+                }
+                None => {}
+            }
+            let worksite = worksite.map(WorksiteKey::as_str);
+            let ticket = filter.ticket.map(|ticket| ticket.0);
             let mut walkthroughs = select(
                 db,
                 caller,
-                "WHERE w.worksite = ?1
-                   AND (?2 IS NULL OR w.ticket_id = (SELECT id FROM tickets WHERE worksite = ?1 AND number = ?2))
-                 ORDER BY w.number DESC LIMIT ?3",
-                params![worksite.as_str(), filter.ticket.map(|ticket| ticket.0), most],
+                &format!(
+                    "WHERE {} ORDER BY w.at DESC, w.number DESC, w.worksite LIMIT ?3",
+                    fits()
+                ),
+                params![worksite, ticket, most],
             )?;
             if !query.is_empty() {
                 let mut scored = Vec::new();
@@ -220,9 +255,18 @@ impl Store {
                 scored.sort_by_key(|(score, _)| Reverse(*score));
                 walkthroughs = scored.into_iter().map(|(_, one)| one).collect();
             }
+            let unread = if query.is_empty() {
+                unread_in(db, worksite, ticket)?
+            } else {
+                walkthroughs.iter().map(|one| one.unread).sum()
+            };
             let more = walkthroughs.len() > limit;
             walkthroughs.truncate(limit);
-            Ok(WalkthroughsResponse { walkthroughs, more })
+            Ok(WalkthroughsResponse {
+                walkthroughs,
+                more,
+                unread,
+            })
         })
     }
 

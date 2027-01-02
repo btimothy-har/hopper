@@ -261,7 +261,11 @@ fn one_that_is_sent_again_is_made_once_and_a_newer_one_is_told_of() {
     assert_eq!((second.0, third.0, of_next_door.0), (2, 3, 1));
 
     let list = |filter: WalkthroughFilter| {
-        let found = store.walkthroughs(&Human, &repo(), &filter).expect("lists");
+        let filter = WalkthroughFilter {
+            worksite: Some(repo()),
+            ..filter
+        };
+        let found = store.walkthroughs(&Human, &filter).expect("lists");
         let found = found
             .walkthroughs
             .iter()
@@ -292,12 +296,58 @@ fn one_that_is_sent_again_is_made_once_and_a_newer_one_is_told_of() {
         limit: Some(1),
         ..Default::default()
     };
-    assert!(
-        store
-            .walkthroughs(&Human, &repo(), &first)
-            .expect("lists")
-            .more
-    );
+    assert!(store.walkthroughs(&Human, &first).expect("lists").more);
+}
+
+#[test]
+fn without_a_worksite_the_person_gets_every_walkthrough_and_an_agent_those_of_its_own() {
+    let (_folder, store, ticket) = started();
+    walk(&store, &operator(1), ticket);
+    let next_door = hopper_protocol::FileTicket {
+        worksite: other(),
+        ..wanted("theirs")
+    };
+    let theirs = store.file_ticket(&Human, &next_door, 0, 10).expect("filed");
+    walk(&store, &operator(5), theirs.number);
+    for (by, worksite, comments) in [(1, repo(), 2), (5, other(), 1)] {
+        for _ in 0..comments {
+            store
+                .write_comment(&operator(by), &worksite, W1, &about(stop(1), "See."), 41)
+                .expect("said");
+        }
+    }
+
+    let list = |caller: &hopper_domain::Caller, filter: &WalkthroughFilter| {
+        let found = store.walkthroughs(caller, filter).expect("lists");
+        let of: Vec<_> = found.walkthroughs.into_iter().map(|w| w.worksite).collect();
+        (of, found.unread)
+    };
+    let all = WalkthroughFilter::default();
+    assert_eq!(list(&Human, &all), (vec![other(), repo()], 3));
+    assert_eq!(list(&operator(1), &all), (vec![repo()], 2));
+    assert_eq!(list(&foreman(3), &all), (vec![other()], 1));
+    // What the limit leaves out still counts.
+    let first = WalkthroughFilter {
+        limit: Some(1),
+        ..all.clone()
+    };
+    assert_eq!(list(&Human, &first), (vec![other()], 3));
+    let search = WalkthroughFilter {
+        search: Some("theirs".into()),
+        ..all.clone()
+    };
+    assert_eq!(list(&Human, &search), (vec![other()], 1));
+    let of_no_worksite = WalkthroughFilter {
+        ticket: Some(ticket),
+        ..all.clone()
+    };
+    let asked = store.walkthroughs(&Human, &of_no_worksite);
+    assert_eq!(refused(asked), RefusalKind::Invalid);
+
+    store
+        .set_worksite_active(&Human, &other(), false, 50)
+        .expect("made inactive");
+    assert_eq!(list(&Human, &all), (vec![repo()], 2));
 }
 
 #[test]
