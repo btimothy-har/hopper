@@ -1,7 +1,7 @@
 //! Does what an agent's tool call says, as that agent. A call that is sent again does nothing twice: what it writes
 //! carries a key made from the session and the call.
 
-use super::{ONLY_SOME_FOLDERS, posts};
+use super::{ONLY_SOME_FOLDERS, posts, walkthroughs};
 use crate::answer::ApiError;
 use crate::clock::day;
 use crate::history;
@@ -381,6 +381,14 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             };
             crew.act_on_blueprint(caller, blueprint.id, &stop)?;
             Ok("Stopped. The Operator hears of it.".to_owned())
+        }
+        Call::MakeWalkthrough(wanted) => {
+            walkthroughs::make(store, crew.machine.as_ref(), caller, &wanted, &key)
+        }
+        Call::FindWalkthroughs(wanted) => walkthroughs::find(store, caller, &worksite, wanted),
+        Call::ReadWalkthrough(wanted) => walkthroughs::read(store, caller, &worksite, &wanted),
+        Call::CommentOnWalkthrough(wanted) => {
+            walkthroughs::comment(store, caller, &worksite, wanted, key)
         }
     }
 }

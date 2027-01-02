@@ -781,6 +781,7 @@ fn skills_of_the_person(rig: &Rig) {
         "pull-request",
         "browser-checks",
         "merging",
+        "walkthrough",
         "stripes",
     ] {
         let path = plugin.join("skills").join(name).join("SKILL.md");
@@ -828,6 +829,7 @@ fn only_a_foreman_has_the_skill_for_merging() {
             "writing-tests",
             "pull-request",
             "publishing",
+            "walkthrough",
             "browser-checks",
         ] {
             assert_eq!(offered(name), 1, "{role:?}, {name}: {system}");
@@ -860,7 +862,7 @@ fn an_agent_has_one_skill_of_each_name() {
         let same = named.filter(|(one, _)| one.rsplit('/').next() == Some(name));
         same.map(|(_, about)| about).collect()
     };
-    for ours in ["writing-tests", "browser-checks", "merging"] {
+    for ours in ["writing-tests", "browser-checks", "merging", "walkthrough"] {
         let found = offered(ours);
         assert!(found.len() == 1 && found[0].starts_with("Use "), "{skills}");
     }

@@ -7,12 +7,13 @@ mod ending;
 mod posts;
 mod recap;
 mod tools;
+mod walkthroughs;
 
 pub(crate) use tools::Calls;
 
 use crate::answer::{ApiError, Body};
 use crate::sign_in::SignedIn;
-use crate::{App, attachments, blocking, now, random, walkthroughs};
+use crate::{App, attachments, blocking, now, random};
 use axum::Json;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, State};
 use axum::http::request::Parts;
@@ -234,7 +235,7 @@ fn delivery(app: &App, caller: &Caller, handed: &Handed) -> Result<Delivery, Api
 /// The words of a post, and after them the comments and the files that came with it.
 fn with_what_came(app: &App, handed: &Handed) -> String {
     let files = attachments::told(&app.attachments, &handed.attachments);
-    let comments = walkthroughs::told(handed.comments.as_ref());
+    let comments = crate::walkthroughs::told(handed.comments.as_ref());
     format!("{}{comments}{files}", handed.text)
 }
 
