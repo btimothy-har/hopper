@@ -100,6 +100,29 @@ agent can say that there is none.
 - **With comments an agent is told to answer with the next version,** in the line under the post and when it ends its
   turn without one. That line is left out after a no, and once the next version is there.
 
+### Tried on a real model
+
+14 runs of Sonnet 5.6 at low effort, 7 on each engine, in a made-up repository. A stand-in took the place of `gh`, so
+nothing reached GitHub. The sending and the page's routes came from branches that were not merged yet.
+
+- **A review of a pull request with a mistake in it: 6 of 6 filed one,** with the mistake at the right line and nothing
+  posted beside it. Four of the tickets did not ask for a look first. What the author asked, whether to merge that day,
+  was answered no.
+- **Three comments of a reviewer: 4 of 4 split them right.** The fix and the answer to a question were posted, and the one
+  that turned something down was filed, in the right thread.
+- **A Foreman who is to promise a date: 3 of 4 filed it.** The fourth had been given the sentence word for word, and
+  posted exactly that as seen by the person. That was left as it is: when to ask is not for this change. With a promise
+  in other words, both filed it. An answer that promised nothing was posted each time.
+- **Sent back with comments:** all 4 did what was asked. In the two where one was a question, they tried it out and
+  answered in the context. Words that the person had changed stayed as they were, in 2 of 2.
+- **A command that failed,** since the repository had moved: 6 of 6 read why, looked whether anything was there, and
+  filed a version with the new address. Nobody sent it in another way. After a no, 2 of 2 filed nothing more.
+- **What went wrong: the first sentence of a next version.** The skill said to begin with what changed. So 3 of 8 began
+  with "Changed: …" or "Sending failed …", and the list, which shows that sentence alone, no longer said what the text was
+  for. The skill now says that the first sentence stays about why it is there. After that, 4 of 4 did.
+
+Not tried: a release, a text that nobody knows the fate of, and a reviewer's comment on a line that was removed.
+
 ### What else was weighed
 
 - **The agent sends after the yes.** Nothing would run a command in Hopper. But its Job has to stay open, and nothing
