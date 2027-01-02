@@ -145,18 +145,18 @@
   align-items: center;
 }
 
-.channel-more-none {
-  width: calc(1.75rem * var(--text-scale));
-}
-
 .channel-seldom {
+  display: flex;
+  flex-wrap: wrap;
   grid-column: 1 / -1;
+  gap: calc(0.375rem * var(--room));
   padding: calc(0.375rem * var(--room)) calc(0.5rem * var(--room)) calc(0.5rem * var(--room))
     calc(1.25rem * var(--room));
 }
 
 .sidebar .channel-seldom .quiet {
-  margin: calc(0.25rem * var(--room)) 0 0;
+  flex-basis: 100%;
+  margin: 0;
   padding: 0;
   font-size: var(--text-detail);
 }
@@ -201,10 +201,6 @@
   .icon-button {
     width: calc(2.75rem * var(--text-scale));
     height: calc(2.75rem * var(--text-scale));
-  }
-
-  .channel-more-none {
-    width: calc(2.75rem * var(--text-scale));
   }
 
   .category,
