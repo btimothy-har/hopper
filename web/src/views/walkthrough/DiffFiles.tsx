@@ -26,7 +26,7 @@ export function DiffFiles({
     <>
       {rest.length > 0 && (
         <section class="diff-group" aria-labelledby="not-in-any">
-          <h3 id="not-in-any">Not in any stop</h3>
+          <h2 id="not-in-any">Not in any stop</h2>
           {rest.map((file) => (
             <DiffFile key={file.path} file={file} startsOpen={rest.length <= OPEN_AT_ONCE} />
           ))}
@@ -34,7 +34,7 @@ export function DiffFiles({
       )}
       {shown.length > 0 && (
         <section class="diff-group" aria-labelledby="in-a-stop">
-          <h3 id="in-a-stop">In a stop</h3>
+          <h2 id="in-a-stop">In a stop</h2>
           {shown.map((file) => (
             <div key={file.path} class="diff-shown">
               <DiffFile file={file} />
