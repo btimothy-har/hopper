@@ -1650,19 +1650,22 @@ fn a_post_that_joins_the_turn_of_a_late_answer_is_read_with_the_tools() {
     }
 }
 
-#[test]
-fn a_turn_that_runs_while_tools_are_registered_asks_nothing_without_them() {
-    let Some((mut rig, model)) = support::set_up(&json!({})) else {
-        return;
-    };
+/// A turn takes this step again and again while a late answer comes and the tools are registered. Whether each request
+/// after that has Hopper's tools.
+fn has_while_registering(step: Step, prepare: impl Fn(&Rig)) -> Option<Vec<bool>> {
+    let (mut rig, model) = support::set_up(&json!({}))?;
+    prepare(&rig);
     slow_registering(&rig);
     rig.patience = Duration::from_secs(90);
     let server = StandIn::start();
     server.set_down(true);
     let mut run = rig.run(server, None);
     assert!(run.server.until_missed(wire::SESSION, run.rig.patience));
-    // Each step is short, so that several fall into the second that the registering takes.
-    let steps = vec![Step::Wait(100); 40];
+    // The first lasts until the server is about to be back. The others are short and many: the adapter may take three
+    // seconds to ask again, and several have to fall into the registering.
+    let back = run.rig.folder.join("back");
+    let mut steps = vec![step; 400];
+    steps.insert(0, Step::Until(back.clone()));
     run.terminal
         .press(&Script::then_say(steps, "Typed.").words());
     let asked = || {
@@ -1677,13 +1680,45 @@ fn a_turn_that_runs_while_tools_are_registered_asks_nothing_without_them() {
         std::thread::sleep(Duration::from_secs(1));
         run.terminal.press("\r");
     }
+    std::fs::write(back, "").expect("a file");
     run.server.set_down(false);
     until(&run, "the late answer", || !run.server.heard().is_empty());
-    // One more may have been on its way.
-    let before = asked().len() + 1;
+    // Those on their way had their list before the answer came. The registering goes on for most of a second after this.
+    std::thread::sleep(Duration::from_millis(300));
+    let before = asked().len();
     until(&run, "more steps", || asked().len() >= before + 3);
-    let has: Vec<bool> = asked()[before..].iter().map(has_our_tools).collect();
-    assert!(has.iter().all(|has| *has), "{has:?}");
+    Some(asked()[before..].iter().map(has_our_tools).collect())
+}
+
+#[test]
+fn a_turn_that_runs_while_tools_are_registered_asks_nothing_without_them() {
+    if let Some(has) = has_while_registering(Step::Wait(100), |_| {}) {
+        assert!(has.iter().all(|has| *has), "{has:?}");
+    }
+}
+
+#[test]
+fn a_call_of_a_tool_that_is_not_there_yet_waits_for_the_tools() {
+    if let Some(has) = has_while_registering(call("no_such_tool", json!({})), |_| {}) {
+        assert!(has.iter().all(|has| *has), "{has:?}");
+    }
+}
+
+#[test]
+fn a_subagent_that_starts_while_tools_are_registered_asks_nothing_without_them() {
+    let step = Step::Delegate {
+        tool: "read_ticket".to_owned(),
+        arguments: json!({"number": 9}),
+    };
+    // One that was called just before the answer then starts in the middle of the registering.
+    let slow_start = |rig: &Rig| {
+        let spawn = r#"on("agent.spawn", async (_, event, next) => {"#;
+        let slowed = r#"on("agent.spawn", async ($, event, next) => { await pause($, 500);"#;
+        change_adapter(rig, spawn, slowed);
+    };
+    if let Some(has) = has_while_registering(step, slow_start) {
+        assert!(has.iter().all(|has| *has), "{has:?}");
+    }
 }
 
 /// A conversation begins without one of Hopper's tools, as an older version would have it, and goes on once the program
