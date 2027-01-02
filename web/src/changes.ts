@@ -68,19 +68,20 @@ function back(before: Int32Array[], n: number, m: number, start: number): [numbe
 
 export type Piece = { is: "same" | "new" | "gone"; text: string };
 
+const MARK = /(?<=\S)\*\*|\*\*(?=\S)|`|(?<![\w*])\*(?=[^\s*])|(?<=[^\s*])\*(?![\w*])/g;
 /** Without the marks that say how words look. */
-const plain = (text: string) =>
-  text
-    .replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1")
-    .replace(/\*\*|`|(?<![\w*])\*(?=[^\s*])|(?<=[^\s*])\*(?![\w*])/g, "");
+const plain = (text: string) => text.replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1").replace(MARK, "");
+const marksIn = (text: string) => (text.match(MARK) ?? []).join("");
+/** There a mark is a sign like any other. */
+const IS_CODE = /^(?:`{3}|~{3}| {4}|\t)/;
 
 const ADDRESS = /\]\(|\]:|:\/\//;
 const BLOCK_MARK = /^(?:#{1,6}|[-*+]|\d{1,9}[.)])[^\S\n]+/;
 const wordsIn = (text: string) => text.match(/\n|[^\S\n]+|\S+/g) ?? [];
 
 /**
- * Which words came and went. The marks of Markdown are left out, but for those that are what changed: then the words
- * are the same, or an address is among them.
+ * Which words came and went. The marks of Markdown are left out, but for those that are what changed: then the two sides
+ * have other ones, or an address is among them.
  */
 export function wordsChanged(before: string, now: string): Piece[] {
   // What came or went as a whole is drawn as what it is, without the mark that says so.
@@ -104,16 +105,19 @@ export function wordsChanged(before: string, now: string): Piece[] {
     run.same += b[y] ?? "";
     [i, j] = [x + 1, y + 1];
   }
+  const isCode = IS_CODE.test(before) || IS_CODE.test(now);
+  const worded = (text: string) => (isCode ? text : plain(text));
   const pieces: Piece[] = [];
   const add = (is: Piece["is"], text: string) => {
     if (text) pieces.push({ is, text });
   };
   for (const [index, { same, gone, fresh }] of [...runs, run].entries()) {
-    add("same", plain(index === 0 ? same.replace(BLOCK_MARK, "") : same));
-    const isMarks = plain(gone) === plain(fresh) || ADDRESS.test(gone) || ADDRESS.test(fresh);
+    add("same", worded(index === 0 ? same.replace(BLOCK_MARK, "") : same));
+    const isMarks =
+      (!isWhole && marksIn(gone) !== marksIn(fresh)) || ADDRESS.test(gone) || ADDRESS.test(fresh);
     // A line break is to be seen too.
     const shown = (text: string) =>
-      (isMarks ? text : plain(text)).replace(/^\n+$/, (all) => `↵${all}`);
+      (isMarks ? text : worded(text)).replace(/^\n+$/, (all) => `↵${all}`);
     add("gone", shown(gone));
     add("new", shown(fresh));
   }
@@ -126,7 +130,8 @@ export type Row<Of> = { now: Of; was?: Of } | { now?: never; was: Of };
 /** By what a part is known again. A point that only moved up or down in its list is the same. */
 const nameOf = (part: Part, index: number, all: Part[]) => {
   const isNext = all[index - 1]?.count === (part.count ?? 0) - 1;
-  const number = part.count !== undefined && !isNext ? part.count : 1;
+  if (part.count === undefined) return part.text;
+  const number = isNext ? 1 : part.count;
   return part.text.replace(/^\d+(?=[.)])/, `${number}`);
 };
 

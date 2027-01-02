@@ -30,6 +30,9 @@ test.each([
     "See [[it](https://a.example/1)]{[it](https://a.example/2)} now",
   ],
   ["a line break", "One\nTwo", "One Two", "One[↵\n]{ }Two"],
+  ["marks that came with a word", "Two cups", "Two **red** cups", "Two {**red** }cups"],
+  ["a sign in code", "```\n2 ** 3\n```", "```\n2 + 3\n```", "```\n2 [**]{+} 3\n```"],
+  ["a sign that only looks like a mark", "2 ** 3", "2 + 3", "2 [**]{+} 3"],
   ["all of it", "", "Hello there", "{Hello there}"],
   ["a point that came", "", "- One **more**", "{One more}"],
   ["a point that went", "2. One less", "", "[One less]"],
@@ -68,6 +71,8 @@ test("what went stands before what came in its place", () => {
 
 test.each([
   ["a point put into a numbered list leaves the others", "1. a\n2. b", "1. a\n2. x\n3. b", 1],
+  ["a paragraph that begins with another number", "3.5 cups", "4.5 cups", 1],
+  ["one that begins as a list would", "a\n\n12.50 euros", "a\n\n99.50 euros", 1],
   ["a list that begins with another number", "1. a\n2. b", "3. a\n4. b", 1],
   [
     "the address that a link names by a word",

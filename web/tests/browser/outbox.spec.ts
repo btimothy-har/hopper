@@ -83,6 +83,25 @@ test("on a phone the head of the board stays one row, and its buttons keep their
   }
 });
 
+test("beside a panel the buttons are icons, and the head stays one row", async ({ page, server }, {
+  project,
+}) => {
+  test.skip(project.name === "phone", "there is no room beside anything");
+  put(server);
+  const channel = server.workspace.addChannel(REPO, "release-notes");
+  for (const [path, width] of [
+    ["/#/board?agents=list", 1024],
+    [`/#/channels/${channel}`, 900],
+    [`/#/channels/${channel}?outbox=list`, 1440],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(path);
+    await expect(toggle(page)).toContainText("1");
+    const head = await page.locator(".page-head", { has: toggle(page) }).boundingBox();
+    expect(head?.height, `${path} at ${width} px`).toBeLessThan(70);
+  }
+});
+
 test("an empty outbox says what comes here", async ({ page, server }) => {
   server.workspace.addWorksite(REPO);
   await page.goto("/#/board?outbox=list");
@@ -730,6 +749,29 @@ test("a version that comes while the person edits is read first, and their words
   expect(outbox.detail(REPO, number).versions.at(-1)?.content).toMatchObject({
     text: "My words.",
     remarks: [{ ...other, text: "My remark." }],
+  });
+});
+
+test("what the person did not touch is as the version has it that came meanwhile", async ({
+  page,
+  server,
+}) => {
+  const second = { ...REMARK, first: 40, last: 40, text: "The second." };
+  const number = put(server, { text: "It is 5 euros.", remarks: [REMARK, second] });
+  await page.goto(beside(number));
+  await button(page, "Edit").click();
+  await field(page, /^Remark 1/).fill("My remark.");
+  const now = { ...second, text: "The second, again." };
+  const { outbox } = server.workspace;
+  outbox.rewrite(REPO, number, { text: "It is 7 euros.", remarks: [REMARK, now] });
+  await button(page, "Read version 2").click();
+  await button(page, "Edit").click();
+  await expect(field(page, "The text")).toHaveValue("It is 7 euros.");
+  await button(page, "Save").click();
+  await expect(button(page, "Approve and send")).toBeVisible();
+  expect(outbox.detail(REPO, number).versions.at(-1)?.content).toMatchObject({
+    text: "It is 7 euros.",
+    remarks: [{ text: "My remark." }, { text: "The second, again." }],
   });
 });
 

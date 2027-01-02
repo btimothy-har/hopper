@@ -92,15 +92,16 @@ export function useEditing({ text, versions }: OutboxDetail, newest: TextVersion
     hasAside: words?.isAside === true,
     begin: () => {
       if (!words || !on) return put(wordsOf(newest));
-      // The person's words go on, on the version that they have read by now. What is new in it has its own.
-      const own = on.content.remarks.map((remark, index) => ({ remark, index }));
-      const same = matching(newest.content.remarks, on.content.remarks);
+      // What the person worded goes on, on the version that they have read by now. The rest is as that one has it.
+      const { content } = on;
+      const same = matching(newest.content.remarks, content.remarks);
       put({
         on: newest.number,
-        text: words.text,
+        text: words.text.trim() === content.text ? newest.content.text : words.text,
         remarks: newest.content.remarks.map(({ text }, index) => {
-          const mine = own.find(({ remark }) => remark === same[index]);
-          return mine ? (words.remarks[mine.index] ?? text) : text;
+          const old = same[index];
+          const mine = old && words.remarks[content.remarks.indexOf(old)];
+          return mine === undefined || mine.trim() === old?.text ? text : mine;
         }),
       });
     },
