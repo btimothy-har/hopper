@@ -62,32 +62,48 @@ const RealAddress = ({ href }: { href: string }) => <> ({href})</>;
 
 /** Endings of files that are no endings of addresses. Those that are both, such as `.sh` and `.md`, are not here. */
 const FILE = /\.(?:[jt]sx?|mjs|css|html|json|toml|ya?ml|txt|lock|log|rb|go)$/i;
-const HOST =
-  /^(?:[\p{L}\p{N}-]+\.)+(?:\p{L}{2,}|xn--[a-z\d-]+)\.?$|^\d+(?:\.\d+){3}$|^localhost$/iu;
-const SCHEME = /^(?:[a-z][a-z\d+.-]*:)?\/\/|^mailto:/i;
+const HOST = /^(?:[\p{L}\p{N}_-]+\.)+(?:\p{L}{2,}|xn--[a-z\d-]+)$|^\d+(?:\.\d+){3}$|^localhost$/iu;
+const SCHEME = /^(?:[a-z][a-z\d+.-]*:\/\/|mailto:)/i;
 /** What may stand around an address in a sentence. */
-const AROUND = /^[\s"'“”„‘’«»()[\]<>]+|[\s"'“”‘’«»()[\]<>.,;:!?]+$/g;
+const BEFORE = /^["'“”„‘’«»()[\]<>*_`]+/;
+const BEHIND = /["'“”‘’«»()[\]<>*_`.,;:!?…]$/;
 
-/** The address that a word names, as the browser writes it, or `null` where it names none. */
-function addressIn(word: string): string | null {
-  const said = word.replace(AROUND, "");
-  const [host = ""] = said.split(/[/?#]|:(?=\d)/);
-  const isMail = /^[^\s@/]+@[^\s@/]+$/.test(said);
-  if (!SCHEME.test(said) && !isMail && (!HOST.test(host) || FILE.test(host))) return null;
-  const whole = said.startsWith("//") ? `https:${said}` : said;
+/** Whether somebody could read a word as an address: of a page, of a machine or of a person. */
+function isLikeAddress(said: string): boolean {
+  if (SCHEME.test(said) || /^www\./i.test(said)) return true;
+  const [host = ""] = said.replace(/^\/\//, "").split(/[/?#:]/);
+  const [name, at, ...more] = host.split("@");
+  if (name && at && more.length === 0) return HOST.test(at);
+  return HOST.test(host) && !FILE.test(host);
+}
+
+/** An address as the browser writes it, without what says nothing of where it leads. */
+function bare(address: string): string {
+  const full = SCHEME.test(address)
+    ? address
+    : `${/^[^/]+@[^/]+$/.test(address) ? "mailto:" : "https://"}${address.replace(/^\/\//, "")}`;
+  let written = full;
   try {
-    return new URL(SCHEME.test(whole) ? whole : `${isMail ? "mailto:" : "https://"}${said}`).href;
+    written = new URL(full).href;
   } catch {
-    return said;
+    // It leads nowhere, and so not to the same place.
   }
+  return written.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/\/$/, "");
 }
 
 /** Whether the words of a link name another address than the one that it leads to. */
 function isMisleading(words: string, href: string): boolean {
-  const bare = (text: string) => text.replace(/^https?:\/\//i, "").replace(/^www\.|\/$/gi, "");
   return words.split(/\s+/).some((word) => {
-    const named = addressIn(word);
-    return named !== null && bare(named) !== bare(href);
+    // These stand for a dot in an address.
+    let said = word.replace(/[。．｡]/g, ".").replace(BEFORE, "");
+    // What is called is no address.
+    const isCall = /\(\)/.test(said);
+    // A sign at the end can be one of the address or of the sentence.
+    while (bare(said) !== bare(href)) {
+      if (!BEHIND.test(said)) return !(isCall && !SCHEME.test(said)) && isLikeAddress(said);
+      said = said.slice(0, -1);
+    }
+    return false;
   });
 }
 
@@ -190,7 +206,9 @@ function renderToken(token: Token, at: At): ComponentChildren {
           <Anchor href={href} source={besideWords(token as Tokens.Link)}>
             {words}
           </Anchor>
-          {isMisleading(wordsOf(words), href) && <RealAddress href={href} />}
+          {token.raw.startsWith("[") && isMisleading(wordsOf(words), href) && (
+            <RealAddress href={href} />
+          )}
         </>
       );
     }
@@ -205,9 +223,11 @@ function renderToken(token: Token, at: At): ComponentChildren {
   }
 }
 
-/** An address that stands there by itself has nothing beside it. */
-const besideWords = ({ raw, href }: Tokens.Link) =>
-  raw.startsWith("[") ? `${href} ${/\]\[([^[\]]*)\]$/.exec(raw)?.[1] ?? ""}` : "";
+/** An address that stands there by itself has nothing beside it, and one that is named by a word stands elsewhere. */
+function besideWords({ raw, href }: Tokens.Link): string {
+  if (!raw.startsWith("[")) return "";
+  return raw.endsWith(")") ? href : (/\]\[([^[\]]*)\]$/.exec(raw)?.[1] ?? "");
+}
 
 /** A point of a list. Its readers see a number that is counted anew. */
 const Point = ({
@@ -271,16 +291,9 @@ function wordsOf(drawn: ComponentChildren): string {
 const lettersIn = (text: string) =>
   (text.toLowerCase().match(/[\p{L}\p{N}\p{Extended_Pictographic}]/gu) ?? []).join("");
 
-/** Whether all that a source says can be read in what is drawn of it, in its order. */
-function isAllDrawn(source: string, drawn: ComponentChildren): boolean {
-  const seen = [...lettersIn(wordsOf(drawn))];
-  let at = 0;
-  for (const letter of lettersIn(decodeEntities(source))) {
-    while (at < seen.length && seen[at] !== letter) at++;
-    if (at++ >= seen.length) return false;
-  }
-  return true;
-}
+/** Whether what is drawn says all that its source says, and nothing else that could hide what is missing. */
+const isAllDrawn = (source: string, drawn: ComponentChildren) =>
+  lettersIn(decodeEntities(source)) === lettersIn(decodeEntities(wordsOf(drawn)));
 
 function renderText(
   text: string,

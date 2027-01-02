@@ -134,6 +134,10 @@ test.each([
   ["the address of a link in a quote", "> See [it][1]\n>\n> [1]: https://a.example"],
   ["a title that looks like a name", "See [it](https://a.example '][pay them]') now"],
   ["a title that an address after it would hide", "[it](https://a.example 'http') www.b.example"],
+  [
+    "a title that an address elsewhere would hide",
+    "[it](https://a.example 'internal') [b][g]\n\n[g]: https://internal.example",
+  ],
   ["a title in a list", "- [a]: https://a.example 'pay them'\n- b"],
   ["a cell with no column", "| a |\n| - |\n| 1 | pay them |"],
 ])("%s would not be drawn, so all of it is shown as it is written", (_case, text) => {
@@ -176,6 +180,14 @@ test.each([
   ["an ending that files have too", "[bun.sh](https://bad.example)", "https://bad.example/"],
   ["signs around it", "[(“https://good.example”),](https://bad.example)", "https://bad.example/"],
   ["words around it", "[go to good.example now](https://bad.example)", "https://bad.example/"],
+  [
+    "a name with a low line",
+    "[www.good_shop.example](https://bad.example)",
+    "https://bad.example/",
+  ],
+  ["dots behind it", "[www.good.example…](https://bad.example)", "https://bad.example/"],
+  ["a word behind it", "[good.example:login](https://bad.example)", "https://bad.example/"],
+  ["a dot of another script", "[good。example](https://bad.example)", "https://bad.example/"],
   ["another person", "[a@good.example](mailto:b@bad.example)", "mailto:b@bad.example"],
 ])("a link that names an address and leads to %s shows the real one", (_case, text, real) => {
   expect(html(text)).toContain(`</a> (${real})`);
@@ -193,6 +205,41 @@ test.each([
   "[3.5](https://a.example/x)",
   "[src/main.rs, line 4](https://a.example/src/main.rs#L4)",
   "[It is done. Look.](https://a.example/x)",
+  "https://a.example/Foo_(bar)",
+  "www.a.example/Foo_(bar)",
+  "<https://a.example/x?>",
+  "[https://a.example/Foo_(bar)](https://a.example/Foo_(bar))",
+  "[(see a.example/b).](https://a.example/b)",
+  "[Bump react@19.2.1 to 20](https://a.example/x)",
+  "[//TODO](https://a.example/x)",
+  "[// a comment](https://a.example/x)",
+  "[Call foo.bar() first](https://a.example/x)",
 ])("a link that misleads nobody stands alone: %s", (text) => {
   expect(html(text)).toMatch(/<\/a><\/p>/);
+});
+
+test("whatever stands together, all is drawn where nothing of it is hidden", () => {
+  const pieces = [
+    "a *b* **c**",
+    "`d & e` &lt;f&gt;",
+    "[g](https://a.example/h?i=j&k=l)",
+    "https://m.example/n_(o)",
+    "[p][q]",
+    "<r@s.example>",
+    "~~t~~ \\_u\\_ 3. 4) #5",
+  ];
+  const shapes = [
+    (x: string, y: string) => `${x} ${y}`,
+    (x: string, y: string) => `- ${x}\n  1. ${y}\n\n  - [x] ${x}`,
+    (x: string, y: string) => `> ${x}\n> > ${y}\n\n7. ${x}`,
+    (x: string, y: string) => `| ${x} | ${y} |\n| --- | :-: |\n| ${y} | ${x} |`,
+    (x: string, y: string) => `### ${x}\n${y}\n---\n    ${x}\n\n\`\`\`v w\n${y}\n\`\`\``,
+  ];
+  const undrawn: string[] = [];
+  for (const shape of shapes) {
+    for (const x of pieces) {
+      for (const y of pieces) if (isAsWritten(shape(x, y))) undrawn.push(shape(x, y));
+    }
+  }
+  expect(undrawn).toEqual([]);
 });
