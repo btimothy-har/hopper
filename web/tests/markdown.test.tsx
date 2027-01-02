@@ -112,11 +112,16 @@ test("the number of a text in the outbox leads to it wherever a ticket's would",
   const rendered = renderToString(
     <Markdown
       text={
-        "See O12 and **O3**, not aO1, O3C, O0, o4, `-O2`, -O2, `O5` or [O6](https://a.example)."
+        "See O12, **O3** and O7-O9, not aO1, O3C, O0, o4, `-O2`, `O5` or [O6](https://a.example)."
       }
       worksite="/work/repo"
     />,
   );
-  expect(rendered.match(/#\/outbox\/\d+/g)).toEqual(["#/outbox/12", "#/outbox/3"]);
+  expect(rendered.match(/#\/outbox\/\d+/g)).toEqual([
+    "#/outbox/12",
+    "#/outbox/3",
+    "#/outbox/7",
+    "#/outbox/9",
+  ]);
   expect(html("See O12.")).toBe("<p>See O12.</p>");
 });

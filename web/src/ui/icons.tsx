@@ -35,6 +35,12 @@ export const AgentsIcon = () => (
   </Icon>
 );
 
+export const PlusIcon = () => (
+  <Icon>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+
 /** A tray that something leaves. */
 export const OutboxIcon = () => (
   <Icon>

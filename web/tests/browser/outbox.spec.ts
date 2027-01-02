@@ -67,6 +67,22 @@ for (const place of ["the board", "a channel"]) {
   });
 }
 
+test("on a phone the head of the board stays one row, and its buttons keep their names", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name !== "phone", "a wider screen has room");
+  put(server);
+  await page.goto("/#/board");
+  await expect(toggle(page)).toContainText("1");
+  await expect(page.getByRole("link", { name: "File a ticket" })).toBeVisible();
+  for (const width of [320, 360, 393, 430]) {
+    await page.setViewportSize({ width, height: 700 });
+    const head = await page.locator(".page-head").first().boundingBox();
+    expect(head?.height, `at ${width} px`).toBeLessThan(70);
+  }
+});
+
 test("an empty outbox says what comes here", async ({ page, server }) => {
   server.workspace.addWorksite(REPO);
   await page.goto("/#/board?outbox=list");
@@ -286,6 +302,20 @@ test("a text that failed is sent again", async ({ page, server }) => {
   await button(page, "Send it again").click();
   await expect(news(page)).toHaveText(/^Goes out in/);
   expect(server.workspace.outbox.detail(REPO, number).text.standing.approvals).toBe(2);
+});
+
+test("a reason that is too long is refused, and its words stay to be cut", async ({
+  page,
+  server,
+}) => {
+  const number = put(server);
+  await page.goto(beside(number));
+  await button(page, "Don’t send").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Why not?").fill("a".repeat(2001));
+  await dialog.getByRole("button", { name: "Don’t send" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("why you say no has at most 2000 characters");
+  await expect(dialog.getByLabel("Why not?")).toHaveValue("a".repeat(2001));
 });
 
 for (const why of ["", "We have one."]) {

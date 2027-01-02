@@ -34,6 +34,7 @@ interface Stored {
 
 const HUMAN: Person = { kind: "human" };
 const STOP_FOR = 5000;
+const MAX_WHY = 2000;
 
 const isOpen = ({ state }: OutboxStage) =>
   state === "waiting" || state === "returned" || state === "not_sent";
@@ -250,11 +251,16 @@ export class Outbox {
         for (const one of unsent(stored)) one.sent_at = at;
         stored.stage = { state: "returned", at };
         break;
-      case "refuse":
+      case "refuse": {
         this.checkOpen(stored);
+        const why = (act.why ?? "").trim();
+        if ([...why].length > MAX_WHY) {
+          throw new Refused("invalid", `why you say no has at most ${MAX_WHY} characters`);
+        }
         for (const one of unsent(stored)) one.sent_at = at;
-        stored.stage = { state: "refused", at, why: act.why ?? "" };
+        stored.stage = { state: "refused", at, why };
         break;
+      }
       case "settle":
         if (state !== "unknown") {
           throw new Refused("conflict", "nobody has to say whether that text was sent");

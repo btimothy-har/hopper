@@ -86,8 +86,7 @@ function renderWords(text: string, { letter, ...at }: At): ComponentChildren {
   const words = decodeEntities(text);
   if (!worksite || inLink) return words;
   // Every second part is what the group in the pattern caught.
-  // `-O3` is how a compiler is told to hurry.
-  return words.split(/(?<![\w&/#])((?:[#W]|(?<!-)O)[1-9]\d{0,8})\b/).map((part, index) => {
+  return words.split(/(?<![\w&/#])([#WO][1-9]\d{0,8})\b/).map((part, index) => {
     const view = index % 2 === 1 && VIEWS[part.charAt(0)];
     if (!view) return part;
     return <a href={hrefTo({ view, worksite, number: Number(part.slice(1)) })}>{part}</a>;

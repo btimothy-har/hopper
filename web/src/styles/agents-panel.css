@@ -31,6 +31,13 @@
   justify-content: flex-end;
 }
 
+/* Where there is room, its words say enough. */
+@media (min-width: 48rem) {
+  .board-file svg {
+    display: none;
+  }
+}
+
 .agents-panel[hidden] {
   display: none;
 }
@@ -150,6 +157,11 @@
     position: absolute;
     top: 0;
     right: 0;
+  }
+
+  /* The title is short, and its tools stay beside it. */
+  .page-head:has(.board-tools) h1 {
+    flex-basis: 4em;
   }
 
   /* The icon steps out from under the number. */

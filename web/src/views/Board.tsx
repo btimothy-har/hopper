@@ -3,6 +3,7 @@ import { BOARD, type BoardRoute, go, hrefTo, type OpenAgents, type OpenTicket } 
 import { Progress } from "../ui/bits";
 import { Toggle } from "../ui/Dialog";
 import { useEscape } from "../ui/escape";
+import { PlusIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
 import type { Ticket, TicketLabel, TicketNumber, Worksite, WorksiteKey } from "../wire";
@@ -41,8 +42,12 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
           tools={
             !none && (
               <div class="board-tools">
-                <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
-                  File a ticket
+                <a
+                  class="button strong agents-toggle board-file"
+                  href={hrefTo({ view: "file", worksite: board.worksite })}
+                >
+                  <PlusIcon />
+                  <span class="agents-word">File a ticket</span>
                 </a>
                 <OutboxToggle out={out} />
                 <AgentsToggle worksite={board.worksite} panel={panel} />
