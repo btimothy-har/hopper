@@ -26,6 +26,11 @@ seconds of its own. A resumed conversation still keeps the list that it had, unt
 **What stays:** when the server takes longer than 2 seconds to answer after `/clear`, a conversation can go on without a
 new version's tools, or in a rare moment without any of Hopper's. Any tool call brings them all back, `Bash` too.
 
+When a late answer at a start comes while a turn runs, requests of that turn and of its subagents can lack Hopper's
+tools while they are registered. They are back with the next tool call after that. A line that was typed during that
+turn waits in Claude Code's own queue, past the adapter, so the turn that it starts can lack them too. The turn after it
+had them all in 3 of 3 runs with the registering slowed.
+
 What was weighed:
 
 - **Only the answer that the cache may be lost,** without holding back. It was tried and changed nothing.
@@ -34,6 +39,9 @@ What was weighed:
 - **Holding back after `/clear` and `/resume` too.** It gives a resumed conversation the new tools. But under load a
   request after `/clear` reached the model with none of Hopper's, which is worse than lacking a new one.
 - **Registering only the tools that changed.** One changed tool still takes all of them off the list for that moment.
+- **Having the results of tool calls and the start of subagents wait too.** It was built and taken out. A running turn
+  gets the tools back by itself, so it held up the busiest path there is for nothing that lasts, and a queued line still
+  went past it.
 - **A known limit,** since the fault ends with the first tool call. The repair is too small to be worth living with it.
 
 **The price:** it rests on how Claude Code asks about tools, which another version may change. The session tests for a
