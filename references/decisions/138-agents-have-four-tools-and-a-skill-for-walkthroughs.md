@@ -28,3 +28,29 @@ something that the person, the Foreman and the Operators all look things up in.
 to choose from. Handing out the files of a walkthrough as paths would leave copies that somebody has to clear away.
 
 **What it costs:** an agent that reads one gets no picture, only its caption and the name of its file.
+
+**The tries:** 21 runs of a real model with these words, on both engines, in a made-up repository. A run is one task, or
+one round of comments, given to one agent. 14 were planned, half on each engine. The Foremen among them handed out the
+other 7, which were ordinary work and say nothing about walkthroughs.
+
+| What was asked | Did it right |
+| --- | --- |
+| A change, and the person wants a walkthrough of it | 4 of 4, in four to five stops |
+| Two comments on one: a question of fact, and a wish for the change | 2 of 2 |
+| A spelling mistake, with no word of a walkthrough | 2 of 2 made none |
+| A change that can be seen, with no word of a walkthrough | 0 of 2 made one, and neither spoke of it |
+| A number that was measured for an older change | 2 of 2 took it out of that walkthrough, and named it |
+| A Foreman's plan: two ways to choose from, nothing built | 2 of 2, without a diff |
+
+- **The output of a command, pictures and a link** to a running page were in each of the first four. The output and the
+  pictures came from files that the program itself had written, before and after the change.
+- **Each comment was answered at its place,** and the fact was right. The wish was built, and a new walkthrough made.
+- **The worst page** spoke of an (A) that was not to be seen: its place was only in "Before", and the page opens on
+  "Now". The skill says so now.
+- **Three times on one engine** an agent called the tool together with the command that wrote its files. Twice there was
+  no file yet, and once the old content was taken. The skill says to wait, and the refusal says what to do.
+- **That nobody made one unasked** was left as it is. The person can ask at any time, and a push at the moment of
+  finishing would bring pages that nobody wants.
+
+Not tried: a Foreman who is asked for a walkthrough of what its Operator did, a page of the agent's own, and the words
+that were changed after the tries.

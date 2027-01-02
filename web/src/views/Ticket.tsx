@@ -12,6 +12,7 @@ import type { Link, TicketDetail, TicketNumber, TicketRef, WorksiteKey } from ".
 import { fullTime, offersFor, personName, reasonNames, type TicketOffer } from "../words";
 import { Comment, Posts } from "./Conversation";
 import { ActionDialog, AssignDialog, EditDialog } from "./ticket-dialogs";
+import { TicketWalkthroughs } from "./Walkthroughs";
 
 /** A ticket beside the board or a channel. On a phone it takes the whole screen. */
 export const TicketBeside = ({ ticket, back }: { ticket: OpenTicket; back: string }) => {
@@ -133,6 +134,7 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
         </button>
       </div>
       {ticket.child_tickets.length > 0 && <Children ticket={ticket} />}
+      <TicketWalkthroughs worksite={worksite} ticket={number} />
       <details class="ticket-more">
         <summary>Details</summary>
         <dl>

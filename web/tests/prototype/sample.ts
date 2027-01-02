@@ -243,7 +243,7 @@ export function fill(workspace: Workspace): void {
   tellOfCheckout(workspace, SHOP, FOREMAN);
 }
 
-/** One walkthrough in the shop, and one of every other kind of work in a worksite of their own. */
+/** Two walkthroughs of one ticket in the shop, and one of every other kind of work in a worksite of their own. */
 function show(workspace: Workspace): void {
   workspace.addWorksite(EXAMPLES, "Examples");
   for (const name of sampleNames()) {
@@ -253,6 +253,15 @@ function show(workspace: Workspace): void {
       name === "hold-stock"
         ? [SHOP, 14]
         : [EXAMPLES, workspace.file({ worksite: EXAMPLES, title: made.title, body }).number];
+    if (name === "hold-stock") {
+      // Before the change was finished there was a shorter one.
+      const title = "Hold the stock: a first look";
+      workspace.walkthroughs.add(worksite, ticket, KESTREL, {
+        ...made,
+        title,
+        stops: made.stops.slice(0, 2),
+      });
+    }
     workspace.walkthroughs.add(worksite, ticket, KESTREL, made);
   }
 }

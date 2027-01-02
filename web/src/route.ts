@@ -17,6 +17,9 @@ export interface OpenTicket {
 /** What the panel of agents shows: their list, or the session of one. */
 export type OpenAgents = AgentId | "list";
 
+/** A stop of a walkthrough, counted from 1, or what comes after the last one: all that changed. */
+export type StopAt = number | "diff";
+
 export type Route =
   | {
       view: "channels";
@@ -35,11 +38,13 @@ export type Route =
       under: TicketNumber | null;
       closed: boolean;
       agents?: OpenAgents;
+      /** The walkthroughs beside it, in the place of the agents. */
+      walkthroughs?: true;
     }
   /** Beside the board, or on a page of its own with `alone`. */
   | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber; alone?: true }
-  /** `stop` counts from 1. Without it, it is the first one. */
-  | { view: "walkthrough"; worksite: WorksiteKey; number: WalkthroughNumber; stop?: number }
+  /** Without a `stop` it is the first one. */
+  | { view: "walkthrough"; worksite: WorksiteKey; number: WalkthroughNumber; stop?: StopAt }
   | { view: "file"; worksite: WorksiteKey | null }
   | { view: "agents"; agent: AgentId | null }
   /** Without a tab it is the first one. */
@@ -74,7 +79,7 @@ export function parseRoute(hash: string): Route {
   if (first === "walkthroughs") {
     const number = count(second);
     const [at, ...more] = rest;
-    const stop = count(at);
+    const stop = at === "diff" ? at : count(at);
     if (!number || !worksite || more.length > 0 || (at !== undefined && !stop)) return UNKNOWN;
     return { view: "walkthrough", worksite, number, ...(stop && { stop }) };
   }
@@ -117,6 +122,7 @@ export function parseRoute(hash: string): Route {
         under: worksite ? count(query.get("under") ?? "") : null,
         closed: query.get("closed") === "1",
         ...agents,
+        ...(query.get("walkthroughs") === "1" && { walkthroughs: true as const }),
       };
     case "file":
       return { view: "file", worksite };
@@ -152,6 +158,7 @@ export function hrefTo(route: KnownRoute): string {
     for (const label of route.labels) query.append("label", label);
     if (route.under) query.set("under", `${route.under}`);
     if (route.closed) query.set("closed", "1");
+    if (route.walkthroughs) query.set("walkthroughs", "1");
   }
   const search = query.toString();
   return `#/${path}${search ? `?${search}` : ""}`;
@@ -170,8 +177,9 @@ const behind = (): string[] => {
   return Array.isArray(state) ? state : [];
 };
 
-/** The address that this one was reached from in this tab, if there is one. */
-export const cameFrom = (): string | undefined => behind().at(-1);
+/** The address that this one was reached from in this tab, if there is one. Those that begin with `past` do not count. */
+export const cameFrom = (past?: string): string | undefined =>
+  behind().findLast((href) => past === undefined || !href.startsWith(past));
 
 /**
  * Closes what lies on top, to the address under it. Where that is behind this one in the history it goes back there, so

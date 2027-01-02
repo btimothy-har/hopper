@@ -8,6 +8,7 @@ import type {
   TicketRef,
   Walkthrough,
   WalkthroughDetail,
+  WalkthroughsResponse,
 } from "../../src/wire";
 import { type Call, Refused } from "./stand-in";
 
@@ -93,7 +94,29 @@ export class Walkthroughs {
     return found;
   }
 
+  /** The real search also finds words that are spelled roughly. */
+  private list(query: URLSearchParams): WalkthroughsResponse {
+    const ticket = Number(query.get("ticket"));
+    const words = (query.get("search") ?? "").toLowerCase().split(/\s+/);
+    const found = this.all
+      .filter(({ worksite }) => worksite === query.get("worksite"))
+      .filter((one) => !ticket || one.ticket === ticket)
+      .map((one) => ({ line: this.line(one), stops: one.stops }))
+      .filter(({ line, stops }) => {
+        const told = [
+          `W${line.number}`,
+          line.title,
+          line.ticket.title,
+          ...stops.map((stop) => stop.title),
+        ];
+        return words.every((word) => told.join(" ").toLowerCase().includes(word));
+      })
+      .map(({ line }) => line);
+    return { walkthroughs: found.reverse(), more: false };
+  }
+
   route({ method, path, query }: Call): { answer: unknown } | null {
+    if (method === "GET" && path === "/api/v1/walkthroughs") return { answer: this.list(query) };
     const [, id, verb = ""] = /^\/api\/v1\/walkthroughs\/(\d+)(?:\/(\w+))?$/.exec(path) ?? [];
     if (!id) return null;
     const found = this.find(query.get("worksite") ?? "", Number(id));
