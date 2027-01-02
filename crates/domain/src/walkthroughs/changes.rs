@@ -1,5 +1,5 @@
-//! The diff of a walkthrough, as Hopper took it from git. It is never refused for its size, since nobody can make a
-//! change smaller for it: what does not fit is left out, and says so.
+//! The diff of a walkthrough, as Hopper took it from git. Nobody can make a change smaller for it, so lines that do not
+//! fit are left out, and the file says so. Every file is named.
 
 use crate::tickets::words;
 
@@ -11,6 +11,8 @@ pub const MAX_WHOLE: usize = 512 * 1024;
 pub const AROUND: usize = 3;
 /// What a line costs beside its text. So a file of empty lines counts too.
 const LINE_COSTS: usize = 4;
+/// What a file costs beside its lines and its paths.
+const FILE_COSTS: usize = 100;
 
 words!(
     ChangeKind {
@@ -97,8 +99,16 @@ impl Part {
 }
 
 impl FileChange {
-    /// What its lines take of the limit.
+    /// What it takes of the limit.
     pub fn size(&self) -> usize {
+        self.name_size() + self.lines_size()
+    }
+
+    fn name_size(&self) -> usize {
+        self.path.len() + self.was.as_ref().map_or(0, String::len) + FILE_COSTS
+    }
+
+    fn lines_size(&self) -> usize {
         self.parts.iter().map(Part::size).sum()
     }
 
@@ -142,20 +152,21 @@ pub fn around(part: &Part) -> Vec<Part> {
 
 /// Cuts a diff to what a walkthrough may have. The files that a stop shows are served first, as `is_shown` says.
 pub fn fit(mut files: Vec<FileChange>, is_shown: impl Fn(&str) -> bool) -> Vec<FileChange> {
-    let mut left = MAX_CHANGES;
+    let names: usize = files.iter().map(FileChange::name_size).sum();
+    let mut left = MAX_CHANGES.saturating_sub(names);
     let mut order: Vec<usize> = (0..files.len()).collect();
     order.sort_by_key(|at| !is_shown(&files[*at].path));
     for at in order {
         let most = left.min(MAX_WHOLE);
         let file = &mut files[at];
-        if file.size() > most && file.cut.is_none() {
+        if file.lines_size() > most && file.cut.is_none() {
             file.parts = file.parts.iter().flat_map(around).collect();
             file.cut = Some(Cut::Parts);
         }
-        if file.size() > most {
+        if file.lines_size() > most {
             *file = file.clone().without_lines(Cut::TooLarge);
         }
-        left -= file.size();
+        left -= file.lines_size();
     }
     files
 }

@@ -236,14 +236,62 @@ fn what_cannot_be_kept_is_refused_with_where_it_is() {
 fn what_is_too_large_is_refused_with_what_to_do() {
     let long = "x".repeat(MAX_PAYLOAD + 1);
     let long = refused(|draft, _| first_thing(draft).versions = Some(vec![version("", &long)]));
+    assert!(
+        long.contains("stop 1, thing 1 has the most of it"),
+        "{long}"
+    );
     assert!(long.contains("put long content into files"), "{long}");
     let all = refused(|_, files| files[0].content = vec![b'x'; MAX_MADE]);
-    assert!(all.contains("at most 6 MB are kept"), "{all}");
+    assert!(
+        all.contains("the file log.txt of stop 1, thing 3 has the most"),
+        "{all}"
+    );
+    assert!(all.contains("At most 6 MB are kept"), "{all}");
     let (draft, mut files, changes) = whole();
     files.push(file("not-named.txt", &vec![b'x'; MAX_MADE]));
     let checked = check(&draft, &files, &changes).expect("nobody asked for that one");
     assert!(!checked.files.contains("not-named.txt"));
     assert_eq!(MAX_MADE + MAX_CHANGES, MAX_ALL);
+}
+
+/// Nothing that is kept stays out of the count, however small each of it is.
+#[test]
+fn many_small_things_are_too_large_together() {
+    let step = DraftStep {
+        file: words("now.svg"),
+        text: words(&"x".repeat(500)),
+    };
+    let pictures = DraftVersion {
+        steps: Some(vec![step; MAX_STEPS]),
+        ..DraftVersion::default()
+    };
+    let link = DraftVersion {
+        url: words(&format!("https://example.com/{}", "x".repeat(1900))),
+        ..DraftVersion::default()
+    };
+    for (kind, one) in [("pictures", pictures), ("link", link)] {
+        let many = DraftThing {
+            versions: Some(vec![one; MAX_VERSIONS]),
+            ..thing(kind)
+        };
+        let said = refused(|draft, _| {
+            let stop = DraftStop {
+                title: words("One"),
+                show: Some(vec![many; MAX_THINGS]),
+                ..DraftStop::default()
+            };
+            draft.stops = Some(vec![stop; MAX_STOPS]);
+        });
+        assert!(said.contains("put long content into files"), "{said}");
+    }
+    let (draft, files, mut changes) = whole();
+    let other = change(&"d/".repeat(100), &[]);
+    changes.extend(vec![other; MAX_CHANGES / 200]);
+    let refusal = check(&draft, &files, &fit(changes, |_| false)).expect_err("too many");
+    assert!(
+        refusal.message.contains("files, which are too many"),
+        "{refusal}"
+    );
 }
 
 #[test]

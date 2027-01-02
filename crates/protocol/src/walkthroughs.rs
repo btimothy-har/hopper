@@ -153,6 +153,8 @@ mod tests {
     #[test]
     fn what_was_made_of_a_payload_reads_the_same_again() {
         let text = |kind: &str| json!({"kind": kind, "text": "a,b\n\"1\",2\n"});
+        // Such a path is longer than a name may be.
+        let long = format!("{}/a.rs", "d".repeat(300));
         let raw = json!({
             "title": "Hold the\nstock", "other": 1,
             "stops": [{"title": "One", "words": ["(A) a", "b"], "show": [
@@ -165,22 +167,25 @@ mod tests {
                 {"kind": "pictures", "steps": [{"file": "p.svg", "text": "One"}, {"file": "p.svg"}]},
                 {"kind": "pictures", "file": "p.svg", "text": null},
                 {"kind": "link", "url": "https://example.com/a?b=c"},
-            ]}, {"title": "Two"}],
+            ]}, {"title": "Two", "show": [
+                {"kind": "code", "file": "a  b.rs"}, {"kind": "code", "file": long},
+            ]}],
         });
         let file = |name: &str, content: &str| File {
             name: name.into(),
             content: content.into(),
         };
         let files = [file("t.csv", "a"), file("p.svg", "<svg/>")];
-        let changes = [FileChange {
-            path: "src/a.rs".into(),
+        let change = |path: &str| FileChange {
+            path: path.into(),
             was: None,
             kind: ChangeKind::Unchanged,
             added: 0,
             removed: 0,
             cut: None,
             parts: vec![],
-        }];
+        };
+        let changes = ["src/a.rs", "a  b.rs", &long].map(change);
         let tidy = |raw: &Value| {
             let draft = read_draft(&raw.to_string()).expect("reads");
             let checked = check(&draft, &files, &changes).expect("is taken");
