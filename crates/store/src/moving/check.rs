@@ -3,11 +3,13 @@
 
 use super::rows::{self, Ids};
 use super::{damaged, not_ours};
+use crate::walkthroughs as kept;
 use crate::{Result, Store, attachments, conversations, stored, unreadable, worksites};
 use hopper_domain::attachments::{self as files, AttachmentType};
 use hopper_domain::deliveries::News;
 use hopper_domain::scratchpad::NewEntry;
 use hopper_domain::tickets::{self, TicketNumber};
+use hopper_domain::walkthroughs;
 use hopper_domain::{AttachmentId, Caller, Refusal, WorksiteKey, fleet, printable_line, routines};
 use hopper_protocol::Attachment;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -140,6 +142,31 @@ const NEVER: &[Never] = &[
         "{}",
         "SELECT NULL FROM channel_summaries m JOIN posts s ON s.id = m.through
       WHERE s.conversation_id <> m.conversation_id",
+    ),
+    // A comment that others would read before it was sent, or under something else than it is about.
+    (
+        "walkthrough_comments",
+        "{}",
+        "SELECT c.walkthrough_id FROM walkthrough_comments c JOIN walkthrough_comments o ON o.id = c.answers
+         WHERE o.walkthrough_id <> c.walkthrough_id OR o.answers IS NOT NULL OR o.post_id IS NULL",
+    ),
+    (
+        "walkthrough_comments",
+        "{}",
+        "SELECT c.walkthrough_id FROM walkthrough_comments c JOIN walkthroughs w ON w.id = c.walkthrough_id
+         JOIN posts s ON s.id = c.post_id JOIN conversations v ON v.id = s.conversation_id
+         WHERE v.ticket_id IS NOT w.ticket_id OR s.author_kind <> c.author_kind OR s.author_agent IS NOT c.author_agent",
+    ),
+    (
+        "walkthrough_comments",
+        "{}",
+        "SELECT c.walkthrough_id FROM walkthrough_comments c JOIN walkthroughs w ON w.id = c.walkthrough_id
+         WHERE c.number > w.last_comment",
+    ),
+    (
+        "worksites",
+        "the count of walkthroughs",
+        "SELECT NULL FROM worksites WHERE last_walkthrough < (SELECT COALESCE(MAX(number), 0) FROM walkthroughs)",
     ),
     // A number that would be given out again, or an order that is not the one of the numbers.
     (
@@ -287,6 +314,9 @@ const NAMES: &[(&str, &str, &str, Rule)] = &[
     ("attachments", "the name of {}", "name", |raw| {
         files::name(raw)
     }),
+    ("walkthrough_comments", "{}", "text", |raw| {
+        walkthroughs::comment(raw)
+    }),
     ("deliveries", "{}", "news", is_news),
     ("floors", "the id of {}", "id", |raw| {
         hopper_domain::FloorId::parse(raw).map(|id| id.to_string())
@@ -317,6 +347,15 @@ pub(super) fn all(store: &Store, worksite: &WorksiteKey) -> Result<()> {
             }
         }
         notes(db)?;
+        let all = "SELECT id, number FROM walkthroughs";
+        let mut query = db.prepare(all)?;
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            let (id, number): (i64, i64) = (row.get(0)?, row.get(1)?);
+            if !matches!(walkthrough(db, id), Ok(true)) {
+                return Err(not_ours(&format!("walkthrough {number}")));
+            }
+        }
         for id in numbers(db, "SELECT id FROM conversations")? {
             posts(db, id)?;
         }
@@ -385,6 +424,53 @@ fn notes(db: &Connection) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether a walkthrough is what the rules would make of it again, and its comments are about places in it.
+fn walkthrough(db: &Connection, id: i64) -> Result<bool> {
+    let (title, stops): (String, String) = db.query_row(
+        "SELECT title, stops FROM walkthroughs WHERE id = ?1",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let quoted = serde_json::to_string(&title).map_err(|_| unreadable("a title"))?;
+    let draft = hopper_protocol::read_draft(&format!(r#"{{"title":{quoted},"stops":{stops}}}"#))?;
+    let kept = kept::stops_of(db, id)?;
+    let changes = kept::changes_of(db, id, None)?;
+    // First, since everything else counts with its numbers.
+    if !changes.iter().all(walkthroughs::FileChange::is_sound) {
+        return Ok(false);
+    }
+    let mut query = db.prepare(
+        "SELECT name, content, kind FROM walkthrough_files WHERE walkthrough_id = ?1 ORDER BY name",
+    )?;
+    let mut rows = query.query([id])?;
+    let mut files = Vec::new();
+    while let Some(row) = rows.next()? {
+        let (name, content, kind): (String, Vec<u8>, String) =
+            (row.get(0)?, row.get(1)?, row.get(2)?);
+        if walkthroughs::FileType::of(&content).map(|kind| kind.as_str()) != Some(&kind) {
+            return Ok(false);
+        }
+        files.push(walkthroughs::File { name, content });
+    }
+    let checked = walkthroughs::check(&draft, &files, &changes)?;
+    let is_same = checked.title == title
+        && checked.stops == kept
+        && files.iter().map(|file| &file.name).eq(&checked.files);
+    let places =
+        "SELECT about FROM walkthrough_comments WHERE walkthrough_id = ?1 AND about IS NOT NULL";
+    let mut query = db.prepare(places)?;
+    let mut rows = query.query([id])?;
+    while let Some(row) = rows.next()? {
+        let place: String = row.get(0)?;
+        let place: walkthroughs::Place =
+            serde_json::from_str(&place).map_err(|_| unreadable("a place"))?;
+        if walkthroughs::check_place(place.clone(), &kept, &changes)? != place {
+            return Ok(false);
+        }
+    }
+    Ok(is_same)
 }
 
 fn numbers(db: &Connection, sql: &str) -> Result<Vec<i64>> {

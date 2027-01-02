@@ -34,6 +34,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0024_former_folders.sql"),
     include_str!("../migrations/0025_unwritten_engines.sql"),
     include_str!("../migrations/0026_channel_descriptions.sql"),
+    include_str!("../migrations/0027_walkthroughs.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -544,5 +545,42 @@ mod tests {
             .query_row("SELECT description FROM conversations", [], |r| r.get(0))
             .expect("the channel");
         assert_eq!(description, "");
+    }
+
+    /// Everything that 0.6.0 had is still there, and the first walkthrough finds its place.
+    #[test]
+    fn a_store_of_0_6_0_takes_walkthroughs_and_loses_nothing() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", true).expect("set");
+        migrate_with(&mut db, &MIGRATIONS[..26]).expect("0.6.0");
+        db.execute_batch(
+            "INSERT INTO worksites (key, label, added_at, last_ticket, last_post) VALUES ('/work/repo', 'repo', 1, 1, 1);
+             INSERT INTO floors (id, worksite, created_at) VALUES ('fl_1', '/work/repo', 1);
+             INSERT INTO agents (id, kind, floor_id, created_at) VALUES ('ag_1', 'foreman', 'fl_1', 1);
+             INSERT INTO tickets (worksite, number, title, body, state, author_kind, created_at, updated_at)
+             VALUES ('/work/repo', 1, 'a ticket', 'Do it.', 'new', 'human', 1, 1);
+             INSERT INTO conversations (worksite, ticket_id, created_at) VALUES ('/work/repo', 1, 1);
+             INSERT INTO posts (conversation_id, author_kind, at, text, number) VALUES (1, 'human', 1, 'hello', 1);",
+        )
+        .expect("insert");
+        let rows = |db: &Connection| -> Vec<String> {
+            let all = "SELECT key || label || last_ticket || last_post FROM worksites UNION ALL
+                 SELECT id || worksite FROM floors UNION ALL SELECT id || kind FROM agents UNION ALL
+                 SELECT number || title || body || state FROM tickets UNION ALL
+                 SELECT ticket_id || worksite FROM conversations UNION ALL SELECT number || text FROM posts";
+            let mut query = db.prepare(all).expect("query");
+            let rows = query.query_map([], |r| r.get(0)).expect("rows");
+            rows.collect::<rusqlite::Result<_>>().expect("read")
+        };
+        let before = rows(&db);
+        assert_eq!(before.len(), 6);
+        migrate_with(&mut db, MIGRATIONS).expect("after");
+        assert_eq!(rows(&db), before);
+        db.execute_batch(
+            "UPDATE worksites SET last_walkthrough = last_walkthrough + 1;
+             INSERT INTO walkthroughs (worksite, number, ticket_id, author_agent, at, title, stops)
+             SELECT key, last_walkthrough, 1, 'ag_1', 2, 'a title', '[]' FROM worksites;",
+        )
+        .expect("a walkthrough");
     }
 }

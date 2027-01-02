@@ -31,13 +31,15 @@ pub(super) enum Col {
     UpTo(&'static str),
     /// The folder. The other side has another one.
     Worksite,
+    /// Bytes. The row says how many, and they come right after it.
+    Bytes,
     /// It starts anew when it arrives.
     Now,
     /// It stays behind, for this reason.
     Stays(&'static str),
 }
 
-use Col::{Agent, Now, Number, Own, Same, Stays, To, UpTo, Worksite};
+use Col::{Agent, Bytes, Now, Number, Own, Same, Stays, To, UpTo, Worksite};
 
 /// The number that people know a row by.
 pub(super) enum Numbered {
@@ -62,6 +64,7 @@ pub(super) struct Table {
 const OF_THE_FLOORS: &str = "t.floor_id IN (SELECT id FROM floors WHERE worksite = ?1)";
 const OF_THE_CONVERSATIONS: &str = "t.conversation_id IN (SELECT old FROM temp.own_conversations)";
 const OF_THE_TICKETS: &str = "t.ticket_id IN (SELECT old FROM temp.own_tickets)";
+const OF_THE_WALKTHROUGHS: &str = "t.walkthrough_id IN (SELECT old FROM temp.own_walkthroughs)";
 const SENDER: &str = "it keeps a sender from writing twice, and nobody sends again over there";
 
 /// In an order in which each row finds the ones that it names.
@@ -81,6 +84,7 @@ pub(super) const GOES: &[Table] = &[
             ("last_post", Number),
             ("identity", Same),
             ("inactive_at", Stays("it arrives active")),
+            ("last_walkthrough", Number),
         ],
     },
     Table {
@@ -374,6 +378,76 @@ pub(super) const GOES: &[Table] = &[
             ("zone", Same),
             ("next_at", Same),
             ("last_run_at", Same),
+        ],
+    },
+    Table {
+        name: "walkthroughs",
+        called: "walkthrough",
+        numbered: Numbered::Own,
+        which: "t.worksite = ?1",
+        order: "t.id",
+        columns: &[
+            ("id", Own),
+            ("worksite", Worksite),
+            ("number", Number),
+            ("ticket_id", To("tickets")),
+            ("author_agent", Agent),
+            ("at", Same),
+            ("title", Same),
+            ("key", Stays(SENDER)),
+            ("last_comment", Number),
+            ("read_through", Number),
+            ("stops", Same),
+        ],
+    },
+    Table {
+        name: "walkthrough_files",
+        called: "file",
+        numbered: Numbered::Of("walkthrough_id", "walkthroughs"),
+        which: OF_THE_WALKTHROUGHS,
+        order: "t.walkthrough_id, t.name",
+        columns: &[
+            ("walkthrough_id", To("walkthroughs")),
+            ("name", Same),
+            ("kind", Same),
+            ("content", Bytes),
+        ],
+    },
+    Table {
+        name: "walkthrough_changes",
+        called: "changed file",
+        numbered: Numbered::Of("walkthrough_id", "walkthroughs"),
+        which: OF_THE_WALKTHROUGHS,
+        order: "t.walkthrough_id, t.path",
+        columns: &[
+            ("walkthrough_id", To("walkthroughs")),
+            ("path", Same),
+            ("was", Same),
+            ("kind", Same),
+            ("added", Number),
+            ("removed", Number),
+            ("cut", Same),
+            ("parts", Same),
+        ],
+    },
+    Table {
+        name: "walkthrough_comments",
+        called: "comment",
+        numbered: Numbered::Of("walkthrough_id", "walkthroughs"),
+        which: OF_THE_WALKTHROUGHS,
+        order: "t.id",
+        columns: &[
+            ("id", Own),
+            ("walkthrough_id", To("walkthroughs")),
+            ("number", Number),
+            ("author_kind", Same),
+            ("author_agent", Agent),
+            ("about", Same),
+            ("answers", To("walkthrough_comments")),
+            ("text", Same),
+            ("at", Same),
+            ("post_id", To("posts")),
+            ("key", Stays(SENDER)),
         ],
     },
 ];
@@ -721,6 +795,28 @@ pub(super) fn insert(
     );
     tx.prepare_cached(&sql)?.execute(params_from_iter(values))?;
     Ok(())
+}
+
+/// Takes the bytes out of a row that has some, and leaves how many there are.
+pub(super) fn take_bytes(row: &mut Row) -> Option<Vec<u8>> {
+    let (_, _, value) = row.iter_mut().find(|(_, col, _)| *col == Bytes)?;
+    let size = match value {
+        Value::Blob(bytes) => i64::try_from(bytes.len()).ok()?,
+        _ => return None,
+    };
+    match std::mem::replace(value, Value::Integer(size)) {
+        Value::Blob(bytes) => Some(bytes),
+        _ => None,
+    }
+}
+
+/// The place for the bytes that come after a row, and how many it says there are.
+pub(super) fn awaits_bytes(row: &mut Row) -> Option<(u64, &mut Value)> {
+    let (_, _, value) = row.iter_mut().find(|(_, col, _)| *col == Bytes)?;
+    match value {
+        Value::Integer(size) => Some((u64::try_from(*size).ok()?, value)),
+        _ => None,
+    }
 }
 
 /// Nothing when it has a value that no column has.

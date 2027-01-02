@@ -4,6 +4,7 @@
 use crate::conversations;
 use crate::people::{Named, People};
 use crate::sessions::agent_of;
+use crate::walkthroughs::{self, Brought};
 use crate::{Result, Store, asked, attachments, changes, news, stored, unreadable, worksites};
 use hopper_domain::asked::Door;
 use hopper_domain::deliveries::{
@@ -27,6 +28,8 @@ pub struct Handed {
     pub change: Option<UpdateKind>,
     pub text: String,
     pub attachments: Vec<Attachment>,
+    /// The comments on a walkthrough that it brought. The text only says their numbers.
+    pub comments: Option<Brought>,
     /// Whether a running operator that holds the ticket got it as well.
     pub operator_answers: bool,
 }
@@ -317,6 +320,7 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
         attachments: attachments::of_posts(db, &[post])?
             .remove(&post)
             .unwrap_or_default(),
+        comments: walkthroughs::of_post(db, post)?,
         operator_answers: operator_answers(db, post)?,
     })
 }

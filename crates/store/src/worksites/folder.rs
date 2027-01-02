@@ -20,6 +20,7 @@ const TABLES: &[&str] = &[
     "conversations",
     "scratchpad_entries",
     "routines",
+    "walkthroughs",
     "changes",
     "former_folders",
 ];

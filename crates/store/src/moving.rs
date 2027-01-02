@@ -206,12 +206,14 @@ fn export_with(
 ) -> Result<()> {
     let mut out = Writer::new(out, limits);
     out.head(head)?;
-    rows::each(db, worksite, |table, row| {
+    rows::each(db, worksite, |table, mut row| {
+        let content = rows::take_bytes(&mut row);
         let lead = table.lead_of(&row);
         let called = || table.name(db, lead, Ids::OfTheFile);
         let row = rows::to_json(row).ok_or_else(|| not_ours(&called()))?;
         let table = table.name.to_owned();
-        out.line(&Line::Row { table, row }, called)
+        out.line(&Line::Row { table, row }, called)?;
+        content.map_or(Ok(()), |content| out.bytes(&content))
     })?;
     // `rows::each` has just listed the posts that are of the worksite.
     for file in check::files_of(db, "post_id IN (SELECT old FROM temp.own_posts)")? {
@@ -271,7 +273,10 @@ fn unpack_with(
                 let table = rows::known(&table).ok_or_else(damaged)?;
                 let lead = table.leads().and_then(|leads| row.get(leads)?.as_i64());
                 let called = || table.name(&tx, lead, Ids::OfTheStore);
-                let row = rows::from_json(table, row).ok_or_else(|| not_ours(&called()))?;
+                let mut row = rows::from_json(table, row).ok_or_else(|| not_ours(&called()))?;
+                if let Some((size, place)) = rows::awaits_bytes(&mut row) {
+                    *place = from.bytes(size)?.into();
+                }
                 rows::insert(&tx, table, row, &worksite, &none, now)
                     .map_err(|e| not_taken(e, &called()))?;
             }

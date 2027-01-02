@@ -4,9 +4,12 @@
 
 use hopper_domain::blueprints::{NewStep, StepKind};
 use hopper_domain::tickets::TicketNumber;
+use hopper_domain::walkthroughs::{ChangeKind, File, FileChange, Part, Place, WalkthroughNumber};
 use hopper_domain::{AgentId, Caller, FloorId, JobId, RefusalKind, WorksiteKey};
-use hopper_protocol::{ActOnTicket, AddWorksite, Blueprint, FileTicket, Ticket, TicketAction};
-use hopper_store::{Store, StoreError};
+use hopper_protocol::{
+    ActOnTicket, AddWorksite, Blueprint, FileTicket, KeepComment, Ticket, TicketAction, read_draft,
+};
+use hopper_store::{NewWalkthrough, Store, StoreError};
 use std::fmt::Debug;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -176,6 +179,93 @@ pub fn refused<T: Debug>(result: Result<T, StoreError>) -> RefusalKind {
     match result {
         Err(StoreError::Refused(refusal)) => refusal.kind,
         other => panic!("this should be refused: {other:?}"),
+    }
+}
+
+/// A payload with all eight kinds of things. The tidy form of it is the same.
+pub fn payload() -> serde_json::Value {
+    let thing = |kind: &str, versions: serde_json::Value| serde_json::json!({"kind": kind, "name": format!("the {kind}"), "from": "", "versions": versions});
+    let text = |text: &str| serde_json::json!([{"name": "", "text": text, "points": {}}]);
+    let mut chart = thing("chart", text("visit,ms\nfirst,820\nsecond,31"));
+    chart["draw"] = "lines".into();
+    serde_json::json!({"title": "Thumbnails are made once", "stops": [
+        {"title": "The second visit is fast", "words": "(A) Now a thumbnail is kept.", "show": [
+            thing("code", serde_json::json!([{"name": "", "file": "src/thumbs.py", "lines": "1-2",
+                "points": {"A": "return sha256"}}])),
+            thing("text", serde_json::json!([{"name": "Before", "file": "out/log.txt", "points": {}},
+                {"name": "Now", "text": "31 ms", "points": {}}])),
+            thing("table", text("visit,ms\nfirst,820\nsecond,31")),
+            chart,
+        ]},
+        {"title": "Nothing else is different", "words": "", "show": [
+            thing("diagram", text("flowchart LR\n  a --> b")),
+            thing("pictures", serde_json::json!([{"name": "", "points": {}, "steps": [
+                {"file": "one.png", "text": "First"}, {"file": "two.svg", "text": ""}]}])),
+            thing("link", serde_json::json!([{"name": "", "url": "https://example.com/", "points": {}}])),
+            thing("page", serde_json::json!([{"name": "", "file": "try.html", "points": {}}])),
+        ]},
+    ]})
+}
+
+pub const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\xff and\nmore\n";
+
+pub fn files() -> Vec<File> {
+    let file = |name: &str, content: &[u8]| File {
+        name: name.into(),
+        content: content.into(),
+    };
+    vec![
+        file("one.png", PNG),
+        file("out/log.txt", b"820 ms\n"),
+        file("try.html", b"<script>alert(1)</script>"),
+        file("two.svg", b"<svg xmlns='http://www.w3.org/2000/svg'/>"),
+    ]
+}
+
+pub fn diff() -> Vec<FileChange> {
+    let file = |path: &str, kind, lines: &[&str]| {
+        let count = |sign| lines.iter().filter(|line| line.starts_with(sign)).count() as u32;
+        FileChange {
+            path: path.into(),
+            was: None,
+            kind,
+            added: count('+'),
+            removed: count('-'),
+            cut: None,
+            parts: vec![Part {
+                now: 1,
+                before: 1,
+                lines: lines.iter().map(|line| (*line).to_owned()).collect(),
+            }],
+        }
+    };
+    let lines = [" def key(p):", "-    return name", "+    return sha256(p)"];
+    vec![
+        file("README.md", ChangeKind::New, &["+Read me"]),
+        file("src/thumbs.py", ChangeKind::Changed, &lines),
+    ]
+}
+
+/// Makes a walkthrough of all that, and answers with its number.
+pub fn walk(store: &Store, by: &Caller, ticket: TicketNumber) -> WalkthroughNumber {
+    let draft = read_draft(&payload().to_string()).expect("a draft");
+    let new = NewWalkthrough {
+        ticket,
+        draft: &draft,
+        files: &files(),
+        changes: diff(),
+        key: None,
+    };
+    let (made, told) = store.make_walkthrough(by, new, 30).expect("made");
+    assert_eq!(told, Vec::<String>::new());
+    made.number
+}
+
+pub fn about(place: Place, text: &str) -> KeepComment {
+    KeepComment {
+        place,
+        text: text.into(),
+        key: None,
     }
 }
 

@@ -26,6 +26,7 @@ mod stored;
 mod summaries;
 mod tickets;
 mod tokens;
+mod walkthroughs;
 mod worksites;
 
 pub use agents::{AgentRecord, CopyRecord, Run};
@@ -44,6 +45,7 @@ pub use sessions::Talk;
 pub use summaries::{DueFold, Reading, Summary};
 pub use tickets::{Assigned, TicketFilter};
 pub use tokens::{BROWSER_LIFE, Credential, LINK_LIFE, NewToken, TokenKind, call_key};
+pub use walkthroughs::{Brought, NewWalkthrough, WalkthroughFilter};
 pub use worksites::{NewFolder, taken_by};
 
 use hopper_domain::Refusal;

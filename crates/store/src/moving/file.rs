@@ -17,6 +17,7 @@ const EVERY_VERSION: &[u8] = b"hopper-worksite ";
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub(super) enum Line {
+    /// Where the row has a column of bytes, it has their number, and they come after it with a line break.
     Row {
         table: String,
         row: Map<String, Value>,
@@ -96,6 +97,11 @@ impl<W: Write> Writer<W> {
             size: content.len() as u64,
         };
         self.json(&line, || "a file".to_owned())?;
+        self.bytes(content)
+    }
+
+    /// The bytes that the line before said would come.
+    pub fn bytes(&mut self, content: &[u8]) -> Result<()> {
         self.put(content)?;
         self.put(b"\n")
     }
