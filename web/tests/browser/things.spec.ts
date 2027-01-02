@@ -1,31 +1,15 @@
 import type { Locator } from "@playwright/test";
 import type { FileChange, Stop } from "../../src/wire";
 import { readSample, sampleNames, tidy } from "../prototype/walkthroughs";
+import { make } from "./make-walkthrough";
 import { expect, type Page, test } from "./stand";
 import type { StandIn } from "./stand-in";
-import type { MadeWalkthrough } from "./walkthroughs";
-import { OPERATOR } from "./workspace";
 
-const REPO = "/work/repo";
 const stopOf = (show: unknown[], words = "(A) Here."): Stop => ({
   title: "A stop",
   words,
   show: show.map(tidy),
 });
-
-/** Makes a walkthrough for a ticket of its own, and says where its stops are. */
-function make(server: StandIn, made: MadeWalkthrough): (stop: number) => string {
-  const { workspace } = server;
-  if (workspace.worksites.length === 0) workspace.addWorksite(REPO);
-  const ticket = workspace.file({
-    worksite: REPO,
-    title: "Show it",
-    body: "So that it is seen.",
-    key: made.title,
-  });
-  const number = workspace.walkthroughs.add(REPO, ticket.number, OPERATOR, made);
-  return (stop) => `/#/walkthroughs/${number}/${stop}?worksite=${encodeURIComponent(REPO)}`;
-}
 
 async function draw(page: Page, server: StandIn, stop: Stop, changes: FileChange[] = []) {
   await page.goto(make(server, { title: stop.title, stops: [stop], changes })(1));

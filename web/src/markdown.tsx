@@ -49,7 +49,10 @@ function Anchor({ href, children }: { href: string; children: ComponentChildren 
   );
 }
 
-/** Where a text stands: how deep in other elements, and in which worksite, so that `#12` can lead to its ticket. */
+/**
+ * Where a text stands: how deep in other elements, and in which worksite, so that `#12` can lead to its ticket and `W12`
+ * to its walkthrough.
+ */
 interface At {
   depth: number;
   worksite: WorksiteKey | null;
@@ -76,10 +79,11 @@ function renderWords(text: string, { letter, ...at }: At): ComponentChildren {
   }
   const words = decodeEntities(text);
   if (!worksite || inLink) return words;
-  // Every second part is the number that the group in the pattern caught.
-  return words.split(/(?<![\w&/#])#([1-9]\d{0,8})\b/).map((part, index) => {
+  // Every second part is what the group in the pattern caught.
+  return words.split(/(?<![\w&/#])([#W][1-9]\d{0,8})\b/).map((part, index) => {
     if (index % 2 === 0) return part;
-    return <a href={hrefTo({ view: "ticket", worksite, number: Number(part) })}>#{part}</a>;
+    const view = part.startsWith("#") ? "ticket" : "walkthrough";
+    return <a href={hrefTo({ view, worksite, number: Number(part.slice(1)) })}>{part}</a>;
   });
 }
 

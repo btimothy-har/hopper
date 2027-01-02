@@ -93,3 +93,17 @@ test("a ticket's number leads to it, but only in plain words of a text that has 
   expect(rendered.match(/#\/tickets\/\d+/g)).toEqual(["#/tickets/12"]);
   expect(html("See #12.")).toBe("<p>See #12.</p>");
 });
+
+test("a walkthrough's number leads to it wherever a ticket's would", () => {
+  const rendered = renderToString(
+    <Markdown
+      text={"See W12 and **W3**, not aW1, W3C, W0, w4, `W2` or [W5](https://example.com/W6)."}
+      worksite="/work/repo"
+    />,
+  );
+  expect(rendered.match(/#\/walkthroughs\/\d+/g)).toEqual([
+    "#/walkthroughs/12",
+    "#/walkthroughs/3",
+  ]);
+  expect(html("See W12.")).toBe("<p>See W12.</p>");
+});
