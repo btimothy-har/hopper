@@ -46,7 +46,11 @@ pub fn lines_of(files: &[FileChange], wanted: &Wanted) -> Result<Vec<String>, Mi
     let code: Option<Vec<String>> = (wanted.first..=wanted.last)
         .map(|number| there.get(&number).cloned())
         .collect();
-    code.ok_or_else(|| Missing::Line {
-        there: runs(there.keys().copied()),
+    code.ok_or_else(|| match file.cut {
+        // Nobody read it as a whole.
+        Some(Cut::Parts) => Missing::Unread,
+        _ => Missing::Line {
+            there: runs(there.keys().copied()),
+        },
     })
 }

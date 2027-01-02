@@ -184,11 +184,21 @@ fn a_line_outside_the_diff_is_refused_with_the_lines_that_are_in_it() {
     // Three lines around each change, as a pull request has them: line 13 and later are not in it.
     assert_eq!(said("code.txt", "now", "13"), "of that file: 1-12");
     assert_eq!(said("code.txt", "before", "5"), "of that file: 6, 9-10");
-    assert_eq!(said("large.txt", "now", "30000"), "of that file: 1-4");
-    assert_eq!(said("large.txt", "now", "4-5"), "of that file: 1-4");
     // Only main changed it since the branch left.
     assert_eq!(said("still.txt", "now", "1"), "no line of that file");
+}
+
+#[test]
+fn a_file_too_large_to_be_read_whole_has_the_lines_of_its_diff_and_says_so_of_others() {
+    let repo = Repo::new();
     assert_eq!(repo.code("large.txt", "now", "4"), lines(&[" line 4"]));
+    for at in ["30000", "4-5"] {
+        let refusal = repo.code("large.txt", "now", at).unwrap_err();
+        assert!(
+            refusal.starts_with("remark 1: its lines cannot be shown, since the file is too large"),
+            "{refusal}"
+        );
+    }
 }
 
 #[test]
