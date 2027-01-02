@@ -18,7 +18,8 @@ mod worksites;
 
 pub use agents::{
     Agent, AgentState, AgentTerminal, AgentsResponse, Copy, OpenJob, PressKey, Said, Screen,
-    StartForeman, TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
+    StartForeman, TerminalKey, TranscriptEntry, TranscriptResponse, TryAgain, WaitingResponse,
+    WaitsFor,
 };
 pub use blueprints::{ActOnBlueprint, Blueprint, BlueprintsResponse, CheckAccount};
 pub use changes::{Change, ChangeBody, FeedPosition};

@@ -6,6 +6,7 @@ mod common;
 use common::*;
 use hopper_domain::Caller::Human;
 use hopper_domain::blueprints::{Outcome, Stage, StepKind};
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::deliveries::Ending;
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::fleet::Trouble;
@@ -149,7 +150,12 @@ const WRITES: &[Work] = &[
             .map(drop)
     }),
     ("an agent ends", |s| {
-        s.agent_ended(&AgentId::mint(1), "it crashed", 50)
+        s.agent_ended(
+            &AgentId::mint(1),
+            "it crashed",
+            (ProgramEnd::Exited(0), 50),
+            50,
+        )
     }),
     ("close an agent", |s| {
         s.close_agent(&Human, &AgentId::mint(2), Some("gone"), 50)
@@ -326,7 +332,7 @@ fn fill(store: &Store) {
         .expect("start");
     for agent in [AgentId::mint(6), floor_agent(3)] {
         store
-            .agent_ended(&agent, "It was cut off", 40)
+            .agent_ended(&agent, "It was cut off", (ProgramEnd::Exited(0), 40), 40)
             .expect("ended");
     }
     let branch = Touch {

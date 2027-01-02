@@ -10,6 +10,7 @@ mod backup;
 mod blueprints;
 mod changes;
 mod channel_summaries;
+mod comebacks;
 mod conversations;
 mod deliveries;
 mod fleet;

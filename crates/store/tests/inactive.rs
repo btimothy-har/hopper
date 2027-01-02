@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
 use hopper_domain::asked::Wish;
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::routines::{Days, TimeOfDay, Weekday, Zones};
 use hopper_domain::tickets::TicketState;
 use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, SessionId, TokenId};
@@ -232,7 +233,12 @@ fn nothing_starts_in_an_inactive_worksite() {
 
     // A program that ends by itself leaves its agent stopped as well.
     store
-        .agent_ended(&floor_agent(1), "It fell over", 52)
+        .agent_ended(
+            &floor_agent(1),
+            "It fell over",
+            (ProgramEnd::Exited(0), 52),
+            52,
+        )
         .expect("ended");
     let foreman = store.agent(&floor_agent(1)).expect("a foreman");
     assert_eq!(foreman.run, hopper_store::Run::Stopped { at: 52 });

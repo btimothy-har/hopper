@@ -1540,6 +1540,42 @@ export const agents = [
     "conversation_id": 12,
     "state": "ended",
     "why": "The program ended by itself",
+    "again": null,
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "job/kestrel"
+    },
+    "level": "high",
+    "checking": 2,
+    "outdated": true
+  },
+  {
+    "person": {
+      "kind": "operator",
+      "agent_id": "ag_0000000000000002",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "worksite": "/work/repo",
+    "conversation_id": 12,
+    "state": "ended",
+    "why": "The program ended by itself",
+    "again": {
+      "tries": 3,
+      "at": 7
+    },
     "since": 1800000000000,
     "holds": [
       {
@@ -4816,6 +4852,42 @@ export const agentList = {
       "conversation_id": 12,
       "state": "ended",
       "why": "The program ended by itself",
+      "again": null,
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "job/kestrel"
+      },
+      "level": "high",
+      "checking": 2,
+      "outdated": true
+    },
+    {
+      "person": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "worksite": "/work/repo",
+      "conversation_id": 12,
+      "state": "ended",
+      "why": "The program ended by itself",
+      "again": {
+        "tries": 3,
+        "at": 7
+      },
       "since": 1800000000000,
       "holds": [
         {

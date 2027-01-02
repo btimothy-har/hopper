@@ -1,6 +1,7 @@
 //! Blueprints on the built server: an operator's calls, checks in a real repository, and the person's answers.
 
 use crate::machine::{Answer, Home, Server, open, send, until};
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::{AgentId, Caller, FloorId, JobId, SessionId, TokenId, WorksiteKey};
 use hopper_store::{CopyRecord, NewToken, Store};
 use serde_json::{Value, json};
@@ -606,7 +607,12 @@ fn a_result_is_posted_after_all_when_the_turn_was_stopped_as_it_was_answered() {
     answered(4);
     let store = Store::open(&job.home.path("state/hopper.db")).expect("open");
     store
-        .agent_ended(&AgentId::mint(2), "it was closed", 9)
+        .agent_ended(
+            &AgentId::mint(2),
+            "it was closed",
+            (ProgramEnd::Exited(0), 9),
+            9,
+        )
         .expect("ends");
     let told = until("a second post", || {
         Some(job.told()).filter(|told| told.len() > 1)
@@ -909,7 +915,12 @@ fn a_foreman_answers_itself_when_the_tickets_operator_does_not_run() {
     let ticket: Value = serde_json::from_str(&ticket).expect("a ticket");
     Store::open(&job.home.path("state/hopper.db"))
         .expect("open")
-        .agent_ended(&AgentId::mint(2), "It was killed", 5)
+        .agent_ended(
+            &AgentId::mint(2),
+            "It was killed",
+            (ProgramEnd::Exited(0), 5),
+            5,
+        )
         .expect("end");
     let path = format!("/api/v1/conversations/{}/posts", ticket["conversation_id"]);
     job.server.post(&path, &json!({"text": "Does it print?"}));

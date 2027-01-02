@@ -192,7 +192,8 @@ impl<'a> Agent<'a> {
             if wanted.contains(&state) {
                 return Some(now);
             }
-            let over = ["failed", "ended"].contains(&state);
+            // One that Hopper starts again by itself is not.
+            let over = ["failed", "ended"].contains(&state) && now["again"].is_null();
             assert!(!over, "{now}\n{}", self.screen());
             self.waits_for_nobody(&now, &mut blocked);
             None

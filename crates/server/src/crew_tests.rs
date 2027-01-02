@@ -5,6 +5,7 @@ use super::*;
 use crate::answer::ApiError;
 use crate::engines::Work;
 use hopper_domain::blueprints::{Change, NewStep, Stage, StepKind};
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::deliveries::News as Told;
 use hopper_domain::fleet::{
     Finding, Known, LOOK_EVERY_MS, LeftBehind, OtherDefault, SETTING_UP_LINE, SETUP_LEFT_FILES,
@@ -28,6 +29,8 @@ use std::time::Duration;
 mod channel_summaries;
 #[path = "checks_tests.rs"]
 mod checks;
+#[path = "comeback_tests.rs"]
+mod comebacks;
 #[path = "engines_tests.rs"]
 mod engines;
 #[path = "history_tests.rs"]
@@ -862,8 +865,8 @@ fn an_engine_that_never_calls_is_starting_for_as_long_as_its_program_runs() {
     assert_eq!(world.session(&floor), session);
 
     // Only the end of its program ends it.
-    world.becomes(&session, State::Gone(End::Exited(1)));
-    assert!(world.ended(&floor).contains("exit code 1"));
+    world.becomes(&session, State::Gone(End::Exited(0)));
+    assert!(world.ended(&floor).contains("ended by itself"));
 }
 
 #[test]
