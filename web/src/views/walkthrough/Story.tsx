@@ -22,7 +22,7 @@ export function Story({
   onChoose,
   children,
 }: StoryOf & { children: ComponentChildren }) {
-  const { worksite, number, newer, ticket, author } = walkthrough;
+  const { worksite, newer, ticket, author } = walkthrough;
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // Whoever turned to it from the one before goes on reading here.
@@ -52,8 +52,8 @@ export function Story({
     <section class="stops-story" aria-label="Stops">
       {newer !== null && (
         <p class="stops-newer">
-          W{number} is older.{" "}
-          <a href={hrefTo({ view: "walkthrough", worksite, number: newer })}>Open W{newer}</a>
+          There's a newer one:{" "}
+          <a href={hrefTo({ view: "walkthrough", worksite, number: newer })}>W{newer}</a>
         </p>
       )}
       <p class="stops-about quiet">

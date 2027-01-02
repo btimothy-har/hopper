@@ -147,11 +147,13 @@ function OpenStop({ stop, story }: { stop: Stop; story: StoryOf }) {
 
 function OpenDiff({ files, story }: { files: ChangedFile[]; story: StoryOf }) {
   const rest = files.filter(({ stop }) => stop === null).length;
-  const said = { 0: "Every file that changed is in a stop.", 1: "One file is in no stop." }[rest];
+  const said = { 0: "Every file that changed is in a stop.", 1: "One file isn't in any stop." }[
+    rest
+  ];
   return (
     <div class="stops-scroll">
       <Story {...story}>
-        <p class="stop-words">{said ?? `${rest} files are in no stop.`}</p>
+        <p class="stop-words">{said ?? `${rest} files aren't in any stop.`}</p>
       </Story>
       <div class="stop-things">
         <DiffFiles files={files} hrefOf={story.hrefOf} />

@@ -372,6 +372,11 @@
   margin: calc(0.75rem * var(--room)) calc(1rem * var(--room));
 }
 
+.walkthroughs-none {
+  margin: calc(1rem * var(--room));
+  color: var(--muted);
+}
+
 /* Files of the repository. */
 .code-cut {
   margin: 0;

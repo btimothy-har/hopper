@@ -6,7 +6,7 @@ import type { ChangedFile } from "../../wire";
 import { CodeFrame, CodeLines } from "./CodeFile";
 import { useFrom } from "./source";
 
-/** More than this in no stop are folded as well, since each one that is open is read from the server. */
+/** More than this that are not in any stop are folded as well, since each one that is open is read from the server. */
 const OPEN_AT_ONCE = 5;
 
 /** Every file that changed. First those that no stop shows, so that nothing is hidden from the person. */
@@ -22,8 +22,8 @@ export function DiffFiles({
   return (
     <>
       {rest.length > 0 && (
-        <section class="diff-group" aria-labelledby="in-no-stop">
-          <h3 id="in-no-stop">In no stop</h3>
+        <section class="diff-group" aria-labelledby="not-in-any">
+          <h3 id="not-in-any">Not in any stop</h3>
           {rest.map((file) => (
             <DiffFile key={file.path} file={file} startsOpen={rest.length <= OPEN_AT_ONCE} />
           ))}

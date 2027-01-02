@@ -1,12 +1,18 @@
 import { useEffect, useState } from "preact/hooks";
-import { queries, useQuery } from "../data";
+import { type Answer, queries, useQueries, useQuery } from "../data";
 import { hrefTo, retreat } from "../route";
 import { Time } from "../ui/bits";
 import { WalkthroughsIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
 import { PanelEdge } from "../ui/PanelEdge";
 import { Page } from "../ui/Shell";
-import type { TicketNumber, Walkthrough, Worksite, WorksiteKey } from "../wire";
+import type {
+  TicketNumber,
+  Walkthrough,
+  WalkthroughsResponse,
+  Worksite,
+  WorksiteKey,
+} from "../wire";
 import { fullTime, personName } from "../words";
 import { WorksiteMark } from "./worksites";
 
@@ -115,17 +121,43 @@ export function WalkthroughsPanel({ worksites, close }: { worksites: Worksite[];
             value={words}
             onInput={(event) => setWords(event.currentTarget.value)}
           />
-          {worksites.map((one) => (
-            <OfWorksite key={one.key} worksite={one} search={search} />
-          ))}
+          <Found worksites={worksites} search={search} />
         </div>
       </Page>
     </div>
   );
 }
 
-function OfWorksite({ worksite, search }: { worksite: Worksite; search: string }) {
-  const answer = useQuery(queries.walkthroughs({ worksite: worksite.key, search }));
+/** What each worksite has. One that has none is left out. */
+function Found({ worksites, search }: { worksites: Worksite[]; search: string }) {
+  const answers = useQueries(
+    worksites.map(({ key }) => queries.walkthroughs({ worksite: key, search })),
+  );
+  const isEmpty = ({ data, error }: Answer<WalkthroughsResponse>) =>
+    !error && data?.walkthroughs.length === 0;
+  if (answers.every(isEmpty)) {
+    return <p class="walkthroughs-none">{search ? "Nothing found" : "No walkthroughs yet"}</p>;
+  }
+  // Before a worksite has answered, its name would only come and go.
+  if (answers.every(({ data, error }) => !data && !error)) return <p class="loading">Loading…</p>;
+  return (
+    <>
+      {worksites.map((one, index) => {
+        const answer = answers[index];
+        if (!answer || isEmpty(answer) || (!answer.data && !answer.error)) return null;
+        return <OfWorksite key={one.key} worksite={one} answer={answer} />;
+      })}
+    </>
+  );
+}
+
+function OfWorksite({
+  worksite,
+  answer,
+}: {
+  worksite: Worksite;
+  answer: Answer<WalkthroughsResponse>;
+}) {
   return (
     <section class="worksite-group" aria-label={worksite.label}>
       <header>
@@ -141,9 +173,6 @@ function OfWorksite({ worksite, search }: { worksite: Worksite; search: string }
                 <PanelLine key={one.number} walkthrough={one} />
               ))}
             </ul>
-            {walkthroughs.length === 0 && (
-              <p class="quiet">{search ? "None has these words." : "No walkthrough is here."}</p>
-            )}
             {more && <p class="quiet">There are more. Search for the one that you want.</p>}
           </>
         )}

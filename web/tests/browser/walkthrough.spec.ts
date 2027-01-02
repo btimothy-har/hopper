@@ -20,10 +20,10 @@ test("a walkthrough is read from the first stop to all that changed", async ({ p
     await foot(page, title === TITLES.at(-1) ? "Diff" : "Next").click();
   }
   await expect(open(page)).toHaveText("Diff");
-  await expect(page.locator(".stop-words")).toHaveText("4 files are in no stop.");
+  await expect(page.locator(".stop-words")).toHaveText("4 files aren't in any stop.");
   await expectToFit(page, "the diff");
 
-  const missed = page.getByRole("region", { name: "In no stop" });
+  const missed = page.getByRole("region", { name: "Not in any stop" });
   await expect(missed.locator(".file-path")).toHaveText([
     "migrations/0007_holds.sql",
     "src/checkout/pay.test.ts",
@@ -78,13 +78,13 @@ test("an older walkthrough leads to the newest of its ticket", async ({ page, se
   const first = make(server, { ...SAMPLE, title: "A first look" }, "Keep the tea");
   await page.goto(first(2));
   await expect(open(page)).toBeVisible();
-  await expect(page.getByText("is older")).toHaveCount(0);
+  await expect(page.getByText("a newer one")).toHaveCount(0);
   make(server, SAMPLE, "Keep the tea");
   await page.reload();
-  await expect(page.getByText("W1 is older.")).toBeVisible();
-  await page.getByRole("link", { name: "Open W2" }).click();
+  await expect(page.getByText("There's a newer one: W2")).toBeVisible();
+  await page.getByRole("link", { name: "W2" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^W2 Hold the stock/);
-  await expect(page.getByText("is older")).toHaveCount(0);
+  await expect(page.getByText("a newer one")).toHaveCount(0);
 
   await page.goto(`/#/tickets/1?${AT}`);
   const list = page.getByRole("region", { name: "Walkthroughs" });
@@ -104,10 +104,19 @@ test("a number in a post leads to the walkthrough", async ({ page, server }) => 
 });
 
 test("the list beside the board finds a walkthrough by a word", async ({ page, server }) => {
+  for (const folder of [REPO, "/work/other"]) server.workspace.addWorksite(folder);
+  await page.goto("/#/?walkthroughs=1");
+  const heads = page.locator(".beside").getByRole("heading", { level: 2 });
+  await expect(page.getByText("No walkthroughs yet")).toBeVisible();
+  await expect(heads).toHaveCount(0);
+
   make(server, SAMPLE, "Keep the tea");
   make(server, readSample("tidy-cli"), "A tool for photos");
+  await page.goto("about:blank");
   await page.goto("/");
   await page.getByRole("button", { name: "Walkthroughs" }).click();
+  // A worksite that has none is left out.
+  await expect(heads).toHaveText([/repo$/]);
   const found = page.locator(".beside").getByRole("link");
   await expect(found).toHaveText([/^W2 tidy asks/, /^W1 Hold the stock/]);
   await addStyle(page, WIDE_FONT);
@@ -116,7 +125,7 @@ test("the list beside the board finds a walkthrough by a word", async ({ page, s
   await page.getByRole("searchbox").fill("photos");
   await expect(found).toHaveText([/^W2 tidy asks/]);
   await page.getByRole("searchbox").fill("nowhere");
-  await expect(page.getByText("None has these words.")).toBeVisible();
+  await expect(page.getByText("Nothing found")).toBeVisible();
   await page.getByRole("searchbox").fill("packet");
   await found.click();
   await expect(open(page)).toHaveText(TITLES[0] ?? "");
