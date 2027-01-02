@@ -7,7 +7,7 @@ use hopper_domain::blueprints::{Reason, Stage};
 use hopper_domain::fleet::{JobLevel, Status};
 use hopper_domain::recap::{self, Section};
 use hopper_domain::tickets::TicketState;
-use hopper_domain::{AgentId, Caller, FloorId, WorksiteKey, deliveries, summaries};
+use hopper_domain::{AgentId, Caller, FloorId, WorksiteKey, deliveries};
 use hopper_engine::{Role, tools as offered};
 use hopper_protocol::{Agent, Blueprint, JobRef, Person, Ticket};
 use hopper_store::{EntrySearch, Store, StoreError, TicketFilter};
@@ -44,20 +44,20 @@ pub(super) fn of(app: &App, running: &Running) -> Result<Option<String>, ApiErro
     Ok((!both.is_empty()).then(|| both.join("\n\n")))
 }
 
-const IN_CHANNELS: &str = "What the person and the Foremen of this worksite said in its channels, summed up. The newest \
-     posts are not in it: read_posts shows them, and opens any other by its number.";
+const CHANNELS: &str = "The open channels of this worksite. `read_posts` opens one.";
 
-/// The summaries of the channels, for a foreman. An operator talks in tickets.
+/// The channels, by name and what each is for, for a foreman. An operator talks in tickets.
 fn channels(store: &Store, caller: &Caller) -> Result<Option<String>, StoreError> {
     let Caller::Foreman { agent, .. } = caller else {
         return Ok(None);
     };
-    let all = store.summaries(&store.agent(agent)?.worksite)?;
-    let all: Vec<_> = all
-        .into_iter()
-        .map(|(name, summary)| (name, summary.through_number, summary.text))
-        .collect();
-    Ok(summaries::told(&all).map(|said| format!("{IN_CHANNELS}\n\n{said}")))
+    let open = store.open_channels(caller, &store.agent(agent)?.worksite)?;
+    let lines = open.iter().map(|one| match one.description.as_str() {
+        "" => format!("\n- #{}", one.name),
+        what => format!("\n- #{}: {what}", one.name),
+    });
+    let lines: String = lines.collect();
+    Ok((!lines.is_empty()).then(|| format!("{CHANNELS}{lines}")))
 }
 
 fn is_offered(role: Role, tool: &str) -> bool {

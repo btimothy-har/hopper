@@ -438,6 +438,7 @@ fn read_all(store: &Store, at: &WorksiteKey) -> Json {
         .map(|t| plain(store.ticket(&Human, at, t.number).expect("a ticket")))
         .collect();
     let mut talks = Vec::new();
+    let mut summaries = Vec::new();
     for archived in [false, true] {
         for talk in store
             .conversations(&Human, Some(at), archived)
@@ -445,6 +446,8 @@ fn read_all(store: &Store, at: &WorksiteKey) -> Json {
         {
             let posts = store.posts(&Human, talk.id, None, None).expect("posts");
             talks.push(json!([plain(&talk), plain(posts)]));
+            let read = store.read_channel(&Human, talk.id).expect("reads");
+            summaries.push(read.summary.map(|it| json!([it.text, it.through_number])));
         }
     }
     let floor = FloorId::mint(1);
@@ -459,8 +462,7 @@ fn read_all(store: &Store, at: &WorksiteKey) -> Json {
         "agents": store.agents(Some(at), true).expect("agents").len(),
         "walkthroughs": walkthroughs(store, at),
         "blueprints": plain(store.blueprints(Some(at), None, true).expect("blueprints")),
-        "summaries": plain(store.summaries(at).expect("summaries").iter()
-            .map(|(name, it)| json!([name, it.text, it.through_number])).collect::<Vec<_>>()),
+        "summaries": summaries,
     })
 }
 

@@ -1,4 +1,4 @@
-//! The running summary of a channel. Older posts are folded into it, so that a foreman can read the channel in one go.
+//! The running summary of a channel. Older posts are folded into it, which a foreman reads above the newest ones.
 //! The posts themselves all stay, and nobody else sees a difference.
 
 /// The newest posts are never folded: a foreman reads them as they are.
@@ -14,12 +14,10 @@ const MOST_UNFOLDED: usize = 2 * FOLD_AT;
 const MOST_WHOLE: usize = 30_000;
 /// How much of a post is shown when it is not shown whole.
 pub const CUT_TO: usize = 500;
-/// How long the summaries are that a foreman is told at once, together.
-const MOST_TOLD: usize = 16_000;
 /// What stands around a post, such as who wrote it and when.
 const AROUND: usize = 200;
 /// How long a summary may be. The run is asked for less.
-pub const MAX_SUMMARY: usize = 8000;
+pub const MAX_SUMMARY: usize = 4000;
 
 /// How long posts are together, given how many characters each one has.
 fn length(posts: &[usize]) -> usize {
@@ -63,31 +61,6 @@ pub fn whole(posts: &[usize]) -> Vec<bool> {
         .collect();
     whole.reverse();
     whole
-}
-
-/// The summaries of channels as one text, given by the channel's name with the post that each reaches through. One
-/// that has no room any more is only named. Nothing without any.
-pub fn told(channels: &[(String, i64, String)]) -> Option<String> {
-    let mut room = MOST_TOLD;
-    let mut said = String::new();
-    let mut left = Vec::new();
-    for (name, through, text) in channels {
-        let part = format!("\n\n#{name}, up to post {through}:\n{text}");
-        match room.checked_sub(part.chars().count()) {
-            Some(rest) => {
-                room = rest;
-                said.push_str(&part);
-            }
-            None => left.push(format!("#{name}")),
-        }
-    }
-    if !left.is_empty() {
-        said.push_str(&format!(
-            "\n\nThere is a summary of {} too.",
-            left.join(" and ")
-        ));
-    }
-    (!said.is_empty()).then(|| said.trim_start().to_owned())
 }
 
 /// Takes what a run wrote. The error says why it is not a summary.
@@ -161,24 +134,6 @@ mod tests {
             [true, true, false, true, true, true]
         );
         assert_eq!(whole(&[]), [false; 0]);
-    }
-
-    #[test]
-    fn tells_as_many_summaries_as_there_is_room_for() {
-        assert_eq!(told(&[]), None);
-        let of = |name: &str, long| (name.to_owned(), 7, "x".repeat(long));
-        assert_eq!(
-            told(&[of("general", 2)]).as_deref(),
-            Some("#general, up to post 7:\nxx")
-        );
-        let long =
-            told(&[of("a", 8000), of("b", 8000), of("c", 7000), of("d", 8000)]).expect("a text");
-        assert!(long.contains("#a, up") && long.contains("#c, up") && !long.contains("#b, up"));
-        assert!(
-            long.ends_with("There is a summary of #b and #d too."),
-            "{}",
-            &long[long.len() - 80..]
-        );
     }
 
     #[test]

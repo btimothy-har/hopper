@@ -5,7 +5,7 @@ use hopper_domain::channel_summaries::QUIET_MS;
 use hopper_domain::{AgentId, Caller, FloorId, SessionId, TokenId, WorksiteKey};
 use hopper_fake_engine::Script;
 use hopper_protocol::{ChangeBody, WritePost};
-use hopper_store::{NewToken, Store};
+use hopper_store::{NewToken, Store, Summary};
 use serde_json::{Value, json};
 
 const WORKSITE: &str = "/work/repo";
@@ -15,6 +15,14 @@ fn say(server: &Server, text: &str) -> i64 {
     let path = format!("/api/v1/conversations/{general}/posts");
     let post = server.post(&path, &json!({"text": text}));
     post["id"].as_i64().expect("an id")
+}
+
+/// The running summary of the worksite's `general`.
+fn general_summary(store: &Store) -> Option<Summary> {
+    let worksite = WorksiteKey::parse(WORKSITE).expect("a worksite");
+    let general = store.channel(&Caller::Human, &worksite, "general").ok()?;
+    let read = store.read_channel(&Caller::Human, general);
+    read.expect("reads").summary
 }
 
 /// More than stays in a channel as it is. The fake engine then answers with this summary.
@@ -33,17 +41,13 @@ fn the_server_folds_a_long_channel_by_itself_and_catches_up_when_it_starts() {
     let home = Home::with_agents();
     let summary = || {
         let store = Store::open(&home.path("state/hopper.db")).expect("open");
-        let worksite = WorksiteKey::parse(WORKSITE).expect("a worksite");
-        store.summaries(&worksite).expect("reads").pop()
+        general_summary(&store)
     };
     let server = home.serve();
     server.post("/api/v1/worksites", &json!({"key": WORKSITE}));
     let through = fill(&server, "First.");
-    let (channel, first) = until("a summary", summary);
-    assert_eq!(
-        (channel.as_str(), first.text.as_str()),
-        ("general", "First.")
-    );
+    let first = until("a summary", summary);
+    assert_eq!(first.text, "First.");
     assert_eq!(first.through, through);
 
     // Whoever looks at the channel in the app sees every post as before.
@@ -62,16 +66,16 @@ fn the_server_folds_a_long_channel_by_itself_and_catches_up_when_it_starts() {
     std::fs::write(&settings, r#"{"engines": {"foreman": "nobody"}}"#).expect("write");
     let through = fill(&server, "Second.");
     assert!(server.stop());
-    assert_eq!(summary().expect("the first").1.text, "First.");
+    assert_eq!(summary().expect("the first").text, "First.");
     match before {
         Some(before) => std::fs::write(&settings, before).expect("write"),
         None => std::fs::remove_file(&settings).expect("remove"),
     }
     let _server = home.serve();
     let second = until("the next one", || {
-        summary().filter(|(_, summary)| summary.text == "Second.")
+        summary().filter(|summary| summary.text == "Second.")
     });
-    assert_eq!(second.1.through, through);
+    assert_eq!(second.through, through);
 }
 
 #[test]
@@ -186,12 +190,8 @@ impl Channel {
     }
 
     fn summed_up(&self, text: &str) {
-        let worksite = WorksiteKey::parse(WORKSITE).expect("a worksite");
         until("the summary", || {
-            let all = self.store().summaries(&worksite).expect("reads");
-            all.iter()
-                .any(|(_, summary)| summary.text == text)
-                .then_some(())
+            general_summary(&self.store()).filter(|summary| summary.text == text)
         });
     }
 }
@@ -301,10 +301,6 @@ fn a_foreman_knows_each_post_by_its_number_in_its_worksite() {
         (&all["summary_through"], ids(&all)),
         (&json!(4), (5..=14).collect())
     );
-    let told = channel.ask(1, "/agent/v1/compacted", &json!({}));
-    let told = told["text"].as_str().expect("a text");
-    assert!(told.contains("#general, up to post 4:"), "{told}");
-
     let one = channel.read("e", &json!({"post": 4}));
     assert_eq!(page(&one).0["posts"][0]["text"], "b".repeat(7000));
     let before = channel.read("f", &json!({"channel": "general", "before": 5}));
@@ -327,31 +323,42 @@ fn a_foreman_knows_each_post_by_its_number_in_its_worksite() {
 }
 
 #[test]
-fn a_foreman_gets_the_summaries_back_and_a_new_one_starts_with_them() {
+fn a_foreman_is_told_the_open_channels_and_reads_the_summary_in_one() {
     let channel = Channel::new();
-    fill(&channel.server, "They want tea.");
+    let server = &channel.server;
+    fill(server, "They want tea.");
     channel.summed_up("They want tea.");
+    server.post("/api/v1/worksites", &json!({"key": "/work/other"}));
+    let open = |worksite: &str, name: &str, description: &str| {
+        let wanted = json!({"worksite": worksite, "name": name, "description": description});
+        let opened = server.post("/api/v1/channels", &wanted);
+        opened["id"].as_i64().expect("an id")
+    };
+    open(WORKSITE, "release", "Versions and when they go out");
+    open(WORKSITE, "design", "");
+    let gone = open(WORKSITE, "gone", "Not any more");
+    let archived = channel
+        .store()
+        .archive_channel(&Caller::Human, gone, true, 1);
+    archived.expect("archive");
+    open("/work/other", "elsewhere", "Not yours");
+
+    let list = "The open channels of this worksite. `read_posts` opens one.\n- #design\n- #general\n\
+                - #release: Versions and when they go out";
     let told = channel.ask(1, "/agent/v1/compacted", &json!({}));
     let told = told["text"].as_str().expect("a text").to_owned();
-    assert!(
-        told.contains("Not read yet") && told.contains("They want tea."),
-        "{told}"
-    );
+    assert!(told.contains("Not read yet"), "{told}");
+    assert!(told.ends_with(list), "{told}");
+    assert!(!told.contains("They want tea."), "{told}");
 
     channel.foreman(2);
-    let open = |conversation: &str| {
-        let brief = channel.ask(
-            2,
-            "/agent/v1/session",
-            &json!({"conversation": conversation}),
-        );
-        brief["state"].as_str().expect("a text").to_owned()
-    };
-    let told = open("one");
-    assert!(
-        told.contains("#general, up to post 2:\nThey want tea."),
-        "{told}"
-    );
+    let brief = channel.ask(2, "/agent/v1/session", &json!({"conversation": "one"}));
+    let told = brief["state"].as_str().expect("a text");
+    assert!(told.ends_with(list), "{told}");
+    assert!(!told.contains("They want tea."), "{told}");
+
+    let said = channel.read_as(2, "a", &here(), false);
+    assert_eq!(page(&said).0["summary"], "They want tea.");
 }
 
 #[test]
