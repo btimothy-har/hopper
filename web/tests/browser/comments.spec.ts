@@ -52,7 +52,7 @@ const places = (server: StandIn) =>
 
 async function writes(page: Page, text: string) {
   await field(page).fill(text);
-  await page.getByRole("button", { name: "Keep" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(field(page)).toHaveCount(0);
 }
 async function open(page: Page, server: StandIn, stop: 1 | 2 | "diff" = 1) {
@@ -164,10 +164,15 @@ const KEYS: [what: string, go: (page: Page) => Promise<void>, kept: Place][] = [
     },
     PRESSED[0]?.[2] as Place,
   ],
-  [
-    "two rows of a table",
+  ...(
+    [
+      ["two lines of output", "Output", 2, ["two", "three"]],
+      ["two rows of a table", "Runs", 3, ["Tue", "Wed"]],
+    ] as const
+  ).map(([what, name, thing, [first, last]]): (typeof KEYS)[number] => [
+    what,
     async (page) => {
-      await page.getByRole("button", { name: "Comment on Runs" }).focus();
+      await page.getByRole("button", { name: `Comment on ${name}` }).focus();
       for (const key of ["Tab", "ArrowDown", "Enter"]) await page.keyboard.press(key);
       await page.getByRole("button", { name: "One more below" }).focus();
       await page.keyboard.press("Enter");
@@ -176,10 +181,18 @@ const KEYS: [what: string, go: (page: Page) => Promise<void>, kept: Place][] = [
     {
       on: "thing",
       stop: 1,
-      thing: 3,
+      thing,
       version: 1,
-      at: { first: { words: "Tue", number: 2 }, last: { words: "Wed", number: 3 } },
+      at: { first: { words: first, number: 2 }, last: { words: last, number: 3 } },
     },
+  ]),
+  [
+    "a whole thing",
+    async (page) => {
+      await page.getByRole("button", { name: "Comment on Preview" }).focus();
+      await page.keyboard.press("Enter");
+    },
+    { on: "thing", stop: 1, thing: 8, version: 1, at: null },
   ],
   ...(
     [
@@ -254,7 +267,7 @@ test("a comment that is kept in one browser is in another, until it is removed t
 
   await there.getByRole("button", { name: "Edit comment 1" }).click();
   await other.getByRole("textbox", { name: "Change comment 1" }).fill("Far too slow");
-  await other.getByRole("button", { name: "Keep" }).click();
+  await other.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("article", { name: "Comment 1" })).toContainText("Far too slow");
 
   await there.getByRole("button", { name: "Remove comment 1" }).click();
@@ -293,10 +306,10 @@ test("a comment whose answer got lost is kept once when it is tried again", asyn
   await page.getByText("three").click();
   await field(page).fill("Too slow");
   server.loseNextAnswer = true;
-  await page.getByRole("button", { name: "Keep" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(field(page)).toHaveValue("Too slow");
-  await page.getByRole("button", { name: "Keep" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(field(page)).toHaveCount(0);
   await expect(page.getByRole("article")).toHaveCount(1);
   expect(places(server)).toHaveLength(1);
@@ -345,7 +358,7 @@ test("all comments are sent in one go, and an answer stands at its comment as ne
 
   await asked.getByRole("button", { name: "Answer comment 2" }).click();
   await page.getByRole("textbox", { name: "Answer comment 2" }).fill("Thanks");
-  await page.getByRole("button", { name: "Keep" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(asked.locator(".said").last()).toContainText("Thanks");
   expect(places(server).at(-1)).toEqual({ on: "comment", number: 2 });
 });
@@ -363,6 +376,28 @@ test("a new answer that was not on the screen stays new, whatever was seen after
   await expect(second).not.toContainText("New");
   await expect(page.getByRole("button", { name: "Comments 2 new" })).toBeVisible();
   await page.locator(".stops-foot").getByRole("link", { name: "Back" }).click();
+  await expect(page.getByRole("button", { name: "Comments", exact: true })).toBeVisible();
+});
+
+test("a new answer further down than the screen stays new until one goes there", async ({
+  page,
+  server,
+}) => {
+  await open(page, server);
+  const { walkthroughs } = server.workspace;
+  const below: Place = { on: "thing", stop: 1, thing: 8, version: 1, at: null };
+  walkthroughs.say(REPO, 1, OPERATOR, below, "Below");
+  const first = page.getByRole("article", { name: "Comment 1" });
+  await expect(first).toContainText("New");
+  // It was there before the second one, so that it would be read before it too.
+  walkthroughs.say(REPO, 1, OPERATOR, { on: "stop", stop: 1 }, "In sight");
+  const second = page.getByRole("article", { name: "Comment 2" });
+  await expect(second).toContainText("New");
+  await expect(second).not.toContainText("New");
+  await expect(first).not.toBeInViewport();
+  await expect(first).toContainText("New");
+  await first.scrollIntoViewIfNeeded();
+  await expect(first).not.toContainText("New");
   await expect(page.getByRole("button", { name: "Comments", exact: true })).toBeVisible();
 });
 

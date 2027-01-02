@@ -94,7 +94,7 @@ function Editor({
       <Failure message={failure} />
       <div class="buttons">
         <button type="submit" class="button small strong" disabled={sending || !text}>
-          Keep
+          Save
         </button>
         <button type="button" class="button small" disabled={sending} onClick={close}>
           Cancel

@@ -6,7 +6,7 @@ const comment = (page: Page, number: number) =>
 
 async function keep(page: Page, words: string) {
   await field(page).fill(words);
-  await page.getByRole("button", { name: "Keep" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(field(page)).toHaveCount(0);
 }
 
