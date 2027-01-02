@@ -57,8 +57,5 @@ for the work of its Operator.
 - **That nobody made one unasked** was left as it is. The person can ask at any time, and a push at the moment of
   finishing would bring pages that nobody wants.
 
-**What does not work yet:** after a merge the diff is empty, since main has the change already. The page then calls the
-code of that change "Unchanged".
-
 Not tried: the walkthrough that such a new Job makes, since that Operator was kept from the model, and a page of the
 agent's own.

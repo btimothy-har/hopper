@@ -95,6 +95,7 @@ fn walk(crew: &Crew, by: &AgentId) {
             change("README.md", ChangeKind::New, "+Read me"),
             change("src/thumbs.py", ChangeKind::Changed, "+return sha256(p)"),
         ],
+        shows: None,
         key: None,
     };
     let (_, told) = crew
@@ -542,6 +543,10 @@ fn an_agent_makes_one_and_hears_what_does_not_fit() {
     let first = make("one", &json!(folder));
     let (worked, said) = &first;
     assert!(*worked && said.starts_with("Made as W1."), "{said}");
+    assert!(
+        said.contains("The diff has 1 file: your work in progress."),
+        "{said}"
+    );
     for wanted in [
         "stop 1: (B) has no place",
         "stop 1, thing 2: the place of (C) stands there 2 times, and the first one counts",
@@ -727,6 +732,7 @@ fn a_foreman_makes_one_of_a_plan_without_a_diff() {
         json!({"ticket": 1, "folder": folder}),
     );
     assert!(worked, "{said}");
+    assert!(!said.contains("diff"), "a plan has none: {said}");
     let (_, whole) = crew.tool(&server, "read", "read_walkthrough", json!({"number": 1}));
     assert!(whole.contains("made by the Foreman"), "{whole}");
     assert!(
@@ -739,4 +745,50 @@ fn a_foreman_makes_one_of_a_plan_without_a_diff() {
         file,
         "thumbs.py:\n    1  def key(p):\n    2      return name"
     );
+}
+
+/// Its Job began after the merge, so there is no work in its copy.
+#[test]
+fn a_change_that_is_merged_is_shown_by_its_commit() {
+    let mut crew = Crew::new();
+    let folder = work(&crew);
+    let (main, copy) = (crew.home.path("repo"), crew.home.path("copy"));
+    git(&copy, &["commit", "-q", "-a", "-m", "the change"]);
+    git(&main, &["merge", "-q", "--ff-only", "job/x"]);
+    let head = fs::read_to_string(main.join(".git/refs/heads/main")).expect("its id");
+    let head = head.trim();
+    crew.enlist(&operator());
+    let server = crew.home.serve();
+    let make = |call: &str| {
+        let wanted = json!({"ticket": 1, "folder": folder});
+        let (worked, said) = crew.tool(&server, call, "make_walkthrough", wanted);
+        assert!(worked, "{said}");
+        said
+    };
+    let said = make("without");
+    assert!(
+        said.contains("The diff is empty") && said.contains("name it in `change`"),
+        "{said}"
+    );
+
+    let payload = folder.join("walkthrough.json");
+    let raw = fs::read(&payload).expect("read");
+    let mut draft: Value = serde_json::from_slice(&raw).expect("JSON");
+    draft["change"] = json!({"name": "Pull request 12", "to": &head[..8]});
+    fs::write(&payload, draft.to_string()).expect("write");
+    let said = make("named");
+    let wanted = format!("The diff has 1 file, 1 commit up to {}.", &head[..7]);
+    assert!(said.contains(&wanted), "{said}");
+
+    let (_, whole) = crew.tool(&server, "read", "read_walkthrough", json!({"number": 2}));
+    assert!(
+        whole.contains("It shows: Pull request 12 (compared from "),
+        "{whole}"
+    );
+    assert!(
+        whole.contains("- thumbs.py, changed, +1 -1, shown at stop 1"),
+        "{whole}"
+    );
+    let detail = server.get(&format!("/api/v1/walkthroughs/2?{}", inside(&server)));
+    assert_eq!(detail["shows"]["to"], json!(head));
 }

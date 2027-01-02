@@ -40,6 +40,7 @@ fn make(
         draft,
         files,
         changes: diff(),
+        shows: None,
         key,
     };
     let made = store.make_walkthrough(&operator(1), new, 30)?;
@@ -225,6 +226,7 @@ fn nothing_is_kept_that_could_not_move() {
         draft: &draft,
         files: &files(),
         changes,
+        shows: None,
         key: None,
     };
     let made = store.make_walkthrough(&operator(1), new, 30);
@@ -359,6 +361,7 @@ fn only_an_agent_makes_one() {
         draft: &draft,
         files: &files(),
         changes: diff(),
+        shows: None,
         key: None,
     };
     let by_person = store.make_walkthrough(&Human, new, 30);

@@ -115,6 +115,7 @@ fn whole() -> (Draft, Vec<File>, Vec<FileChange>) {
     };
     let draft = Draft {
         title: words("Thumbnails are made once"),
+        change: None,
         stops: Some(vec![first, second]),
     };
     let files = vec![
@@ -798,5 +799,64 @@ fn comments_are_bounded_and_named_by_number_alone() {
     assert_eq!(
         sent_words(number, &[4, 5, 7]),
         "Comments 4, 5 and 7 on W12."
+    );
+}
+
+fn named(name: &str, from: Option<&str>, to: &str) -> Result<NamedChange, String> {
+    let change = DraftChange {
+        name: words(name),
+        from: from.and_then(words),
+        to: words(to),
+    };
+    change.check().map_err(|refusal| refusal.message)
+}
+
+#[test]
+fn a_change_is_named_by_ids_and_by_nothing_else() {
+    let taken = named(" Pull\nrequest 12 ", Some("FA6007A"), &"7".repeat(40)).expect("taken");
+    assert_eq!(taken.name, "Pull request 12");
+    assert_eq!(taken.from.as_ref().map(CommitId::as_str), Some("fa6007a"));
+    assert!(named("x", None, "7113638").expect("taken").from.is_none());
+
+    for raw in [
+        "main",
+        "HEAD",
+        "HEAD~1",
+        "7113638~1",
+        "7113638^",
+        "a..b",
+        "--output=abcd",
+        "-abcd",
+        "abc",
+        "",
+        "7113 638",
+        "abcd\0",
+        &"a".repeat(65),
+    ] {
+        for (from, to, which) in [(None, raw, "`to`"), (Some(raw), "7113638", "`from`")] {
+            let why = named("x", from, to).expect_err(raw);
+            assert!(
+                why.contains(which) && why.contains("git rev-parse"),
+                "{why}"
+            );
+            assert!(raw.len() < 4 || !why.contains(raw), "{why}");
+        }
+    }
+    assert!(
+        named(" ", None, "7113638")
+            .expect_err("no name")
+            .contains("needs a `name`")
+    );
+    let long = named(&"x".repeat(201), None, "7113638").expect_err("too long");
+    assert!(long.contains("at most 200"), "{long}");
+    let none = DraftChange {
+        name: words("x"),
+        ..Default::default()
+    };
+    assert!(
+        none.check()
+            .expect_err("no end")
+            .message
+            .contains("needs `to`")
     );
 }

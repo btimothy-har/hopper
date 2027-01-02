@@ -7,7 +7,7 @@ use crate::worksites::INACTIVE;
 use crate::{Result, Store, fleet, stored, tickets, unreadable};
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::walkthroughs::{
-    ChangeKind, Cut, FileChange, FileType, Stop, WalkthroughNumber, list_limit, stop_of,
+    ChangeKind, Compared, Cut, FileChange, FileType, Stop, WalkthroughNumber, list_limit, stop_of,
 };
 use hopper_domain::{Caller, Refusal, WorksiteKey};
 use hopper_protocol::{
@@ -121,6 +121,15 @@ pub(crate) fn stops_of(db: &Connection, id: i64) -> Result<Vec<Stop>> {
     serde_json::from_str(&stops).map_err(|_| unreadable("a walkthrough"))
 }
 
+/// Which change it shows.
+pub(crate) fn shows_of(db: &Connection, id: i64) -> Result<Option<Compared>> {
+    let shows: Option<String> = db
+        .prepare_cached("SELECT shows FROM walkthroughs WHERE id = ?1")?
+        .query_row([id], |r| r.get(0))?;
+    let shows = shows.map(|shows| serde_json::from_str(&shows));
+    shows.transpose().map_err(|_| unreadable("a walkthrough"))
+}
+
 /// The files of the diff with their lines, by path, or the one at `path`.
 pub(crate) fn changes_of(db: &Connection, id: i64, path: Option<&str>) -> Result<Vec<FileChange>> {
     let mut query = db.prepare_cached(
@@ -191,6 +200,10 @@ fn text_of(db: &Connection, one: &Walkthrough) -> Result<String> {
         "{} {} {} {}",
         one.number, one.title, one.ticket.number, one.ticket.title
     );
+    if let Some(Compared::Commits { name, .. }) = shows_of(db, id)? {
+        text.push(' ');
+        text.push_str(&name);
+    }
     for stop in stops_of(db, id)? {
         let names = stop.show.iter().map(|thing| thing.name.as_str());
         for words in [stop.title.as_str(), stop.words.as_str()]
@@ -294,6 +307,7 @@ impl Store {
             }
             Ok(WalkthroughDetail {
                 walkthrough: one(db, caller, worksite, number)?,
+                shows: shows_of(db, id)?,
                 files: files(db, id)?,
                 changes,
                 comments: comments::of(db, caller, id, &stops)?,

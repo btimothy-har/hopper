@@ -47,6 +47,33 @@ A walkthrough leads a person through your work, one stop at a time: a few words,
 
 Three to six, in the order that makes sense to somebody who was not there: the reason first, then the change, then what could go wrong or what they have to decide. A title says what is so, such as "The second visit is fast". `words` are two to five plain sentences in Markdown. Show one or two things at each stop, the ones that explain best. That is often not the code.
 
+## Which change it shows
+
+Say nothing, and it shows your work in progress: the files of your working copy as they are now, and what they change. For anything else, name the change beside `title`. This is a pull request that is merged:
+
+```json
+{
+  "title": "Thumbnails are made once",
+  "change": { "name": "Pull request 12", "to": "7113638" },
+  "stops": []
+}
+```
+
+- `name` is what the page calls it, in your words: "Pull request 12", "6 commits on main".
+- `to` is the commit where the change ends. All code is shown as it is there, wherever your working copy is.
+- `from` is the commit to compare with. Without it, that is the one before `to`, on the side of main.
+
+Both are ids of commits, as `git rev-parse` prints them, and never the name of a branch. Fetch first when a commit is not here yet.
+
+| What you show | What you write |
+| --- | --- |
+| Merged as one commit, or with a merge commit | `to`: that commit on main |
+| Several commits in a row on main | `from`: the last commit before them. `to`: the last of them |
+| A branch or an open pull request | `from`: the tip of main. `to`: the tip of the branch. What main did since is left out |
+| Code as it stands, without a change | The same commit as `from` and `to` |
+
+The answer of `make_walkthrough` says how many files and commits were compared. Hold that against what you meant. When commits of other work lie in between, take the narrowest range, and say at a stop which files belong to something else.
+
 ## Things to show
 
 Each has a `kind`, a `name` of its own, and its content: `text` for a short one, or `file` for one next to `walkthrough.json`. `from` says in a few words where it comes from, such as "Run at 14:47". Show only what you ran, measured or read. When you made something up to explain, say so in `from`: "Example".
@@ -66,7 +93,7 @@ Each has a `kind`, a `name` of its own, and its content: `text` for a short one,
 
 **Letters.** To point at a place, write `(A)` at the start of the paragraph that speaks about it. Then name the place in the thing's `points`, or in those of the one version that has it. Use each letter once in a stop, and give each one a place. Of versions the page shows "Now" first where the other is "Before", and else the first one. A letter without a place in that one is not seen there, so give it one in each version that has it, or say in its paragraph which version to look at.
 
-**A place is words that stand there,** and a few of them are enough. Where they stand more than once, the first place counts, so take more words or a number when you mean another. Line numbers of code are those of the file as it is now.
+**A place is words that stand there,** and a few of them are enough. Where they stand more than once, the first place counts, so take more words or a number when you mean another. Line numbers of code are those of the file as it is at the end of the change.
 
 ## A page of your own
 

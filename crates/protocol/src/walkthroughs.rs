@@ -1,6 +1,6 @@
 use crate::{Person, TicketRef};
 use hopper_domain::walkthroughs::{
-    ChangeKind, Cut, Draft, FileChange, FileType, Place, Stop, WalkthroughNumber,
+    ChangeKind, Compared, Cut, Draft, FileChange, FileType, Place, Stop, WalkthroughNumber,
 };
 use hopper_domain::{Refusal, WorksiteKey};
 use serde::{Deserialize, Serialize};
@@ -43,6 +43,8 @@ pub struct WalkthroughsResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WalkthroughDetail {
     pub walkthrough: Walkthrough,
+    /// Which change it shows. `None` for a plan of a Foreman, and for one from before this was kept.
+    pub shows: Option<Compared>,
     pub stops: Vec<Stop>,
     pub files: Vec<WalkthroughFile>,
     /// What the change did to each file, by path, and the files that a stop shows and that did not change.
@@ -137,7 +139,7 @@ pub fn read_draft(json: &str) -> Result<Draft, Refusal> {
         Refusal::invalid(match e.classify() {
             Category::Data => format!(
                 "walkthrough.json has something at or before {at} that does not belong there: `stops`, `show`, \
-                 `versions` and `steps` are lists, `points` is an object, and everything else is text"
+                 `versions` and `steps` are lists, `points` and `change` are objects, and everything else is text"
             ),
             Category::Eof => "walkthrough.json ends too early: a bracket or a quote is not closed".into(),
             Category::Syntax | Category::Io => format!("walkthrough.json is no JSON at {at}: put that right"),

@@ -123,6 +123,16 @@ mod tests {
         let checked = check(&draft, &[], &changes).expect("it is taken");
         assert_eq!(told(&checked, &[], &changes), Vec::<String>::new());
 
+        // So has the one that names a change.
+        let (_, rest) = rest.split_once("```json\n").expect("another example");
+        let (example, _) = rest.split_once("```").expect("its end");
+        let draft = hopper_protocol::read_draft(example).expect("a payload");
+        let named = draft.change().expect("it is taken").expect("a change");
+        assert_eq!(
+            (named.name.as_str(), named.to.as_str()),
+            ("Pull request 12", "7113638")
+        );
+
         // The kinds that it lists are the ones there are.
         let kinds = text.lines().filter_map(|line| line.strip_prefix("| `"));
         let kinds = kinds.filter_map(|line| line.split_once("` |"));

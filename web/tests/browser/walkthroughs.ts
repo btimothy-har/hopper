@@ -87,6 +87,7 @@ export class Walkthroughs {
     };
     return {
       walkthrough: this.line(stored),
+      shows: null,
       stops,
       files: files.map(({ name, type, content }) => ({ name, type, size: content.length })),
       changes: changes.map(

@@ -5608,6 +5608,12 @@ export const walkthrough = {
     "unread": 1,
     "read_through": 3
   },
+  "shows": {
+    "kind": "commits",
+    "name": "Pull request 12",
+    "from": "5555555555555555555555555555555555555555",
+    "to": "7777777777777777777777777777777777777777"
+  },
   "stops": [
     {
       "title": "The second visit is fast",

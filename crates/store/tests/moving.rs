@@ -12,7 +12,7 @@ use hopper_domain::blueprints::{
 use hopper_domain::leftovers::{Change, Thing, Touch};
 use hopper_domain::routines::{Days, TimeOfDay, Weekday, Zones};
 use hopper_domain::tickets::{CloseReason, HandIn, TicketNumber, TicketState};
-use hopper_domain::walkthroughs::Place;
+use hopper_domain::walkthroughs::{Place, WalkthroughNumber};
 use hopper_domain::{
     AgentId, AttachmentId, FloorId, JobId, Refusal, SessionId, TokenId, WorksiteKey,
 };
@@ -908,6 +908,46 @@ fn a_file_that_is_not_whole_or_not_ours_is_refused() {
     );
 }
 
+/// Version 27 had walkthroughs, and nothing of which change they show.
+#[test]
+fn a_file_from_before_walkthroughs_named_their_change_is_taken_in() {
+    let (from, to) = (Folder::new(), Folder::new());
+    let (old, new) = (from.open(), to.open());
+    full(&old);
+    let file = export(&old, &repo());
+    let shows = format!(
+        ",\"shows\":{}",
+        json!(serde_json::to_string(&shows()).expect("JSON"))
+    );
+    let version = format!("\"store\":{}", version_of(&file));
+    let changed = std::cell::Cell::new(0);
+    let before = forged(&file, |line| {
+        let then = line.replace(&shows, "").replace(&version, "\"store\":27");
+        changed.set(changed.get() + u32::from(then != line));
+        Some(then)
+    });
+    let all = walkthroughs(&old, &repo());
+    let count = all.as_array().expect("a list").len();
+    assert_eq!(
+        changed.get() as usize,
+        count + 1,
+        "each of them, and the head"
+    );
+    take_in(&new, &before, &repo()).expect("taken in");
+    for n in (1..).take(count) {
+        let one = new.walkthrough(&Human, &repo(), WalkthroughNumber(n));
+        assert_eq!(one.expect("there").shows, None);
+    }
+}
+
+/// The version of the store that wrote a file.
+fn version_of(file: &[u8]) -> u64 {
+    let text = String::from_utf8_lossy(file);
+    let (_, rest) = text.split_once("\"store\":").expect("the head says it");
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().expect("a number")
+}
+
 #[test]
 fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
     let (from, to) = (Folder::new(), Folder::new());
@@ -991,6 +1031,18 @@ fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
             r#""table":"walkthroughs""#,
             r#"\"kind\":\"link\""#,
             r#"\"kind\":\"frame\""#,
+        ),
+        // What it shows: no commit of git's, a word that nobody knows, and a name that no agent can give.
+        (r#""table":"walkthroughs""#, "7777777", "--7777x"),
+        (
+            r#""table":"walkthroughs""#,
+            r#"\"kind\":\"commits\""#,
+            r#"\"kind\":\"branch\""#,
+        ),
+        (
+            r#""table":"walkthroughs""#,
+            r#"\"name\":\"Pull request 12\""#,
+            r#"\"name\":\"\""#,
         ),
         (
             r#""table":"walkthrough_files""#,

@@ -8,6 +8,7 @@ mod draft;
 mod files;
 mod finding;
 mod places;
+mod shows;
 
 pub use changes::{
     AROUND, ChangeKind, Cut, FileChange, MAX_CHANGES, MAX_WHOLE, Part, Side, around, fit,
@@ -18,6 +19,7 @@ pub use draft::{
 pub use files::{File, FileType, file_name};
 pub use finding::{About, CodeLine, lines_of, locate, shown_lines};
 pub use places::{Line, Place, Range, Spot, check_answer, check_place, label};
+pub use shows::{CommitId, Compared, DraftChange, NamedChange};
 
 use crate::tickets::words;
 use crate::{Caller, Refusal, text};

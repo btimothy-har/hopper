@@ -3,6 +3,7 @@
 
 use super::files::file_name;
 use super::finding::times;
+use super::shows::{DraftChange, NamedChange};
 use super::{
     Code, Draw, File, FileChange, FileType, Link, MAX_CHANGES, MAX_MADE, MAX_PAYLOAD, MAX_STEPS,
     MAX_STOPS, MAX_THINGS, MAX_VERSIONS, Pictures, Shown, Source, Step, Stop, Thing, Version,
@@ -29,7 +30,7 @@ pub enum Words {
 }
 
 impl Words {
-    fn joined(&self, by: &str) -> String {
+    pub(super) fn joined(&self, by: &str) -> String {
         match self {
             Self::One(text) => text.clone(),
             Self::Number(n) => n.to_string(),
@@ -46,6 +47,7 @@ impl Words {
 #[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(default))]
 pub struct Draft {
     pub title: Option<Words>,
+    pub change: Option<DraftChange>,
     pub stops: Option<Vec<DraftStop>>,
 }
 
@@ -148,6 +150,11 @@ impl Draft {
             .collect()
     }
 
+    /// The change that it names. Without one it shows the work of its maker.
+    pub fn change(&self) -> Result<Option<NamedChange>, Refusal> {
+        self.change.as_ref().map(DraftChange::check).transpose()
+    }
+
     /// The files of the repository that it shows.
     pub fn code(&self) -> BTreeSet<String> {
         let named = self.versions().filter(|(is_code, _)| *is_code);
@@ -159,7 +166,7 @@ impl Draft {
 }
 
 /// One line, whatever breaks it has.
-fn line(raw: Option<&Words>, most: usize, what: &str) -> Result<String, Refusal> {
+pub(super) fn line(raw: Option<&Words>, most: usize, what: &str) -> Result<String, Refusal> {
     let text = raw.map(|raw| raw.joined(" ")).unwrap_or_default();
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let long = || format!("{what} is too long: it has at most {most} characters");
@@ -262,8 +269,8 @@ impl Checking<'_> {
         })?;
         if !self.changes.iter().any(|change| change.path == file) {
             return Err(Refusal::invalid(format!(
-                "{at}: there is no file {} in the repository as it is now: write its path from the top of the \
-                 repository",
+                "{at}: there is no file {} in the repository at the end of the change: write its path from the top of \
+                 the repository",
                 printable_line(&file)
             )));
         }
