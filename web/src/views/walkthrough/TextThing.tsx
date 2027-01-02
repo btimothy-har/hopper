@@ -1,7 +1,8 @@
 import { linesOf, type Marks, type Place } from "../../walkthrough/places";
 import { LineRow } from "./LineRow";
 
-/** Output, a log, or whatever could not be drawn. Lines that the version before does not have are marked. */
+/** Output, a log, or whatever could not be drawn. Its lines stay whole, since what stands under each other belongs
+ * together. Lines that the version before does not have are marked. */
 export function TextThing({
   places,
   marks,
@@ -17,18 +18,20 @@ export function TextThing({
   // Where nearly all differs, marking it says nothing.
   const compares = same > places.length / 3;
   return (
-    <div class="lines">
-      {places.map(({ key, number = 0, text }, index) => (
-        <LineRow
-          key={key}
-          place={key}
-          isFirst={index === 0}
-          number={number}
-          text={text}
-          look={compares && text.trim() && !others.has(text) ? "differs" : undefined}
-          letters={marks.get(key)}
-        />
-      ))}
+    <div class="lines whole">
+      <div class="whole-lines">
+        {places.map(({ key, number = 0, text }, index) => (
+          <LineRow
+            key={key}
+            place={key}
+            isFirst={index === 0}
+            number={number}
+            text={text}
+            look={compares && text.trim() && !others.has(text) ? "differs" : undefined}
+            letters={marks.get(key)}
+          />
+        ))}
+      </div>
     </div>
   );
 }

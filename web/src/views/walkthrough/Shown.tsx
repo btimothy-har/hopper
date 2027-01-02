@@ -50,13 +50,9 @@ export function Shown({
       ),
     [where, thing, places],
   );
-  /** Another version than the one that is shown has what the person goes to. */
+  /** The version with what the person goes to. Going there from the list of comments draws it anew. */
   const wanted = subjects.findIndex((subject) => isWanted(commenting, subject));
   const [at, setAt] = useState(() => (wanted >= 0 ? wanted : startsAt(versions)));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each comment that is sought
-  useEffect(() => {
-    if (commenting.sought && wanted >= 0) setAt(wanted);
-  }, [commenting.sought]);
   const drawn = useMemo(
     () =>
       places?.map((all, index) => ({

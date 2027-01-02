@@ -215,6 +215,8 @@ for (const [what, go, kept] of KEYS) {
     await page.keyboard.type("By keys");
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(page.getByRole("article", { name: "Comment 1" })).toContainText("By keys");
+    // One goes on from where one was.
+    await expect(page.locator("button:focus")).toHaveAttribute("aria-label", /^Comment on /);
     expect(places(server)).toEqual([kept]);
   });
 }
@@ -225,6 +227,8 @@ test("a control in an agent's page does what it is for, and begins no comment", 
 }) => {
   await open(page, server);
   const shop = page.frameLocator("iframe");
+  // A script cannot choose for the person.
+  await shop.getByText("3 teas").evaluate((part: HTMLElement) => part.click());
   await shop.getByRole("button", { name: "Pay" }).click();
   await expect(shop.getByRole("button", { name: "Paid" })).toBeVisible();
   await expect(field(page)).toHaveCount(0);
@@ -333,8 +337,6 @@ test("all comments are sent in one go, and an answer stands at its comment as ne
 
   const asked = page.getByRole("article", { name: "Comment 2" });
   await expect(asked).toBeInViewport();
-  // Going there scrolls what the stop shows, and never the app itself.
-  expect(await page.evaluate(() => document.scrollingElement?.scrollTop)).toBe(0);
   await expect(asked.locator(".said")).toHaveText([/Why three\?/, /New.*There were three runs\./]);
   // It stands under the line that it is about.
   await expect(page.locator(".line.commented + .comment")).toContainText("There were three runs.");
@@ -364,12 +366,19 @@ test("a new answer that was not on the screen stays new, whatever was seen after
   await expect(page.getByRole("button", { name: "Comments", exact: true })).toBeVisible();
 });
 
-test("a comment on code is in the stop and in the diff, and opens the file there", async ({
+test("a comment on code is in the stop and in the diff, also on a line far from the change", async ({
   page,
   server,
 }) => {
-  await open(page, server);
-  await page.getByText("save()").click();
+  const rest = Array.from({ length: 30 }, (_, index) => ` step(${index})`);
+  const long = {
+    ...CODE,
+    parts: [{ now: 1, before: 1, lines: [...(CODE.parts[0]?.lines ?? []), ...rest] }],
+  };
+  const show = [tidy({ kind: "code", name: "Steps", file: CODE.path, lines: "20-24" })];
+  const stops = [{ title: "Far", words: "", show }];
+  await page.goto(make(server, { title: "Long", stops, changes: [long] })(1));
+  await page.getByText("step(18)").click();
   await writes(page, "And then?");
   await page.goto("about:blank");
   await page.goto(`/#/walkthroughs/1/diff?worksite=${encodeURIComponent(REPO)}`);
@@ -404,6 +413,48 @@ test("the samples take comments at every place without being wider than the scre
   await page.locator(".place-button, .hit").first().click({ force: true });
   await expect(field(page)).toBeVisible();
   await expectToFit(page, "a comment in a sample");
-  const isWider = () => document.documentElement.scrollWidth > innerWidth;
-  expect(await page.evaluate(isWider)).toBe(false);
+  // What a stop shows scrolls in its own place. The app itself has nothing to scroll, either way.
+  const past = () => {
+    const { scrollWidth, scrollHeight } = document.documentElement;
+    return [scrollWidth - innerWidth, scrollHeight - innerHeight];
+  };
+  for (const place of [".place-button, .hit", ".stop-things .comment-button"]) {
+    await page.locator(place).last().click({ force: true });
+    expect(await page.evaluate(past)).toEqual([0, 0]);
+  }
+});
+
+test("output keeps its lines whole and scrolls in its frame, with numbers, letters and comments in sight", async ({
+  page,
+  server,
+}) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  const row = (name: string) => `${name.padEnd(60)}12 ms   passed`;
+  const text = [row("load"), row("sort"), "short"].join("\n");
+  const show = [tidy({ kind: "text", name: "Runs", text, points: { A: "sort" } })];
+  await page.goto(
+    make(server, { title: "Out", stops: [{ title: "Out", words: "**A** it", show }] })(1),
+  );
+  const lines = page.locator(".lines");
+  const line = lines.locator(".line").nth(1);
+  const short = lines.locator(".line").nth(2);
+  await expect(line).toBeVisible();
+  // One line high, as the short one is.
+  const high = async (row: typeof line) => (await row.locator("code").boundingBox())?.height;
+  // The letter is a little higher than a line.
+  expect(((await high(line)) ?? 0) / ((await high(short)) ?? 1)).toBeLessThan(1.2);
+  await expectToFit(page, "the output");
+
+  await line.getByText("sort").click();
+  await writes(page, "Is it slow?");
+  await lines.evaluate((frame) => frame.scrollTo({ left: frame.scrollWidth }));
+  const inFrame = async (part: string) => {
+    const [all, one] = [await lines.boundingBox(), await lines.locator(part).boundingBox()];
+    if (!all || !one) throw new Error(`${part} is not drawn`);
+    return one.x >= all.x - 0.5 && one.x + one.width <= all.x + all.width + 0.5;
+  };
+  for (const part of [".lettered .line-number", ".lettered .letter", ".comment"]) {
+    expect(await inFrame(part), part).toBe(true);
+  }
+  expect(await lines.evaluate((frame) => frame.scrollLeft)).toBeGreaterThan(50);
 });

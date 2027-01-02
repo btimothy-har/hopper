@@ -327,6 +327,46 @@
   right: calc(0.375rem * var(--room));
 }
 
+/* Output scrolls sideways in its frame. What one needs beside the lines stays in sight. */
+.lines.whole {
+  overflow-x: auto;
+  container-type: inline-size;
+}
+
+.whole-lines {
+  width: max-content;
+  min-width: 100%;
+}
+
+.whole .line code {
+  flex: none;
+  white-space: pre;
+}
+
+.whole .line-number {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  background: var(--surface);
+  box-shadow: inherit;
+}
+
+.whole .differs .line-number {
+  background: inherit;
+}
+
+.whole .line > .letters {
+  position: sticky;
+  flex: none;
+  margin-left: auto;
+}
+
+.whole-lines > :is(.comment, .comment-editor) {
+  position: sticky;
+  left: calc(0.75rem * var(--room));
+  width: calc(100cqi - 1.5rem * var(--room));
+}
+
 .code-comment {
   color: var(--muted);
 }
@@ -349,6 +389,13 @@
   .thing-table tbody tr[data-place]:hover {
     box-shadow: inset 0 0 0 1px var(--accent);
   }
+
+  /* The number lies on top of its line, and has all of that edge but the side to the text. */
+  .whole .line:hover > .line-number {
+    box-shadow:
+      inset 1px 1px var(--accent),
+      inset 0 -1px var(--accent);
+  }
 }
 
 .line.chosen,
@@ -358,7 +405,8 @@
     inset 0 0 0 99rem var(--chosen);
 }
 
-.line.commented .line-number,
+.line.commented > .line-number,
+.whole .line.commented > .line-number,
 .thing-table tr.commented th {
   background: var(--selected);
   color: var(--text);

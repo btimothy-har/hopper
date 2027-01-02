@@ -12,11 +12,8 @@ export function StopComments({ stop }: { stop: number }) {
       {placeComments(subject, comments).whole.map((comment) => (
         <CommentCard key={comment.number} comment={comment} />
       ))}
-      {writing?.slot === subject.slot ? (
-        <NewComment subject={subject} />
-      ) : (
-        <CommentButton subject={subject} />
-      )}
+      {writing?.slot === subject.slot && <NewComment subject={subject} />}
+      <CommentButton subject={subject} />
     </div>
   );
 }

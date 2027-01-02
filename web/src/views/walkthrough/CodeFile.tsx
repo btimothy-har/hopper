@@ -114,16 +114,10 @@ export const CodeLines = ({
 
 export const keysOf = (parts: CodeLine[][]) => parts.flat().map(({ key }) => key);
 
-/** Whether a file is unfolded, which it is as soon as the person goes to a comment in it. */
+/** Whether a file is unfolded, which it is when the person goes to a comment in it. */
 export function useOpen(startsOpen: boolean, subject: Subject) {
-  const commenting = useCommenting();
-  const wanted = isWanted(commenting, subject);
-  const [open, setOpen] = useState(startsOpen || wanted);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each comment that is sought
-  useEffect(() => {
-    if (wanted) setOpen(true);
-  }, [commenting.sought]);
-  return [open, setOpen] as const;
+  const wanted = isWanted(useCommenting(), subject);
+  return useState(startsOpen || wanted);
 }
 
 /** The lines of a file that are to be seen, as git has them: an agent only says which. */
