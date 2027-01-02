@@ -100,11 +100,30 @@ test("a message brings a Foreman online, and wakes nobody who is there", async (
   expect(workspace.agent("ag_1").asked).toEqual(["restart"]);
 
   // One that ended goes on where it was.
-  workspace.setState("ag_1", { state: "ended", why: "It was closed." });
+  workspace.setState("ag_1", { state: "ended", why: "It was closed.", again: null });
   await expect(page.getByText("Offline").first()).toBeAttached();
   await write("And now?");
   await expect.poll(() => workspace.agent("ag_1").asked).toEqual(["restart", "restart"]);
   expect(foremen()).toHaveLength(1);
+});
+
+test("a Foreman that fell over says that Hopper starts it again, and can be kept down", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.addAgent(REPO, FOREMAN);
+  const why = "Its program ended by itself with exit code 143";
+  const again = { tries: 3, at: new Date(2030, 0, 2, 14, 5).getTime() };
+  workspace.setState("ag_2", { state: "ended", why, again });
+  await page.goto("/#/agents/ag_2");
+  await expect(about(page)).toContainText(
+    `${why}. Hopper starts it again by itself, next at 14:05. It has tried 3 times so far.`,
+  );
+  await expectToFit(page, "the page of a Foreman that fell over");
+  await about(page).getByRole("button", { name: "Stop" }).click();
+  await expect.poll(() => workspace.agent("ag_2").asked).toEqual(["stop"]);
 });
 
 test("a start that waits for the set-up command says so", async ({ page, server }) => {

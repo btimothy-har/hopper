@@ -12,6 +12,7 @@ mod by_hand;
 mod checked;
 mod comes_back;
 mod dies_in;
+mod falls_over;
 mod keeper;
 #[cfg(test)]
 mod killed;
@@ -36,6 +37,7 @@ pub use by_hand::{by_hand, in_a_workspace, leaves_the_mode};
 pub use checked::a_step_is_checked;
 pub use comes_back::comes_back;
 pub use dies_in::{dies_in, dies_while_a_copy_is_put_away};
+pub use falls_over::{falls_over, loses_its_launcher};
 pub use keeper::Keeper;
 pub use new_folder::{another_repository, renamed};
 pub use off_the_disk::off_the_disk;
@@ -77,6 +79,8 @@ macro_rules! server_tests {
             a_core_that_is_gone_is_started_and_the_agent_goes_on: $crate::comes_back,
             every_post_arrives_once_and_a_stopped_agent_goes_on:
                 |rig: &$crate::Rig| $crate::phase_3(rig, $after_stop),
+            a_foreman_that_was_killed_goes_on_and_is_told_once: $crate::falls_over,
+            a_foreman_goes_on_when_what_started_its_engine_is_killed: $crate::loses_its_launcher,
             a_step_is_checked_inside_its_call:
                 |rig: &$crate::Rig| $crate::a_step_is_checked(rig, $after_stop),
             an_upgrade_leaves_the_agents_working: $crate::upgrade,
@@ -478,11 +482,20 @@ pub fn is_running(pid: u32) -> bool {
 /// As a crash would, or somebody else's `kill -9`. One that ended by itself meanwhile, such as a git of the server, is
 /// as gone as it should be.
 pub fn kill(pids: &[u32]) {
+    kill_by(pids, sends);
+}
+
+/// As `pkill` does when it is given no signal: each of them is asked to end.
+fn terminate(pids: &[u32]) {
     kill_by(pids, |name, pid| {
-        let mut kill = Command::new("kill");
-        kill.args([name, &pid.to_string()]).stderr(Stdio::null());
-        kill.status().expect("run kill").success()
+        sends(if name == "-9" { "-TERM" } else { name }, pid)
     });
+}
+
+fn sends(name: &str, pid: u32) -> bool {
+    let mut kill = Command::new("kill");
+    kill.args([name, &pid.to_string()]).stderr(Stdio::null());
+    kill.status().expect("run kill").success()
 }
 
 /// [`kill`], with what sends a signal and says whether it could: a test of what is refused must send none.

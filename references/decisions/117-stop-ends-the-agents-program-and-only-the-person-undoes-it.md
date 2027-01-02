@@ -2,6 +2,7 @@
 status: active
 areas: [crates/domain, crates/engine, crates/host/src/git, crates/host/src/terminals, crates/server, crates/store, web]
 amends: [61, 75, 84]
+amended_by: [141]
 ---
 
 ## 117. Stop ends the agent's program, and only the person undoes it

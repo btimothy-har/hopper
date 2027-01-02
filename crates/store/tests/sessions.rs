@@ -4,6 +4,7 @@ mod common;
 
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden};
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::deliveries::{COUNT_EVERY_MS, Ending, READ_AT_ONCE, count_line};
 use hopper_domain::tickets::{CloseReason, HandIn, TicketNumber};
 use hopper_domain::{AgentId, Caller, FloorId, JobId, SessionId, TokenId};
@@ -123,7 +124,9 @@ fn a_post_is_handed_out_until_it_is_taken_and_then_never_again() {
     assert_eq!(told(&store, line)[0].1, [Progress::Taken { at: 300 }]);
 
     // The session dies. The next one gets what was not taken, still under its mark, and nothing else.
-    store.agent_ended(&agent, "it stopped", 310).expect("end");
+    store
+        .agent_ended(&agent, "it stopped", (ProgramEnd::Exited(0), 310), 310)
+        .expect("end");
     assert_eq!(refused(store.next_post(&one, &[], "m4", 1)), Forbidden);
     let two = start(&store, 2, &agent).expect("start again");
     assert_eq!(next(&store, &two, &[], "m5"), pair("m2", "second"));
@@ -577,9 +580,11 @@ fn an_agent_runs_once_at_a_time_and_its_credential_ends_with_the_run() {
     assert_eq!(kind("session 1"), own);
     store.open_session(&one, "talk-1", 110).expect("open");
     store.open_session(&one, "talk-2", 120).expect("moved on");
-    store.agent_ended(&agent, "it stopped", 130).expect("end");
     store
-        .agent_ended(&agent, "it stopped", 140)
+        .agent_ended(&agent, "it stopped", (ProgramEnd::Exited(0), 130), 130)
+        .expect("end");
+    store
+        .agent_ended(&agent, "it stopped", (ProgramEnd::Exited(0), 140), 140)
         .expect("end it again");
     assert_eq!(kind("session 1"), None);
 
@@ -698,7 +703,7 @@ fn the_next_session_of_a_foreman_hears_of_what_nobody_read() {
     assert_eq!(count(&store, &one, &[], "c1", 1), line_of("c1", line));
     store.take(&one, "c1", 2).expect("take");
     store
-        .agent_ended(&floor_agent(1), "it stopped", 3)
+        .agent_ended(&floor_agent(1), "it stopped", (ProgramEnd::Exited(0), 3), 3)
         .expect("end");
     let two = start(&store, 2, &floor_agent(1)).expect("start");
     assert_eq!(count(&store, &two, &[], "c2", 4), line_of("c2", line));

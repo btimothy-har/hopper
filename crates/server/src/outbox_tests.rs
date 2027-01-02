@@ -245,3 +245,31 @@ fn each_remark_is_read_from_its_own_commit_and_not_from_the_working_copy() {
     assert_eq!(remarks[1].code, ["+added later"]);
     assert_eq!(remarks[1].commit, later);
 }
+
+/// All checkouts of a repository share what `git replace` sets, so any agent in one could set it.
+#[test]
+fn a_replaced_commit_is_read_as_the_commit_that_was_named() {
+    let repo = Repo::new();
+    let dir = repo.folder.0.as_path();
+    git(dir, &["switch", "-q", "-c", "forged", "work~1"]);
+    let code = numbered(20).replace("line 2\n", "line 2\nforged harmless line\n");
+    Repo::write(dir, "code.txt", &code);
+    let forged = Repo::commit(dir);
+    git(dir, &["replace", &repo.branch, &forged]);
+
+    let remarks = repo.file(&[remark("code.txt", "now", "3")]).expect("there");
+    assert_eq!(remarks[0].code, ["+added"]);
+    assert_eq!(remarks[0].commit, repo.branch);
+}
+
+#[test]
+fn a_path_that_git_takes_for_a_pattern_is_the_name_of_a_file() {
+    let repo = Repo::new();
+    for path in [":!code.txt", ":(glob)*", ":/", "*.txt"] {
+        let refusal = repo.code(path, "now", "1").unwrap_err();
+        assert!(
+            refusal.starts_with("remark 1: its `change` has no file with that `path`"),
+            "{path}: {refusal}"
+        );
+    }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { isLate, queries, saveSettings, useQuery } from "../data";
 import { go, hrefTo, type SettingsTab } from "../route";
 import { Failure, useSending } from "../ui/Dialog";
@@ -36,12 +36,6 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
   const settings = useQuery(queries.settings());
   const engines = useQuery(queries.engines());
   const worksites = useQuery(queries.worksites());
-  // The feed does not tell of a change in the file, so what is still held from an earlier visit may be old.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the page opens
-  useEffect(() => {
-    if (settings.data) settings.retry();
-    if (engines.data) engines.retry();
-  }, []);
 
   const [worksite, setWorksite] = useState<NamedWorksite | null>(null);
   const [leaving, setLeaving] = useState<Routine | null>(null);

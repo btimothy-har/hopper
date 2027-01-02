@@ -52,9 +52,11 @@ pub enum AgentState {
     },
     /// Nobody can tell right now.
     Unknown,
-    /// It does not run. `why` is for the person. Restarting it goes on with the same conversation.
+    /// It does not run. `why` is for the person. Restarting it goes on with the same conversation. With `again`, Hopper
+    /// does that by itself.
     Ended {
         why: String,
+        again: Option<TryAgain>,
     },
     /// The person stopped it. Restarting it goes on with the same conversation, and nothing else starts it.
     Stopped,
@@ -62,6 +64,15 @@ pub enum AgentState {
     Closed {
         note: Option<String>,
     },
+}
+
+/// Hopper's next try to start a Foreman whose program ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TryAgain {
+    /// How many tries there were since it last stayed up.
+    pub tries: u32,
+    /// When the next one is due.
+    pub at: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

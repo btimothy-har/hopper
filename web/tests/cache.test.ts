@@ -94,3 +94,22 @@ test("what a write answered with is shown, and an older answer on its way is rea
   await settle();
   expect([asked.length, cache.held(tickets).data]).toEqual([2, "written"]);
 });
+
+test("what no change tells of is read again when somebody opens it, also while an answer is on its way", async () => {
+  const { asked, cache } = server();
+  const folder: Query<string> = { path: "/f", touchedBy: () => false, readWhenOpened: true };
+  const leave = cache.watch(folder, () => {});
+  leave();
+  const leaveAgain = cache.watch(folder, () => {});
+  cache.watch(folder, () => {})();
+  asked[0]?.answer("before");
+  await settle();
+  asked[1]?.answer("now");
+  await settle();
+  expect([asked.length, cache.held(folder).data]).toEqual([2, "now"]);
+
+  leaveAgain();
+  cache.watch(folder, () => {});
+  // The last answer stays until the next one is here.
+  expect([asked.length, cache.held(folder).data]).toEqual([3, "now"]);
+});

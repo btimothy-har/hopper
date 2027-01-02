@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import type { Agent, AgentState, Conversation, Person, Routine, TicketState } from "../src/wire";
+import type {
+  Agent,
+  AgentState,
+  Conversation,
+  Person,
+  Routine,
+  TicketState,
+  TryAgain,
+} from "../src/wire";
 import {
   agentLine,
   agentOffers,
@@ -79,6 +87,12 @@ test("an agent says what it wants, and what can be done with it", () => {
   });
   const blocked = agent({ state: "blocked", on: "permission", line: "Run make?" });
   expect(agentLine(blocked)).toBe("It asks for permission at its terminal. Run make?");
+  const at = new Date(2030, 0, 2, 14, 5).getTime();
+  const ended = (again: TryAgain | null) => agent({ state: "ended", why: "It fell over.", again });
+  expect(agentLine(ended(null))).toBe("It fell over.");
+  const next = "It fell over. Hopper starts it again by itself, next at 14:05.";
+  expect(agentLine(ended({ tries: 0, at }))).toBe(next);
+  expect(agentLine(ended({ tries: 1, at }))).toBe(`${next} It has tried 1 time so far.`);
 });
 
 test.each<[Agent["state"][], ReturnType<typeof agentOffers>]>([
@@ -92,7 +106,12 @@ test.each<[Agent["state"][], ReturnType<typeof agentOffers>]>([
   ],
   [["closed"], []],
 ])("an agent that is %j can be told to %j", (states, offers) => {
-  for (const state of states) expect(agentOffers({ state }), state).toEqual(offers);
+  for (const state of states) expect(agentOffers({ state } as AgentState), state).toEqual(offers);
+});
+
+test("one that Hopper starts again by itself can be stopped", () => {
+  const ended = { state: "ended", why: "", again: { tries: 1, at: 1 } } as const;
+  expect(agentOffers(ended)).toEqual(["stop", "restart", "close"]);
 });
 
 test("an assignment names who held the ticket: an operator by its job, others by themselves", () => {
@@ -260,7 +279,7 @@ test.each<[string, Agent[], string, Agent["state"] | null, string | null]>([
   ],
   [
     "a Job that ended is not working",
-    [as(FOREMAN, { state: "idle" }), as(job("kestrel"), { state: "ended", why: "" })],
+    [as(FOREMAN, { state: "idle" }), as(job("kestrel"), { state: "ended", why: "", again: null })],
     "Foreman idle",
     "idle",
     "Foreman",
@@ -274,14 +293,17 @@ test.each<[string, Agent[], string, Agent["state"] | null, string | null]>([
   ],
   [
     "a Foreman that is not running, with Jobs working",
-    [as(FOREMAN, { state: "ended", why: "" }), as(job("kestrel"), { state: "working" })],
+    [
+      as(FOREMAN, { state: "ended", why: "", again: null }),
+      as(job("kestrel"), { state: "working" }),
+    ],
     "Foreman not running, 1 Job working",
     "working",
     "Foreman",
   ],
   [
     "a Foreman that is not running",
-    [as(FOREMAN, { state: "ended", why: "" })],
+    [as(FOREMAN, { state: "ended", why: "", again: null })],
     "Foreman not running",
     null,
     "Foreman",

@@ -521,6 +521,7 @@ pub(super) const STAYS: &[(&str, &str)] = &[
     ("counts", "in flight for a session that runs"),
     ("owed_answers", "in flight for a session that runs"),
     ("asked", "in flight for an agent that runs"),
+    ("comebacks", "about an agent that runs"),
     (
         "changes",
         "the live feed, and the other side writes its own",

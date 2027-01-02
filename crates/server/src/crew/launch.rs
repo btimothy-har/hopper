@@ -3,6 +3,7 @@
 use super::{Crew, Held, lock, restart_due, words};
 use crate::engines::{Runs, Work};
 use crate::{now, random, secret};
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::fleet::terminal_name;
 use hopper_domain::worksite::no_folder;
 use hopper_domain::{AgentId, SessionId, TokenId, WorksiteKey, printable_line};
@@ -39,7 +40,13 @@ impl Crew {
     fn not_started(&self, agent: &AgentId, held: Held<'_>, why: &str) {
         let _nobody_asks = lock(&self.busy);
         // Also when the store fails now: the next start of the server finds an agent without a session.
-        let _ = self.store.agent_ended(agent, &printable_line(why), now());
+        let at = now();
+        let _ = self.store.agent_ended(
+            agent,
+            &printable_line(why),
+            (ProgramEnd::NotStarted, at),
+            at,
+        );
         drop(held);
     }
 

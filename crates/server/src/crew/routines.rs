@@ -148,6 +148,10 @@ impl Crew {
         match &foreman.run {
             Run::Closed { .. } => ForemanIs::Absent,
             Run::Stopped { .. } => ForemanIs::Stopped,
+            // Hopper starts it by itself, and the routine waits for that. Started here, it would fall over more often.
+            Run::Ended { .. } if foreman.comeback.is_some_and(|it| it.due_at.is_some()) => {
+                ForemanIs::Busy
+            }
             Run::Ended { .. } => ForemanIs::Ended,
             Run::Preparing => ForemanIs::Busy,
             Run::Running { .. } => {
