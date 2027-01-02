@@ -186,10 +186,12 @@ fn a_foreman_that_ended_is_started_and_told() {
     let floor = Floor::new();
     let old = floor.world.session(&floor.foreman);
     floor.world.memory().sessions.remove(&old);
-    let ended = floor
-        .world
-        .store
-        .agent_ended(&floor.foreman, "It fell over", now());
+    let ended = floor.world.store.agent_ended(
+        &floor.foreman,
+        "It fell over",
+        (ProgramEnd::Exited(0), now()),
+        now(),
+    );
     ended.expect("ended");
     floor.look(floor.due);
     until("the message", || (floor.told() == 1).then_some(()));
@@ -200,14 +202,45 @@ fn a_foreman_that_ended_is_started_and_told() {
     assert_eq!(floor.told(), 1);
 }
 
+/// Started by each routine, one that falls over would do so more often than its pauses allow.
+#[test]
+fn a_foreman_that_hopper_brings_back_is_told_once_it_is_there() {
+    let floor = Floor::new();
+    let world = &floor.world;
+    let old = world.session(&floor.foreman);
+    for tries in 0..2 {
+        let ended = world.store.agent_ended(
+            &floor.foreman,
+            "It fell over",
+            (ProgramEnd::Killed, now()),
+            now(),
+        );
+        ended.expect("ended");
+        if tries == 0 {
+            world.crew.bring_back(now()).expect("a look");
+            assert_ne!(world.session(&floor.foreman), old);
+        }
+    }
+    floor.look(floor.due);
+    assert_eq!(floor.told(), 0);
+    world.crew.bring_back(now() + 5000).expect("a look");
+    world.session(&floor.foreman);
+    world.hears_all();
+    floor.is(State::Idle);
+    floor.look(floor.due);
+    assert_eq!(floor.told(), 1);
+}
+
 #[test]
 fn a_start_that_fails_is_tried_once_for_each_time() {
     let floor = Floor::new();
     let ends = || {
-        let ended = floor
-            .world
-            .store
-            .agent_ended(&floor.foreman, "It fell over", now());
+        let ended = floor.world.store.agent_ended(
+            &floor.foreman,
+            "It fell over",
+            (ProgramEnd::Exited(0), now()),
+            now(),
+        );
         ended.expect("ended");
     };
     ends();
@@ -391,10 +424,12 @@ fn the_checkout_of_an_ended_foreman_is_brought_up_to_date_before_its_start() {
     let floor = Floor::new();
     let old = floor.world.session(&floor.foreman);
     floor.world.memory().sessions.remove(&old);
-    let ended = floor
-        .world
-        .store
-        .agent_ended(&floor.foreman, "It fell over", now());
+    let ended = floor.world.store.agent_ended(
+        &floor.foreman,
+        "It fell over",
+        (ProgramEnd::Exited(0), now()),
+        now(),
+    );
     ended.expect("ended");
     let go_on = floor.world.hold_refresh();
     let started = floor.world.memory().started.len();

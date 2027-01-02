@@ -9,6 +9,7 @@ use hopper_domain::attachments::AttachmentType;
 use hopper_domain::blueprints::{
     Evidence, Finding, Holding, Judged, Outcome, Report, Seen, Stage, StepKind,
 };
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::leftovers::{Change, Thing, Touch};
 use hopper_domain::outbox::{
     OutboxNumber, Outcome as Ran, Place as TextPlace, Stage as TextStage, Unsure,
@@ -1571,7 +1572,7 @@ fn settle(store: &Store, at: &WorksiteKey) {
     for agent in store.agents(Some(at), false).expect("agents") {
         if agent.run == Run::Preparing {
             store
-                .agent_ended(&agent.id, "It was cut off", 50)
+                .agent_ended(&agent.id, "It was cut off", (ProgramEnd::Exited(0), 50), 50)
                 .expect("ended");
         }
     }

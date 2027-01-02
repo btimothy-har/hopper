@@ -301,6 +301,11 @@ fn agents() -> Vec<Agent> {
         AgentState::Unknown,
         AgentState::Ended {
             why: "The program ended by itself".into(),
+            again: None,
+        },
+        AgentState::Ended {
+            why: "The program ended by itself".into(),
+            again: Some(TryAgain { tries: 3, at: 7 }),
         },
         AgentState::Stopped,
         AgentState::Closed {
