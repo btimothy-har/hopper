@@ -19,17 +19,17 @@
     "check:real": "vite build && cargo build --quiet --locked --workspace --all-features --bin hopper --example fake-hopper --example fake-engine && playwright test --config playwright.real.config.ts"
   },
   "dependencies": {
-    "marked": "^18.4.2",
+    "marked": "^18.4.4",
     "mermaid": "13.0.0",
     "preact": "^11.3.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "preact-render-to-string": "^6.8.4",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
