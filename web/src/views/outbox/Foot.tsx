@@ -23,9 +23,19 @@ export function Foot({ text, version }: { text: OutboxText; version: number }) {
 
   const approve = (name: string, look = "strong") => (
     <>
-      <Press look={look} action={() => act({ action: "approve", version, approvals })}>
-        {name}
-      </Press>
+      {text.unsent > 0 ? (
+        <Press key="back" look="strong" action={() => act({ action: "send_back" })}>
+          Send back
+        </Press>
+      ) : (
+        <Press
+          key="approve"
+          look={look}
+          action={() => act({ action: "approve", version, approvals })}
+        >
+          {name}
+        </Press>
+      )}
       <button type="button" class="button" onClick={() => setRefusing(true)}>
         Don’t send
       </button>

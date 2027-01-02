@@ -8,16 +8,18 @@ import {
   type OpenOutbox,
   type OpenText,
   OUTBOX,
+  parseRoute,
   retreat,
 } from "../../route";
 import { Time, Unread } from "../../ui/bits";
-import { OutboxIcon } from "../../ui/icons";
+import { BiggerIcon, OutboxIcon, SmallerIcon } from "../../ui/icons";
 import { Loaded } from "../../ui/Loaded";
 import { PanelEdge } from "../../ui/PanelEdge";
 import { Empty, Page } from "../../ui/Shell";
 import type { OutboxResponse, OutboxText, TicketNumber, WorksiteKey } from "../../wire";
 import { agoWords } from "../../words";
 import { WorksiteMark } from "../worksites";
+import { keyOf, leave } from "./kept";
 import { OneText } from "./OneText";
 
 /** The outbox beside a page. The address alone opens it. */
@@ -57,8 +59,6 @@ export function OutboxToggle({ out }: { out: Out }) {
   );
 }
 
-const keyOf = ({ worksite, number }: OpenText) => `${number}:${worksite}`;
-
 export function OutboxPanel({ out }: { out: Out }) {
   const answer = useQuery(queries.outbox());
   // What waited since the outbox was opened keeps its place in the list, whatever becomes of it: nothing jumps.
@@ -84,7 +84,17 @@ export function OutboxPanel({ out }: { out: Out }) {
     >
       <PanelEdge />
       {out.text ? (
-        <OneText key={keyOf(out.text)} {...out.text} back={out.listHref} tools={close} />
+        <OneText
+          key={keyOf(out.text)}
+          {...out.text}
+          back={out.listHref}
+          tools={
+            <>
+              <OpenUp text={out.text} />
+              {close}
+            </>
+          }
+        />
       ) : (
         <Page title="Outbox" titled={false} tools={close}>
           <Loaded answer={answer}>
@@ -96,17 +106,60 @@ export function OutboxPanel({ out }: { out: Out }) {
   );
 }
 
-/** One text on a page of its own. It leads back to where it was opened. */
+/** A phone has no use for it: there a text fills the screen already. */
+const OpenUp = ({ text }: { text: OpenText }) => (
+  <a
+    class="button small out-size"
+    href={hrefTo({ view: "outbox", ...text })}
+    onClick={() => leave(text)}
+  >
+    <BiggerIcon /> Open up
+  </a>
+);
+
+/** Where a text on a page of its own goes back to, and the board or the channel that it goes beside. */
+function waysBack({ worksite, number }: OpenText): { back: string; side: string } {
+  const came = cameFrom(OUTBOX);
+  const from = parseRoute(came ?? "");
+  const outbox = { worksite, number };
+  let side = hrefTo({ ...BOARD, outbox });
+  if (from.view === "board") side = hrefTo({ ...from, outbox });
+  if (from.view === "channels" && from.conversation !== null) {
+    const { ticket: _, ...channel } = from;
+    side = hrefTo({ ...channel, outbox });
+  }
+  return { back: !came || ("outbox" in from && from.outbox) ? side : came, side };
+}
+
+/** One text on a page of its own. */
 export function OutboxPage({ worksite, number }: OpenText) {
-  const back = cameFrom(OUTBOX) ?? hrefTo({ ...BOARD, outbox: { worksite, number } });
+  const text = { worksite, number };
+  const { back, side } = waysBack(text);
+  const goBack = (event: MouseEvent, href: string) => {
+    event.preventDefault();
+    leave(text);
+    retreat(href);
+  };
   return (
-    <div class="outbox outbox-alone">
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only changes where the way back inside leads
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a key on a link is a click
+    <div
+      class="outbox outbox-alone"
+      onClick={(event) => {
+        if (!(event.target instanceof Element) || !event.target.closest("a.page-back")) return;
+        goBack(event, back);
+      }}
+    >
       <OneText
-        key={keyOf({ worksite, number })}
-        worksite={worksite}
-        number={number}
+        key={keyOf(text)}
+        {...text}
         back={back}
         titled
+        tools={
+          <a class="button small out-size" href={side} onClick={(event) => goBack(event, side)}>
+            <SmallerIcon /> Back to the side
+          </a>
+        }
       />
     </div>
   );

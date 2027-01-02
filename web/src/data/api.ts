@@ -35,6 +35,7 @@ import type {
   FolderResponse,
   Import,
   KeepComment,
+  KeepTextComment,
   LookAtFolder,
   OpenChannel,
   OutboxDetail,
@@ -52,6 +53,7 @@ import type {
   SignInByLink,
   StartForeman,
   TakeIn,
+  TextComment,
   Ticket,
   TicketDetail,
   TicketNumber,
@@ -455,6 +457,16 @@ export function createApi(request: ReturnType<typeof createRequest>) {
       request<void>("POST", walkthroughPath(worksite, number, "/read"), { through }),
     actOnText: (worksite: WorksiteKey, number: OutboxNumber, body: ActOnText) =>
       request<OutboxDetail>("POST", outboxPath(worksite, number, "/act"), body),
+    keepTextComment: (worksite: WorksiteKey, number: OutboxNumber, body: KeepTextComment) =>
+      request<TextComment>("POST", outboxPath(worksite, number, "/comments"), body),
+    editTextComment: (
+      worksite: WorksiteKey,
+      number: OutboxNumber,
+      comment: number,
+      body: EditComment,
+    ) => request<TextComment>("PATCH", outboxPath(worksite, number, `/comments/${comment}`), body),
+    removeTextComment: (worksite: WorksiteKey, number: OutboxNumber, comment: number) =>
+      request<void>("DELETE", outboxPath(worksite, number, `/comments/${comment}`)),
     markRead: (conversation: number, through: number) =>
       request<void>("POST", `/api/v1/conversations/${conversation}/read`, { through }),
   };

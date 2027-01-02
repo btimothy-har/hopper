@@ -386,8 +386,184 @@ test("O1 leads to the text, and a ticket lists those that came from it", async (
   await expect(page).toHaveURL(/#\/outbox\/1\?/);
   await expect(page).toHaveTitle("Reply to Mika · Hopper");
   await expectToFit(page, `a text on its own page on a ${project.name}`);
-  await panel(page).getByRole("link", { name: "Back" }).click();
+  await panel(page).getByRole("link", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(/#\/tickets\/1\?/);
+});
+
+const comment = (page: Page) => panel(page).getByRole("textbox", { name: /^Comment on/ });
+const write = async (page: Page, words: string, text: string) => {
+  await paper(page).getByText(words).click();
+  await comment(page).fill(text);
+};
+const save = (page: Page) => button(page, "Save").click();
+
+test("a press on a part comments on its lines, and then the text goes back instead of out", async ({
+  page,
+  server,
+}) => {
+  const text = "Hello Mika.\n\n- Green tea\n- Black tea\n\nBye";
+  const number = put(server, { text, remarks: [REMARK] });
+  await page.goto(beside(number));
+  await write(page, "Black tea", "Which one?");
+  // It has buttons of its own.
+  await expect(button(page, "Approve and send")).toHaveCount(0);
+  await save(page);
+  await write(page, "Below five was right.", "Too short.");
+  await save(page);
+  const { outbox } = server.workspace;
+  expect(outbox.detail(REPO, number).comments).toMatchObject([
+    { version: 1, place: { on: "text", first: 4, last: 4 }, text: "Which one?", sent_at: null },
+    { version: 1, place: { on: "remark", number: 1 }, text: "Too short.", sent_at: null },
+  ]);
+  const first = panel(page).getByRole("article", { name: "Comment 1" });
+  await expect(paper(page).locator(".part:has-text('Black tea') + .comment")).toContainText(
+    "Which one?",
+  );
+  await expectToFit(page, "a text with comments");
+
+  await expect(button(page, "Approve and send")).toHaveCount(0);
+  await button(page, "Edit comment 1").click();
+  await panel(page).getByRole("textbox", { name: "Change comment 1" }).fill("Which of them?");
+  await save(page);
+  await expect(first).toContainText("Which of them?");
+  await button(page, "Remove comment 2").click();
+  await expect(panel(page).getByRole("article", { name: "Comment 2" })).toHaveCount(0);
+
+  await button(page, "Send back").click();
+  await expect(news(page)).toHaveText("Back with kestrel. The new version comes here.");
+  await expect(first).not.toContainText("Not sent");
+  // The next version is the answer.
+  await expect(first.getByRole("button")).toHaveCount(0);
+  outbox.rewrite(REPO, number, { text: "Hello Mika. Green tea." });
+  await expect(paper(page)).toContainText("Hello Mika. Green tea.");
+  await expect(first).toHaveCount(0);
+  await expect(button(page, "Approve and send")).toBeVisible();
+});
+
+test("taking the only comment back leads to sending again", async ({ page, server }) => {
+  await page.goto(beside(put(server)));
+  await write(page, "Hello Mika.", "No.");
+  await save(page);
+  await expect(button(page, "Send back")).toBeVisible();
+  await button(page, "Remove comment 1").click();
+  await expect(button(page, "Approve and send")).toBeVisible();
+});
+
+test("a comment that waits on an earlier version is in sight, and goes back with the text", async ({
+  page,
+  server,
+}) => {
+  const number = put(server);
+  await page.goto(beside(number));
+  await write(page, "Hello Mika.", "Add her surname.");
+  await save(page);
+  await expect(button(page, "Send back")).toBeVisible();
+  server.workspace.outbox.rewrite(REPO, number, { text: "Hi Mika." });
+  const earlier = panel(page).getByRole("region", { name: "Not sent, on an earlier version" });
+  await expect(earlier).toContainText('Version 1, line 1 "Hello Mika."');
+  await expect(earlier).toContainText("Add her surname.");
+  await button(page, "Send back").click();
+  await expect(news(page)).toContainText("Back with kestrel");
+  await expect(earlier).toHaveCount(0);
+});
+
+test("a comment that is being written outlives a new version, and is about the one it was begun on", async ({
+  page,
+  server,
+}) => {
+  const number = put(server);
+  await page.goto(beside(number));
+  await write(page, "Hello Mika.", "Add her surname.");
+  server.workspace.outbox.rewrite(REPO, number, { text: "Hi Mika." });
+  await expect(paper(page)).toContainText("Hi Mika.");
+  await expect(comment(page)).toHaveValue("Add her surname.");
+  await save(page);
+  await expect(button(page, "Send back")).toBeVisible();
+  expect(server.workspace.outbox.detail(REPO, number).comments).toMatchObject([{ version: 1 }]);
+});
+
+test("the keyboard goes from part to part, and nothing is to be pressed once it is sent", async ({
+  page,
+  server,
+}) => {
+  const number = put(server, { text: "One.\n\nTwo." });
+  await page.goto(beside(number));
+  await panel(page).getByRole("button", { name: "Comment on “One.”" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(comment(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(comment(page)).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Comment on “Two.”" })).toBeFocused();
+
+  const told = command("");
+  server.workspace.outbox.set(REPO, number, { state: "sent", at: Date.now(), told });
+  await expect(news(page)).toContainText("Sent");
+  await expect(paper(page).getByRole("button")).toHaveCount(0);
+  await paper(page).getByText("Two.").click();
+  await expect(comment(page)).toHaveCount(0);
+});
+
+for (const from of ["the board", "a channel"]) {
+  test(`a text that was opened up from ${from} goes back to its side, with the place and the words kept`, async ({
+    page,
+    server,
+  }, { project }) => {
+    test.skip(project.name === "phone", "there a text fills the screen already");
+    const lines = Array.from({ length: 60 }, (_, index) => `Line ${index + 1} of the text.`);
+    const number = put(server, { text: lines.join("\n\n"), evidence: "Somebody said so." });
+    const start = from === "the board" ? "/#/board?closed=1" : "/#/channels/1";
+    await page.goto(start);
+    await toggle(page).click();
+    await row(page, "Reply to Mika").click();
+    const side = page.url();
+    await panel(page).getByText("Supporting evidence").click();
+    await write(page, "Line 40 of", "Half a sen");
+    const inSight = () => expect(paper(page).getByText("Line 40 of")).toBeInViewport();
+    await inSight();
+
+    await panel(page).getByRole("link", { name: "Open up" }).click();
+    await expect(page).toHaveURL(new RegExp(`#/outbox/${number}\\?`));
+    await expect(panel(page).getByText("Somebody said so.")).toBeVisible();
+    await expect(comment(page)).toHaveValue("Half a sen");
+    await inSight();
+    const sections = page.getByRole("navigation", { name: "Sections" });
+    await expect(sections.locator("[aria-current=page]")).toHaveText(
+      from === "the board" ? /^Board/ : /^Channels/,
+    );
+
+    await comment(page).fill("Half a sentence");
+    await panel(page).getByRole("link", { name: "Back to the side" }).click();
+    await expect(page).toHaveURL(side);
+    await expect(comment(page)).toHaveValue("Half a sentence");
+    await inSight();
+    await page.reload();
+    await expect(comment(page)).toHaveValue("Half a sentence");
+  });
+}
+
+test("the line at the top stays there when a text is opened up and put back", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name === "phone", "there a text fills the screen already");
+  // In the panel every one of them takes more lines than on the page.
+  const words = "and some more words so that it takes more than a line in the panel ".repeat(3);
+  const lines = Array.from({ length: 40 }, (_, index) => `Point ${index + 1}, ${words}`);
+  await page.goto(beside(put(server, { text: lines.join("\n\n") })));
+  const part = paper(page).locator(".part", { hasText: "Point 20," });
+  await part.evaluate((one) => one.scrollIntoView({ block: "start" }));
+  const fromTop = () =>
+    part.evaluate((one) => {
+      const top = one.closest(".page-body")?.getBoundingClientRect().top ?? 0;
+      return Math.abs(one.getBoundingClientRect().top - top);
+    });
+  await panel(page).getByRole("link", { name: "Open up" }).click();
+  await expect(panel(page).getByRole("link", { name: "Back to the side" })).toBeVisible();
+  await expect.poll(fromTop).toBeLessThan(3);
+  await panel(page).getByRole("link", { name: "Back to the side" }).click();
+  await expect(panel(page).getByRole("link", { name: "Open up" })).toBeVisible();
+  await expect.poll(fromTop).toBeLessThan(3);
 });
 
 test("everything fits with the largest text in a wide font", async ({ page, server }) => {

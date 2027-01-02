@@ -1,11 +1,18 @@
-import type { Place as About, Comment, Line, Range, Spot, Thing } from "../wire";
+import type { Comment, Place as InWalkthrough, Line, Range, Spot, TextPlace, Thing } from "../wire";
 import type { CodeLine } from "./code";
 import { findPlace, type Place } from "./places";
 
 // What can be commented on, and where each comment stands. The server keeps a place as numbers and words, and a thing
 // on the page knows its places by their keys.
 
-/** Something on the page that comments are about: a stop, a version of a thing, or a file. */
+/** A place in a walkthrough, or in a version of a text in the outbox. */
+export type About = InWalkthrough | InVersion;
+export type InVersion = TextPlace & { version: number };
+
+/** A comment on either. */
+export type Written = Omit<Comment, "place"> & { place: About };
+
+/** Something on the page that comments are about: a stop, a version of a thing, a file, or a text in the outbox. */
 export interface Subject {
   /** Tells it from all others in the walkthrough. */
   slot: string;
@@ -16,9 +23,9 @@ export interface Subject {
   places: Place[];
   /**
    * What its places are called where they stand one under the other. Several can be taken at once then, and comments
-   * stand among them.
+   * stand among them. Of the parts of a text only one is taken.
    */
-  list: "line" | "row" | null;
+  list: "line" | "row" | "part" | null;
   /** Its places from one to another. */
   from: (first: Place, last: Place) => About;
   /** The first and the last place that a comment means. Nothing where it is about the whole, or about what is gone. */
@@ -131,9 +138,9 @@ export function placesOf(subject: Subject, about: About): Place[] {
 
 export interface Placed {
   /** Those on all of it, and those whose place is not shown here. */
-  whole: Comment[];
+  whole: Written[];
   /** The others, by the key of the last place that each means. */
-  at: ReadonlyMap<string, Comment[]>;
+  at: ReadonlyMap<string, Written[]>;
   /** Every place that a comment means. */
   commented: ReadonlySet<string>;
 }
@@ -141,11 +148,11 @@ export interface Placed {
 /** Where comments stand in a subject. `isShown` says of a place whether it is on the page. */
 export function placeComments(
   subject: Subject,
-  comments: Comment[],
+  comments: Written[],
   isShown: (key: string) => boolean = () => true,
 ): Placed {
-  const whole: Comment[] = [];
-  const at = new Map<string, Comment[]>();
+  const whole: Written[] = [];
+  const at = new Map<string, Written[]>();
   const commented = new Set<string>();
   for (const comment of comments) {
     const { place } = comment;
@@ -165,8 +172,8 @@ const isElsewhere = ({ whole }: Subject, place: About) =>
   place.on === "file" && place.at !== null && whole.on === "file" && whole.stop !== place.stop;
 
 /** The answers to each comment, by its number. */
-export function answersIn(comments: Comment[]): ReadonlyMap<number, Comment[]> {
-  const answers = new Map<number, Comment[]>();
+export function answersIn(comments: Written[]): ReadonlyMap<number, Written[]> {
+  const answers = new Map<number, Written[]>();
   for (const comment of comments) {
     const { place } = comment;
     if (place.on !== "comment") continue;
@@ -176,14 +183,20 @@ export function answersIn(comments: Comment[]): ReadonlyMap<number, Comment[]> {
 }
 
 /** Whether somebody else wrote it since the person read the others. */
-export const isNew = ({ author, number }: Comment, readThrough: number) =>
-  author.kind !== "human" && number > readThrough;
+export const isNew = (
+  { author, number }: Pick<Comment, "author" | "number">,
+  readThrough: number,
+) => author.kind !== "human" && number > readThrough;
 
 /**
  * How far the person has read, where the server keeps only the newest number: up to the first new one that was not
  * seen, so that none is taken for read because a later one was.
  */
-export function readThrough(comments: Comment[], before: number, seen: ReadonlySet<number>) {
+export function readThrough(
+  comments: Pick<Comment, "author" | "number">[],
+  before: number,
+  seen: ReadonlySet<number>,
+) {
   let through = before;
   for (const comment of comments) {
     if (!isNew(comment, before)) continue;
