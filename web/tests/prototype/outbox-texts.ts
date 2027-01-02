@@ -1,26 +1,26 @@
 import type { Note } from "../../src/outbox";
 
-export const REPLY = `Thank you for asking, and for bringing friends along.
+export const REPLY = `Hello Mika, and thank you for getting eleven people together.
 
-We will not ship to the islands this year. The only carrier that goes there needs nine days, and green tea does not take that well in summer.
+We will not ship to the islands this year. The only carrier that goes there takes nine days, and green tea loses its taste in a warm van after about five. One parcel for all of you would solve the price, but not that.
 
-If that changes we will say so in this issue, so it stays open.`;
+Our contract with the carrier we have ends in September. We look at this again then, and the issue stays open until we have.`;
 
-export const REPLY_AGAIN = `Thank you for asking, and for bringing friends along.
+export const REPLY_AGAIN = `Hello Mika, and thank you for getting eleven people together.
 
-We cannot ship to the islands for now. The only carrier that goes there needs nine days, and green tea does not take that well in summer.
+We cannot ship green tea to the islands yet. The only carrier that goes there takes nine days, and green tea loses its taste in a warm van after about five. One parcel for all of you would solve the price, but not that.
 
-Black tea and herbal tea would be fine on the way. Would that help you?
+Black tea and herbal tea would arrive as they left. Would one parcel a month with those help you?
 
-If that changes we will say so in this issue, so it stays open.`;
+Our contract with the carrier we have ends in September. We look at this again then, and the issue stays open until we have.`;
 
 export const MAIL = `Dear Ms Marsh,
 
-Please print 200 copies of the spring notebook, on the same paper as last year. The pages are in the folder that you gave us.
+Thank you for your offer of 28 December. Please go ahead with it: 200 copies of 96 pages for 1,240 euros, on the same paper as last year. The second week of February suits us well.
 
 We will pay within 14 days of delivery, and at the latest on 30 April.
 
-Invoices now go to invoices@example.com. The old address stops working at the end of January.
+Please send the invoice to invoices@example.com. The address you have stops working at the end of January.
 
 Kind regards
 Field notes`;
@@ -29,7 +29,9 @@ export const NOTES_BEFORE = `## What is new
 
 - **Guest baskets are merged into the account's basket.** The amounts of the same tea are added.
 - **The product page shows when little is left.** It says *few left* below five packets.
-- **Search by kind of tea.** Green, black, oolong and herbal.
+- **Search by kind of tea.** Green, black, oolong and herbal, also together with a price.
+- **Larger packets.** 250 g and 500 g, where the tea comes in them.
+- **News once a month,** for people who said yes to it.
 - **Photos are a tenth of their size.** Pages with many of them open at once.
 
 ## What works better
@@ -37,6 +39,8 @@ export const NOTES_BEFORE = `## What is new
 - Prices are rounded the same way in the basket, at the checkout and on the receipt.
 - The checkout no longer takes nine seconds on Fridays.
 - The back button keeps the filter that you chose.
+- A receipt comes by mail within a minute, and not in the next hour.
+- The dark theme follows the system.
 - A tea that is sold out stays in the basket, and says so.
 
 ## Before you upgrade
@@ -62,9 +66,9 @@ export const NOTES_NOW = NOTES_BEFORE.replace(
   "Pages with many of them open at once, on old phones too.",
 );
 
-export const REVIEW = `Taking the stock from the warehouse is right, and the tests are a good start. Two things have to change before this can go in: a product with no stock entry breaks the page, and the number is read once for each packet.
+export const REVIEW = `Thank you, this is the right way to do it, and the shop needs it. Two things have to change before it can go in: a tea without an entry breaks the page, and the warehouse is asked once for each packet.
 
-The rest are smaller, and some are questions.`;
+The rest is smaller, and some are questions. I will look again on the day you push.`;
 
 const note = (id: string, path: string, from: number, code: string[], text: string): Note => ({
   id,
@@ -102,7 +106,7 @@ export const REVIEW_NOTES: Note[] = [
     STOCK,
     31,
     ["+const cache = new Map<TeaId, number>();"],
-    "Nothing ever empties this, so a tea that is sold out stays on sale until the next restart.",
+    "Nothing ever empties this, so a tea that is sold out stays on sale until the next restart. You were not sure about the cache: I would leave it out for now.",
   ),
   note(
     "d",

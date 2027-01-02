@@ -1,6 +1,8 @@
 import type { Note, OutAct, OutText, Version } from "../../src/outbox";
 import type { Comment, Person } from "../../src/wire";
 import { type Call, Refused } from "../browser/stand-in";
+import type { Workspace } from "../browser/workspace";
+import { contexts, fileTickets, type Tickets } from "./outbox-context";
 import {
   MAIL,
   NOTE_AGAIN,
@@ -59,141 +61,152 @@ const HERON = operator(3, "heron");
 const KESTREL = operator(2, "kestrel");
 const YOU: Person = { kind: "human" };
 
-const texts = (): OutText[] => [
-  {
-    id: 1,
-    worksite: SHOP,
-    ticket: 3,
-    author: HERON,
-    title: "Reply to Mika Sund",
-    where: "On GitHub, under issue 57, “Ship to the islands”",
-    readers: "Anybody can read it",
-    link: { name: "Open the issue", href: "https://github.com/example/tea-shop/issues/57" },
-    why: "it turns somebody down",
-    before: {
-      who: "Mika Sund",
-      text: "Could you ship to the islands too? I would order every month, and I know a few people here who would as well.",
+function texts(tickets: Tickets): OutText[] {
+  const context = contexts(tickets);
+  return [
+    {
+      id: 1,
+      ...context.reply,
+      worksite: SHOP,
+      ticket: tickets.islands,
+      author: HERON,
+      title: "Reply to Mika Sund",
+      where: "GitHub, issue 57",
+      readers: "Anybody can read it",
+      link: { name: "Open", href: "https://github.com/example/tea-shop/issues/57" },
+      why: "it turns somebody down",
+      verdict: null,
+      subject: null,
+      looks: "markdown",
+      command: "gh issue comment 57 --repo example/tea-shop --body-file -",
+      state: { is: "waiting" },
+      versions: [first(REPLY, ago(4))],
+      comments: [],
     },
-    verdict: null,
-    subject: null,
-    looks: "markdown",
-    command: "gh issue comment 57 --repo example/tea-shop --body-file -",
-    state: { is: "waiting" },
-    versions: [first(REPLY, ago(4))],
-    comments: [],
-  },
-  {
-    id: 2,
-    worksite: SHOP,
-    ticket: 2,
-    author: KESTREL,
-    title: "Review for Tomas Reed",
-    where: "On GitHub, in pull request 63, “Take the stock from the warehouse”",
-    readers: "Anybody can read it",
-    link: { name: "Open the pull request", href: "https://github.com/example/tea-shop/pull/63" },
-    why: "it disagrees with somebody",
-    before: null,
-    verdict: "Asks for changes",
-    subject: null,
-    looks: "markdown",
-    command: "gh api repos/example/tea-shop/pulls/63/reviews --method POST --input -",
-    state: { is: "waiting" },
-    versions: [first(REVIEW, ago(22), REVIEW_NOTES)],
-    comments: [],
-  },
-  {
-    id: 3,
-    worksite: SHOP,
-    ticket: 4,
-    author: FOREMAN,
-    title: "Release notes for 2.4",
-    where: "On GitHub, as the page of release 2.4",
-    readers: "Anybody can read it, and 212 people get a mail",
-    link: { name: "Open the releases", href: "https://github.com/example/tea-shop/releases" },
-    why: "you asked to see release notes first",
-    before: null,
-    verdict: null,
-    subject: null,
-    looks: "markdown",
-    command: "gh release create v2.4 --repo example/tea-shop --title 2.4 --notes-file -",
-    state: { is: "waiting" },
-    versions: [first(NOTES_BEFORE, ago(75)), first(NOTES_NOW, ago(9))],
-    comments: [
-      said(
-        1,
-        YOU,
-        "Nobody knows what a guest basket is.",
-        "“Guest baskets are merged into…”",
-        ago(40),
-      ),
-      said(
-        2,
-        YOU,
-        "Is this true on old phones too? Then say so.",
-        "“Photos are a tenth of…”",
-        ago(40),
-      ),
-      answer(3, 1, FOREMAN, "It now says what people see: the basket stays.", ago(9)),
-      answer(4, 2, FOREMAN, "Yes, I tried it on two. Added.", ago(9)),
-    ],
-  },
-  {
-    id: 4,
-    worksite: NOTES,
-    ticket: null,
-    author: FOREMAN,
-    title: "Mail to Hillside Print",
-    where: "By mail to orders@hillside.example, from notes@example.com",
-    readers: "Only Hillside Print reads it",
-    link: null,
-    why: "it promises a date",
-    before: null,
-    verdict: null,
-    subject: "200 spring notebooks, and a new address for invoices",
-    looks: "plain",
-    command:
-      'send-mail --from notes@example.com --to orders@hillside.example --subject "200 spring notebooks, and a new address for invoices"',
-    state: { is: "waiting" },
-    versions: [first(MAIL, ago(51))],
-    comments: [],
-  },
-  {
-    id: 5,
-    worksite: SHOP,
-    ticket: 7,
-    author: KESTREL,
-    title: "Reply to Ana Brook",
-    where: "On GitHub, under issue 49, “Photos take for ever”",
-    readers: "Anybody can read it",
-    link: { name: "Open the issue", href: "https://github.com/example/tea-shop/issues/49" },
-    why: "it promises something",
-    before: null,
-    verdict: null,
-    subject: null,
-    looks: "markdown",
-    command: "gh issue comment 49 --repo example/tea-shop --body-file -",
-    state: {
-      is: "sent",
-      at: ago(130),
-      place: "GitHub",
-      link: "https://github.com/example/tea-shop/issues/49#issuecomment-1",
+    {
+      id: 2,
+      ...context.review,
+      worksite: SHOP,
+      ticket: tickets.review,
+      author: KESTREL,
+      title: "Review for Tomas Reed",
+      where: "GitHub, pull request 63",
+      readers: "Anybody can read it",
+      link: { name: "Open", href: "https://github.com/example/tea-shop/pull/63" },
+      why: "it disagrees with somebody",
+      verdict: "Asks for changes",
+      subject: null,
+      looks: "markdown",
+      command: "gh api repos/example/tea-shop/pulls/63/reviews --method POST --input -",
+      state: { is: "waiting" },
+      versions: [first(REVIEW, ago(22), REVIEW_NOTES)],
+      comments: [],
     },
-    versions: [
-      first(
-        "Photos are a tenth of their size since this morning. Tell us if yours still take long.",
-        ago(150),
-      ),
-    ],
-    comments: [],
-  },
-];
+    {
+      id: 3,
+      ...context.release,
+      worksite: SHOP,
+      ticket: tickets.release,
+      author: FOREMAN,
+      title: "Release notes for 2.4",
+      where: "GitHub, release 2.4",
+      readers: "Public, and 212 people get a mail",
+      link: { name: "Open", href: "https://github.com/example/tea-shop/releases" },
+      why: "you asked to see release notes first",
+      verdict: null,
+      subject: null,
+      looks: "markdown",
+      command: "gh release create v2.4 --repo example/tea-shop --title 2.4 --notes-file -",
+      state: { is: "waiting" },
+      versions: [first(NOTES_BEFORE, ago(75)), first(NOTES_NOW, ago(9))],
+      comments: [
+        said(
+          1,
+          YOU,
+          "Nobody knows what a guest basket is.",
+          "“Guest baskets are merged into…”",
+          ago(40),
+        ),
+        said(
+          2,
+          YOU,
+          "Is this true on old phones too? Then say so.",
+          "“Photos are a tenth of…”",
+          ago(40),
+        ),
+        answer(3, 1, FOREMAN, "It now says what people see: the basket stays.", ago(9)),
+        answer(4, 2, FOREMAN, "Yes, I tried it on two. Added.", ago(9)),
+      ],
+    },
+    {
+      id: 4,
+      ...context.mail,
+      worksite: NOTES,
+      ticket: tickets.printing,
+      author: FOREMAN,
+      title: "Mail to Hillside Print",
+      where: "To orders@hillside.example",
+      readers: "Only they read it",
+      link: null,
+      why: "it promises a date",
+      verdict: null,
+      subject: "200 spring notebooks, and a new address for invoices",
+      looks: "plain",
+      command:
+        'send-mail --from notes@example.com --to orders@hillside.example --subject "200 spring notebooks, and a new address for invoices"',
+      state: { is: "waiting" },
+      versions: [first(MAIL, ago(51))],
+      comments: [],
+    },
+    {
+      id: 5,
+      ...context.photos,
+      worksite: SHOP,
+      ticket: 7,
+      author: KESTREL,
+      title: "Reply to Ana Brook",
+      where: "GitHub, issue 49",
+      readers: "Anybody can read it",
+      link: { name: "Open", href: "https://github.com/example/tea-shop/issues/49" },
+      why: "it promises something",
+      verdict: null,
+      subject: null,
+      looks: "markdown",
+      command: "gh issue comment 49 --repo example/tea-shop --body-file -",
+      state: {
+        is: "sent",
+        at: ago(130),
+        place: "GitHub",
+        link: "https://github.com/example/tea-shop/issues/49#issuecomment-1",
+      },
+      versions: [
+        first(
+          "Photos are a tenth of their size since this morning. Tell us if yours still take long.",
+          ago(150),
+        ),
+      ],
+      comments: [],
+    },
+  ];
+}
 
 export class Outbox {
-  private all = texts();
+  private all: OutText[];
   /** The mail fails the first time, so that one can see how that looks. */
   private hasFailed = false;
 
-  constructor(private readonly tell: () => void) {
+  private readonly tickets: Tickets;
+
+  constructor(
+    workspace: Workspace,
+    private readonly tell: () => void,
+  ) {
+    this.tickets = fileTickets(
+      workspace,
+      { shop: SHOP, notes: NOTES },
+      { foreman: FOREMAN, heron: HERON, kestrel: KESTREL },
+    );
+    this.all = texts(this.tickets);
     setInterval(() => this.step(), 250);
   }
 
@@ -201,7 +214,7 @@ export class Outbox {
     const [, rest] = /^\/api\/v1\/outbox(\/\d+|\/again)?$/.exec(path) ?? [];
     if (!path.startsWith("/api/v1/outbox")) return null;
     if (method === "POST" && rest === "/again") {
-      this.all = texts();
+      this.all = texts(this.tickets);
       this.hasFailed = false;
       this.tell();
     } else if (method === "POST") {

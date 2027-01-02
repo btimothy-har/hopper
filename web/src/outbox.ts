@@ -33,6 +33,21 @@ export type OutState =
   | { is: "back"; at: number }
   | { is: "dropped"; at: number; why: string };
 
+/** Something in a text that could be wrong. */
+export interface Fact {
+  /** As they stand in the text. */
+  words: string;
+  /** Who says so. */
+  from: string;
+  checked: boolean;
+}
+
+export interface Turn {
+  who: string;
+  at: number;
+  text: string;
+}
+
 export interface OutText {
   id: number;
   worksite: WorksiteKey;
@@ -47,8 +62,15 @@ export interface OutText {
   link: { name: string; href: string } | null;
   /** Why the person is asked, after "because". */
   why: string;
-  /** What it answers. */
-  before: { who: string; text: string } | null;
+  /** One sentence on what it is for. The agent writes it, as all up to `thread`. */
+  summary: string;
+  /** What led to it, and what a long text says in short. */
+  about: string;
+  /** What it commits the person to. */
+  promise: string | null;
+  facts: Fact[];
+  /** What was said before it, where it goes. */
+  thread: Turn[];
   /** A review's answer as a whole. */
   verdict: string | null;
   subject: string | null;
@@ -87,6 +109,13 @@ export const isOver = ({ state }: OutText) => state.is === "sent" || state.is ==
 
 export const newest = ({ versions }: OutText): Version => versions.at(-1) as Version;
 export const unsent = ({ comments }: OutText) => comments.filter((one) => one.sent_at === null);
+
+/** Those that are still in the text as it is now. */
+export function factsIn(one: OutText): Fact[] {
+  const { text, notes } = newest(one);
+  const all = [text, ...notes.map((note) => note.text)];
+  return one.facts.filter(({ words }) => all.some((text) => text.includes(words)));
+}
 
 /** What is said at the end of a published text, which Hopper knows and no agent has to. */
 export const lastLine = (one: OutText) =>

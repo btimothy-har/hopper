@@ -175,16 +175,16 @@ function agoWords(at: number): string {
 
 function Row({ one, marked, href }: { one: OutText; marked: boolean; href: string }) {
   const { state, author } = one;
-  const name = author.kind === "foreman" ? "The Foreman" : personName(author);
+  const name = author.kind === "foreman" ? "the Foreman" : personName(author);
   const isAgain = one.comments.some(({ sent_at }) => sent_at !== null);
-  const line = {
-    waiting: `${name} asks, because ${one.why}`,
-    failed: "It could not be sent",
-    leaving: "Goes out in a moment",
-    sending: "Is being sent",
-    back: `${name} is changing it`,
-    sent: one.where,
-    dropped: "Not sent: you said no",
+  const badge = {
+    waiting: isAgain && <span class="state state-ready">New version</span>,
+    failed: <span class="state agent-blocked">Could not be sent</span>,
+    leaving: <span class="state">Goes out</span>,
+    sending: <span class="state">Goes out</span>,
+    back: <span class="state">Back with {name}</span>,
+    sent: <span class="state state-done">Sent</span>,
+    dropped: <span class="state">Not sent</span>,
   }[state.is];
   const at = "at" in state && state.is !== "leaving" ? state.at : newest(one).at;
   return (
@@ -193,14 +193,12 @@ function Row({ one, marked, href }: { one: OutText; marked: boolean; href: strin
         <span class="out-row-head">
           {marked && <WorksiteMark worksite={one.worksite} />}
           <strong>{one.title}</strong>
-          {state.is === "sent" && <span class="state state-done">Sent</span>}
-          {state.is === "waiting" && isAgain && <span class="state state-ready">New version</span>}
-          {state.is === "failed" && <span class="state agent-blocked">Not sent</span>}
+          {badge}
           <span class="quiet">
             <Time at={at}>{agoWords(at)}</Time>
           </span>
         </span>
-        <span class={state.is === "failed" ? "failure" : "quiet"}>{line}</span>
+        <span class="quiet">{one.summary}</span>
       </a>
     </li>
   );

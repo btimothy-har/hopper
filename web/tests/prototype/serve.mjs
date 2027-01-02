@@ -18,7 +18,9 @@ await loader.close();
 const standIn = new StandIn();
 fill(standIn.workspace);
 playForemen(standIn.workspace);
-const outbox = new Outbox(() => standIn.tell({ type: "outbox_changed", worksite: "" }));
+const outbox = new Outbox(standIn.workspace, () =>
+  standIn.tell({ type: "outbox_changed", worksite: "" }),
+);
 const { workspace } = standIn;
 const others = workspace.route.bind(workspace);
 workspace.route = (call) => outbox.route(call) ?? others(call);

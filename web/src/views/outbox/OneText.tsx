@@ -1,8 +1,10 @@
-import type { ComponentChildren } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import type { ComponentChildren, RefObject } from "preact";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Markdown } from "../../markdown";
 import {
   act,
+  type Fact,
+  factsIn,
   isWaiting,
   lastLine,
   type Note,
@@ -11,15 +13,17 @@ import {
   type Part,
   partsChanged,
   partsOf,
+  type Turn,
   unsent,
   wordsChanged,
 } from "../../outbox";
 import { hrefTo } from "../../route";
 import { ActionButton, Failure, Field, FormDialog, useSending } from "../../ui/Dialog";
+import { usePhone } from "../../ui/phone";
 import { Page } from "../../ui/Shell";
 import { answersIn, type Subject } from "../../walkthrough/comments";
 import type { Place as About, Comment } from "../../wire";
-import { clock, counted, personName } from "../../words";
+import { clock, counted, dayName, personName } from "../../words";
 import { CommentCard } from "../walkthrough/Comments";
 import { coloured } from "../walkthrough/colours";
 import { CommentingContext, type Writing } from "../walkthrough/commenting";
@@ -75,7 +79,7 @@ export function OneText({
   next: Next | undefined;
   tools: ComponentChildren;
 }) {
-  const { id, worksite, ticket, author, before, comments, link, subject: mail } = one;
+  const { id, worksite, ticket, author, comments, link, subject: mail } = one;
   const agent = author.kind === "foreman" ? "the Foreman" : personName(author);
   const version = newest(one);
   const earlier = one.versions.at(-2);
@@ -133,6 +137,10 @@ export function OneText({
     see: () => {},
     draftOf: (what: string) => `outbox:${id}:${what}`,
   };
+  const root = useRef<HTMLDivElement>(null);
+  const facts = factsIn(one);
+  useMarked(root, facts);
+  const unchecked = facts.filter(({ checked }) => !checked).length;
   const isEditing = open && editing !== null;
 
   return (
@@ -163,42 +171,32 @@ export function OneText({
     >
       <FromContext.Provider value={from}>
         <CommentingContext.Provider value={commenting}>
-          <div class="out">
-            <div class="out-to">
-              <p>
-                <strong>{one.where}</strong>
-              </p>
-              <p>
-                {one.readers}.{" "}
-                {link && (
-                  <a href={link.href} target="_blank" rel="noopener noreferrer">
-                    {link.name} ↗
-                  </a>
-                )}
-              </p>
-            </div>
-            <p class="out-why">
-              <strong>{author.kind === "foreman" ? "The Foreman" : agent}</strong> wrote it
-              {ticket !== null && (
-                <>
-                  {" "}
-                  for <a href={hrefTo({ view: "ticket", worksite, number: ticket })}>#{ticket}</a>
-                </>
-              )}{" "}
-              and asks you, because {one.why}.
+          <div class="out" ref={root}>
+            <p class="out-to">
+              {one.where} · {one.readers}
+              {link && " · "}
+              {link && (
+                <a class="out-open" href={link.href} target="_blank" rel="noopener noreferrer">
+                  {link.name} ↗
+                </a>
+              )}
             </p>
-            {before && (
-              <blockquote class="out-before">
-                <strong>{before.who} wrote</strong>
-                <span>{before.text}</span>
-              </blockquote>
+            <p class="out-summary">{one.summary}</p>
+            <Context one={one} />
+            <Thread turns={one.thread} />
+            <Again one={one} comparing={comparing} onCompare={() => setComparing(!comparing)} />
+            {facts.length > 0 && (
+              <button
+                type="button"
+                class="link out-rests"
+                onClick={() =>
+                  root.current?.querySelector(".out-facts")?.scrollIntoView({ block: "center" })
+                }
+              >
+                <span class="fact-mark">{counted(facts.length, "fact")}</span> in it
+                {unchecked > 0 && <strong>, {unchecked} not checked</strong>} ↓
+              </button>
             )}
-            <Again
-              one={one}
-              agent={agent}
-              comparing={comparing}
-              onCompare={() => setComparing(!comparing)}
-            />
             <article class={open ? "paper open" : "paper"} aria-label="The text">
               {mail && (
                 <p class="paper-head">
@@ -267,6 +265,7 @@ export function OneText({
                 </button>
               </div>
             )}
+            <Facts one={one} />
             <details class="out-command">
               <summary>The command that sends it</summary>
               <pre>
@@ -274,6 +273,16 @@ export function OneText({
               </pre>
               <p class="quiet">It runs once, on this machine, and is given the text above.</p>
             </details>
+            <p class="out-why">
+              Written by {agent}
+              {ticket !== null && (
+                <>
+                  {" "}
+                  for <a href={hrefTo({ view: "ticket", worksite, number: ticket })}>#{ticket}</a>
+                </>
+              )}
+              . You are asked, because {one.why}.
+            </p>
           </div>
         </CommentingContext.Provider>
       </FromContext.Provider>
@@ -281,15 +290,129 @@ export function OneText({
   );
 }
 
+/** A phone shows the first lines until it is asked for more: the text itself has to be in sight. */
+function Cut({ lines, children }: { lines: 2 | 3; children: ComponentChildren }) {
+  const phone = usePhone();
+  const [whole, setWhole] = useState(!phone);
+  const [long, setLong] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const { current: element } = box;
+    if (element && !whole) setLong(element.scrollHeight > element.clientHeight + 2);
+  }, [whole]);
+  return (
+    <div ref={box} class={whole ? "out-cut" : `out-cut to-${lines}`}>
+      {children}
+      {!whole && long && (
+        <button type="button" class="link" onClick={() => setWhole(true)}>
+          … More
+        </button>
+      )}
+    </div>
+  );
+}
+
+const Context = ({ one }: { one: OutText }) => (
+  <div class="out-about">
+    <Cut lines={2}>
+      <Markdown text={one.about} worksite={one.worksite} />
+    </Cut>
+    {one.promise && (
+      <p>
+        <strong>You promise:</strong> {one.promise}
+      </p>
+    )}
+  </div>
+);
+
+/** What was said before. The last words are in sight. */
+function Thread({ turns }: { turns: Turn[] }) {
+  const [open, setOpen] = useState(false);
+  const last = turns.at(-1);
+  if (!last) return null;
+  const earlier = turns.slice(0, -1);
+  return (
+    <div class="out-thread">
+      {open && earlier.map((turn) => <Said key={turn.at} turn={turn} />)}
+      <Said turn={last}>
+        {earlier.length > 0 && !open && (
+          <button type="button" class="link" onClick={() => setOpen(true)}>
+            {earlier.length} earlier
+          </button>
+        )}
+      </Said>
+    </div>
+  );
+}
+
+const Said = ({
+  turn: { who, at, text },
+  children,
+}: {
+  turn: Turn;
+  children?: ComponentChildren;
+}) => (
+  <blockquote class="out-before">
+    <div class="out-before-head">
+      <strong>{who}</strong>
+      <span class="quiet">{dayName(at, Date.now()).replace(/^\w+day /, "")}</span>
+      {children}
+    </div>
+    <Cut lines={3}>
+      <Markdown text={text} />
+    </Cut>
+  </blockquote>
+);
+
+/** What could be wrong in it, and who says so. */
+function Facts({ one }: { one: OutText }) {
+  const facts = factsIn(one);
+  if (facts.length === 0) return null;
+  const sorted = [...facts].sort((a, b) => Number(a.checked) - Number(b.checked));
+  return (
+    <section class="out-facts" aria-label="What it rests on">
+      <h3>What it rests on</h3>
+      <ul>
+        {sorted.map(({ words, from, checked }) => (
+          <li key={words}>
+            “{words}”{!checked && <span class="state agent-blocked">Not checked</span>}
+            <Markdown text={from} worksite={one.worksite} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Underlines the words of the facts where they stand, and leaves the text itself as it is. */
+function useMarked(root: RefObject<HTMLElement | null>, facts: Fact[]) {
+  useEffect(() => {
+    const paper = root.current?.querySelector(".paper");
+    if (!paper || !("highlights" in CSS)) return;
+    const ranges: Range[] = [];
+    const walk = document.createTreeWalker(paper, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      for (const { words } of facts) {
+        const at = node.textContent?.indexOf(words) ?? -1;
+        if (at < 0) continue;
+        const range = new Range();
+        range.setStart(node, at);
+        range.setEnd(node, at + words.length);
+        ranges.push(range);
+      }
+    }
+    CSS.highlights.set("fact", new Highlight(...ranges));
+  });
+  useEffect(() => () => void CSS.highlights?.delete("fact"), []);
+}
+
 /** What the person asked for before, and what came of it. */
 function Again({
   one,
-  agent,
   comparing,
   onCompare,
 }: {
   one: OutText;
-  agent: string;
   comparing: boolean;
   onCompare: () => void;
 }) {
@@ -299,18 +422,14 @@ function Again({
   return (
     <div class="out-again">
       <div class="out-again-head">
-        <strong>
-          {isMine
-            ? "You changed the words."
-            : `New version, after ${counted(sent.length, "comment")} of yours.`}
-        </strong>
-        <button type="button" class="button small" aria-pressed={comparing} onClick={onCompare}>
+        <strong>{isMine ? "You changed the words." : "New version"}</strong>
+        <button type="button" class="link" aria-pressed={comparing} onClick={onCompare}>
           {comparing ? "Hide what changed" : "Show what changed"}
         </button>
       </div>
       {sent.length > 0 && !isMine && (
         <details>
-          <summary>What you said, and what {agent} answered</summary>
+          <summary>Your {counted(sent.length, "comment")}, answered</summary>
           {sent.map((comment: Comment) => (
             <CommentCard key={comment.number} comment={comment} where={comment.label} />
           ))}
