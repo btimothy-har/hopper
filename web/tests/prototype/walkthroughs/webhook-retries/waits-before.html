@@ -1,0 +1,20 @@
+<p class="top"><span><strong id="tries"></strong> tries in <strong id="span"></strong></span></p>
+<svg viewBox="0 0 600 70" data-place="The tries"><path d="M10 40H590" stroke="var(--border)" stroke-width="2"/><g id="dots"></g>
+<text x="10" y="64">0</text><text id="end" x="590" y="64" text-anchor="end"></text></svg>
+<p data-place="Same wait">The same wait each time, 5 s.</p>
+<style>
+.top { margin: 0; } svg { display: block; width: 100%; } text { fill: var(--muted); font-size: 13px; }
+circle { fill: var(--accent); } label { display: flex; flex-wrap: wrap; gap: 0 .75em; align-items: center; padding: .375em 0; }
+label { flex-wrap: nowrap; } label b { min-width: 5.5em; } input { flex: 1 1 4em; min-width: 0; min-height: 2.5em; } output { min-width: 4.5em; text-align: right; }
+@media (max-width: 480px) { circle { r: 9px } text { font-size: 22px } }
+</style>
+<script>
+const el = (id) => document.getElementById(id);
+const words = (s) => s < 90 ? Math.round(s) + " s" : (s / 60).toFixed(1).replace(".0", "") + " min";
+function draw(waits) {
+  let t = 0; const at = [0, ...waits.map((w) => t += w)];
+  el("tries").textContent = at.length; el("span").textContent = words(t); el("end").textContent = words(t);
+  el("dots").innerHTML = at.map((s) => `<circle cx="${10 + 580 * (t ? s / t : 0)}" cy="40" r="6" fill-opacity=".75"/>`).join("");
+}
+draw([5, 5, 5, 5]);
+</script>

@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body { margin: 0; padding: 12px; color: var(--text); background: var(--surface); font: 14px system-ui, sans-serif; }
+  label { display: block; margin-bottom: 10px; }
+  input { width: 100%; accent-color: var(--accent); }
+  .side { border: 1px solid var(--border); background: var(--raised); border-radius: 8px; padding: 10px; margin-top: 10px; }
+  .row { display: grid; grid-template-columns: 64px 1fr 92px; gap: 8px; align-items: center; font-size: 12px; margin-top: 4px; }
+  .track { position: relative; height: 8px; border-bottom: 1px solid var(--border); }
+  .bar { position: absolute; top: 2px; height: 6px; min-width: 3px; border-radius: 3px; background: var(--accent); }
+  .dropped .bar { background: var(--muted); }
+  .dropped { color: var(--muted); }
+  .end { margin: 8px 0 0; font-weight: 600; }
+</style>
+<label data-place="Time between keys">Time between keys: <b id="gv"></b> ms
+  <input id="g" type="range" min="60" max="400" step="20" value="120"></label>
+<label data-place="Slow answer">The server takes this long to answer “ha”: <b id="sv"></b> ms (others take 200 ms)
+  <input id="s" type="range" min="200" max="2000" step="100" value="1500"></label>
+<div class="side" data-place="Before"><b>Before</b><div id="before"></div></div>
+<div class="side" data-place="Now"><b>Now</b><div id="now"></div></div>
+<script>
+  const word = "harbour", PAUSE = 250;
+  const g = document.getElementById("g"), s = document.getElementById("s");
+  function draw() {
+    const gap = +g.value, slow = +s.value;
+    document.getElementById("gv").textContent = gap;
+    document.getElementById("sv").textContent = slow;
+    const took = w => w === "ha" ? slow : 200;
+    const before = [], now = [];
+    for (let i = 1; i <= word.length; i++) {
+      const w = word.slice(0, i), typed = (i - 1) * gap;
+      const next = i < word.length ? i * gap : Infinity;
+      before.push({ w, at: typed, back: typed + took(w) });
+      if (i >= 2 && next - typed > PAUSE) {
+        const at = typed + PAUSE, back = at + took(w);
+        now.push({ w, at, back: Math.min(back, next), dropped: back > next });
+      }
+    }
+    const max = Math.max(...before.concat(now).map(r => r.back));
+    const show = (id, rows) => {
+      const kept = rows.filter(r => !r.dropped);
+      const last = kept.reduce((a, b) => b.back >= a.back ? b : a);
+      document.getElementById(id).innerHTML = rows.map(r =>
+        `<div class="row${r.dropped ? " dropped" : ""}"><span>${r.w}</span><span class="track"><span class="bar" style="left:${r.at / max * 100}%;width:${(r.back - r.at) / max * 100}%"></span></span><span>${r.dropped ? "cancelled" : Math.round(r.back) + " ms"}</span></div>`
+      ).join("") + `<p class="end" style="color:var(${last.w === word ? "--good" : "--bad"})">${rows.length} request${rows.length > 1 ? "s" : ""}. The list ends on the answer to “${last.w}”.</p>`;
+    };
+    show("before", before);
+    show("now", now);
+  }
+  g.oninput = s.oninput = draw;
+  draw();
+</script>

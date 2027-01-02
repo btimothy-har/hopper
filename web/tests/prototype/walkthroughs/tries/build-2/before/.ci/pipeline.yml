@@ -1,0 +1,9 @@
+steps:
+  - name: image
+    run: docker build -t app .
+  - name: test
+    run: docker run app npm test
+  - name: lint
+    run: docker run app npm run lint
+  - name: push
+    run: docker push app

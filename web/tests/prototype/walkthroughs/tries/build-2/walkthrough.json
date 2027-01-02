@@ -1,0 +1,79 @@
+{
+  "title": "A smaller image, and checks that run side by side",
+  "stops": [
+    {
+      "title": "Why: a big image and slow rebuilds",
+      "words": "The image carried the sources and build tools, and changing any file installed every package again.\n\n(A) The change reports a much smaller image.\n\n(B) It also reports a much faster rebuild after one source file changes. I did not measure either number again.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Image size and rebuild time",
+          "from": "Reported in the change description, not re-measured",
+          "text": "measure,before,now\nimage,1.42 GB,268 MB\n\"build, one source file changed\",3 min 10 s,41 s",
+          "points": { "A": "image", "B": "build, one source file changed" }
+        }
+      ]
+    },
+    {
+      "title": "Build in one stage, run in another",
+      "words": "(A) The lock files are copied and installed before the sources, so a source edit can reuse the installed layer. This needs a builder that still has that layer cached.\n\n(B) After building, development packages are removed.\n\n(C) The final image starts from the slim base and takes only `node_modules` and `dist` from the build.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Dockerfile",
+          "file": "Dockerfile",
+          "lines": "1-11",
+          "points": { "A": "3-5", "B": "npm prune --omit=dev", "C": "8-11" }
+        }
+      ]
+    },
+    {
+      "title": "What the running container no longer has",
+      "words": "(A) Only two folders arrive. `package.json` and any other file the server reads from `/app` are left behind.\n\n(B) The server now runs as `node`, not root. Writing into `/app` would be refused.\n\n(C) `node` is started directly, so anything the `start` script added, such as flags or variables, is gone. I could not check it: there is no `package.json` in this folder.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The final stage",
+          "file": "Dockerfile",
+          "lines": "8-14",
+          "points": { "A": "10-11", "B": "USER node", "C": "CMD [\"node\", \"dist/server.js\"]" }
+        }
+      ]
+    },
+    {
+      "title": "Push waits for three steps",
+      "words": "(A) Test and lint no longer wait for the image. They run straight on the CI machine.\n\n(B) Push starts only after test, lint and image. Whether those three really run at once depends on how this CI treats steps without `needs`.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "Order of the steps",
+          "from": "Drawn from the pipeline file. Assumes that before, steps ran in listed order, and now, steps without needs run together",
+          "versions": [
+            {
+              "name": "Before",
+              "text": "flowchart LR\n  i[image] --> t[test in the image] --> l[lint in the image] --> p[push]"
+            },
+            {
+              "name": "Now",
+              "text": "flowchart LR\n  t[test on the CI machine] --> p[push]\n  l[lint on the CI machine] --> p\n  m[image] --> p",
+              "points": { "A": "test on the CI machine", "B": "push" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "What could go wrong in CI",
+      "words": "(A) Tests now use whatever Node the CI machine has, not Node 24 from the image. Nothing here starts the image before it is pushed.\n\n(B) If test and lint share one working folder and run at once, each `npm ci` deletes `node_modules` under the other. With a separate workspace for each step, this is not a problem.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The pipeline",
+          "file": ".ci/pipeline.yml",
+          "lines": "1-10",
+          "points": { "A": "npm ci && npm test", "B": "npm ci && npm run lint" }
+        }
+      ]
+    }
+  ]
+}

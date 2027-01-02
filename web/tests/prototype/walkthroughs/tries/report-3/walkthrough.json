@@ -1,0 +1,74 @@
+{
+  "title": "Active members are people and not visits",
+  "stops": [
+    {
+      "title": "The old report counted visits",
+      "words": "The report is meant to say how many members came each month. It counted every visit, staff included.\n\n(A) For last quarter the new numbers are only about 24 to 29 percent of the old ones. The change's description does not say how much of the drop comes from each fix.",
+      "show": [
+        {
+          "kind": "chart",
+          "name": "Active members, last quarter",
+          "from": "Figures given in the change's description; not rerun here",
+          "draw": "bars",
+          "text": "month,before,now\n2026-10,4812,1206\n2026-11,5127,1254\n2026-12,3958,1131",
+          "points": { "A": "2026-10" }
+        }
+      ]
+    },
+    {
+      "title": "Each member now counts once a month, and staff not at all",
+      "words": "(A) Each visit is joined to its member, and only those marked as not staff are kept.\n\n(B) Then different members are counted, not rows.\n\nThe join also drops any visit with no matching member, and any member whose `is_staff` is empty. Whether the data has such rows was not checked.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The query",
+          "file": "reports/active_members.sql",
+          "lines": "2-15",
+          "points": { "A": "where m.is_staff = 0", "B": "count(distinct member_id)" }
+        },
+        {
+          "kind": "table",
+          "name": "One month of visits",
+          "from": "Example",
+          "versions": [
+            { "name": "Before", "text": "who,visits,adds to the count\nAna (member),3,3\nBen (member),1,1\nKim (staff),20,20\nTotal,24,24" },
+            { "name": "Now", "text": "who,visits,adds to the count\nAna (member),3,1\nBen (member),1,1\nKim (staff),20,0\nTotal,24,2" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "The month is shifted by a fixed hour",
+      "words": "(A) Visit times are moved forward one hour before the month is taken. In a UTC+1 winter, a visit just after local midnight now lands in the right month.\n\n(B) The hour never changes. **If your clocks move for summer time, part of the year is still wrong.** Try the end of September with the visit at 22:30 UTC.\n\nIf your zone is UTC+1 all year, this does not apply.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The shift",
+          "file": "reports/active_members.sql",
+          "lines": "2-9",
+          "points": { "A": "'+1 hour'" }
+        },
+        {
+          "kind": "page",
+          "name": "Which month does a visit fall in?",
+          "from": "Example that mimics the two queries' date rule",
+          "file": "month.html",
+          "points": { "B": "Season" }
+        }
+      ]
+    },
+    {
+      "title": "Old printouts no longer compare",
+      "words": "(A) The README warns that earlier numbers counted visits.\n\nA fall from an old printout to a new one says nothing about attendance. To see a trend, run the new query over the earlier months too.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The warning",
+          "file": "reports/README.md",
+          "lines": "3-4",
+          "points": { "A": "do not compare them" }
+        }
+      ]
+    }
+  ]
+}

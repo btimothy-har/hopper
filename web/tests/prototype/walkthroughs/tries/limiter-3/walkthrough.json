@@ -1,0 +1,86 @@
+{
+  "title": "Requests are limited by a bucket that refills",
+  "stops": [
+    {
+      "title": "The old limit let 120 requests through in a second",
+      "words": "The old count started again at each new minute.\n\n(A) A key could send 60 requests at 0:59 and 60 more at 1:00, and all of them passed.\n\n(B) Now the same two bursts pass 21. Move the sliders to try other timings.",
+      "show": [
+        {
+          "kind": "page",
+          "name": "Two bursts, old and new",
+          "from": "A model of both rules in JavaScript, not the Go code running",
+          "file": "bursts.html",
+          "points": { "A": "Before: a count for each minute", "B": "Now: a bucket that refills" }
+        }
+      ]
+    },
+    {
+      "title": "Each key has its own bucket of 20 tokens",
+      "words": "(A) A key seen for the first time starts with a full bucket.\n\n(B) Tokens come back for the time since its last request, one each second, up to 20.\n\n(C) With less than one token the request is refused. Otherwise it takes one.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The rule",
+          "file": "api/limit.go",
+          "lines": "26-45",
+          "points": { "A": "33-35", "B": "36-37", "C": "38-42" }
+        }
+      ]
+    },
+    {
+      "title": "Normal use can now get a different answer",
+      "words": "The long-run rate is still 60 a minute, but its shape has changed.\n\n(A) A client that sends 60 at once now has 40 of them refused.\n\n(B) A busy client can get up to 79 through in its first minute here, because the full bucket adds to the refill.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "How many pass, for a new key",
+          "from": "Worked out from the code, not run. Each case starts at the start of a minute",
+          "versions": [
+            { "name": "Before", "text": "what the client sends,sent,passed\n60 at once,60,60\none each second for a minute,60,60\ntwo each second for a minute,120,60", "points": {} },
+            { "name": "Now", "text": "what the client sends,sent,passed\n60 at once,60,20\none each second for a minute,60,60\ntwo each second for a minute,120,79", "points": { "A": "60 at once", "B": "two each second" } }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "A refused client is told when to come back",
+      "words": "(A) `Allow` now also returns the time until one token is back.\n\n(B) The middleware rounds it up to whole seconds for `Retry-After`. At one token a second the wait is at most a second, so the header will in practice say 1.\n\nA client with 40 requests left over still gets only one through after that second.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The wait",
+          "file": "api/limit.go",
+          "lines": "38-41",
+          "points": { "A": "time.Duration" }
+        },
+        {
+          "kind": "code",
+          "name": "The header",
+          "file": "api/middleware.go",
+          "lines": "11-19",
+          "points": { "B": "Retry-After" }
+        }
+      ]
+    },
+    {
+      "title": "Buckets are never removed",
+      "words": "The old code threw its whole map away each minute. The new code has no such step.\n\n(A) Every key ever seen stays in memory until the process ends.\n\n(B) The key is whatever the `X-Api-Key` header says, and this middleware does not check it. Unless something in front does, a sender of random keys can make memory grow without end, and gets a full bucket with each new key.\n\nA bucket idle for 20 seconds is full again, so removing it would change no answer.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Entries are only added",
+          "file": "api/limit.go",
+          "lines": "29-45",
+          "points": { "A": "43" }
+        },
+        {
+          "kind": "code",
+          "name": "Where the key comes from",
+          "file": "api/middleware.go",
+          "lines": "11-19",
+          "points": { "B": "X-Api-Key" }
+        }
+      ]
+    }
+  ]
+}

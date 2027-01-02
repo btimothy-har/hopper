@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; padding: 12px; color: var(--text); background: var(--surface); font: 14px/1.4 system-ui, sans-serif; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .cols { display: flex; flex-wrap: wrap; gap: 12px; }
+  .col { flex: 1 1 260px; min-width: 0; }
+  h3 { margin: 0 0 6px; font-size: 14px; }
+  .step { border: 1px solid var(--border); background: var(--raised); border-radius: 6px; padding: 6px 8px; margin-bottom: 4px; }
+  .step code { display: block; overflow-wrap: anywhere; }
+  .step span { font-size: 12px; color: var(--muted); }
+  .run { border-color: var(--bad); }
+  .run span { color: var(--bad); }
+  .kept span { color: var(--good); }
+  label { display: block; margin-bottom: 10px; }
+</style>
+<div class="row" id="choices" data-place="What changed"></div>
+<label><input type="checkbox" id="cold"> The machine has no build cache</label>
+<div class="cols">
+  <div class="col" data-place="Steps before"><h3>Before</h3><div id="before"></div></div>
+  <div class="col" data-place="Steps now"><h3>Now</h3><div id="now"></div></div>
+</div>
+<script>
+const choices = { source: "A source file", deps: "package.json or lock file", git: "Only something in .git", none: "Nothing" };
+const before = ["COPY . .", "RUN npm install", "RUN npm run build"];
+const now = ["COPY package.json package-lock.json ./", "RUN npm ci", "COPY . .", "RUN npm run build && npm prune", "COPY --from=build node_modules", "COPY --from=build dist"];
+let chosen = "source";
+
+function draw() {
+  const cold = document.getElementById("cold").checked;
+  const firstBefore = cold || chosen !== "none" ? 0 : before.length;
+  const firstNow = cold || chosen === "deps" ? 0 : chosen === "source" ? 2 : now.length;
+  fill("before", before, firstBefore, () => false);
+  // The last two steps are reused when the files they copy come out the same.
+  fill("now", now, firstNow, i => !cold && i >= 4);
+}
+function fill(id, steps, first, depends) {
+  const box = document.getElementById(id);
+  box.textContent = "";
+  steps.forEach((text, i) => {
+    const runs = i >= first;
+    const maybe = runs && depends(i);
+    const step = document.createElement("div");
+    step.className = "step " + (maybe ? "" : runs ? "run" : "kept");
+    const code = document.createElement("code");
+    code.textContent = text;
+    const note = document.createElement("span");
+    note.textContent = maybe ? "runs only if these files differ" : runs ? "runs again" : "taken from cache";
+    step.append(code, note);
+    box.append(step);
+  });
+}
+for (const [key, label] of Object.entries(choices)) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.setAttribute("aria-pressed", key === chosen);
+  button.onclick = () => {
+    chosen = key;
+    for (const b of button.parentNode.children) b.setAttribute("aria-pressed", b === button);
+    draw();
+  };
+  document.getElementById("choices").append(button);
+}
+document.getElementById("cold").onchange = draw;
+draw();
+</script>

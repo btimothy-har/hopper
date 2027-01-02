@@ -1,5 +1,10 @@
 /* A mock-up, never merged. */
 .walk-page {
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
   --plus: light-dark(#e3f4e6, #1d3a26);
   --minus: light-dark(#fbe6e8, #43242a);
   --plus-ink: light-dark(#1f6b35, #86d79b);
@@ -317,14 +322,320 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(0.25rem * var(--room)) calc(0.75rem * var(--room));
+  gap: calc(0.25rem * var(--room)) calc(0.5rem * var(--room));
   padding: calc(0.375rem * var(--room)) calc(0.5rem * var(--room));
   border-bottom: 1px solid var(--border);
 }
 
-.walk-versions > header .quiet {
-  flex: 1;
+.walk-called {
+  display: flex;
+  flex: 1 1 calc(10rem * var(--text-scale));
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 calc(0.625rem * var(--room));
+  min-width: 0;
+  padding-left: calc(0.375rem * var(--room));
+}
+
+.walk-called .quiet {
   font-size: var(--text-detail);
+}
+
+.walk-versions > header .tabs {
+  flex-basis: 100%;
+}
+
+.walk-versions > :is(.walk-note, .walk-editor),
+.walk-under :is(.walk-note, .walk-editor) {
+  margin-inline: calc(0.75rem * var(--room));
+}
+
+.walk-note .walk-editor {
+  margin-inline: 0;
+}
+
+.walk-note > small {
+  color: var(--muted);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+
+.walk-places {
+  display: block;
+  width: 100%;
+  min-height: calc(2rem * var(--control-room));
+  margin-bottom: calc(0.5rem * var(--room));
+  border: 1px solid var(--control);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.walk-far {
+  margin: 0;
+  padding: calc(0.75rem * var(--room)) calc(0.875rem * var(--room));
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Letters at the end of a line, and after the name of a row or a step. */
+.walk-letters {
+  display: inline-flex;
+  gap: calc(0.125rem * var(--room));
+}
+
+.walk-letters .walk-mark {
+  flex: none;
+  width: calc(1.125rem * var(--text-scale));
+  height: calc(1.125rem * var(--text-scale));
+  font-family: system-ui, sans-serif;
+}
+
+.walk-line > .walk-letters {
+  position: absolute;
+  z-index: 1;
+  top: calc(0.0625rem * var(--text-scale));
+  right: calc(0.375rem * var(--room));
+}
+
+p .walk-mark,
+li .walk-mark {
+  display: inline-grid;
+  width: calc(1.25rem * var(--text-scale));
+  height: calc(1.25rem * var(--text-scale));
+  cursor: pointer;
+}
+
+.walk-line.differs {
+  background: var(--plus);
+}
+
+/* Tables. */
+.walk-table {
+  overflow-x: auto;
+}
+
+.walk-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-detail);
+}
+
+.walk-table :is(th, td) {
+  padding: calc(0.375rem * var(--room)) calc(0.75rem * var(--room));
+  text-align: left;
+  vertical-align: top;
+}
+
+.walk-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.walk-table .number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.walk-table tbody {
+  border-top: 1px solid var(--border);
+}
+
+.walk-table tbody tr:not(.walk-under) {
+  cursor: pointer;
+}
+
+.walk-table tbody tr:not(.walk-under):hover {
+  background: var(--hover);
+}
+
+.walk-table tr.marked td:first-child {
+  box-shadow: inset calc(0.25rem) 0 var(--mark);
+}
+
+.walk-table tr.noted td:first-child {
+  background: var(--selected);
+}
+
+.walk-table tr.chosen {
+  background: var(--selected);
+}
+
+.walk-table .differs {
+  background: var(--plus);
+}
+
+.walk-table .walk-under > td {
+  padding: 0;
+}
+
+.walk-row-name {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Charts. */
+.walk-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 calc(0.875rem * var(--room));
+  padding: calc(0.375rem * var(--room)) calc(0.875rem * var(--room)) 0;
+  font-size: var(--text-detail);
+}
+
+.walk-legend i {
+  margin-right: calc(0.375rem * var(--room));
+  display: inline-block;
+  width: calc(0.625rem * var(--text-scale));
+  height: calc(0.625rem * var(--text-scale));
+  border-radius: 0.1875rem;
+}
+
+.walk-legend b {
+  font-variant-numeric: tabular-nums;
+}
+
+.walk-legend .link {
+  margin-left: auto;
+  font-size: var(--text-detail);
+}
+
+.walk-chart {
+  display: block;
+  font-size: var(--text-small);
+  fill: var(--text);
+}
+
+.walk-chart .soft {
+  fill: var(--muted);
+}
+
+.walk-chart .grid {
+  stroke: var(--border);
+}
+
+.walk-chart .over {
+  fill: var(--hover);
+}
+
+.walk-chart .hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.walk-chart .line {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.walk-chart circle {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.letter circle {
+  fill: var(--mark);
+}
+
+.letter text {
+  fill: var(--on-mark);
+  font-weight: 700;
+}
+
+.series-1 {
+  background: var(--series-1);
+  fill: var(--series-1);
+  stroke: var(--series-1);
+}
+
+.series-2 {
+  background: var(--series-2);
+  fill: var(--series-2);
+  stroke: var(--series-2);
+}
+
+.series-3 {
+  background: var(--series-3);
+  fill: var(--series-3);
+  stroke: var(--series-3);
+}
+
+.series-4 {
+  background: var(--series-4);
+  fill: var(--series-4);
+  stroke: var(--series-4);
+}
+
+.series-5 {
+  background: var(--series-5);
+  fill: var(--series-5);
+  stroke: var(--series-5);
+}
+
+.walk-chart rect[class^="series"] {
+  stroke: none;
+}
+
+/* Diagrams. */
+.walk-diagram {
+  overflow-x: auto;
+  padding: calc(0.875rem * var(--room));
+}
+
+.walk-drawn {
+  position: relative;
+  width: fit-content;
+  min-width: min(100%, max-content);
+  margin: 0 auto;
+}
+
+.walk-drawn svg {
+  --mermaid-mainBkg: var(--raised);
+  --mermaid-nodeBorder: var(--control);
+  --mermaid-nodeTextColor: var(--text);
+  --mermaid-primaryTextColor: var(--text);
+  --mermaid-primaryBorderColor: var(--control);
+  --mermaid-textColor: var(--text);
+  --mermaid-lineColor: var(--muted);
+  --mermaid-strokeWidth: 1px;
+  --mermaid-background: var(--surface);
+  --mermaid-edgeLabelBackground: var(--surface);
+  --mermaid-flowchartEdgeLabelColor: var(--text);
+  --mermaid-erEdgeLabelColor: var(--text);
+  --mermaid-actorLineColor: var(--control);
+  --mermaid-signalColor: var(--muted);
+  --mermaid-signalTextColor: var(--text);
+  --mermaid-noteBkgColor: var(--selected);
+  --mermaid-noteBorderColor: var(--control);
+  --mermaid-noteTextColor: var(--text);
+  --mermaid-dropShadow: none;
+  display: block;
+}
+
+.walk-drawn [data-key] {
+  cursor: pointer;
+}
+
+.walk-drawn [data-key]:is(:hover, .chosen) :is(rect, path, circle, polygon) {
+  stroke: var(--accent);
+}
+
+.walk-drawn [data-key].chosen text {
+  fill: var(--accent);
+  font-weight: 700;
+}
+
+.walk-drawn > .walk-mark {
+  position: absolute;
+  transform: translate(-50%, -40%);
+  pointer-events: none;
 }
 
 .walk-running {
@@ -370,15 +681,31 @@
   justify-content: center;
 }
 
-.walk-strip svg {
+.walk-strip button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.walk-strip .chosen img {
+  outline: 2px solid var(--accent);
+}
+
+.walk-strip img {
   display: block;
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
 }
 
-.walk-strip span {
-  display: block;
+.walk-strip button > span {
+  display: flex;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
   margin-top: calc(0.375rem * var(--room));
   font-size: var(--text-detail);
   font-weight: 600;
@@ -410,14 +737,15 @@
 }
 
 /* What an agent made itself. Its height is its own, so that it never scrolls inside the page. */
+.walk-own[hidden] {
+  display: none;
+}
+
 .walk-own {
   display: block;
   box-sizing: content-box;
   width: 100%;
-  max-width: calc(36rem * var(--text-scale));
-  margin-inline: auto;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
+  border: 0;
   background: var(--surface);
 }
 
@@ -483,6 +811,10 @@
 
 .walk-fold[aria-expanded="false"] .icon {
   transform: rotate(-90deg);
+}
+
+.walk-name {
+  margin-right: calc(0.5rem * var(--room));
 }
 
 .walk-path {
@@ -956,5 +1288,11 @@
     display: inline-flex;
     align-items: center;
     gap: calc(0.25rem * var(--room));
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .walk-name {
+    display: block;
   }
 }

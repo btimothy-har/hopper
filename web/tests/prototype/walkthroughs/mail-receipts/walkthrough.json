@@ -1,0 +1,69 @@
+{
+  "title": "Receipts by email",
+  "stops": [
+    {
+      "title": "What the buyer gets",
+      "words": "One mail for each paid order, with what was bought and what it cost.\n\n(A) The prices are those of the day of the order, also when they change later.\n\n(B) An answer to the mail reaches the shop's own inbox.",
+      "show": [
+        {
+          "kind": "text",
+          "name": "The mail",
+          "from": "Example",
+          "text": "From: orders@tea-shop.example\nReply-To: hello@tea-shop.example\nSubject: Your order 2081\n\nThank you, Ana.\nPaid by card on 12 January.\n\nSpring oolong, 2 x 100 g    25.00\nSilver needle, 50 g         18.00\nShipping                     4.00\n---------------------------------\nTotal                       47.00\n\nSomething wrong? Just answer this mail.",
+          "points": {
+            "A": "Spring oolong",
+            "B": "Reply-To"
+          }
+        }
+      ]
+    },
+    {
+      "title": "When a mail does not go out",
+      "words": "(A) The receipt is kept first and sent after that. A mail that fails never stops an order.\n\n(B) It is tried three times. Then you hear of it in #checkout.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "The way of a mail",
+          "text": "flowchart TD\n  paid[Paid] --> kept[Receipt is kept]\n  kept --> sent{Mail is sent}\n  sent -->|it works| done[Ana has it]\n  sent -->|failed, again in 10 minutes| sent\n  sent -->|failed 3 times| told[You hear of it]",
+          "points": {
+            "A": "kept",
+            "B": "failed 3 times"
+          }
+        }
+      ]
+    },
+    {
+      "title": "What was decided",
+      "words": "The first one is yours. The others are mine.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Decided",
+          "text": "What,Decided,Instead of\nSender,orders@tea-shop.example,shop@\nLook,Plain text with a small table,A designed mail with pictures\nOld orders,Get no receipt,Send one for the last 30 days"
+        }
+      ]
+    },
+    {
+      "title": "Where it changes",
+      "words": "Two new files and two changed ones. The payment itself stays as it is.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Files",
+          "text": "File,What\nsrc/mail/receipt.ts,New. Writes the mail from an order.\nsrc/mail/outbox.ts,\"New. Sends, and tries again.\"\nsrc/checkout/pay.ts,Keeps the receipt with the payment.\nsrc/jobs/often.ts,Looks for mails to send each minute."
+        }
+      ]
+    },
+    {
+      "title": "Done when",
+      "words": "Somebody else checks these before you get it.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Checks",
+          "text": "When,Then\nAn order is paid,\"One mail goes out, never two.\"\nThe mail service is down,The order still goes through.\nA price changes,An old receipt stays the same."
+        }
+      ]
+    }
+  ]
+}

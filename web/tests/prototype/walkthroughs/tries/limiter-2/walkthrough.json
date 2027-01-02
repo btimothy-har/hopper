@@ -1,0 +1,86 @@
+{
+  "title": "Request limits refill instead of resetting",
+  "stops": [
+    {
+      "title": "Why: the minute boundary let twice as much through",
+      "words": "The old limiter counted 60 requests per clock minute, then started over.\n\n(A) A key could therefore send 120 requests in about a second, by straddling the boundary. Now 21 of those pass.\n\n(B) The price is a smaller burst. A client that sends 60 at once after a quiet spell used to get them all through, and now gets 20.\n\n(C) The long-run rate is still 60 a minute.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Requests that pass, for one key",
+          "from": "Example: worked out by hand from the code, not run",
+          "versions": [
+            {
+              "name": "Before",
+              "text": "traffic,sent,pass\n60 at 0:59 and 60 at 1:00,120,120\n60 at once after a quiet spell,60,60\none a second for 60 seconds,60,60",
+              "points": { "A": "60 at 0:59", "B": "60 at once", "C": "one a second" }
+            },
+            {
+              "name": "Now",
+              "text": "traffic,sent,pass\n60 at 0:59 and 60 at 1:00,120,21\n60 at once after a quiet spell,60,20\none a second for 60 seconds,60,60",
+              "points": { "A": "60 at 0:59", "B": "60 at once", "C": "one a second" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "What: each key has a bucket of tokens",
+      "words": "(A) A key seen for the first time starts with a full bucket of 20.\n\n(B) Nothing runs on a timer. Each request first adds the tokens earned since the last one, up to 20.\n\n(C) With less than one token the request is refused, and it costs nothing. Retrying too early does not push the wait further back.\n\n(D) Otherwise it takes one token and passes.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Allow",
+          "file": "api/limit.go",
+          "lines": "26-45",
+          "points": {
+            "A": "b = bucket{tokens: burst, at: now}",
+            "B": "b.tokens = math.Min",
+            "C": "38-41",
+            "D": "42-44"
+          }
+        }
+      ]
+    },
+    {
+      "title": "A refused caller is told when to come back",
+      "words": "(A) `Allow` now also returns how long until the next whole token.\n\n(B) The middleware rounds that up to whole seconds for `Retry-After`. At one token a second the wait is never more than a second, so in practice the header says `1`.\n\nA client that was refused and waits that long gets one request through, not a fresh 20.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The wait",
+          "file": "api/limit.go",
+          "lines": "38-41",
+          "points": { "A": "return false" }
+        },
+        {
+          "kind": "code",
+          "name": "The header",
+          "file": "api/middleware.go",
+          "lines": "12-17",
+          "points": { "B": "Retry-After" }
+        }
+      ]
+    },
+    {
+      "title": "Risk: buckets are never removed",
+      "words": "(A) Every new key adds an entry, and nothing in the limiter deletes one. The old code threw its whole map away each minute.\n\n(B) The key is whatever the `X-Api-Key` header says, and the middleware does not check it. A caller who sends a new value each time is never limited and makes the map grow for as long as the process runs.\n\nThe free pass for made-up keys existed before. The unbounded growth is new. Unless something in front of this rejects unknown keys, I would fix it before shipping: a bucket that has been idle for 20 seconds is full again, so it can be dropped with no change in behaviour.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Entries are only added",
+          "file": "api/limit.go",
+          "lines": "32-44",
+          "points": { "A": "l.buckets[key] = b" }
+        },
+        {
+          "kind": "code",
+          "name": "Where the key comes from",
+          "file": "api/middleware.go",
+          "lines": "12",
+          "points": { "B": "r.Header.Get(\"X-Api-Key\")" }
+        }
+      ]
+    }
+  ]
+}

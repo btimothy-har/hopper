@@ -1,0 +1,85 @@
+{
+  "title": "Search once the person stops typing",
+  "stops": [
+    {
+      "title": "An old answer could win",
+      "words": "Each letter asked the server, and whichever answer came last was shown.\n\n(A) So a slow answer to \"ha\" could replace the answer to \"harbour\".\n\n(B) Now a newer letter cancels the older question, and its answer is dropped.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "A slow answer",
+          "from": "Example timing, drawn from the code",
+          "versions": [
+            {
+              "name": "Before",
+              "text": "sequenceDiagram\n  participant P as Person\n  participant B as Search box\n  participant S as Server\n  P->>B: types ha\n  B->>S: ask ha\n  P->>B: types on to harbour\n  B->>S: ask harbour\n  S-->>B: answer for harbour\n  S-->>B: late answer for ha\n  Note over B: shows the books for ha",
+              "points": { "A": "late answer for ha" }
+            },
+            {
+              "name": "Now",
+              "text": "sequenceDiagram\n  participant P as Person\n  participant B as Search box\n  participant S as Server\n  P->>B: types ha, then pauses\n  B->>S: ask ha\n  P->>B: types on to harbour\n  B--xS: cancel ha\n  Note over B: waits for a pause\n  B->>S: ask harbour\n  S-->>B: answer for harbour\n  Note over B: shows the books for harbour",
+              "points": { "B": "cancel ha" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Wait for a pause, then ask",
+      "words": "(A) A question goes out only after 250 ms with no change to the words.\n\n(B) Fewer than two characters, not counting spaces at the ends, asks nothing and empties the list.\n\n(C) The next change stops the timer and aborts any request already sent.\n\nThe change's description says typing \"harbour\" sent 7 requests before and sends 1 now. I did not run it. The code agrees, as long as no gap between letters reaches 250 ms.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The new hook",
+          "file": "src/useSearch.ts",
+          "lines": "12-32",
+          "points": {
+            "A": "}, PAUSE);",
+            "B": "words.trim().length < 2",
+            "C": "stop.abort();"
+          }
+        }
+      ]
+    },
+    {
+      "title": "The box says what is happening",
+      "words": "(A) While a request is out, it says \"Looking…\".\n\n(B) A server error now counts as a failure. Before, its body was read as if it were a list of books.\n\n(C) A request that was cancelled on purpose does not show as a failure.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Messages",
+          "file": "src/SearchBox.tsx",
+          "lines": "15-22",
+          "points": { "A": "Looking…" }
+        },
+        {
+          "kind": "code",
+          "name": "Errors",
+          "file": "src/api.ts",
+          "lines": "6-10",
+          "points": { "B": "if (!answer.ok)" }
+        }
+      ]
+    },
+    {
+      "title": "Still wrong: messages run ahead or behind",
+      "words": "The state stays as it was during the 250 ms pause, while the words on screen have already changed.\n\n(A) After a search that found nothing, typing another letter says at once that no book has the new words, before anyone has asked.\n\n(B) After a failure, the error also stays up during the pause. The list is not emptied on failure either, so older books can sit under the error.\n\nOne fix for the first is to keep the words that were answered, and name those in the message.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Typing after no result",
+          "from": "Example words, traced through the code, not run",
+          "text": "moment,state,message\ntypes zq and pauses,looking,Looking…\nserver finds nothing,done,No book has “zq”.\ntypes u,done,No book has “zqu”.\n250 ms later,looking,Looking…",
+          "points": { "A": "types u" }
+        },
+        {
+          "kind": "code",
+          "name": "Where a failure is set",
+          "file": "src/useSearch.ts",
+          "lines": "19-26",
+          "points": { "B": "setState(\"failed\")" }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; padding: 12px; font: 14px/1.4 system-ui, sans-serif; color: var(--text); background: var(--surface); }
+  label { display: block; margin-bottom: 10px; }
+  input { width: 100%; accent-color: var(--accent); }
+  .side { border: 1px solid var(--border); background: var(--raised); border-radius: 6px; padding: 10px; margin-top: 10px; }
+  .dots { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0 8px; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+  .dots i.no { background: transparent; box-shadow: inset 0 0 0 1.5px var(--bad); }
+  .muted { color: var(--muted); }
+</style>
+
+<label data-place="Requests in each burst">Requests in each burst: <b id="nv"></b>
+  <input id="n" type="range" min="1" max="80" value="60"></label>
+<label data-place="Seconds between bursts">Seconds from the first burst to the second: <b id="gv"></b>
+  <input id="g" type="range" min="0" max="30" value="1"></label>
+<div class="muted">The first burst comes at 0:59. A filled dot passes, a ring is refused.</div>
+
+<div class="side" data-place="Before: a count for each minute"><b>Before: a count for each minute</b><div id="old"></div></div>
+<div class="side" data-place="Now: a bucket that refills"><b>Now: a bucket that refills</b><div id="new"></div></div>
+
+<script>
+  const clock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+
+  function minuteCount() {
+    let minute = null, count = 0;
+    return t => {
+      const m = Math.floor(t / 60);
+      if (m !== minute) { minute = m; count = 0; }
+      return { ok: ++count <= 60 };
+    };
+  }
+
+  function bucket() {
+    let tokens = 20, at = null;
+    return t => {
+      if (at === null) at = t;
+      tokens = Math.min(20, tokens + (t - at));
+      at = t;
+      if (tokens < 1) return { ok: false, wait: 1 - tokens };
+      tokens--;
+      return { ok: true };
+    };
+  }
+
+  function draw(id, allow, n, times) {
+    const out = document.getElementById(id);
+    out.textContent = '';
+    let total = 0;
+    for (const t of times) {
+      const results = Array.from({ length: n }, () => allow(t));
+      const passed = results.filter(r => r.ok).length;
+      total += passed;
+      const head = document.createElement('div');
+      head.textContent = 'At ' + clock(t) + ': ' + passed + ' pass, ' + (n - passed) + ' refused';
+      const last = results[n - 1];
+      if (last.wait !== undefined) head.textContent += ', Retry-After: ' + Math.ceil(last.wait);
+      const dots = document.createElement('div');
+      dots.className = 'dots';
+      for (const r of results) {
+        const d = document.createElement('i');
+        if (!r.ok) d.className = 'no';
+        dots.appendChild(d);
+      }
+      out.append(head, dots);
+    }
+    const sum = document.createElement('div');
+    sum.textContent = 'Passed in all: ' + total + ' of ' + n * times.length;
+    out.appendChild(sum);
+  }
+
+  function update() {
+    const n = +document.getElementById('n').value, g = +document.getElementById('g').value;
+    document.getElementById('nv').textContent = n;
+    document.getElementById('gv').textContent = g;
+    const times = [59, 59 + g];
+    draw('old', minuteCount(), n, times);
+    draw('new', bucket(), n, times);
+  }
+
+  document.querySelectorAll('input').forEach(i => i.addEventListener('input', update));
+  update();
+</script>

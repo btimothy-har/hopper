@@ -1,0 +1,84 @@
+{
+  "title": "Search once the person stops typing",
+  "stops": [
+    {
+      "title": "A late answer could replace the right one",
+      "words": "Each letter asked the server, and the list showed whichever answer arrived last.\n\n(A) Before, a slow answer to “ha” could land on top of the answer to “harbour”.\n\n(B) Now the search waits for a 250 ms pause, and a newer letter cancels the older question. Slow your typing past that pause to see more requests go out.",
+      "show": [
+        {
+          "kind": "page",
+          "name": "Type “harbour”",
+          "from": "Example: a model of the code's rules with made-up server times, not the app running",
+          "file": "typing.html",
+          "points": { "A": "Before", "B": "Now" }
+        }
+      ]
+    },
+    {
+      "title": "Each new letter undoes the last one's search",
+      "words": "The searching moved out of the box into `useSearch`.\n\n(A) A search starts only after the words have stood still for `PAUSE`.\n\n(B) When the words change, the waiting timer is cleared and any request on its way is aborted.\n\n(C) The error from an aborted request is ignored, so cancelling does not look like a failure.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The new hook",
+          "file": "src/useSearch.ts",
+          "lines": "12-32",
+          "points": { "A": "}, PAUSE);", "B": "28-31", "C": "if (!stop.signal.aborted)" }
+        }
+      ]
+    },
+    {
+      "title": "The box now says what is happening",
+      "words": "Before, the box only ever showed a list.\n\n(A) It now says when it is looking, when the search failed, and when nothing matched.\n\n(B) An error status from the server now counts as a failure, instead of its body being read as a list of books.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The messages",
+          "file": "src/SearchBox.tsx",
+          "lines": "10-22",
+          "points": { "A": "15-17" }
+        },
+        {
+          "kind": "code",
+          "name": "The request",
+          "file": "src/api.ts",
+          "lines": "6-10",
+          "points": { "B": "if (!answer.ok)" }
+        }
+      ]
+    },
+    {
+      "title": "“No book has…” can name words not yet searched",
+      "words": "This comes from reading the code; I have not run it.\n\n(A) During the pause, `state` is still `done` from the last search, while the message already uses the new words. After “zz” finds nothing, typing on says no book has the longer words before anyone has asked.\n\n(B) Keeping the searched words with the result, and showing those, would fix it. This change does not do that.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Typing on after an empty result",
+          "from": "Example, worked out from the code",
+          "text": "moment,in the box,asked the server,message\nsearch for zz is back,zz,zz,No book has “zz”.\njust after the next key,zze,zz,No book has “zze”.\n250 ms later,zze,zze,Looking…",
+          "points": { "A": "just after the next key" }
+        },
+        {
+          "kind": "code",
+          "name": "Where the message is chosen",
+          "file": "src/SearchBox.tsx",
+          "lines": "17-17",
+          "points": { "B": "{words}" }
+        }
+      ]
+    },
+    {
+      "title": "One letter no longer searches",
+      "words": "(A) Fewer than two characters, not counting spaces at either end, now clears the list without asking the server.\n\nBefore, one letter did search. If the library has a one-character title or a script where one character is a whole word, it cannot be found by that alone.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The lower limit",
+          "file": "src/useSearch.ts",
+          "lines": "13-17",
+          "points": { "A": "words.trim().length < 2" }
+        }
+      ]
+    }
+  ]
+}

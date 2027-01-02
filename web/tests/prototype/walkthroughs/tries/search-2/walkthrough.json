@@ -1,0 +1,98 @@
+{
+  "title": "Search once the person stops typing",
+  "stops": [
+    {
+      "title": "An old answer could win",
+      "words": "Each letter asked the server, and the answers could come back in any order.\n\n(A) A slow answer to \"ha\" could arrive last and replace the answer to \"harbour\".\n\n(B) Now the box waits for a pause, so typing \"harbour\" without stopping asks once. The change's description counts 7 requests before and 1 now.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "Typing \"harbour\"",
+          "from": "Example of the order of events, drawn from the code",
+          "versions": [
+            {
+              "name": "Before",
+              "text": "sequenceDiagram\n  participant P as Person\n  participant B as Search box\n  participant S as Server\n  P->>B: types h, a\n  B->>S: asks for ha\n  P->>B: types the rest\n  B->>S: asks for harbour\n  S-->>B: answer for harbour\n  S-->>B: late answer for ha\n  B-->>P: shows the books for ha",
+              "points": { "A": "late answer for ha" }
+            },
+            {
+              "name": "Now",
+              "text": "sequenceDiagram\n  participant P as Person\n  participant B as Search box\n  participant S as Server\n  P->>B: types harbour\n  Note over B: waits 250 ms after the last letter\n  B->>S: asks for harbour\n  S-->>B: answer for harbour\n  B-->>P: shows the books for harbour",
+              "points": { "B": "waits 250 ms after the last letter" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Wait, then drop what is overtaken",
+      "words": "The new `useSearch` runs again each time the words change.\n\n(A) A question is sent only after 250 ms with no new letter.\n\n(B) When the words change, the waiting timer is cleared and a request already on its way is aborted. This is what stops a late answer from winning.\n\n(C) An abort is not reported as a failure.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The new hook",
+          "file": "src/useSearch.ts",
+          "lines": "12-32",
+          "points": {
+            "A": "}, PAUSE);",
+            "B": "stop.abort();",
+            "C": "if (!stop.signal.aborted)"
+          }
+        }
+      ]
+    },
+    {
+      "title": "The box says what is happening",
+      "words": "Before, the box showed only a list.\n\n(A) It now says when it is looking, when the search failed and when no book was found.\n\n(B) An error status from the server now counts as a failure.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Messages",
+          "file": "src/SearchBox.tsx",
+          "lines": "15-22",
+          "points": { "A": "15-17" }
+        },
+        {
+          "kind": "code",
+          "name": "The request",
+          "file": "src/api.ts",
+          "lines": "6-10",
+          "points": { "B": "if (!answer.ok)" }
+        }
+      ]
+    },
+    {
+      "title": "Still open: \"No book\" can speak too soon",
+      "words": "This comes from reading the code. I have not run it.\n\n(A) After a search that found nothing, `state` stays \"done\" while the person types on.\n\n(B) The message takes the words from the box, not the words that were searched. So it says no book has \"harbx\" before anybody has asked. It lasts until the pause ends and \"Looking…\" replaces it.\n\nKeeping the searched words with the answer would fix this.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "One letter after an empty result",
+          "from": "Example, traced through the code",
+          "text": "moment,box,asked,state,message\nanswer arrives,harb,harb,done,No book has “harb”.\nnext letter,harbx,harb,done,No book has “harbx”.\n250 ms later,harbx,harbx,looking,Looking…",
+          "points": { "A": "next letter" }
+        },
+        {
+          "kind": "code",
+          "name": "The message",
+          "file": "src/SearchBox.tsx",
+          "lines": "17",
+          "points": { "B": "No book has “{words}”." }
+        }
+      ]
+    },
+    {
+      "title": "One letter no longer searches",
+      "words": "(A) Fewer than two characters, not counting spaces at either end, now clears the list and asks nothing.\n\nIf a title or an author can be a single character, as in some languages, it cannot be found by typing just that.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The shortest search",
+          "file": "src/useSearch.ts",
+          "lines": "13-17",
+          "points": { "A": "words.trim().length < 2" }
+        }
+      ]
+    }
+  ]
+}

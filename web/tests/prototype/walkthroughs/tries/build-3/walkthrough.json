@@ -1,0 +1,78 @@
+{
+  "title": "A smaller image, and checks that run side by side",
+  "stops": [
+    {
+      "title": "The image was large and slow to rebuild",
+      "words": "The image held the sources and the build tools, and any changed file installed all packages again.\n\n(A) The change reports a much smaller image.\n\n(B) It also reports a much faster build after one source file changes. I did not measure either number.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Size and build time",
+          "from": "Stated in the change, not measured here",
+          "text": "measure,before,now\nimage size,1.42 GB,268 MB\n\"build, one source file changed\",3 min 10 s,41 s",
+          "points": { "A": "image size", "B": "build, one source file changed" }
+        }
+      ]
+    },
+    {
+      "title": "A source change no longer reinstalls packages",
+      "words": "Docker reuses a step until that step or something before it changes. The package files are now copied and installed before the sources.\n\nTry a change on the page. A build machine that keeps no cache gets none of this saving.",
+      "show": [
+        {
+          "kind": "page",
+          "name": "Which steps run again",
+          "from": "Worked out from the old and new Dockerfile by Docker's cache rules, not run",
+          "file": "cache.html"
+        }
+      ]
+    },
+    {
+      "title": "Only what runs is shipped",
+      "words": "(A) The final image starts again from the slim base.\n\n(B) It takes the installed packages, with development ones pruned, and the built output. Sources stay in the build stage.\n\n(C) The app now runs as the `node` user, so it can no longer write to the root-owned files in `/app`.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The two stages",
+          "file": "Dockerfile",
+          "lines": "1-14",
+          "points": { "A": "FROM node:24-slim", "B": "10-11", "C": "USER node" }
+        }
+      ]
+    },
+    {
+      "title": "Push now waits for all three checks",
+      "words": "Tests and lint no longer need the image, so each installs packages and runs on the build machine.\n\n(A) Push names the three steps it waits for.\n\nThis assumes that your CI runs steps without `needs` side by side. If push can run on another machine than the image step, check that it still finds the image.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "Order of steps",
+          "from": "Read from .ci/pipeline.yml; assumes the old steps ran one after another",
+          "versions": [
+            { "name": "Before", "text": "flowchart LR\n  image --> test --> lint --> push" },
+            { "name": "Now", "text": "flowchart LR\n  test --> push\n  lint --> push\n  image --> push" }
+          ]
+        },
+        {
+          "kind": "code",
+          "name": "The pipeline",
+          "file": ".ci/pipeline.yml",
+          "lines": "1-10",
+          "points": { "A": "needs: [test, lint, image]" }
+        }
+      ]
+    },
+    {
+      "title": "No step starts the image that is pushed",
+      "words": "Tests used to run inside the image; now they use the build machine's Node and all packages. A package wrongly listed as a development one would pass the tests and be missing in production.\n\n(A) The app now starts without npm, and `package.json` is not in the final image. Check anything that relied on the start script or on that file.\n\n(B) Node is now the first process, so it should handle `SIGTERM` itself, or stopping the container will wait until it is killed.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "How it starts",
+          "file": "Dockerfile",
+          "lines": "8-14",
+          "points": { "A": "10-11", "B": "CMD [\"node\", \"dist/server.js\"]" }
+        }
+      ]
+    }
+  ]
+}

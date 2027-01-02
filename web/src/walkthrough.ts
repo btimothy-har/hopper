@@ -1,6 +1,294 @@
-// A mock-up, never merged: what a walkthrough is made of, and the person's notes on it. Nothing here asks a server.
-import type { ComponentChildren } from "preact";
+// A trial, never merged. Reads the payload of a walkthrough, finds the places in it, and keeps the person's notes.
+// Whatever an agent wrote, something of it is shown: what does not fit becomes text, and never an error.
 import { useEffect, useState } from "preact/hooks";
+
+/** What a thing shows, in one of its versions. */
+export interface Content {
+  name: string;
+  text?: string;
+  file?: string;
+  url?: string;
+  steps?: { file: string; text: string }[];
+  points: Record<string, string>;
+}
+
+export const KINDS = [
+  "code",
+  "text",
+  "table",
+  "chart",
+  "diagram",
+  "pictures",
+  "link",
+  "page",
+] as const;
+export type Kind = (typeof KINDS)[number];
+
+export interface Thing {
+  kind: Kind;
+  name: string;
+  from: string;
+  versions: [Content, ...Content[]];
+  /** Of code, the part to show. */
+  lines?: string;
+  draw: "bars" | "lines";
+}
+
+export interface Stop {
+  title: string;
+  words: string;
+  show: Thing[];
+}
+
+/** What Hopper knows by itself, and no payload says. */
+export interface Known {
+  id: string;
+  kind: "change" | "plan" | "pull";
+  by: string;
+  guide: string;
+  number: string;
+  channel: string;
+  suggested?: { stop: number; file: string; lines: string; text: string }[];
+  begun?: { stop: number; file: string; lines: string; text: string; answer: string }[];
+}
+
+export interface Walk extends Known {
+  title: string;
+  stops: Stop[];
+  files: FileChange[];
+  /** What the payload had wrong, for counting. Nobody sees it on the page. */
+  wrong: string[];
+}
+
+// ---- reading
+
+type Loose = Record<string, unknown>;
+const isObject = (value: unknown): value is Loose =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const words = (value: unknown): string =>
+  typeof value === "string" ? value : Array.isArray(value) ? value.map(words).join("\n\n") : "";
+const list = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+
+function readPoints(value: unknown): Record<string, string> {
+  if (!isObject(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value)
+      .map(([letter, place]) => [letter.replace(/[()]/g, ""), `${place}`])
+      .filter(([letter]) => letter),
+  );
+}
+
+function readContent(raw: Loose, shared: Record<string, string>): Content {
+  const { text, file, url, steps } = raw;
+  const content: Content = {
+    name: words(raw.name),
+    points: { ...shared, ...readPoints(raw.points) },
+  };
+  if (typeof text === "string") content.text = text;
+  else if (text !== undefined) content.text = JSON.stringify(text, null, 2);
+  if (typeof file === "string") content.file = file;
+  if (typeof url === "string") content.url = url;
+  if (Array.isArray(steps)) {
+    content.steps = steps.map((step) =>
+      isObject(step)
+        ? { file: words(step.file), text: words(step.text) }
+        : { file: words(step), text: "" },
+    );
+  }
+  return content;
+}
+
+function readThing(raw: unknown, wrong: string[]): Thing {
+  const fallback = (why: string): Thing => {
+    wrong.push(why);
+    const name = isObject(raw) ? words(raw.name) : "";
+    const text =
+      isObject(raw) && typeof raw.text === "string" ? raw.text : JSON.stringify(raw, null, 2);
+    const only: Content = { name: "", text, points: isObject(raw) ? readPoints(raw.points) : {} };
+    return { kind: "text", name, from: "", versions: [only], draw: "bars" };
+  };
+  if (!isObject(raw)) return fallback("a thing that is no object");
+  const kind = KINDS.find((one) => one === raw.kind);
+  if (!kind) return fallback(`unknown kind ${words(raw.kind)}`);
+  const shared = readPoints(raw.points);
+  const versions = list(raw.versions).filter(isObject);
+  const contents = versions.map((one) => readContent(one, shared));
+  const [first = readContent({ ...raw, name: "" }, {}), ...others] = contents;
+  const has = [first, ...others].every(
+    ({ text, file, url, steps }) => text !== undefined || file || url || steps,
+  );
+  if (!has) return fallback(`${kind} without content`);
+  const lines = typeof raw.lines === "number" ? `${raw.lines}` : words(raw.lines);
+  return {
+    kind,
+    name: words(raw.name),
+    from: words(raw.from),
+    versions: [first, ...others],
+    ...(lines ? { lines } : {}),
+    draw: raw.draw === "lines" ? "lines" : "bars",
+  };
+}
+
+/** Reads `walkthrough.json`, as far as it can be read. */
+export function readPayload(text: string): Pick<Walk, "title" | "stops" | "wrong"> {
+  const wrong: string[] = [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    wrong.push(`no JSON: ${error}`);
+  }
+  if (!isObject(raw) || list(raw.stops).length === 0) {
+    if (wrong.length === 0) wrong.push("no stops");
+    const shown: Thing = {
+      kind: "text",
+      name: "walkthrough.json",
+      from: "",
+      versions: [{ name: "", text, points: {} }],
+      draw: "bars",
+    };
+    return {
+      title: (isObject(raw) && words(raw.title)) || "Walkthrough",
+      stops: [{ title: "As it was written", words: "", show: [shown] }],
+      wrong,
+    };
+  }
+  const stops = list(raw.stops).map((one): Stop => {
+    if (!isObject(one)) return { title: words(one), words: "", show: [] };
+    return {
+      title: words(one.title),
+      words: words(one.words),
+      show: list(one.show).map((thing) => readThing(thing, wrong)),
+    };
+  });
+  return { title: words(raw.title) || "Walkthrough", stops, wrong };
+}
+
+/** Splits CSV. A table in Markdown or with tabs is taken too. */
+export function readTable(text: string): { head: string[]; rows: string[][] } {
+  const lines = text.trim().split(/\r?\n/);
+  if (lines[0]?.trim().startsWith("|")) {
+    const cells = lines
+      .filter((line) => !/^[\s|:-]+$/.test(line))
+      .map((line) =>
+        line
+          .trim()
+          .replace(/^\||\|$/g, "")
+          .split("|"),
+      )
+      .map((row) => row.map((cell) => cell.trim()));
+    const [head = [], ...rows] = cells;
+    return { head, rows };
+  }
+  const comma = lines[0]?.includes("\t") ? "\t" : ",";
+  const rows: string[][] = [[]];
+  let cell = "";
+  let quoted = false;
+  const all = text.trim();
+  for (let index = 0; index < all.length; index += 1) {
+    const sign = all[index];
+    if (quoted) {
+      if (sign === '"' && all[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else if (sign === '"') quoted = false;
+      else cell += sign;
+    } else if (sign === '"' && cell.trim() === "") {
+      cell = "";
+      quoted = true;
+    } else if (sign === comma || sign === "\n") {
+      rows.at(-1)?.push(cell.trim());
+      cell = "";
+      if (sign === "\n") rows.push([]);
+    } else cell += sign;
+  }
+  rows.at(-1)?.push(cell.trim());
+  const [head = [], ...others] = rows;
+  return { head, rows: others.filter((row) => row.some(Boolean)) };
+}
+
+/** `1 808`, `1,808` and `31 ms` are numbers too. */
+export function numberIn(cell: string | undefined): number | null {
+  const found = /^[^\d-]{0,2}(-?\d[\d ,]*(?:\.\d+)?)\s*[^\d\s]{0,4}$/.exec((cell ?? "").trim());
+  if (!found?.[1]) return null;
+  const value = Number(found[1].replace(/[ ,]/g, ""));
+  return Number.isFinite(value) ? value : null;
+}
+
+// ---- places
+
+/** One place in a thing: a line, a row, a step, a box of a diagram, or a part of a page that has a label. */
+export interface Spot {
+  key: string;
+  /** As the agent counts it, from 1. None where nothing is counted. */
+  number?: number;
+  /** What stands there. */
+  text: string;
+  /** What else stands there, where the first does not find it. */
+  more?: string;
+}
+
+const plain = (text: string) =>
+  text
+    .replace(/\s+/g, " ")
+    .replace(/[`"“”]/g, "")
+    .trim();
+
+/**
+ * The places that words of an agent mean, and how many places they would fit. The first one counts.
+ */
+export function find(spots: Spot[], wanted: string): { spots: Spot[]; times: number } {
+  const want = plain(wanted);
+  if (!want) return { spots: [], times: 0 };
+  const among = (fits: (spot: Spot) => boolean) => {
+    const found = spots.filter(fits);
+    return found[0] ? { spots: [found[0]], times: found.length } : null;
+  };
+  const numbers = /^(?:lines?|rows?|steps?)?\s*(\d+)(?:\s*[-–]\s*(\d+))?$/i.exec(want);
+  const byNumber = () => {
+    if (!numbers) return null;
+    const first = Number(numbers[1]);
+    const last = Number(numbers[2] ?? first);
+    const found = spots.filter(({ number }) => number && number >= first && number <= last);
+    return found.length > 0 ? { spots: found, times: 1 } : null;
+  };
+  const low = want.toLowerCase();
+  const several = wanted.trim().split("\n").filter(Boolean);
+  if (several.length > 1) {
+    const first = find(spots, several[0] ?? "");
+    const last = find(spots, several.at(-1) ?? "");
+    const from = spots.indexOf(first.spots[0] as Spot);
+    const to = spots.indexOf(last.spots[0] as Spot);
+    if (from >= 0 && to >= from) return { spots: spots.slice(from, to + 1), times: first.times };
+  }
+  return (
+    among(({ text }) => plain(text) === want) ??
+    among(({ text }) => plain(text).toLowerCase() === low) ??
+    byNumber() ??
+    among(({ text }) => plain(text).toLowerCase().includes(low)) ??
+    among(({ more }) => more !== undefined && plain(more).toLowerCase().includes(low)) ?? {
+      spots: [],
+      times: 0,
+    }
+  );
+}
+
+export const textSpots = (text: string): Spot[] =>
+  text
+    .replace(/\n$/, "")
+    .split("\n")
+    .map((line, index) => ({ key: `l${index + 1}`, number: index + 1, text: line }));
+
+export const rowSpots = (rows: string[][]): Spot[] =>
+  rows.map((row, index) => ({
+    key: `r${index + 1}`,
+    number: index + 1,
+    text: row[0] ?? "",
+    more: row.join(" "),
+  }));
+
+// ---- code
 
 export type Sign = "+" | "-" | " ";
 
@@ -10,118 +298,150 @@ export interface CodeLine {
   number: number;
   sign: Sign;
   text: string;
-  mark?: string;
-}
-
-export interface Hunk {
-  lines: CodeLine[];
 }
 
 export interface FileChange {
   path: string;
-  kind: "New" | "Changed" | "Removed";
-  hunks: Hunk[];
+  kind: "New" | "Changed" | "Removed" | "Unchanged";
+  /** All of the file, with what was removed. */
+  lines: CodeLine[];
   added: number;
   removed: number;
 }
 
-/** A place a note can be on. */
-export interface Place {
-  stop?: string;
-  file?: string;
-  line?: string;
-  /** The last line, where it covers several. `line` is the first. */
-  to?: string;
-  /** A row of a list, such as one decision. */
-  row?: string;
+const AROUND = 3;
+
+/** The parts of a file that changed, with a few lines around each. */
+export function hunks({ lines, kind }: FileChange): CodeLine[][] {
+  if (kind === "Unchanged") return [lines];
+  const near = lines.map((_, index) =>
+    lines.slice(Math.max(0, index - AROUND), index + AROUND + 1).some(({ sign }) => sign !== " "),
+  );
+  const parts: CodeLine[][] = [];
+  lines.forEach((line, index) => {
+    if (!near[index]) return;
+    if (!near[index - 1]) parts.push([]);
+    parts.at(-1)?.push(line);
+  });
+  return parts;
 }
 
-export interface RowItem {
-  id: string;
-  name: string;
-  text: string;
-  /** What else was weighed. */
-  instead?: string;
+/** The lines that an agent asked for, with what was removed among them. All changes when it asked for none. */
+export function part(file: FileChange, asked: string | undefined): CodeLine[][] {
+  const parts = (asked ?? "").split(/\s*,\s*/).flatMap((one) => {
+    const found = /(\d+)(?:\s*[-–]\s*(\d+))?/.exec(one);
+    if (!found) return [];
+    const first = Number(found[1]);
+    const last = Number(found[2] ?? first);
+    const from = file.lines.findIndex(({ sign, number }) => sign !== "-" && number >= first);
+    if (from < 0) return [];
+    const until = file.lines.findLastIndex(({ sign, number }) => sign !== "-" && number <= last);
+    let start = from;
+    while (file.lines[start - 1]?.sign === "-") start -= 1;
+    return [file.lines.slice(start, until + 1)];
+  });
+  return parts.some((one) => one.length > 0) ? parts : hunks(file);
 }
 
-export type Show =
-  | { kind: "file"; path: string; folded?: boolean }
-  /** The app itself, once on each version. It is there only while the Job is. */
-  | { kind: "running"; name: string; before: string; now: string }
-  | {
-      kind: "pictures";
-      from: string;
-      steps: { caption: string; before: ComponentChildren; now: ComponentChildren }[];
-    }
-  /** What the same command says on each version. */
-  | { kind: "output"; from: string; command: string; before: string; now: string }
-  | { kind: "drawing"; panels: { name?: string; drawing: ComponentChildren }[] }
-  /** A small page that the agent made itself. It runs in a frame that reaches nothing. */
-  | { kind: "page"; name: string; html: string }
-  | { kind: "rows"; look: "decided" | "holds" | "files"; rows: RowItem[] };
-
-export interface Stop {
-  id: string;
-  title: string;
-  /** A paragraph with a mark speaks about the lines, or the part of a picture, with the same letter. */
-  words: { mark?: string; text: string }[];
-  shows: Show[];
-}
-
-export interface Walkthrough {
-  id: string;
-  kind: "change" | "plan" | "pull";
-  title: string;
-  /** Who made the change, and who wrote the walkthrough. */
-  by: string;
-  guide: string;
-  number: string;
-  channel: string;
-  stops: Stop[];
-  files: FileChange[];
-  /** What the agent would say to a colleague. */
-  suggested?: { place: Place; by: string; text: string }[];
-  /** Notes that the person began before, each with what the agent is going to answer. */
-  begun?: { place: Place; text: string; answer: string }[];
-}
-
-/** Reads a diff. A letter between `⟦` and `⟧` at the end of a line marks it, and is not part of it. */
-export function change(path: string, kind: FileChange["kind"], diff: string): FileChange {
-  const hunks: Hunk[] = [];
-  let before = 1;
-  let now = 1;
-  for (const raw of diff.replace(/^\n|\n$/g, "").split("\n")) {
-    const start = /^@@ (\d+) (\d+)/.exec(raw);
-    if (start) {
-      before = Number(start[1]);
-      now = Number(start[2]);
-      hunks.push({ lines: [] });
-      continue;
-    }
-    const sign = (raw[0] ?? " ") as Sign;
-    const [, text = "", mark] = /^(.*?)(?:\s*⟦(\w)⟧)?$/.exec(raw.slice(1)) ?? [];
-    const number = sign === "-" ? before : now;
-    if (sign !== "+") before += 1;
-    if (sign !== "-") now += 1;
-    const line = { key: `${sign === "-" ? "o" : "n"}${number}`, number, sign, text };
-    hunks.at(-1)?.lines.push(mark ? { ...line, mark } : line);
-  }
-  const count = (sign: Sign) => hunks.flatMap((one) => one.lines).filter((l) => l.sign === sign);
-  return { path, kind, hunks, added: count("+").length, removed: count("-").length };
-}
+export const codeSpots = (lines: CodeLine[]): Spot[] => [
+  // What is there now comes first: that is what an agent reads.
+  ...lines
+    .filter(({ sign }) => sign !== "-")
+    .map(({ key, number, text }) => ({ key, number, text })),
+  ...lines.filter(({ sign }) => sign === "-").map(({ key, text }) => ({ key, text })),
+];
 
 export const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-const shownBy = (stop: Stop) => stop.shows.flatMap((one) => (one.kind === "file" ? one.path : []));
+const samePath = (a: string, b: string) => a.replace(/^\.?\//, "") === b.replace(/^\.?\//, "");
+
+export const fileOf = (walk: Walk, path: string | undefined) =>
+  walk.files.find((one) => samePath(one.path, path ?? ""));
 
 /** The number of the stop that shows a file, from 1, or `null`. */
-export function stopOf(walk: Walkthrough, path: string): number | null {
-  const found = walk.stops.findIndex((stop) => shownBy(stop).includes(path));
+export function stopOf(walk: Walk, path: string): number | null {
+  const found = walk.stops.findIndex(({ show }) =>
+    show.some(
+      ({ kind, versions }) =>
+        kind === "code" && versions.some(({ file }) => file && samePath(file, path)),
+    ),
+  );
   return found < 0 ? null : found + 1;
 }
 
-export const unnamed = (walk: Walkthrough) =>
-  walk.files.filter(({ path }) => stopOf(walk, path) === null);
+export const unnamed = (walk: Walk) => walk.files.filter(({ path }) => !stopOf(walk, path));
+
+// ---- loading
+
+const loaded = new Map<string, Promise<Walk>>();
+
+const fetched = async (address: string) => {
+  const answer = await fetch(address);
+  if (!answer.ok) throw new Error(`${address} is not there`);
+  return answer;
+};
+
+async function load(known: Known): Promise<Walk> {
+  const base = `/walk/${known.id}`;
+  const [payload, files] = await Promise.all([
+    fetched(`${base}/files/walkthrough.json`).then((answer) => answer.text()),
+    fetched(`${base}/change`).then((answer) => answer.json() as Promise<FileChange[]>),
+  ]);
+  return { ...known, ...readPayload(payload), files };
+}
+
+export function useWalk(known: Known | undefined): Walk | null {
+  const [walk, setWalk] = useState<Walk | null>(null);
+  useEffect(() => {
+    if (!known) return;
+    const now = loaded.get(known.id) ?? load(known);
+    loaded.set(known.id, now);
+    now.then(setWalk, () => loaded.delete(known.id));
+  }, [known]);
+  return walk;
+}
+
+const contents = new Map<string, Promise<string>>();
+
+/** The texts of all versions of a thing. Some are in files beside the payload. `null` until all are here. */
+export function useTexts(walk: Walk, { versions, kind }: Thing): string[] | null {
+  const [texts, setTexts] = useState<string[] | null>(null);
+  useEffect(() => {
+    let gone = false;
+    const each = versions.map(({ text, file }) => {
+      // A picture is fetched by the browser, and code comes from git.
+      if (text !== undefined || !file || kind === "pictures" || kind === "code") return text ?? "";
+      const of = `/walk/${walk.id}/files/${file}`;
+      const now =
+        contents.get(of) ??
+        fetched(of).then(
+          (answer) => answer.text(),
+          () => `${file} is not there.`,
+        );
+      contents.set(of, now);
+      return now;
+    });
+    Promise.all(each).then((got) => !gone && setTexts(got));
+    return () => {
+      gone = true;
+    };
+  }, [walk, versions, kind]);
+  return texts;
+}
+
+// ---- notes
+
+/** Where a note is. `on` is a stop, a file, or one version of a thing, and the keys are places in that. */
+export interface Place {
+  on: string;
+  stop: number;
+  first?: string;
+  last?: string;
+  /** What it is called, for the person and for the agent alike. */
+  label: string;
+  /** What stood there. */
+  quote?: string;
+}
 
 export interface Note {
   id: string;
@@ -146,35 +466,69 @@ interface Kept {
   went: boolean;
 }
 
-const KEPT = (id: string) => `hopper:mock-walkthrough:${id}`;
+const KEPT = (id: string) => `hopper:trial-walkthrough:${id}`;
 const listeners = new Set<() => void>();
 
-function read(walk: Walkthrough): Kept {
+const lineWords = (first: CodeLine, last: CodeLine) => {
+  const gone = first.sign === "-" ? "removed " : "";
+  if (first === last) return `${gone}line ${first.number}`;
+  const until = last.sign === "-" && !gone ? "removed line " : "";
+  return `${gone}lines ${first.number}-${until}${last.number}`;
+};
+
+export function codePlace(file: FileChange, lines: CodeLine[], stop: number): Place {
+  const first = lines[0];
+  const last = lines.at(-1);
+  const place = { on: `file:${file.path}`, stop };
+  if (!first || !last) return { ...place, label: file.path };
+  return {
+    ...place,
+    first: first.key,
+    last: last.key,
+    label: `${file.path}, ${lineWords(first, last)}`,
+    quote: lines.map(({ text }) => text).join("\n"),
+  };
+}
+
+function begin(walk: Walk): Kept {
+  const note = (
+    one: { stop: number; file: string; lines: string; text: string },
+    id: string,
+    rest: Partial<Note>,
+  ): Note[] => {
+    const file = fileOf(walk, one.file);
+    if (!file) return [];
+    const found = find(codeSpots(file.lines), one.lines).spots.map(({ key }) => key);
+    const lines = file.lines.filter(({ key }) => found.includes(key));
+    const place = codePlace(file, lines, one.stop);
+    const fresh = { by: null, picked: true, sent: false, talk: [], read: true };
+    return [{ ...fresh, id, place, text: one.text, ...rest }];
+  };
+  const suggested = (walk.suggested ?? []).flatMap((one, index) =>
+    note(one, `s${index}`, { by: walk.guide, picked: false }),
+  );
+  const begun = (walk.begun ?? []).flatMap((one, index) =>
+    note(one, `b${index}`, { answer: one.answer }),
+  );
+  return { notes: [...suggested, ...begun], seen: [], went: false };
+}
+
+function read(walk: Walk): Kept {
   const text = sessionStorage.getItem(KEPT(walk.id));
-  if (text) return JSON.parse(text);
-  const fresh = { sent: false, talk: [], read: true };
-  const notes: Note[] = [
-    ...(walk.suggested ?? []).map((one, index) => {
-      return { ...fresh, ...one, id: `s${index}`, picked: false };
-    }),
-    ...(walk.begun ?? []).map((one, index) => {
-      return { ...fresh, ...one, id: `b${index}`, by: null, picked: true };
-    }),
-  ];
-  return { notes, seen: [], went: false };
+  return text ? JSON.parse(text) : begin(walk);
 }
 
 const ANSWER = "I have read this. I am only played here, so I say the same to everything.";
 const THINKS = 3000;
 const answering = new Set<string>();
 
-function save(walk: Walkthrough, alter: (now: Kept) => Kept) {
+function save(walk: Walk, alter: (now: Kept) => Kept) {
   sessionStorage.setItem(KEPT(walk.id), JSON.stringify(alter(read(walk))));
   for (const listener of listeners) listener();
 }
 
 /** Plays the agent: every note whose last word is the person's gets an answer. */
-function answerAll(walk: Walkthrough) {
+function answerAll(walk: Walk) {
   // What went to GitHub is for the colleague.
   if (walk.kind === "pull") return;
   for (const { id, sent, talk } of read(walk).notes) {
@@ -195,7 +549,7 @@ function answerAll(walk: Walkthrough) {
   }
 }
 
-export function useKeptWalk(walk: Walkthrough) {
+export function useKeptWalk(walk: Walk) {
   const [kept, setKept] = useState(() => read(walk));
   useEffect(() => {
     const again = () => setKept(read(walk));
@@ -210,30 +564,18 @@ export function useKeptWalk(walk: Walkthrough) {
   const write = (alter: (now: Kept) => Kept) => save(walk, alter);
   const notes = (alter: (notes: Note[]) => Note[]) =>
     write((now) => ({ ...now, notes: alter(now.notes) }));
+  const change = (id: string, how: (note: Note) => Partial<Note>) =>
+    notes((all) => all.map((one) => (one.id === id ? { ...one, ...how(one) } : one)));
   return {
     ...kept,
     add: (place: Place, text: string) =>
-      notes((all) => [
-        ...all,
-        {
-          id: `n${Date.now()}`,
-          place,
-          by: null,
-          text,
-          picked: true,
-          sent: false,
-          talk: [],
-          read: true,
-        },
-      ]),
-    alter: (id: string, how: Partial<Note>) =>
-      notes((all) => all.map((one) => (one.id === id ? { ...one, ...how } : one))),
+      notes((all) => {
+        const fresh = { by: null, picked: true, sent: false, talk: [], read: true };
+        return [...all, { ...fresh, id: `n${Date.now()}`, place, text }];
+      }),
+    alter: (id: string, how: Partial<Note>) => change(id, () => how),
     say: (id: string, text: string) =>
-      notes((all) =>
-        all.map((one) =>
-          one.id === id ? { ...one, talk: [...one.talk, { by: null, text }] } : one,
-        ),
-      ),
+      change(id, ({ talk }) => ({ talk: [...talk, { by: null, text }] })),
     remove: (id: string) => notes((all) => all.filter((one) => one.id !== id)),
     send: (which: Note[]) =>
       notes((all) =>
@@ -246,37 +588,3 @@ export function useKeptWalk(walk: Walkthrough) {
 }
 
 export type KeptWalk = ReturnType<typeof useKeptWalk>;
-
-/** Whether two places are one. A note on several lines stands under the last of them. */
-export const samePlace = (a: Place, b: Place) =>
-  a.file || b.file
-    ? a.file === b.file && (a.to ?? a.line) === (b.to ?? b.line)
-    : a.stop === b.stop && a.row === b.row;
-
-const lineNames = (line: string, to?: string): string => {
-  const gone = line.startsWith("o");
-  const first = line.slice(1);
-  if (!to) return `${gone ? "removed line" : "line"} ${first}`;
-  if (gone === to.startsWith("o")) {
-    return `${gone ? "removed lines" : "lines"} ${first}–${to.slice(1)}`;
-  }
-  return `${lineNames(line)} to ${lineNames(to)}`;
-};
-
-/** The lines that a place covers, of those that stand together. */
-export function covered(lines: CodeLine[], { line, to }: Place): CodeLine[] {
-  const first = lines.findIndex(({ key }) => key === line);
-  const last = to ? lines.findIndex(({ key }) => key === to) : first;
-  return first < 0 || last < 0 ? [] : lines.slice(first, last + 1);
-}
-
-/** What a place is called, in a list of notes and in what is sent. */
-export function placeName(walk: Walkthrough, { stop, file, line, to, row }: Place): string {
-  if (file && line) return `${fileName(file)}, ${lineNames(line, to)}`;
-  if (file) return fileName(file);
-  const index = walk.stops.findIndex(({ id }) => id === stop);
-  const at = walk.stops[index];
-  const rows = at?.shows.flatMap((one) => (one.kind === "rows" ? one.rows : [])) ?? [];
-  const named = rows.find(({ id }) => id === row);
-  return named ? named.name : `Stop ${index + 1}: ${at?.title ?? ""}`;
-}

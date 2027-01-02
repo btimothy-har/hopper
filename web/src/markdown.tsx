@@ -54,13 +54,23 @@ interface At {
   depth: number;
   worksite: WorksiteKey | null;
   inLink?: boolean;
+  /** Draws a letter that stands in brackets, such as `(A)`. Nothing leaves it as the words it is. */
+  letter?: ((letter: string) => ComponentChildren) | undefined;
 }
 
 function renderAll(tokens: Token[] | undefined, at: At): ComponentChildren[] {
   return (tokens ?? []).map((token) => renderToken(token, { ...at, depth: at.depth + 1 }));
 }
 
-function renderWords(text: string, { worksite, inLink }: At): ComponentChildren {
+function renderWords(text: string, at: At): ComponentChildren {
+  const { letter, ...others } = at;
+  if (letter) {
+    return text.split(/\(([A-Z])\)/).map((part, index) => {
+      if (index % 2 === 0) return renderWords(part, others);
+      return letter(part) ?? `(${part})`;
+    });
+  }
+  const { worksite, inLink } = at;
   const words = decodeEntities(text);
   if (!worksite || inLink) return words;
   // Every second part is the number that the group in the pattern caught.
@@ -163,9 +173,9 @@ function renderTable(table: Tokens.Table, at: At): JSX.Element {
   );
 }
 
-function renderText(text: string, worksite: WorksiteKey | null): ComponentChildren {
+function renderText(text: string, worksite: WorksiteKey | null, letter?: At["letter"]) {
   try {
-    return renderAll(lexer(text, { gfm: true, breaks: true }), { depth: 0, worksite });
+    return renderAll(lexer(text, { gfm: true, breaks: true }), { depth: 0, worksite, letter });
   } catch {
     // Nested too deeply to take apart. The words still matter more than their look.
     return <p class="plain">{text}</p>;
@@ -175,10 +185,12 @@ function renderText(text: string, worksite: WorksiteKey | null): ComponentChildr
 export function Markdown({
   text,
   worksite = null,
+  letter,
 }: {
   text: string;
   worksite?: WorksiteKey | null;
+  letter?: At["letter"];
 }) {
-  const content = useMemo(() => renderText(text, worksite), [text, worksite]);
+  const content = useMemo(() => renderText(text, worksite, letter), [text, worksite, letter]);
   return <div class="markdown">{content}</div>;
 }

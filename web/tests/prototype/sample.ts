@@ -1,6 +1,6 @@
 import type { AgentId, JobLevel, LabelColour, ModelsOffered, Person } from "../../src/wire";
 import type { Workspace } from "../browser/workspace";
-import { CHECKOUT_TICKETS, tellOfCheckout } from "./checkout";
+import { CHECKOUT_TICKETS, tellOfCheckout, tellOfTools } from "./checkout";
 
 const MINUTE = 60_000;
 const COLOURS: Record<string, LabelColour> = {
@@ -238,6 +238,7 @@ export function fill(workspace: Workspace): void {
   sessions(workspace);
   spread(workspace);
   tellOfCheckout(workspace, SHOP, FOREMAN);
+  tellOfTools(workspace, SHOP, FOREMAN);
 }
 
 function sessions(workspace: Workspace): void {

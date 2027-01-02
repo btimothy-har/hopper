@@ -1,0 +1,56 @@
+{
+  "title": "Show the delivery day on the product page",
+  "stops": [
+    {
+      "title": "One new line on the page",
+      "words": "(A) Under the price, the page says which day the tea arrives.\n\nRobin writes that people ask for this by mail about ten times a week.",
+      "show": [
+        {
+          "kind": "pictures",
+          "name": "The product page",
+          "from": "Pictures from 14:36",
+          "versions": [
+            {
+              "name": "Before",
+              "file": "page-before.svg"
+            },
+            {
+              "name": "Now",
+              "file": "page-now.svg"
+            }
+          ]
+        },
+        {
+          "kind": "code",
+          "file": "src/product/ProductPage.tsx",
+          "points": {
+            "A": "With you on"
+          }
+        }
+      ]
+    },
+    {
+      "title": "How the day is counted",
+      "words": "(A) Before two o'clock a parcel leaves the same day, after that the next day.\n\n(B) It takes one day more, and a weekend is skipped at the end.\n\n(C) A late order on a Friday comes out a day too early. No test covers it.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Three orders",
+          "from": "Read from the code",
+          "text": "Ordered,Leaves,Page says,Should say\nThu 10:00,Thu,Fri,Fri\nFri 10:00,Fri,Mon,Mon\nFri 15:00,Mon,Mon,Tue",
+          "points": {
+            "C": "Fri 15:00"
+          }
+        },
+        {
+          "kind": "code",
+          "file": "src/delivery/day.ts",
+          "points": {
+            "A": "LAST_HOUR) addDay",
+            "B": "while (isWeekend"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -179,6 +179,14 @@ const SUMMARY = `Guests can now fill in a short address form, and ordering witho
 
 The Foreman would like to merge the guest order while you can watch the first orders. It also needs the amount for free shipping and suggests 40, and a sender address for the receipts (#16).`;
 
+/** Four kinds of work, each with its own walkthrough. */
+const TOOLS: Said[] = [
+  [0, "09:10", "foreman", "#21 is done. heron shows you.\n\n[[walkthrough sales-pipeline]]"],
+  [0, "10:25", "foreman", "#22 is done. badger shows you.\n\n[[walkthrough orders-migration]]"],
+  [0, "11:40", "foreman", "#23 is done. marten shows you.\n\n[[walkthrough webhook-retries]]"],
+  [0, "13:05", "foreman", "#24 is done. wren shows you.\n\n[[walkthrough tidy-cli]]"],
+];
+
 /** What the story's tickets are called, from #13 on. */
 export const CHECKOUT_TICKETS = [
   "Order without an account",
@@ -189,13 +197,11 @@ export const CHECKOUT_TICKETS = [
   "Hold the stock while somebody pays",
 ];
 
-/** The one channel with a summary. The newest post came after it. */
-export function tellOfCheckout(workspace: Workspace, worksite: string, foreman: Person): void {
-  const channel = workspace.addChannel(worksite, "checkout");
+/** Says what was said on a day of its own, and gives back the posts. */
+function tell(workspace: Workspace, channel: number, foreman: Person) {
   const newest = new Date();
   // The last word was said at 14:52, which must not lie ahead.
   if (newest.getHours() < 15) newest.setDate(newest.getDate() - 1);
-  const said: Post[] = [];
   const say = ([ago, time, who, text]: Said) => {
     const post = workspace.post(channel, text, who === "you" ? { kind: "human" } : foreman);
     const [hours = 0, minutes = 0] = time.split(":").map(Number);
@@ -204,14 +210,34 @@ export function tellOfCheckout(workspace: Workspace, worksite: string, foreman: 
     post.at = at.setHours(hours, minutes, 0, 0);
     // Seen long ago, so that nobody who plays the Foreman answers it.
     post.receipts = post.receipts.map(({ agent }) => ({ agent, progress: "taken", at: post.at }));
-    said.push(post);
+    return post;
   };
-  STORY.slice(0, -1).forEach(say);
+  return (all: Said[]): Post[] => all.map(say);
+}
+
+/** The one channel with a summary. The newest post came after it. */
+export function tellOfCheckout(workspace: Workspace, worksite: string, foreman: Person): void {
+  const channel = workspace.addChannel(worksite, "checkout");
+  const told = tell(workspace, channel, foreman);
+  const said = told(STORY.slice(0, -1));
   workspace.summarise(channel, SUMMARY, (said.at(-1)?.at ?? 0) + 3 * 60_000);
-  STORY.slice(-1).forEach(say);
-  WALKS.forEach(say);
+  said.push(...told([...STORY.slice(-1), ...WALKS]));
   // The person has read up to the evening before.
   const conversation = workspace.conversations.find(({ id }) => id === channel);
   const evening = said.findLast((post) => post.author.kind === "human");
   if (conversation && evening) conversation.read_through = evening.id;
+}
+
+export function tellOfTools(workspace: Workspace, worksite: string, foreman: Person): void {
+  tell(workspace, workspace.addChannel(worksite, "toolbox"), foreman)(TOOLS);
+  const tries = ["search", "report", "limiter", "build"].map((change, index): Said => {
+    const cards = [1, 2, 3].map((run) => `[[walkthrough tries~${change}-${run}]]`);
+    return [
+      0,
+      `14:0${index}`,
+      "foreman",
+      `Three agents on one change: ${change}.\n\n${cards.join("\n")}`,
+    ];
+  });
+  tell(workspace, workspace.addChannel(worksite, "tries"), foreman)(tries);
 }

@@ -1,0 +1,6 @@
+> orders of Ada.Moss3@Mail.Example
+
+SEARCH c USING COVERING INDEX sqlite_autoindex_customers_1 (email=?)
+SEARCH o USING INDEX orders_by_customer (customer_id=?)
+
+9 orders, under 0.1 ms

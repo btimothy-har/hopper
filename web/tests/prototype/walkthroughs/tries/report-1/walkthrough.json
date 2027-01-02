@@ -1,0 +1,62 @@
+{
+  "title": "Active members are people and not visits",
+  "stops": [
+    {
+      "title": "The old number was much higher",
+      "words": "The report is meant to say how many members came in a month. It counted every visit, staff included.\n\n(A) For December it said 3958. The new query says 1131.\n\nThe drop comes from the change in what is counted. It does not show that fewer people came.",
+      "show": [
+        {
+          "kind": "chart",
+          "draw": "bars",
+          "name": "Active members by month",
+          "from": "From the change description; not rerun for this walkthrough",
+          "text": "month,before,now\n2026-10,4812,1206\n2026-11,5127,1254\n2026-12,3958,1131",
+          "points": { "A": "2026-12" }
+        }
+      ]
+    },
+    {
+      "title": "Each person counts once, and staff not at all",
+      "words": "(A) Each visit is now matched to its member, and visits by staff are left out.\n\n(B) Each member then counts once in a month, however often they came.\n\n(C) A visit with no matching row in `members` is now dropped too, as is one by a member whose `is_staff` is empty. The old query counted both. I have not seen the data, so I don't know if there are any.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The query",
+          "file": "reports/active_members.sql",
+          "lines": "1-15",
+          "points": {
+            "A": "where m.is_staff = 0",
+            "B": "count(distinct member_id) as active",
+            "C": "join members m on m.id = v.member_id"
+          }
+        }
+      ]
+    },
+    {
+      "title": "The month is cut one hour later",
+      "words": "Months were cut at midnight UTC. Now one hour is added to each visit time before the month is taken.\n\n(A) So a visit late on the last evening, UTC, moves into the next month.\n\n(B) The hour is fixed all year. If your local time has summer time, the offset then is two hours, and visits in the first hour of a summer month still land in the month before. October starts in summer time in Europe, for example.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Which month a visit lands in",
+          "from": "Example for Central European time, worked out by hand",
+          "text": "visit (UTC),local time,old month,new month,right month\n2026-11-30 23:30,1 Dec 00:30,2026-11,2026-12,2026-12\n2026-09-30 22:30,1 Oct 00:30,2026-09,2026-09,2026-10",
+          "points": { "A": "2026-11-30 23:30", "B": "2026-09-30 22:30" }
+        }
+      ]
+    },
+    {
+      "title": "Comparing with older printouts",
+      "words": "(A) The README warns that older numbers counted visits.\n\n(B) It says \"numbers from before January 2027\". Running the new query gives the new kind of count for earlier months too, so what matters is when a number was printed, not which month it is for.\n\nStaff status is read from `members` as it is when the report runs. If someone's `is_staff` changes, their past months change with it on the next run.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "What the README now says",
+          "file": "reports/README.md",
+          "lines": "3-4",
+          "points": { "A": "counted visits", "B": "Numbers from before January 2027" }
+        }
+      ]
+    }
+  ]
+}

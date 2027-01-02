@@ -150,7 +150,8 @@ function PostList({
 function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
   const { post, startsDay, startsNew, joins } = line;
   // A mock-up: a post that leads to a walkthrough says so at its end.
-  const [said = "", walk] = post.text.split(/\n*\[\[walkthrough ([\w-]+)\]\]$/);
+  const said = post.text.replace(/\n*\[\[walkthrough [\w~-]+\]\]/g, "");
+  const walks = [...post.text.matchAll(/\[\[walkthrough ([\w~-]+)\]\]/g)].map(([, id = ""]) => id);
   const name = personName(post.author);
   const time = <Time at={post.at}>{clock(post.at)}</Time>;
   const looks = joins ? "post joins" : "post";
@@ -177,7 +178,9 @@ function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
             </p>
           )}
           {said && <Markdown text={said} worksite={worksite} />}
-          {walk && <WalkthroughCard id={walk} />}
+          {walks.map((id) => (
+            <WalkthroughCard key={id} id={id} />
+          ))}
           <Attachments files={post.attachments} />
         </div>
         {post.author.kind === "human" && !post.change && <Ticks receipts={post.receipts} />}

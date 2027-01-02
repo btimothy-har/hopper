@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body { margin: 0; padding: 12px; font: 15px/1.5 system-ui, sans-serif; color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  button[aria-pressed="true"] { outline: 2px solid var(--accent); }
+  input { width: 100%; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
+  .card b { display: block; font-size: 18px; }
+  small { color: var(--muted); }
+  .good { color: var(--good); } .bad { color: var(--bad); }
+</style>
+<div class="row" data-place="Season">
+  <button id="w" aria-pressed="true">End of December (local is UTC+1)</button>
+  <button id="s" aria-pressed="false">End of September (local is UTC+2)</button>
+</div>
+<label data-place="Time of visit">Time of the visit, as stored in UTC: <strong id="utc"></strong>
+  <input id="t" type="range" min="-180" max="120" step="15" value="-30">
+</label>
+<div class="card" data-place="Local clock">Clock on the wall<b id="loc"></b></div>
+<div class="card" data-place="Old query">Old query counts it in<b id="old"></b></div>
+<div class="card" data-place="New query">New query counts it in<b id="new"></b></div>
+<p><small>Example: a zone with UTC+1 in winter and UTC+2 in summer.</small></p>
+<script>
+  const $ = id => document.getElementById(id);
+  let summer = false;
+  const fmt = d => d.toISOString().slice(0, 16).replace('T', ' ');
+  const month = d => d.toISOString().slice(0, 7);
+  function draw() {
+    const midnight = summer ? Date.UTC(2026, 9, 1) : Date.UTC(2027, 0, 1);
+    const utc = midnight + $('t').value * 60000;
+    const at = h => new Date(utc + h * 3600000);
+    const local = at(summer ? 2 : 1);
+    $('utc').textContent = fmt(at(0));
+    $('loc').textContent = fmt(local);
+    for (const [id, h] of [['old', 0], ['new', 1]]) {
+      const ok = month(at(h)) === month(local);
+      $(id).textContent = month(at(h)) + (ok ? ' ✓ right' : ' ✗ wrong');
+      $(id).className = ok ? 'good' : 'bad';
+    }
+    $('w').setAttribute('aria-pressed', !summer);
+    $('s').setAttribute('aria-pressed', summer);
+  }
+  $('t').oninput = draw;
+  $('w').onclick = () => { summer = false; draw(); };
+  $('s').onclick = () => { summer = true; draw(); };
+  draw();
+</script>

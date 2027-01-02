@@ -1,0 +1,74 @@
+{
+  "title": "Active members are people and not visits",
+  "stops": [
+    {
+      "title": "The numbers drop a lot",
+      "words": "The report counted every visit, staff included, and cut months at midnight UTC.\n\n(A) On last quarter's data the new figures are far lower. October goes from 4812 to 1206. This is a change in what is counted, and does not show that fewer people came.\n\nThe figures do not say how much of the drop comes from each of the three fixes.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Active members, last quarter",
+          "from": "Quoted from the change's description, not run again",
+          "text": "month,before,now\n2026-10,4812,1206\n2026-11,5127,1254\n2026-12,3958,1131",
+          "points": { "A": "2026-10" }
+        }
+      ]
+    },
+    {
+      "title": "One person counts once, staff not at all",
+      "words": "(A) Each member is now counted once in a month, however often they came.\n\n(B) Staff are left out. The flag read is the one on the member now, so if somebody's flag changes, their past months change too on the next run.\n\n(C) The new join also drops any visit that has no matching member.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "One month of visits",
+          "from": "Example, counted by hand",
+          "versions": [
+            { "name": "Before", "text": "who,visits,counted\nAna (member),3,3\nBen (member),1,1\nSam (staff),2,2\nTotal,6,6" },
+            { "name": "Now", "text": "who,visits,counted\nAna (member),3,1\nBen (member),1,1\nSam (staff),2,0\nTotal,6,2" }
+          ]
+        },
+        {
+          "kind": "code",
+          "file": "reports/active_members.sql",
+          "lines": "2-15",
+          "points": {
+            "A": "count(distinct member_id)",
+            "B": "m.is_staff = 0",
+            "C": "join members m"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Check this: the hour is fixed",
+      "words": "(A) Local time is taken to be UTC plus one hour, all year.\n\n(B) If your time zone has summer time, this is wrong for part of the year, and visits near a month's end can land in the wrong month. In Central European Time, for example, the offset is two hours in summer.\n\nIf your zone stays at UTC+1 all year, this is fine.",
+      "show": [
+        {
+          "kind": "code",
+          "file": "reports/active_members.sql",
+          "lines": "3-9",
+          "points": { "A": "'+1 hour'" }
+        },
+        {
+          "kind": "table",
+          "name": "A visit just after local midnight",
+          "from": "Example for Central European Time, worked out by hand",
+          "text": "step,date and time\nStored (UTC),2026-09-30 22:30\nReal local time,2026-10-01 00:30\nTime the report uses,2026-09-30 23:30",
+          "points": { "B": "Time the report uses" }
+        }
+      ]
+    },
+    {
+      "title": "Old printouts no longer compare",
+      "words": "(A) The README now says what is counted, and warns against comparing with older printouts.\n\nAnyone who follows these figures over time should hear this before they see the drop.",
+      "show": [
+        {
+          "kind": "code",
+          "file": "reports/README.md",
+          "lines": "3-4",
+          "points": { "A": "do not compare them" }
+        }
+      ]
+    }
+  ]
+}

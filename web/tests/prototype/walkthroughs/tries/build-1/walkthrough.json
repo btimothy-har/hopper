@@ -1,0 +1,79 @@
+{
+  "title": "A smaller image, and checks that run side by side",
+  "stops": [
+    {
+      "title": "Why: a big image and slow rebuilds",
+      "words": "The image held the sources and the build tools, and any changed file installed every package again.\n\n(A) The image goes from 1.42 GB to 268 MB.\n\n(B) A build after one source file changes goes from 3 min 10 s to 41 s.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Size and build time",
+          "from": "The change's description, not measured again",
+          "text": "what,before,now\nimage,1.42 GB,268 MB\n\"build, one source file changed\",3 min 10 s,41 s",
+          "points": { "A": "image", "B": "build, one source file changed" }
+        }
+      ]
+    },
+    {
+      "title": "Two stages, and packages installed first",
+      "words": "(A) Only the two package files are copied before `npm ci`, so a source change can reuse the installed packages from the cache.\n\n(B) After building, development packages are removed.\n\n(C) A second, slim image takes just the packages and `dist`.\n\n(D) `.dockerignore` keeps local folders and `.git` out of `COPY . .`.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Dockerfile",
+          "file": "Dockerfile",
+          "lines": "1-14",
+          "points": { "A": "COPY package.json package-lock.json ./", "B": "npm prune --omit=dev", "C": "FROM node:24-slim" }
+        },
+        {
+          "kind": "code",
+          "name": ".dockerignore",
+          "file": ".dockerignore",
+          "lines": "1-3",
+          "points": { "D": "node_modules" }
+        }
+      ]
+    },
+    {
+      "title": "Checks no longer wait for the image",
+      "words": "(A) Tests and lint now run straight on the CI machine, each with its own `npm ci`.\n\n(B) Push waits for all three.\n\n(C) Whether the three really run side by side depends on the CI runner. Only `push` has `needs`, and this file does not say what steps without it do. If they run one after another, there is no gain here.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Pipeline",
+          "file": ".ci/pipeline.yml",
+          "lines": "1-10",
+          "points": { "A": "npm ci && npm test", "B": "needs: [test, lint, image]", "C": "steps:" }
+        }
+      ]
+    },
+    {
+      "title": "What could go wrong when it starts",
+      "words": "These come from reading the Dockerfile. The image was not built or run for this walkthrough.\n\n(A) `package.json` is not copied into the final image. If the app reads it, or `dist` is ES modules that rely on `\"type\": \"module\"`, it will fail at start.\n\n(B) Node is started directly, so anything `npm start` did besides running this file, such as flags or a `prestart` script, is gone.\n\n(C) The app now runs as `node`, while the copied files belong to root. Writing under `/app` will fail.\n\n(D) Other files the app needs at run time, outside `dist` and `node_modules`, are no longer there.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The final image",
+          "file": "Dockerfile",
+          "lines": "8-14",
+          "points": { "A": "WORKDIR /app", "B": "CMD [\"node\", \"dist/server.js\"]", "C": "USER node", "D": "COPY --from=build /app/dist ./dist" }
+        }
+      ]
+    },
+    {
+      "title": "What the checks no longer cover",
+      "words": "Before, tests and lint ran inside the image that was pushed.\n\n(A) Now they use whatever Node the CI machine has, which may not be 24.\n\n(B) Nothing in the pipeline starts the final image, so a missing file or package would pass all checks and be pushed. Starting the container once before `push` would catch that.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "What gets tested",
+          "from": "Drawn from the pipeline before and after",
+          "versions": [
+            { "name": "Before", "text": "flowchart LR\n  I[Build image] --> T[Test and lint inside the image]\n  T --> P[Push that image]" },
+            { "name": "Now", "text": "flowchart LR\n  C[Test and lint on the CI machine] --> P[Push the image]\n  I[Build image, never started] --> P", "points": { "A": "Test and lint on the CI machine", "B": "Build image, never started" } }
+          ]
+        }
+      ]
+    }
+  ]
+}

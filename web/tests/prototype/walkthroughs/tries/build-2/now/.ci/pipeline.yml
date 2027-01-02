@@ -1,0 +1,10 @@
+steps:
+  - name: test
+    run: npm ci && npm test
+  - name: lint
+    run: npm ci && npm run lint
+  - name: image
+    run: docker build -t app .
+  - name: push
+    needs: [test, lint, image]
+    run: docker push app

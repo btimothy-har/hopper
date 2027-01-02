@@ -1,0 +1,94 @@
+{
+  "title": "Limit requests with a bucket that refills",
+  "stops": [
+    {
+      "title": "Twice the limit in two seconds",
+      "words": "The old limiter counted requests in each clock minute and started again at zero.\n\n(A) So a key could send 60 at the end of one minute and 60 more at the start of the next.\n\n(B) With the bucket, the same traffic gets 21 through: 20 saved tokens, and the one that came back a second later.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "60 requests at 0:59, 60 more at 1:00",
+          "from": "Example, worked out from the code, not run",
+          "versions": [
+            { "name": "Before", "text": "time,sent,passed,refused\n0:59,60,60,0\n1:00,60,60,0", "points": { "A": "1:00" } },
+            { "name": "Now", "text": "time,sent,passed,refused\n0:59,60,20,40\n1:00,60,1,59", "points": { "B": "1:00" } }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Each key has its own bucket",
+      "words": "(A) A key seen for the first time starts with a full bucket of 20.\n\n(B) Tokens come back for the time since the last request, one each second, never above 20. No timer is needed.\n\n(C) With less than one token the request is refused and takes nothing, so asking again and again does not push the wait further away.\n\n(D) Otherwise it takes one token and passes.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Allow",
+          "file": "api/limit.go",
+          "lines": "25-45",
+          "points": {
+            "A": "33-35",
+            "B": "math.Min(burst",
+            "C": "38-41",
+            "D": "b.tokens--"
+          }
+        }
+      ]
+    },
+    {
+      "title": "A refused caller is told when to come back",
+      "words": "(A) `Allow` now also returns how long until the next whole token.\n\n(B) The middleware sends that as `Retry-After`, rounded up to whole seconds. At one token a second this is normally `1`.\n\nIt is the wait for **one** request. A caller with many queued will be refused again if it sends them all after that second.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "The wait",
+          "file": "api/limit.go",
+          "lines": "38-41",
+          "points": { "A": "return false" }
+        },
+        {
+          "kind": "code",
+          "name": "The header",
+          "file": "api/middleware.go",
+          "lines": "10-19",
+          "points": { "B": "Retry-After" }
+        }
+      ]
+    },
+    {
+      "title": "What callers will notice",
+      "words": "The long-run rate is still 60 a minute, but its shape is different.\n\n(A) A caller that sends 60 at once used to get all of them through. Now 40 are refused.\n\n(B) Tokens come back within the minute, so a caller no longer waits for the next one.\n\n(C) One clock minute can now pass more than 60: up to about 80, starting from a full bucket.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Requests that pass",
+          "from": "Example, worked out from the code; each row starts on a new minute with a new key",
+          "versions": [
+            { "name": "Before", "text": "traffic,sent,passed\n60 at once,60,60\n\"60 at once, 10 more after 10 s\",70,60\n\"20 at once, then 1 a second for 59 s\",79,60" },
+            { "name": "Now", "text": "traffic,sent,passed\n60 at once,60,20\n\"60 at once, 10 more after 10 s\",70,30\n\"20 at once, then 1 a second for 59 s\",79,79" }
+          ],
+          "points": { "A": "1", "B": "2", "C": "3" }
+        }
+      ]
+    },
+    {
+      "title": "Risk: buckets are never removed",
+      "words": "The old code threw away its whole map every minute. The new map only grows.\n\n(A) Every new key adds an entry that stays until the process restarts.\n\n(B) The key is the `X-Api-Key` header as the caller sent it, and `Limited` does not check it. A caller who sends a new value each time gets a full bucket each time, and uses more memory each time. The fresh allowance was possible before; the lasting memory is new.\n\nA bucket idle for 20 seconds is full again, the same as a new one, so it could be deleted without changing any answer. This change does not do that.",
+      "show": [
+        {
+          "kind": "code",
+          "name": "Where entries are made",
+          "file": "api/limit.go",
+          "lines": "32-43",
+          "points": { "A": "43" }
+        },
+        {
+          "kind": "code",
+          "name": "Where the key comes from",
+          "file": "api/middleware.go",
+          "lines": "12-12",
+          "points": { "B": "X-Api-Key" }
+        }
+      ]
+    }
+  ]
+}
