@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 import { FoldIcon } from "../../ui/icons";
 import { type CodeLine, linesIn, shownCode } from "../../walkthrough/code";
 import { fileSubject, type Subject } from "../../walkthrough/comments";
@@ -11,7 +11,7 @@ import { isWanted, useCommenting } from "./commenting";
 import { LineRow } from "./LineRow";
 import { useLettering, usePointed } from "./letters";
 import { Places } from "./Places";
-import { useWhere } from "./source";
+import { HasDiffContext, useWhere } from "./source";
 
 const KINDS: Record<ChangeKind, string | null> = {
   new: "New",
@@ -53,6 +53,8 @@ export function CodeFrame({
   children?: ComponentChildren;
 }) {
   const last = file.path.slice(file.path.lastIndexOf("/") + 1);
+  const hasDiff = useContext(HasDiffContext);
+  const isChanged = file.kind !== "unchanged";
   const isNamed = name && name !== last && name !== file.path;
   return (
     <section class={open ? "code-file open" : "code-file"} aria-label={file.path} ref={root}>
@@ -66,10 +68,10 @@ export function CodeFrame({
             {file.was && <span class="quiet"> was {file.was}</span>}
           </span>
         </button>
-        {file.kind !== "unchanged" && (
+        {(isChanged || hasDiff) && (
           <span class="file-changed">
             {KINDS[file.kind] && <span class="quiet">{KINDS[file.kind]}</span>}
-            <Size added={file.added} removed={file.removed} />
+            {isChanged && <Size added={file.added} removed={file.removed} />}
           </span>
         )}
         {open && <CommentButton subject={subject} />}

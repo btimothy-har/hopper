@@ -374,6 +374,17 @@ test("code as it stands has its name, no diff and no word of a change", async ({
   }
 });
 
+test("beside what changed, a file that did not is marked", async ({ page, server }) => {
+  const changes = (SAMPLE.changes ?? []).map((file) =>
+    file.path === "src/checkout/pay.ts" ? { ...file, kind: "unchanged" as const } : file,
+  );
+  await page.goto(make(server, { ...SAMPLE, changes })(3));
+  const file = page.getByRole("region", { name: "src/checkout/pay.ts" });
+  await expect(file.getByText("Unchanged", { exact: true })).toBeVisible();
+  await expect(file.locator(".file-size")).toHaveCount(0);
+  await expectToFit(page, "a file that did not change");
+});
+
 test("one from before says nothing of what it shows", async ({ page, server }) => {
   await page.goto(make(server, SAMPLE)(1));
   await expect(open(page)).toBeVisible();

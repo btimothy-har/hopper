@@ -14,7 +14,7 @@ import { Shows } from "./Shows";
 import { StopComments } from "./StopComments";
 import { StopWords } from "./StopWords";
 import { Story, type StoryOf } from "./Story";
-import { type From, FromContext, WhereContext } from "./source";
+import { type From, FromContext, HasDiffContext, WhereContext } from "./source";
 import { ThingView } from "./Thing";
 
 /** An agent leads the person through its work, one stop at a time. */
@@ -103,9 +103,11 @@ const Count = ({ all, what }: { all: number; what: string }) =>
 function Opened({ detail, at }: { detail: WalkthroughDetail; at: WalkthroughAt }) {
   return (
     <CommentingContext.Provider value={useCommentingOn(detail)}>
-      {at === "comments" && <AllComments detail={detail} />}
-      {at === "diff" && <Diff detail={detail} />}
-      {typeof at === "number" && <Stops detail={detail} at={at} />}
+      <HasDiffContext.Provider value={changedIn(detail).length > 0}>
+        {at === "comments" && <AllComments detail={detail} />}
+        {at === "diff" && <Diff detail={detail} />}
+        {typeof at === "number" && <Stops detail={detail} at={at} />}
+      </HasDiffContext.Provider>
     </CommentingContext.Provider>
   );
 }
