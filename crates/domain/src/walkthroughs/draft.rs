@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const MAX_LINE: usize = 200;
 const MAX_WORDS: usize = 8000;
 const MAX_CAPTION: usize = 500;
-const MAX_URL: usize = 2000;
+pub(super) const MAX_URL: usize = 2000;
 const MAX_PLACE: usize = 500;
 const MAX_LETTER: usize = 3;
 const KINDS: &str = "code, text, table, chart, diagram, pictures, link or page";
@@ -409,17 +409,21 @@ impl Checking<'_> {
 }
 
 fn link(raw: &DraftVersion, at: &str) -> Result<Link, Refusal> {
-    let url = raw.url.as_ref().map(|url| url.joined("").trim().to_owned());
-    let url = url.unwrap_or_default();
+    let url = raw.url.as_ref().and_then(address).ok_or_else(|| {
+        Refusal::invalid(format!(
+            "{at} needs a `url` that begins with http:// or https://, with at most {MAX_URL} characters"
+        ))
+    })?;
+    Ok(Link { url })
+}
+
+/// A whole address that a browser can open.
+pub(super) fn address(raw: &Words) -> Option<String> {
+    let url = raw.joined("").trim().to_owned();
     let low = url.to_ascii_lowercase();
     let is_web = low.starts_with("http://") || low.starts_with("https://");
     let is_plain = !url.chars().any(|c| c.is_whitespace() || c.is_control());
-    if !is_web || !is_plain || url.len() > MAX_URL {
-        return Err(Refusal::invalid(format!(
-            "{at} needs a `url` that begins with http:// or https://, with at most {MAX_URL} characters"
-        )));
-    }
-    Ok(Link { url })
+    (is_web && is_plain && url.len() <= MAX_URL).then_some(url)
 }
 
 /// What a path is called where a thing has no name of its own: the end of it, when it is long.

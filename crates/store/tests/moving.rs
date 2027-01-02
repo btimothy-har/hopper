@@ -1032,17 +1032,17 @@ fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
             r#"\"kind\":\"link\""#,
             r#"\"kind\":\"frame\""#,
         ),
-        // What it shows: no commit of git's, a word that nobody knows, and a name that no agent can give.
+        // What it shows: no commit of git's, an address that is none, and a word that nobody knows.
         (r#""table":"walkthroughs""#, "7777777", "--7777x"),
+        (
+            r#""table":"walkthroughs""#,
+            "https://git.example/pulls",
+            "javascript:alert(1)",
+        ),
         (
             r#""table":"walkthroughs""#,
             r#"\"kind\":\"commits\""#,
             r#"\"kind\":\"branch\""#,
-        ),
-        (
-            r#""table":"walkthroughs""#,
-            r#"\"name\":\"Pull request 12\""#,
-            r#"\"name\":\"\""#,
         ),
         (
             r#""table":"walkthrough_files""#,

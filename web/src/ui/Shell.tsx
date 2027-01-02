@@ -92,6 +92,7 @@ export function Page({
   title,
   lead,
   back,
+  about,
   tools,
   titled = true,
   scrolls = true,
@@ -103,6 +104,8 @@ export function Page({
   back?: string;
   /** Stands before the title. */
   lead?: ComponentChildren;
+  /** A few words on what it is, after the title. */
+  about?: ComponentChildren;
   /** Buttons beside the title. */
   tools?: ComponentChildren;
   /** Off where it stands beside the page that the browser's tab is named after. */
@@ -123,6 +126,7 @@ export function Page({
         )}
         {lead}
         <h1>{title}</h1>
+        {about}
         {tools && <div class="page-tools">{tools}</div>}
       </header>
       <div class={scrolls ? "page-body" : "page-body still"}>{children}</div>

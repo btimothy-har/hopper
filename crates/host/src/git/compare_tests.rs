@@ -112,6 +112,13 @@ fn a_series_is_what_lies_between_its_ends() {
         (it.files(&ends), ends.commits),
         (vec!["one.txt".into(), "two.txt".into()], 2)
     );
+    let titles: Vec<&str> = ends
+        .newest
+        .iter()
+        .map(|(_, title)| title.as_str())
+        .collect();
+    assert_eq!(titles, ["change two.txt", "change one.txt"]);
+    assert_eq!(ends.newest[0].0, to);
 }
 
 /// Nobody has it checked out, and main was merged into it.

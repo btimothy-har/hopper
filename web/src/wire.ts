@@ -965,8 +965,8 @@ export type Compared =
   | { kind: "work"; from: string }
   | {
       kind: "commits";
-      /** What its maker calls it. */
-      name: string;
+      /** The addresses of its pull requests, as far as its maker gave them. */
+      pulls: string[];
       /** `null` when it begins with the first commit there is. */
       from: string | null;
       /** The commit that it ends at. The same as `from` when nothing changed. */

@@ -2,6 +2,7 @@ import type {
   ChangedFile,
   Comment,
   CommentsResponse,
+  Compared,
   DiffResponse,
   EditComment,
   FileChange,
@@ -26,6 +27,7 @@ export interface MadeWalkthrough {
   stops: Stop[];
   files?: { name: string; type: FileType; content: Buffer | string }[];
   changes?: FileChange[];
+  shows?: Compared | null;
 }
 
 type Stored = Required<MadeWalkthrough> & {
@@ -80,7 +82,7 @@ export class Walkthroughs {
 
   add(worksite: string, ticket: number, author: Person, made: MadeWalkthrough): number {
     const number = this.all.filter((one) => one.worksite === worksite).length + 1;
-    const defaults = { files: [], changes: [], at: Date.now() };
+    const defaults = { files: [], changes: [], shows: null, at: Date.now() };
     const stored = { ...defaults, ...made, worksite, number, ticket, author };
     this.all.push({ ...stored, comments: [], last: 0, readThrough: 0 });
     return number;
@@ -171,7 +173,7 @@ export class Walkthroughs {
   }
 
   private detail(stored: Stored): WalkthroughDetail {
-    const { stops, files, changes } = stored;
+    const { stops, files, changes, shows } = stored;
     const stopOf = (path: string) => {
       const found = stops.findIndex(({ show }) =>
         show.some((one) => one.kind === "code" && one.versions.some(({ file }) => file === path)),
@@ -180,7 +182,7 @@ export class Walkthroughs {
     };
     return {
       walkthrough: this.line(stored),
-      shows: null,
+      shows,
       stops,
       files: files.map(({ name, type, content }) => ({ name, type, size: content.length })),
       changes: changes.map(

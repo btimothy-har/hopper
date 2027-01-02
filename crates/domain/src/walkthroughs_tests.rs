@@ -802,21 +802,20 @@ fn comments_are_bounded_and_named_by_number_alone() {
     );
 }
 
-fn named(name: &str, from: Option<&str>, to: &str) -> Result<NamedChange, String> {
+fn named(from: Option<&str>, to: &str) -> Result<NamedChange, String> {
     let change = DraftChange {
-        name: words(name),
         from: from.and_then(words),
         to: words(to),
+        pulls: None,
     };
     change.check().map_err(|refusal| refusal.message)
 }
 
 #[test]
 fn a_change_is_named_by_ids_and_by_nothing_else() {
-    let taken = named(" Pull\nrequest 12 ", Some("FA6007A"), &"7".repeat(40)).expect("taken");
-    assert_eq!(taken.name, "Pull request 12");
+    let taken = named(Some("FA6007A"), &"7".repeat(40)).expect("taken");
     assert_eq!(taken.from.as_ref().map(CommitId::as_str), Some("fa6007a"));
-    assert!(named("x", None, "7113638").expect("taken").from.is_none());
+    assert!(named(None, "7113638").expect("taken").from.is_none());
 
     for raw in [
         "main",
@@ -834,7 +833,7 @@ fn a_change_is_named_by_ids_and_by_nothing_else() {
         &"a".repeat(65),
     ] {
         for (from, to, which) in [(None, raw, "`to`"), (Some(raw), "7113638", "`from`")] {
-            let why = named("x", from, to).expect_err(raw);
+            let why = named(from, to).expect_err(raw);
             assert!(
                 why.contains(which) && why.contains("git rev-parse"),
                 "{why}"
@@ -843,20 +842,57 @@ fn a_change_is_named_by_ids_and_by_nothing_else() {
         }
     }
     assert!(
-        named(" ", None, "7113638")
-            .expect_err("no name")
-            .contains("needs a `name`")
-    );
-    let long = named(&"x".repeat(201), None, "7113638").expect_err("too long");
-    assert!(long.contains("at most 200"), "{long}");
-    let none = DraftChange {
-        name: words("x"),
-        ..Default::default()
-    };
-    assert!(
-        none.check()
+        DraftChange::default()
+            .check()
             .expect_err("no end")
             .message
             .contains("needs `to`")
+    );
+}
+
+#[test]
+fn a_change_may_have_the_addresses_of_its_pull_requests() {
+    let asked = |pulls: Words| {
+        let change = DraftChange {
+            pulls: Some(pulls),
+            to: words("7113638"),
+            from: None,
+        };
+        change.check().map_err(|refusal| refusal.message)
+    };
+    let one = |text: &str| Words::One(text.into());
+    let (first, second) = (
+        "https://git.example/pulls/12",
+        "http://git.example/pulls/13",
+    );
+    let taken = asked(Words::Many(vec![
+        one(" https://git.example/pulls/12 "),
+        one(second),
+        one(first),
+    ]));
+    assert_eq!(taken.expect("taken").pulls, [first, second]);
+    assert_eq!(asked(one(first)).expect("taken").pulls, [first]);
+    assert!(asked(Words::Many(vec![])).expect("taken").pulls.is_empty());
+
+    for raw in [
+        "git.example/12",
+        "#12",
+        "javascript:alert(1)",
+        "https://a b",
+        "",
+    ] {
+        let why = asked(Words::Many(vec![one(first), one(raw)])).expect_err(raw);
+        assert!(
+            why.contains("`pulls`") && why.contains("Leave it out"),
+            "{why}"
+        );
+        assert!(raw.len() < 4 || !why.contains(raw), "{why}");
+    }
+    let many = |n: usize| Words::Many((0..n).map(|n| one(&format!("{first}{n}"))).collect());
+    assert_eq!(asked(many(20)).expect("taken").pulls.len(), 20);
+    assert!(
+        asked(many(21))
+            .expect_err("too many")
+            .contains("at most 20")
     );
 }

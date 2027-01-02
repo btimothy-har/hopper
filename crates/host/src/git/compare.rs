@@ -3,8 +3,8 @@
 use super::trees::{PLAIN, git_ok};
 use super::{GitError, TREE_TIMEOUT, git_exec};
 use crate::run::{CommandOutput, CommandRunner};
-use hopper_domain::Refusal;
 use hopper_domain::walkthroughs::CommitId;
+use hopper_domain::{Refusal, printable_line};
 use std::path::Path;
 
 /// The two ends of a change.
@@ -17,7 +17,14 @@ pub struct Ends {
     pub to: String,
     /// How many commits lie between, the last one with them.
     pub commits: u32,
+    /// The newest of them, each with its id and its title.
+    pub newest: Vec<(String, String)>,
 }
+
+/// How many are listed.
+const LISTED: usize = 10;
+/// The longest title of one, in characters.
+const MAX_TITLE: usize = 100;
 
 struct Repo<'a> {
     dir: &'a Path,
@@ -70,6 +77,7 @@ pub fn ends(
         from,
         to,
         commits: commits.parse().unwrap_or(u32::MAX),
+        newest: repo.newest(&range)?,
     }))
 }
 
@@ -115,6 +123,25 @@ impl Repo<'_> {
     fn first_parent(&self, commit: &str) -> Result<Option<String>, GitError> {
         let said = self.say(&["rev-list", "--parents", "--max-count=1", commit, "--"])?;
         Ok(said.split(' ').nth(1).map(str::to_owned))
+    }
+
+    fn newest(&self, range: &str) -> Result<Vec<(String, String)>, GitError> {
+        let most = format!("--max-count={LISTED}");
+        let said = self.say(&[
+            "log",
+            "--no-color",
+            "--no-show-signature",
+            "--format=%H %s",
+            &most,
+            range,
+            "--",
+        ])?;
+        let one = |line: &str| {
+            let (id, title) = line.split_once(' ').unwrap_or((line, ""));
+            let title = printable_line(title).chars().take(MAX_TITLE).collect();
+            (id.to_owned(), title)
+        };
+        Ok(said.lines().map(one).collect())
     }
 
     fn empty_tree(&self) -> Result<String, GitError> {
