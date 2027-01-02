@@ -3,7 +3,7 @@ status: active
 areas: [web, crates/server]
 ---
 
-## 137. What an agent made is shown closed off from Hopper, and a walkthrough adds no section to the app
+## 137. What an agent made is shown closed off from Hopper, and walkthroughs have a section of their own
 
 A walkthrough shows what an agent wrote, and some of it is a page with scripts of its own. Whoever looks at it is signed
 in, so a script that reached the app could do all that the person can. The owner lets such a page run its scripts "as
@@ -23,13 +23,18 @@ long as there's a seal".
   machine allowed, and then an agent's page could go there as well. On a phone such an address leads to the phone.
 - **A diagram is drawn by Mermaid, and only what draws is taken from the result.** Links, pictures, styles and scripts
   are left out, whatever Mermaid lets through. It is loaded when a diagram is shown, since it is larger than the app.
-- **The list of walkthroughs is a panel beside the board.** One is mostly opened from its ticket or from a `W12` in a
-  post, so the list is for looking something up. A section of its own would take room at the bottom of every phone.
+- **Walkthroughs are a section of the app, with a list by worksite.** The list was a panel beside the board for a few
+  hours, so that the bar at the bottom of a phone stayed as it was: one is mostly opened from its ticket or from a `W12`
+  in a post. The owner saw it and "would put walkthroughs in the left bar, then organise them by repo /worksite". The
+  panel is gone, so there is one list.
+- **Only the word "Walkthroughs" gives way where five entries have no room,** on a narrow phone with large text. It is
+  broken into two lines there, and the other entries keep their size. With a wide font that is not enough, and the bar
+  takes two rows: cutting the words was tried, and then four of five could not be read whole.
 
 **What is left:** a browser may look up the name of an address that a page only mentions, and a name can say something.
 It was not tried whether the policy stops that. Such a page knows what its agent wrote and what is typed in it, and
 nothing of Hopper. It can also look like anything, a sign-in too.
 
 **What it costs:** an agent's page cannot load a library or a font, and has to bring all that it needs. It has no frames
-and no web components with a shadow tree. Going between
-Before and Now of a running app is not possible in a walkthrough. Pictures of both can show it.
+and no web components with a shadow tree. Going between Before and Now of a running app is not possible in a
+walkthrough. Pictures of both can show it. At the bottom of a phone, each entry has less room than it had among four.

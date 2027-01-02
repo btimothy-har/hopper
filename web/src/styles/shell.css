@@ -24,6 +24,8 @@
   color: var(--nav-text);
   font-size: var(--text-nav);
   font-weight: 600;
+  line-height: round(1.2em, 1px);
+  text-align: center;
   text-decoration: none;
 }
 
@@ -209,14 +211,29 @@
 
   .sections {
     grid-row: 2;
-    flex-direction: row;
+    flex-flow: row wrap;
+    column-gap: calc(0.125rem * var(--room));
     padding: calc(0.25rem * var(--room)) calc(0.375rem * var(--room))
       calc(0.25rem * var(--room) + var(--safe-bottom));
   }
 
+  /*
+   * Each has the room of its word. Where that is too much, the one word with a place to break takes two lines, and
+   * with a wide font the bar takes two rows. No word is cut, and none is smaller than the others.
+   */
   .sections a {
-    flex: 1;
+    flex: 1 0 auto;
     min-height: calc(3rem * var(--control-room));
+  }
+
+  /* It counts as broken until there is room, which it then gets before the others. */
+  .sections a:has(wbr) {
+    flex: 1000 0 min-content;
+    max-width: max-content;
+  }
+
+  .sections a:last-child {
+    margin-top: 0;
   }
 
   .split {

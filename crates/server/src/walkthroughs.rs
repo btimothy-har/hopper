@@ -44,7 +44,7 @@ pub(crate) fn routes() -> [(&'static str, MethodRouter<App>); 8] {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Which {
-    worksite: WorksiteKey,
+    worksite: Option<WorksiteKey>,
     ticket: Option<TicketNumber>,
     search: Option<String>,
     limit: Option<usize>,
@@ -76,11 +76,12 @@ async fn list(
     Asked(asked): Asked<Which>,
 ) -> Answer<WalkthroughsResponse> {
     let filter = WalkthroughFilter {
+        worksite: asked.worksite,
         ticket: asked.ticket,
         search: asked.search,
         limit: asked.limit,
     };
-    app.store(move |store| store.walkthroughs(&who.caller, &asked.worksite, &filter))
+    app.store(move |store| store.walkthroughs(&who.caller, &filter))
         .await
         .map(Json)
 }

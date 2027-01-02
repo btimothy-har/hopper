@@ -308,7 +308,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 - 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
-- 137. [What an agent made is shown closed off from Hopper, and a walkthrough adds no section to the app](137-what-an-agent-made-is-shown-closed-off.md)
+- 137. [What an agent made is shown closed off from Hopper, and walkthroughs have a section of their own](137-what-an-agent-made-is-shown-closed-off.md)
 - 138. [Agents have four tools and a skill for walkthroughs, and decide themselves when to make one](138-agents-have-four-tools-and-a-skill-for-walkthroughs.md)
 
 ### crates/store
@@ -370,7 +370,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 - 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
-- 137. [What an agent made is shown closed off from Hopper, and a walkthrough adds no section to the app](137-what-an-agent-made-is-shown-closed-off.md)
+- 137. [What an agent made is shown closed off from Hopper, and walkthroughs have a section of their own](137-what-an-agent-made-is-shown-closed-off.md)
 
 ### No one area
 

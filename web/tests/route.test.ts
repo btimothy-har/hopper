@@ -18,7 +18,7 @@ test.each<KnownRoute>([
   { view: "walkthrough", worksite: "/work/a b&c", number: 12 },
   { view: "walkthrough", worksite: "/work/a b&c", number: 12, stop: 3 },
   { view: "walkthrough", worksite: "/work/a b&c", number: 12, stop: "diff" },
-  { ...BOARD, worksite: "/work/repo", walkthroughs: true },
+  { view: "walkthroughs" },
   { view: "file", worksite: null },
   { view: "file", worksite: "/work/repo" },
   { view: "agents", agent: null },

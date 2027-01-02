@@ -331,6 +331,11 @@ fn a_comment_is_kept_in_one_browser_and_sent_from_another() {
         .write_comment(&by, worksite, number, &answer, now())
         .expect("answer");
     assert_eq!(whole()["walkthrough"]["unread"], 1);
+    let all = || phone.get("/api/v1/walkthroughs?limit=1");
+    assert_eq!(
+        (&all()["more"], &all()["unread"]),
+        (&json!(false), &json!(1))
+    );
     let through = json!({"through": 4});
     let read = phone.ask("POST", &w1(&server, "/read"), Some(&through));
     assert_eq!(read.status, 204, "{}", read.body);

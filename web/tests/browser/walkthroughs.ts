@@ -18,9 +18,12 @@ export interface MadeWalkthrough {
   stops: Stop[];
   files?: { name: string; type: FileType; content: Buffer | string }[];
   changes?: FileChange[];
+  /** How many comments the person has not read. */
+  unread?: number;
 }
 
-type Stored = Required<MadeWalkthrough> & {
+type Stored = Required<Omit<MadeWalkthrough, "unread">> & {
+  unread?: number;
   worksite: string;
   number: number;
   ticket: number;
@@ -47,7 +50,16 @@ export class Walkthroughs {
     return found;
   }
 
-  private line({ worksite, number, ticket, title, author, at, stops }: Stored): Walkthrough {
+  private line({
+    worksite,
+    number,
+    ticket,
+    title,
+    author,
+    at,
+    stops,
+    unread = 0,
+  }: Stored): Walkthrough {
     const newest = this.all.findLast((one) => one.worksite === worksite && one.ticket === ticket);
     return {
       worksite,
@@ -60,7 +72,7 @@ export class Walkthroughs {
       stop_count: stops.length,
       sent: 0,
       unsent: 0,
-      unread: 0,
+      unread,
       read_through: 0,
     };
   }
@@ -99,7 +111,7 @@ export class Walkthroughs {
     const ticket = Number(query.get("ticket"));
     const words = (query.get("search") ?? "").toLowerCase().split(/\s+/);
     const found = this.all
-      .filter(({ worksite }) => worksite === query.get("worksite"))
+      .filter(({ worksite }) => !query.has("worksite") || worksite === query.get("worksite"))
       .filter((one) => !ticket || one.ticket === ticket)
       .map((one) => ({ line: this.line(one), stops: one.stops }))
       .filter(({ line, stops }) => {
@@ -112,7 +124,9 @@ export class Walkthroughs {
         return words.every((word) => told.join(" ").toLowerCase().includes(word));
       })
       .map(({ line }) => line);
-    return { walkthroughs: found.reverse(), more: false };
+    const unread = found.reduce((sum, one) => sum + one.unread, 0);
+    const limit = Number(query.get("limit") ?? 100);
+    return { walkthroughs: found.reverse().slice(0, limit), more: found.length > limit, unread };
   }
 
   route({ method, path, query }: Call): { answer: unknown } | null {

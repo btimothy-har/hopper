@@ -1436,6 +1436,7 @@ fn examples() -> String {
         WalkthroughsResponse {
             walkthroughs: vec![walkthrough()],
             more: false,
+            unread: 1,
         },
     );
     out.one("walkthrough", "WalkthroughDetail", walkthrough_detail());

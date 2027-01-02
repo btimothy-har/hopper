@@ -63,11 +63,12 @@ pub(super) fn find(
     wanted: FindWalkthroughs,
 ) -> Result<String, ApiError> {
     let filter = WalkthroughFilter {
+        worksite: Some(worksite.clone()),
         ticket: wanted.ticket,
         search: wanted.words,
         limit: Some(wanted.limit.unwrap_or(FOUND)),
     };
-    let found = store.walkthroughs(caller, worksite, &filter)?;
+    let found = store.walkthroughs(caller, &filter)?;
     if found.walkthroughs.is_empty() {
         return Ok(match (&filter.search, filter.ticket) {
             (None, None) => "There is no walkthrough here yet.",

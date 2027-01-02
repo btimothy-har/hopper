@@ -941,6 +941,8 @@ export interface Walkthrough {
 export interface WalkthroughsResponse {
   /** The newest first. */
   walkthroughs: Walkthrough[];
+  /** What others wrote and the person has not read, in all that fit, also in those that the limit left out. */
+  unread: number;
   /** The limit cut the list short. */
   more: boolean;
 }
