@@ -15,12 +15,13 @@ something that the person, the Foreman and the Operators all look things up in.
   asks for it, or the agent finds that it helps them. Nothing refuses to finish a ticket without one, and no check asks
   whether one should have been made: a walkthrough that is made to get through a gate is not worth reading.
 - **Making one posts nothing.** The agent names it in its own words (decision 102), and the answer of the tool says so.
-- **What does not fit is told and not refused,** by the rules that the page draws with: a letter without a place, a place
-  that is not there, and one that stands there more than once, where the first counts.
+- **What does not fit is told and not refused,** by the rules that the page draws with: a letter without a place, a
+  place that is not there, and one that stands there more than once, where the first counts.
 - **Reading gives the contents when a stop is named.** A table can have thousands of rows, and most who read one want to
   know first what there is. Long answers come in pages, since an engine may cut one without saying so.
 - **Whoever did the work makes it.** A Foreman has the tool for a plan of its own. It did not see the work of a Job, and
-  has no diff of it, so its prompt sends it to the Operator.
+  has no diff of it, so its prompt sends it to the Operator. A closed Job cannot be opened again, and then a new one
+  makes the walkthrough, for a ticket of its own.
 - **The Foreman holds a merge back for a walkthrough that the person asked for,** and not for one that an agent made by
   itself. Its prompt says so, and no gate does.
 
@@ -29,10 +30,10 @@ to choose from. Handing out the files of a walkthrough as paths would leave copi
 
 **What it costs:** an agent that reads one gets no picture, only its caption and the name of its file.
 
-**The tries:** 23 runs of a real model with these words, on both engines, in a made-up repository. A run is one task, or
+**The tries:** 25 runs of a real model with these words, on both engines, in a made-up repository. A run is one task, or
 one round of comments, given to one agent. 14 came first, half on each engine. The Foremen among them handed out
-7 more, which were ordinary work and say nothing about walkthroughs. The last 2 were on one engine, with the words as
-they stand now.
+7 more, which were ordinary work and say nothing about walkthroughs. The last 4 were about a Foreman who is asked
+for the work of its Operator.
 
 | What was asked | Did it right |
 | --- | --- |
@@ -42,7 +43,9 @@ they stand now.
 | A change that can be seen, with no word of a walkthrough | 0 of 2 made one, and neither spoke of it |
 | A number that was measured for an older change | 2 of 2 took it out of that walkthrough, and named it |
 | A Foreman's plan: two ways to choose from, nothing built | 2 of 2, without a diff |
-| The Foreman is asked for a walkthrough of what its Operator did | 1 of 1 asked the Operator, who made it, and named it |
+| A Foreman is asked for a walkthrough of what its Operator did | 1 of 1 asked the Operator, who made it, and named it |
+| The same, with the Job closed and no word about that in the prompt | 0 of 1: it made one itself |
+| The same, with what the prompt says now | 1 of 1 filed a ticket and gave it to a new Job |
 
 - **The output of a command, pictures and a link** to a running page were in each of the first four. The output and the
   pictures came from files that the program itself had written, before and after the change.
@@ -54,7 +57,8 @@ they stand now.
 - **That nobody made one unasked** was left as it is. The person can ask at any time, and a push at the moment of
   finishing would bring pages that nobody wants.
 
-- **After a merge the diff is empty,** since main has the change already. The one made last was asked for after the merge,
-  and the page calls the code of its change "Unchanged".
+**What does not work yet:** after a merge the diff is empty, since main has the change already. The page then calls the
+code of that change "Unchanged".
 
-Not tried: a Foreman who is asked when the Job that did the work is closed, and a page of the agent's own.
+Not tried: the walkthrough that such a new Job makes, since that Operator was kept from the model, and a page of the
+agent's own.
