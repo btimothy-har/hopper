@@ -1,15 +1,21 @@
+import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { type Drawing, drawDiagram } from "../../walkthrough/diagram";
-import { linesOf, type Marks } from "../../walkthrough/places";
+import { linesOf, type Marks, type Place } from "../../walkthrough/places";
 import { Letters } from "./letters";
+import { useChoosing } from "./Places";
 import { type Of, Shown, useWidth } from "./Shown";
 import { TextThing } from "./TextThing";
 
 interface Spot {
   key: string;
   letters: string[];
+  /** Whether it is commented on, or is about to be. */
+  look: string | undefined;
   left: number;
   top: number;
+  width: number;
+  height: number;
 }
 
 /** Smaller than this its words cannot be read, so then it is pushed along. */
@@ -56,7 +62,7 @@ export function DiagramThing({
       <Shown id={id} thing={thing} places={places}>
         {({ at, places, marks }) => {
           const drawing = drawings?.[at];
-          if (drawing) return <Diagram drawing={drawing} marks={marks} />;
+          if (drawing) return <Diagram drawing={drawing} places={places} marks={marks} />;
           return <TextThing places={places} marks={marks} other={undefined} />;
         }}
       </Shown>
@@ -64,7 +70,8 @@ export function DiagramThing({
   );
 }
 
-function Diagram({ drawing, marks }: { drawing: Drawing; marks: Marks }) {
+function Diagram({ drawing, places, marks }: { drawing: Drawing; places: Place[]; marks: Marks }) {
+  const { lookOf } = useChoosing();
   const holder = useRef<HTMLDivElement>(null);
   const [spots, setSpots] = useState<Spot[]>([]);
   useLayoutEffect(() => {
@@ -80,11 +87,14 @@ function Diagram({ drawing, marks }: { drawing: Drawing; marks: Marks }) {
     box.replaceChildren(svg);
     const put = () => {
       const from = box.getBoundingClientRect();
-      const found = [...marks].flatMap(([key, letters]) => {
+      const found = places.flatMap(({ key }) => {
+        const [letters, look] = [marks.get(key) ?? [], lookOf(key)];
+        if (letters.length === 0 && !look) return [];
         const part = svg.querySelector(`[data-key="${key}"]`)?.getBoundingClientRect();
-        return part
-          ? [{ key, letters, left: part.right - from.left, top: part.top - from.top }]
-          : [];
+        if (!part) return [];
+        const { width, height } = part;
+        const [left, top] = [part.left - from.left, part.top - from.top];
+        return [{ key, letters, look, left, top, width, height }];
       });
       setSpots(found);
     };
@@ -101,20 +111,34 @@ function Diagram({ drawing, marks }: { drawing: Drawing; marks: Marks }) {
       // Else it would take the letters of the next drawing away.
       cancelAnimationFrame(next);
     };
-  }, [drawing, marks]);
+  }, [drawing, places, marks, lookOf]);
   return (
     <div class="diagram">
       <div class="diagram-drawn">
         <div ref={holder} />
-        {spots.map(({ key, letters, left, top }) => (
-          <span
-            key={key}
-            class="diagram-letters"
-            data-place={key}
-            style={{ left: `${left}px`, top: `${top}px` }}
-          >
-            <Letters of={letters} />
-          </span>
+        {spots.map(({ key, letters, look, left, top, width, height }) => (
+          <Fragment key={key}>
+            {look && (
+              <span
+                class={`diagram-box ${look}`}
+                style={{
+                  left: `${left}px`,
+                  top: `${top}px`,
+                  width: `${width}px`,
+                  height: `${height}px`,
+                }}
+              />
+            )}
+            {letters.length > 0 && (
+              <span
+                class="diagram-letters"
+                data-place={key}
+                style={{ left: `${left + width}px`, top: `${top}px` }}
+              >
+                <Letters of={letters} />
+              </span>
+            )}
+          </Fragment>
         ))}
       </div>
     </div>

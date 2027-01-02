@@ -38,6 +38,12 @@ export async function tell(page: Page, name: string, text: string): Promise<void
   await ask(page, `conversations/${agent.conversation_id}/posts`, { text });
 }
 
+export type Step =
+  { call: { tool: string; arguments: object } } | { write: string } | { wait: number };
+export const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
+/** The words of a post that make the fake engine do these steps, and then say something. */
+export const play = (steps: Step[], say?: string) => `PLAY ${JSON.stringify({ steps, say })}`;
+
 /** The newest blueprint there is. The app does not show blueprints: they are between an Operator and its Foreman. */
 export async function newestBlueprint(page: Page): Promise<Blueprint | undefined> {
   return (await ask<BlueprintsResponse>(page, "blueprints?over=true")).blueprints[0];

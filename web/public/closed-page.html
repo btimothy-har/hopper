@@ -87,6 +87,11 @@
         badges
           .get(asked.show)
           ?.animate([{ scale: 2 }, { scale: 1 }], { duration: 600 });
+        if (asked.chosen !== undefined) {
+          for (const part of parts()) {
+            part.classList.toggle("hopper-chosen", nameOf(part) === asked.chosen);
+          }
+        }
       };
 
       seal();
@@ -100,6 +105,12 @@
       // Nothing is left of a page that wrote no body, and a script may have taken it away.
       if (!document.body) return;
       tellPlaces();
+      addEventListener("click", ({ isTrusted, target }) => {
+        // A control does what it is for. And only the person chooses, not a script of the page.
+        if (!isTrusted || target.closest("a, button, input, label, select, summary, textarea")) return;
+        const part = target.closest("[data-place]");
+        if (part && getSelection().isCollapsed) tell({ chosen: nameOf(part) });
+      });
       new ResizeObserver(() => {
         tellHeight();
         putLetters();

@@ -95,6 +95,8 @@ export function shownCode(
   lines: CodeLine[],
   asked: string | null | undefined,
   points: Record<string, string>,
+  /** What else has to be there, by its keys: lines that somebody commented on. */
+  also: string[][] = [],
 ): ShownCode {
   const wanted = asked ? askedParts(lines, asked) : [];
   const parts = wanted.length > 0 ? wanted : changedParts(lines);
@@ -107,6 +109,12 @@ export function shownCode(
     if (near.times > 0 || first < 0) continue;
     const until = first + found.places.length + AROUND_LETTER;
     parts.push(lines.slice(Math.max(0, first - AROUND_LETTER), until));
+  }
+  for (const keys of also) {
+    const shown = new Set(parts.flat().map(({ key }) => key));
+    if (shown.has(keys.at(-1) ?? "")) continue;
+    parts.push(lines.filter(({ key }) => keys.includes(key) && !shown.has(key)));
+    parts.sort(([a], [b]) => lines.indexOf(a as CodeLine) - lines.indexOf(b as CodeLine));
   }
   return { parts: apart(parts), letters };
 }

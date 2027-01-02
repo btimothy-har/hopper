@@ -1,9 +1,12 @@
-import { useState } from "preact/hooks";
+import { useMemo } from "preact/hooks";
 import { queries, useQuery } from "../../data";
 import { Loaded } from "../../ui/Loaded";
 import { linesIn, shownCode } from "../../walkthrough/code";
-import type { ChangedFile } from "../../wire";
-import { CodeFrame, CodeLines } from "./CodeFile";
+import { fileSubject, placesOf } from "../../walkthrough/comments";
+import type { ChangedFile, FileChange } from "../../wire";
+import { CodeFrame, CodeLines, keysOf, useOpen } from "./CodeFile";
+import { useCommenting } from "./commenting";
+import { Places } from "./Places";
 import { useFrom } from "./source";
 
 /** More than this that are not in any stop are folded as well, since each one that is open is read from the server. */
@@ -45,9 +48,12 @@ export function DiffFiles({
 }
 
 function DiffFile({ file, startsOpen = false }: { file: ChangedFile; startsOpen?: boolean }) {
-  const [open, setOpen] = useState(startsOpen);
+  const { comments } = useCommenting();
+  const subject = useMemo(() => fileSubject(null, file.path, []), [file.path]);
+  const isCommented = comments.some(({ place }) => subject.has(place));
+  const [open, setOpen] = useOpen(startsOpen || isCommented, subject);
   return (
-    <CodeFrame file={file} open={open} onToggle={() => setOpen(!open)}>
+    <CodeFrame file={file} subject={subject} open={open} onToggle={() => setOpen(!open)}>
       <Lines path={file.path} />
     </CodeFrame>
   );
@@ -57,12 +63,27 @@ function DiffFile({ file, startsOpen = false }: { file: ChangedFile; startsOpen?
 function Lines({ path }: { path: string }) {
   const { worksite, number } = useFrom();
   const answer = useQuery(queries.walkthroughDiff(worksite, number, path));
+  return <Loaded answer={answer}>{({ files: [file] }) => file && <Changes file={file} />}</Loaded>;
+}
+
+/** What changed, and every other line that somebody commented on. */
+function Changes({ file }: { file: FileChange }) {
+  const { comments } = useCommenting();
+  const lines = useMemo(() => linesIn(file), [file]);
+  const subject = useMemo(() => fileSubject(null, file.path, lines), [file, lines]);
+  const parts = useMemo(() => {
+    const also = comments.map(({ place }) => placesOf(subject, place).map(({ key }) => key));
+    return shownCode(
+      lines,
+      null,
+      {},
+      also.filter((keys) => keys.length > 0),
+    ).parts;
+  }, [lines, subject, comments]);
+  const shown = useMemo(() => keysOf(parts), [parts]);
   return (
-    <Loaded answer={answer}>
-      {({ files: [file] }) =>
-        file &&
-        file.parts.length > 0 && <CodeLines parts={shownCode(linesIn(file), null, {}).parts} />
-      }
-    </Loaded>
+    <Places subject={subject} shown={shown}>
+      {lines.length > 0 && <CodeLines parts={parts} />}
+    </Places>
   );
 }

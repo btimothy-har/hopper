@@ -1,11 +1,18 @@
 import type { HoldReason } from "../../src/wire";
 import type { Hopper } from "./hopper";
-import { addWorksite, CORE, expect, newestBlueprint, type Page, tell, test, write } from "./hopper";
+import {
+  addWorksite,
+  CORE,
+  call,
+  expect,
+  newestBlueprint,
+  type Page,
+  play,
+  tell,
+  test,
+  write,
+} from "./hopper";
 
-type Step = { call: { tool: string; arguments: object } } | { write: string } | { wait: number };
-const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
-/** The words that make the fake engine do these steps, and then say something. */
-const play = (steps: Step[], say?: string) => `PLAY ${JSON.stringify({ steps, say })}`;
 /** The same for a Checker. It follows the script in the criteria of the step that it checks. */
 const BUG = { wrong: "2 + 2 is not 5", how_to_see: "cat sum.txt", reproduced: true };
 const HOLDS = [{ number: 1, result: "holds", how: "read it" }];
