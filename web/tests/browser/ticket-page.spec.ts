@@ -1,4 +1,4 @@
-import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import type { StandIn } from "./stand-in";
 import { FOREMAN, OPERATOR } from "./workspace";
 
@@ -170,7 +170,7 @@ test("on a wide screen the ticket keeps to a column that is good to read", async
   fill(server);
   await page.goto(ALONE);
   await expect(ticket(page)).toContainText("Merge both.");
-  await page.addStyleTag({ content: WIDE_FONT });
+  await addStyle(page, WIDE_FONT);
   await expectToFit(page, "the ticket alone");
   if (project.name === "phone") return;
   await page.setViewportSize({ width: 1600, height: 900 });

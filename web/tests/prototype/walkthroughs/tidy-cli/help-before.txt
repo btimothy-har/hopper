@@ -1,0 +1,10 @@
+$ tidy --help
+usage: tidy [-h] folder
+
+Name pictures after the time they were taken.
+
+positional arguments:
+  folder
+
+options:
+  -h, --help  show this help message and exit

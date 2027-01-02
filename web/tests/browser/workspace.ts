@@ -46,6 +46,7 @@ import type {
   WritePost,
 } from "../../src/wire";
 import { type Call, Refused } from "./stand-in";
+import { Walkthroughs } from "./walkthroughs";
 
 const HUMAN: Person = { kind: "human" };
 export const OPERATOR: Person = {
@@ -91,6 +92,9 @@ export class Workspace {
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
+  readonly walkthroughs = new Walkthroughs((worksite, number) =>
+    this.refOf(this.ticket(worksite, number)),
+  );
   routines: Omit<Routine, "channel_archived">[] = [];
   readonly blueprints: Blueprint[] = [];
   /** What was done in a run of a check, by its address below the blueprints. */
@@ -610,6 +614,8 @@ export class Workspace {
   /** Answers a request, or `null` when it is about something else. */
   route(call: Call): { answer: unknown } | null {
     const { method, path, query, body } = call;
+    const walked = this.walkthroughs.route(call);
+    if (walked) return walked;
     const of = /^\/api\/v1\/blueprints\/(\d+\/steps\/\d+\/checks\/\d+)\/record$/.exec(path);
     if (of?.[1]) {
       const all = this.records.get(of[1]);
@@ -897,21 +903,20 @@ export class Workspace {
     };
   }
 
+  private refOf({ number, title, state, closed_as }: StoredTicket): TicketRef {
+    return { number, title, state, closed_as };
+  }
+
   private detail(worksite: string, number: number): TicketDetail {
     const ticket = this.ticket(worksite, number);
-    const ref = (one: StoredTicket): TicketRef => ({
-      number: one.number,
-      title: one.title,
-      state: one.state,
-      closed_as: one.closed_as,
-    });
     return {
       ...this.view(ticket),
-      parent_ticket: ticket.parent === null ? null : ref(this.ticket(worksite, ticket.parent)),
+      parent_ticket:
+        ticket.parent === null ? null : this.refOf(this.ticket(worksite, ticket.parent)),
       child_tickets: this.tickets
         .filter((one) => one.worksite === worksite && one.parent === number)
-        .map(ref),
-      waits_for: ticket.waits_for.map((waited) => ref(this.ticket(worksite, waited))),
+        .map((one) => this.refOf(one)),
+      waits_for: ticket.waits_for.map((waited) => this.refOf(this.ticket(worksite, waited))),
       links: ticket.pull
         ? [{ kind: "pull", value: ticket.pull, author: HUMAN, at: ticket.updated_at }]
         : [],

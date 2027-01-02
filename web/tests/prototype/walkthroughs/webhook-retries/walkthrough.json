@@ -1,0 +1,117 @@
+{
+  "title": "A receiver that was away still gets its messages",
+  "stops": [
+    {
+      "title": "All messages were lost after 25 seconds",
+      "words": "A receiver was away for a minute. Each message was tried five times, five seconds apart, and then thrown away.\n\n(A) Now the waits grow, and nothing is thrown away.",
+      "show": [
+        {
+          "kind": "chart",
+          "name": "Requests in 5 seconds",
+          "from": "300 messages, receiver away for 60 seconds, time played",
+          "file": "requests.csv",
+          "draw": "lines"
+        },
+        {
+          "kind": "table",
+          "name": "In the end",
+          "from": "Same run",
+          "file": "end.csv",
+          "points": {
+            "A": "Thrown away"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Each wait is twice the last",
+      "words": "(A) 5 seconds, 10, 20, up to ten minutes. After nine tries it stops.\n\n(B) Chance takes up to half of it away. Without that, messages that failed together come back together.\n\nTry it with other numbers.",
+      "show": [
+        {
+          "kind": "page",
+          "name": "When the tries come",
+          "from": "Example",
+          "versions": [
+            {
+              "name": "Before",
+              "file": "waits-before.html"
+            },
+            {
+              "name": "Now",
+              "file": "waits-now.html"
+            }
+          ],
+          "points": {
+            "B": "Chance"
+          }
+        },
+        {
+          "kind": "code",
+          "file": "webhooks/retry.py",
+          "points": {
+            "A": "FIRST * 2",
+            "B": "chance() / 2"
+          }
+        }
+      ]
+    },
+    {
+      "title": "A repeat can be told from a new one",
+      "words": "(A) Each try now has the message's id. A receiver that did the work and answered too late can see that it comes again.\n\nReceivers have to look at it themselves. Nothing forces them.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "An answer that came too late",
+          "versions": [
+            {
+              "name": "Before",
+              "text": "sequenceDiagram\n  participant Shop\n  participant Receiver\n  Shop->>Receiver: order paid\n  Receiver--xShop: done, but too late\n  Shop->>Receiver: order paid\n  Note over Receiver: books it twice"
+            },
+            {
+              "name": "Now",
+              "text": "sequenceDiagram\n  participant Shop\n  participant Receiver\n  Shop->>Receiver: order paid, id 7\n  Receiver--xShop: done, but too late\n  Shop->>Receiver: order paid, id 7\n  Note over Receiver: has 7 already"
+            }
+          ],
+          "points": {
+            "A": "has 7 already"
+          }
+        },
+        {
+          "kind": "code",
+          "file": "webhooks/send.py",
+          "points": {
+            "A": "Message-Id"
+          }
+        }
+      ]
+    },
+    {
+      "title": "What stays is kept",
+      "words": "(A) After the last try a message is parked with the answer it got.\n\nNo screen shows parked messages yet.",
+      "show": [
+        {
+          "kind": "text",
+          "name": "One message",
+          "from": "Same run",
+          "versions": [
+            {
+              "name": "Before",
+              "file": "log-before.txt"
+            },
+            {
+              "name": "Now",
+              "file": "log-now.txt"
+            }
+          ]
+        },
+        {
+          "kind": "code",
+          "file": "webhooks/store.py",
+          "points": {
+            "A": "def park"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { FoldIcon } from "../../ui/icons";
+import { linesIn, shownCode } from "../../walkthrough/code";
+import type { ChangeKind, Cut, FileChange } from "../../wire";
+import { coloured } from "./colours";
+import { LineRow } from "./LineRow";
+import { useLettering, usePointed } from "./letters";
+
+const KINDS: Record<ChangeKind, string | null> = {
+  new: "New",
+  changed: null,
+  removed: "Removed",
+  unchanged: "Unchanged",
+};
+const CUTS: Record<Cut, string> = {
+  parts: "Only what changed is here: the file is too large.",
+  binary: "Not a text.",
+  too_large: "Too large to show.",
+};
+const LOOKS = { "+": "added", "-": "removed", " ": undefined };
+const NO_POINTS = {};
+
+const Size = ({ added, removed }: { added: number; removed: number }) => (
+  <span class="file-size">
+    <span class="plus">+{added}</span> <span class="minus">−{removed}</span>
+  </span>
+);
+
+/** The lines of a file that are to be seen, as git has them: an agent only says which. */
+export function CodeFile({
+  file,
+  name,
+  asked,
+  points = NO_POINTS,
+  id,
+  folded = false,
+}: {
+  file: FileChange;
+  /** What the agent calls it. */
+  name?: string;
+  /** The lines to show. Without them it is what changed. */
+  asked?: string | null;
+  points?: Record<string, string>;
+  /** Tells it from the others on the page. */
+  id: string;
+  folded?: boolean;
+}) {
+  const { tell } = useLettering();
+  const [open, setOpen] = useState(!folded);
+  const { parts, letters } = useMemo(
+    () => shownCode(linesIn(file), asked, points),
+    [file, asked, points],
+  );
+  const marks = useMemo(() => {
+    const at = new Map<string, string[]>();
+    for (const [letter, { places }] of letters) {
+      // On several lines it is written once, at the first.
+      const key = places[0]?.key;
+      if (key) at.set(key, [...(at.get(key) ?? []), letter]);
+    }
+    return at;
+  }, [letters]);
+  const lettered = useMemo(
+    () => new Set([...letters.values()].flatMap(({ places }) => places.map(({ key }) => key))),
+    [letters],
+  );
+  useEffect(() => {
+    const found = [...letters].filter(([, { places }]) => places.length > 0);
+    tell(id, new Map(found.map(([letter, { places }]) => [letter, places[0]?.text.trim() ?? ""])));
+  }, [id, letters, tell]);
+  const root = usePointed(
+    (letter) => letter in points,
+    () => setOpen(true),
+  );
+  const last = file.path.slice(file.path.lastIndexOf("/") + 1);
+  const isNamed = name && name !== last && name !== file.path;
+  return (
+    <section class={open ? "code-file open" : "code-file"} aria-label={file.path} ref={root}>
+      <header>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <FoldIcon />
+          <span class="file-path">
+            {isNamed && <strong class="file-name">{name}</strong>}
+            <span class="quiet">{file.path.slice(0, -last.length)}</span>
+            <strong>{last}</strong>
+            {file.was && <span class="quiet"> was {file.was}</span>}
+          </span>
+          {KINDS[file.kind] && <span class="quiet">{KINDS[file.kind]}</span>}
+          {file.kind !== "unchanged" && <Size added={file.added} removed={file.removed} />}
+        </button>
+      </header>
+      {open && file.cut && <p class="code-cut">{CUTS[file.cut]}</p>}
+      {open &&
+        parts.map((lines, index) => (
+          <div key={`${index} ${lines[0]?.key}`} class="lines">
+            {lines.map(({ key, number, sign, text }) => (
+              <LineRow
+                key={key}
+                place={key}
+                number={number}
+                sign={sign}
+                text={text}
+                look={[LOOKS[sign], lettered.has(key) && "lettered"].filter(Boolean).join(" ")}
+                letters={marks.get(key)}
+              >
+                {coloured(text)}
+              </LineRow>
+            ))}
+          </div>
+        ))}
+    </section>
+  );
+}

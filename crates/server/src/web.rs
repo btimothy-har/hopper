@@ -22,8 +22,16 @@ const PLACEHOLDER: &str = "<!doctype html>
 ";
 
 /// Scripts, styles and data come from this server alone, and no other site can frame the page.
-const POLICY: &str = "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; \
-    form-action 'none'; frame-ancestors 'none'";
+const POLICY: &str = "default-src 'self'; img-src 'self' data:; frame-src 'self'; \
+    object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/// The page that an agent's own one is written into. It may run scripts, and nothing else: it loads nothing, and with an
+/// origin of its own it reaches neither the app nor the sign-in. `frame-src` in `POLICY` keeps it from leaving for
+/// another site, which its own policy cannot.
+const CLOSED_PAGE: &str = "closed-page.html";
+const CLOSED_POLICY: &str = "default-src 'none'; script-src 'unsafe-inline'; \
+    style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; \
+    frame-ancestors 'self'; sandbox allow-scripts";
 
 /// Anything no route claims. The web app has addresses of its own, and they all get its one page.
 pub(crate) async fn serve(method: Method, uri: Uri) -> Response {
@@ -59,13 +67,54 @@ fn page(name: &str, data: Cow<'static, [u8]>, forever: bool) -> Response {
     } else {
         "no-cache"
     };
+    let policy = if name == CLOSED_PAGE {
+        CLOSED_POLICY
+    } else {
+        POLICY
+    };
     let headers = [
         (header::CONTENT_TYPE, kind),
         (header::CACHE_CONTROL, HeaderValue::from_static(keep)),
         (
             header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(POLICY),
+            HeaderValue::from_static(policy),
         ),
     ];
     (headers, data).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn policy_of(name: &str) -> Vec<String> {
+        let answer = page(name, Cow::Borrowed(b""), false);
+        let policy = answer.headers()[header::CONTENT_SECURITY_POLICY].to_str();
+        policy
+            .expect("a policy")
+            .split(';')
+            .map(|part| part.trim().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn what_an_agent_made_runs_in_an_origin_of_its_own_and_loads_nothing() {
+        let closed = policy_of(CLOSED_PAGE);
+        for part in [
+            "default-src 'none'",
+            "script-src 'unsafe-inline'",
+            "frame-ancestors 'self'",
+            "sandbox allow-scripts",
+        ] {
+            assert!(closed.iter().any(|one| one == part), "{part}: {closed:?}");
+        }
+    }
+
+    #[test]
+    fn the_app_runs_no_script_that_is_written_into_it_and_frames_nothing_from_elsewhere() {
+        let app = policy_of("index.html");
+        assert!(app.iter().any(|one| one == "default-src 'self'"), "{app:?}");
+        assert!(app.iter().any(|one| one == "frame-src 'self'"), "{app:?}");
+        assert!(!app.iter().any(|one| one.contains("unsafe")), "{app:?}");
+    }
 }

@@ -1,4 +1,4 @@
-import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import type { StandIn } from "./stand-in";
 import { FOREMAN, OPERATOR } from "./workspace";
 
@@ -233,9 +233,7 @@ for (const [how, chosen] of [
       for (const shows of ["list", "ag_1"]) {
         await page.goto(`/#/${path}?agents=${shows}`);
         // Linux's font is wider than a Mac's, so it is tried with a wide one.
-        await page.addStyleTag({
-          content: 'body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }',
-        });
+        await addStyle(page, WIDE_FONT);
         await expect(panel(page).locator(".loading")).toHaveCount(0);
         for (const width of [320, 393, 768, 900, 1089, 1280]) {
           await page.setViewportSize({ width, height: 800 });
@@ -401,7 +399,7 @@ test("on a phone the channel's name stays whole beside the toggle", async ({ pag
   const whole = async (which: readonly (typeof names)[number][], what: string) => {
     for (const [id, channel] of which) {
       await page.goto(`/#/channels/${id}`);
-      await page.addStyleTag({ content: WIDE_FONT });
+      await addStyle(page, WIDE_FONT);
       await expect(toggle(page)).toContainText("1");
       const name = page.getByRole("heading", { name: channel });
       const cut = await name.evaluate((heading) => heading.scrollWidth - heading.clientWidth);

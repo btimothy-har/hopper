@@ -1,0 +1,162 @@
+{
+  "title": "Hold the stock while somebody pays",
+  "stops": [
+    {
+      "title": "Two people could buy the last packet",
+      "words": "Stock went down only after a payment. Two people on the pay page both saw the last packet, and both paid.\n\n(A) Now the packet is kept for whoever opens the pay page first, for 15 minutes.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "The last packet",
+          "versions": [
+            {
+              "name": "Before",
+              "text": "sequenceDiagram\n  participant Ana\n  participant Shop\n  participant Ben\n  Ana->>Shop: opens Pay\n  Ben->>Shop: opens Pay\n  Ana->>Shop: pays 18.00\n  Ben->>Shop: pays 18.00\n  Note over Shop: 1 packet, sold twice"
+            },
+            {
+              "name": "Now",
+              "text": "sequenceDiagram\n  participant Ana\n  participant Shop\n  participant Ben\n  Ana->>Shop: opens Pay\n  Note over Shop: kept for Ana\n  Ben->>Shop: opens Pay\n  Shop-->>Ben: sold out\n  Ana->>Shop: pays 18.00"
+            }
+          ],
+          "points": {
+            "A": "kept for Ana"
+          }
+        }
+      ]
+    },
+    {
+      "title": "A hold ends by itself",
+      "words": "A hold is a row with an order, a tea and the time it ends. While Ana pays, the shop says that none is free.\n\n(A) What is free is now the stock less what is held. A hold that is over no longer counts, so nothing has to run on time to free it.\n\n(B) Looking and holding are one transaction. Two people cannot both get the last packet.\n\n(C) Opening the pay page again starts the 15 minutes again. I did not limit how often.",
+      "show": [
+        {
+          "kind": "text",
+          "name": "While Ana pays",
+          "from": "Run at 14:47",
+          "versions": [
+            {
+              "name": "Before",
+              "text": "$ curl localhost:3000/api/teas/silver-needle\n{\n  \"tea\": \"silver-needle\",\n  \"price\": 1800,\n  \"stock\": 1,\n  \"free\": 1\n}"
+            },
+            {
+              "name": "Now",
+              "text": "$ curl localhost:3000/api/teas/silver-needle\n{\n  \"tea\": \"silver-needle\",\n  \"price\": 1800,\n  \"stock\": 1,\n  \"free\": 0\n}"
+            }
+          ]
+        },
+        {
+          "kind": "code",
+          "file": "src/stock/count.ts",
+          "points": {
+            "A": "const held = db.holds.sum"
+          }
+        },
+        {
+          "kind": "code",
+          "file": "src/stock/holds.ts",
+          "lines": "1-20",
+          "points": {
+            "B": "return db.transaction",
+            "C": "release(order.id)"
+          }
+        }
+      ]
+    },
+    {
+      "title": "No hold, no charge",
+      "words": "(A) The card is charged only while the hold lasts. Whoever comes back after an hour is told, and pays nothing.\n\n(B) The second declined card gives the packets back.\n\n(C) After a payment the stock goes down and the hold goes, both or neither.",
+      "show": [
+        {
+          "kind": "pictures",
+          "name": "Ana pays too late",
+          "from": "Pictures from 14:50",
+          "versions": [
+            {
+              "name": "Before",
+              "steps": [
+                {
+                  "file": "pay-before.svg",
+                  "text": "10:00 Ana opens Pay"
+                },
+                {
+                  "file": "ben.svg",
+                  "text": "10:20 Ben buys the packet"
+                },
+                {
+                  "file": "paid.svg",
+                  "text": "11:00 Ana pays"
+                }
+              ]
+            },
+            {
+              "name": "Now",
+              "steps": [
+                {
+                  "file": "pay-now.svg",
+                  "text": "10:00 Ana opens Pay"
+                },
+                {
+                  "file": "ben.svg",
+                  "text": "10:20 Ben buys the packet"
+                },
+                {
+                  "file": "too-late.svg",
+                  "text": "11:00 Ana pays"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "code",
+          "file": "src/checkout/pay.ts",
+          "lines": "8-27",
+          "points": {
+            "A": "if (!isHeld",
+            "B": "TRIES_BEFORE_TRANSFER) release",
+            "C": "db.transaction"
+          }
+        }
+      ]
+    },
+    {
+      "title": "The page says how long",
+      "words": "(A) The buyer sees how long the tea is kept. It counts in whole minutes, so that nobody feels hurried.\n\n(B) The button has the amount. That was not in the ticket.\n\nAny card number works. One that starts with 4000 is declined.",
+      "show": [
+        {
+          "kind": "link",
+          "name": "Pay page",
+          "versions": [
+            {
+              "name": "Before",
+              "url": "http://localhost:4100/checkout"
+            },
+            {
+              "name": "Now",
+              "url": "http://localhost:4200/checkout"
+            }
+          ]
+        },
+        {
+          "kind": "code",
+          "file": "src/checkout/PayPage.tsx",
+          "points": {
+            "A": "Kept for you for",
+            "B": "Pay {money(order.total)}"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Try it with two people",
+      "words": "One packet, two buyers, and the same rules as the code. Let Ana open the pay page, and then Ben.\n\nThe tests try the same: the last packet, a declined card, a page left open, and paying too late.",
+      "show": [
+        {
+          "kind": "page",
+          "name": "Two people and one packet",
+          "from": "Example",
+          "file": "try.html"
+        }
+      ]
+    }
+  ]
+}

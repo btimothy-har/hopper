@@ -1,7 +1,13 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!dist", "!.test", "!tests/wire/examples.ts"]
+    "includes": [
+      "**",
+      "!dist",
+      "!.test",
+      "!tests/wire/examples.ts",
+      "!tests/prototype/walkthroughs"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

@@ -1,0 +1,93 @@
+diff --git a/before/pipeline/clean.py b/now/pipeline/clean.py
+index 05c7fe7..ffd0c03 100644
+--- a/before/pipeline/clean.py
++++ b/now/pipeline/clean.py
+@@ -1,5 +1,18 @@
+-"""Leaves out what is no sale."""
++"""Leaves out what is no sale, and what was sent twice."""
+ 
+ 
+ def clean(events):
+-    return [one for one in events if one["cents"] > 0]
++    sales = [one for one in events if one["cents"] > 0]
++    return once(sales)
++
++
++def once(events):
++    """A till sends again until it gets an answer, always with the same id. The first one counts."""
++    seen = set()
++    kept = []
++    for one in sorted(events, key=lambda one: one["arrived_at"]):
++        if one["id"] in seen:
++            continue
++        seen.add(one["id"])
++        kept.append(one)
++    return kept
+diff --git a/before/pipeline/daily.py b/now/pipeline/daily.py
+index 8a7e0f2..611a1ee 100644
+--- a/before/pipeline/daily.py
++++ b/now/pipeline/daily.py
+@@ -1,13 +1,23 @@
+ """Adds up the sales of a day."""
+ from collections import defaultdict
++from datetime import date, timedelta
++
++from settings import DAYS_AGAIN
+ 
+ 
+ def daily(events):
+     totals = defaultdict(int)
+     for one in events:
+-        totals[one["arrived_at"][:10]] += one["cents"]
++        totals[one["sold_at"][:10]] += one["cents"]
+     return dict(sorted(totals.items()))
+ 
+ 
+ def write(db, totals, today):
+-    db.execute("insert into daily (day, cents) values (?, ?)", (today, totals.get(today, 0)))
++    """Writes the last days again, since a till that was offline sends its sales later."""
++    for back in range(DAYS_AGAIN):
++        day = str(date.fromisoformat(today) - timedelta(days=back))
++        db.execute(
++            "insert into daily (day, cents) values (?, ?)"
++            " on conflict (day) do update set cents = excluded.cents",
++            (day, totals.get(day, 0)),
++        )
+diff --git a/before/schema.sql b/now/schema.sql
+index 9275644..809ae69 100644
+--- a/before/schema.sql
++++ b/now/schema.sql
+@@ -1,4 +1,4 @@
+ create table if not exists daily (
+-  day   text not null,
++  day   text primary key,
+   cents integer not null
+ );
+diff --git a/before/settings.py b/now/settings.py
+index bb06611..fe2e695 100644
+--- a/before/settings.py
++++ b/now/settings.py
+@@ -1 +1,4 @@
+ DATABASE = "sales.db"
++
++# Days that each run writes again.
++DAYS_AGAIN = 3
+diff --git a/before/tests/test_clean.py b/now/tests/test_clean.py
+index ad7896d..abcbb29 100644
+--- a/before/tests/test_clean.py
++++ b/now/tests/test_clean.py
+@@ -1,5 +1,13 @@
+ from pipeline.clean import clean
+ 
+ 
++def sale(id, arrived_at="2027-01-04T10:00", cents=500):
++    return {"id": id, "cents": cents, "arrived_at": arrived_at}
++
++
+ def test_a_refund_is_no_sale():
+-    assert clean([{"id": "a", "cents": -500, "arrived_at": "2027-01-04T10:00"}]) == []
++    assert clean([sale("a", cents=-500)]) == []
++
++
++def test_a_sale_that_was_sent_twice_counts_once():
++    assert len(clean([sale("a"), sale("a", "2027-01-04T10:01"), sale("b")])) == 2

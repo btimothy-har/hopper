@@ -1,4 +1,4 @@
-import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import type { StandIn } from "./stand-in";
 import { FOREMAN, OPERATOR } from "./workspace";
 
@@ -192,7 +192,7 @@ for (const [setting, kept] of [
     }, kept);
     for (const path of [CHANNEL, BOARD, AGENTS, "/#/board?agents=ag_1"]) {
       await page.goto(path);
-      await page.addStyleTag({ content: WIDE_FONT });
+      await addStyle(page, WIDE_FONT);
       await expect(beside(page).locator(".loading")).toHaveCount(0);
       for (const wide of [768, 900, 1089, 1280, 1920]) {
         await page.setViewportSize({ width: wide, height: 800 });

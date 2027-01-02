@@ -1,0 +1,123 @@
+{
+  "title": "Customers get a table of their own",
+  "stops": [
+    {
+      "title": "One customer, many spellings",
+      "words": "(A) Each order had its own copy of the address. Somebody who wrote it in capitals once did not see all their orders.\n\nNow an order points to a customer.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "Tables",
+          "versions": [
+            {
+              "name": "Before",
+              "text": "erDiagram\n  orders {\n    integer id\n    text email\n    text name\n    integer cents\n    text placed_at\n  }"
+            },
+            {
+              "name": "Now",
+              "text": "erDiagram\n  customers ||--o{ orders : has\n  customers {\n    integer id\n    text email\n    text name\n  }\n  orders {\n    integer id\n    integer customer_id\n    text email\n    text name\n    integer cents\n    text placed_at\n  }"
+            }
+          ]
+        },
+        {
+          "kind": "table",
+          "name": "Two addresses after it",
+          "from": "Run on 400 000 made-up orders",
+          "file": "spellings.csv",
+          "points": {
+            "A": "BEN.REED7@MAIL.EXAMPLE"
+          }
+        }
+      ]
+    },
+    {
+      "title": "In four steps, each can be undone",
+      "words": "(A) The long step runs while the shop is open.\n\n(B) The old columns go last. That one cannot be undone, and it is not part of this change.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "The way",
+          "text": "Step,Old app works,New app works,Undo\n1. Add the table and the column,yes,no,Drop them\n2. Put the new app live,yes,yes,Put the old one live\n3. Fill in old orders,yes,yes,Nothing to undo\n4. Drop the old columns,no,yes,From the backup only",
+          "points": {
+            "A": "3. Fill in old orders",
+            "B": "4. Drop the old columns"
+          }
+        },
+        {
+          "kind": "code",
+          "file": "migrations/0002_customers.sql"
+        }
+      ]
+    },
+    {
+      "title": "The shop is never locked for long",
+      "words": "(A) In one go, 400 000 orders lock the table for almost two seconds. In steps of 2000 the longest lock is 39 ms.\n\n(B) Only orders without a customer are filled, so it can be stopped and started again.",
+      "show": [
+        {
+          "kind": "chart",
+          "name": "Longest lock, in ms",
+          "from": "Measured with SQLite on this machine",
+          "file": "locks.csv",
+          "points": {
+            "A": "400 000"
+          }
+        },
+        {
+          "kind": "code",
+          "file": "migrations/fill_customers.py",
+          "points": {
+            "B": "customer_id is null"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Nothing is lost",
+      "words": "(A) The same orders and the same sum.\n\n(B) Fewer customers than addresses: the others were spellings.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "Counted",
+          "from": "Same run",
+          "file": "counts.csv",
+          "points": {
+            "A": "Sum of all orders",
+            "B": "Addresses"
+          }
+        }
+      ]
+    },
+    {
+      "title": "A customer's orders are found at once",
+      "words": "(A) Before, every order was read.\n\n(B) Now two indexes lead there. The address is compared in small letters.",
+      "show": [
+        {
+          "kind": "text",
+          "name": "Orders of one customer",
+          "from": "EXPLAIN QUERY PLAN, same run",
+          "versions": [
+            {
+              "name": "Before",
+              "file": "plan-before.txt",
+              "points": {
+                "A": "SCAN orders"
+              }
+            },
+            {
+              "name": "Now",
+              "file": "plan-now.txt",
+              "points": {
+                "B": "SEARCH o"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "code",
+          "file": "app/orders.py",
+          "lines": "1-12"
+        }
+      ]
+    }
+  ]
+}

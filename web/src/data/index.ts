@@ -6,7 +6,7 @@ import { Cache, type Held } from "./cache";
 import { Connection, type FeedStatus } from "./connection";
 import { SharedFeed, type TabChannel } from "./feed";
 
-export { isGone, isUnreachable, mayBeLost, queries } from "./api";
+export { isGone, isUnreachable, mayBeLost, queries, walkthroughFile } from "./api";
 export type { FeedStatus } from "./connection";
 
 /** A value that components can follow. */
@@ -49,7 +49,7 @@ const request = createRequest(
   () => signIn.set("out"),
 );
 export const api = createApi(request);
-export const cache = new Cache((path) => request("GET", path));
+export const cache = new Cache((path, as) => request("GET", path, undefined, as));
 
 const feed = new SharedFeed(
   newKey(),
@@ -229,4 +229,18 @@ export function useQuery<T>(query: Query<T> | null): Answer<T> {
     if (path) cache.again(path);
   }, [path]);
   return { ...(query ? cache.held(query) : { data: undefined, error: null }), retry };
+}
+
+/** The same for several at once, in their order. */
+export function useQueries<T>(all: Query<T>[]): Held<T>[] {
+  const [, redraw] = useState({});
+  const paths = all.map(({ path }) => path).join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as in `useQuery`
+  useLayoutEffect(() => {
+    const ends = all.map((query) => cache.watch(query, () => redraw({})));
+    return () => {
+      for (const end of ends) end();
+    };
+  }, [paths]);
+  return all.map((query) => cache.held(query));
 }

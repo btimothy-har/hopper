@@ -1,6 +1,7 @@
 import type { AgentId, JobLevel, LabelColour, ModelsOffered, Person } from "../../src/wire";
 import type { Workspace } from "../browser/workspace";
 import { CHECKOUT_TICKETS, tellOfCheckout } from "./checkout";
+import { readSample, sampleNames } from "./walkthroughs";
 
 const MINUTE = 60_000;
 const COLOURS: Record<string, LabelColour> = {
@@ -12,6 +13,7 @@ const COLOURS: Record<string, LabelColour> = {
 const HUMAN: Person = { kind: "human" };
 const SHOP = "/work/tea-shop";
 const NOTES = "/work/field-notes";
+const EXAMPLES = "/work/examples";
 
 const operator = (n: number, name: string): Person => ({
   kind: "operator",
@@ -235,9 +237,24 @@ export function fill(workspace: Workspace): void {
   );
   say(lineOf(mail), "Which address should receipts come from?", SWIFT);
 
+  show(workspace);
   sessions(workspace);
   spread(workspace);
   tellOfCheckout(workspace, SHOP, FOREMAN);
+}
+
+/** One walkthrough in the shop, and one of every other kind of work in a worksite of their own. */
+function show(workspace: Workspace): void {
+  workspace.addWorksite(EXAMPLES, "Examples");
+  for (const name of sampleNames()) {
+    const made = readSample(name);
+    const body = "Something to walk through.";
+    const [worksite, ticket] =
+      name === "hold-stock"
+        ? [SHOP, 14]
+        : [EXAMPLES, workspace.file({ worksite: EXAMPLES, title: made.title, body }).number];
+    workspace.walkthroughs.add(worksite, ticket, KESTREL, made);
+  }
 }
 
 function sessions(workspace: Workspace): void {

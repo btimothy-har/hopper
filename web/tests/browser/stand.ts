@@ -12,6 +12,14 @@ const signIn = (context: BrowserContext, server: StandIn) =>
  */
 export const WIDE_FONT = 'body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }';
 
+/** Adds a style to the page that is open. The server's policy refuses a style tag, and allows this. */
+export const addStyle = (page: Page, css: string) =>
+  page.evaluate((css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets.push(sheet);
+  }, css);
+
 /** What keeps to the width it is given. Longer things in it wrap, or scroll by themselves. */
 const FRAMES = [
   ".view",
