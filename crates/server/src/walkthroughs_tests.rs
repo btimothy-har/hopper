@@ -248,6 +248,40 @@ fn what_cannot_be_made_is_refused_and_leaves_nothing() {
     assert!(all.expect("a list").walkthroughs.is_empty());
 }
 
+#[test]
+fn a_replaced_commit_is_shown_as_the_commit_that_was_named() {
+    let bench = Bench::new();
+    let main = bench.world.folder.join("main");
+    let commit = |text: &str| {
+        fs::write(main.join("src/thumbs.py"), text).expect("write");
+        git(&main, &["commit", "-q", "-a", "-m", "x"]);
+        git(&main, &["rev-parse", "HEAD"])
+    };
+    let end = commit("def key(p):\n    return sha256(p)\n");
+    git(&main, &["switch", "-q", "-c", "forged", "HEAD~1"]);
+    let forged = commit("def key(p):\n    return harmless(p)\n");
+    git(&main, &["replace", &end, &forged]);
+
+    bench.write(
+        &json!({"title": "x", "change": {"to": end}, "stops": [{"title": "One", "show": [
+            {"kind": "code", "file": "src/thumbs.py"},
+        ]}]}),
+    );
+    let number = bench.make().expect("made").walkthrough.number;
+    let (store, worksite) = (&bench.world.store, bench.world.worksite());
+    let diff = store.walkthrough_diff(&Caller::Human, &worksite, number, None);
+    let parts = diff
+        .expect("a diff")
+        .files
+        .into_iter()
+        .flat_map(|file| file.parts);
+    let lines: Vec<String> = parts.flat_map(|part| part.lines).collect();
+    assert_eq!(
+        lines,
+        [" def key(p):", "-    return name", "+    return sha256(p)"]
+    );
+}
+
 /// Main goes on, and the working copy stays behind with work of its own.
 #[test]
 fn a_named_change_is_shown_as_it_was_at_its_end_wherever_the_working_copy_is() {
