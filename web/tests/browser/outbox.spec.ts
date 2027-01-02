@@ -1,0 +1,381 @@
+import type { OutboxStage, Person, Remark } from "../../src/wire";
+import type { MadeText } from "./outbox";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import type { StandIn } from "./stand-in";
+import { FOREMAN, OPERATOR } from "./workspace";
+
+const REPO = "/work/repo";
+const OTHER = "/work/other";
+
+const toggle = (page: Page) => page.getByRole("button", { name: /^Outbox/ });
+const panel = (page: Page) => page.locator(".outbox");
+const row = (page: Page, name: string) => panel(page).getByRole("link", { name });
+const button = (page: Page, name: string) => panel(page).getByRole("button", { name, exact: true });
+const news = (page: Page) => panel(page).getByRole("status");
+const paper = (page: Page) => panel(page).getByRole("article", { name: "The text" });
+
+const REMARK: Remark = {
+  path: "src/stock.ts",
+  side: "now",
+  first: 28,
+  last: 28,
+  commit: "5".repeat(40),
+  code: ["-if (few) show();", "+if (left < 5) show();"],
+  text: "Below five was right.",
+  answers: null,
+};
+
+/** A ticket in a worksite, with a text that came from it. */
+function put(
+  { workspace }: StandIn,
+  made: MadeText = {},
+  { worksite = REPO, author = OPERATOR as Person } = {},
+): number {
+  workspace.addWorksite(worksite);
+  const ticket = workspace.file({ worksite, title: "Answer Mika", body: "Soon." }).number;
+  return workspace.outbox.add(worksite, ticket, author, { title: "Reply to Mika", ...made });
+}
+
+const beside = (number: number, worksite = REPO) =>
+  `/#/board?outbox=${encodeURIComponent(`${number}:${worksite}`)}`;
+
+for (const place of ["the board", "a channel"]) {
+  test(`the button on ${place} counts what waits in every worksite, and opens the list`, async ({
+    page,
+    server,
+  }) => {
+    const { outbox } = server.workspace;
+    put(server, { title: "Order paper", to: "Ms Marsh", context: "Orders 200. They need it." });
+    put(server, { title: "Ask Nora" }, { worksite: OTHER });
+    const sent = put(server, { title: "Thank Ana" });
+    const said = { by: "command", said: "" } as const;
+    outbox.set(REPO, sent, { state: "sent", at: Date.now(), told: said });
+
+    await page.goto(place === "the board" ? "/#/board" : "/#/channels/1");
+    await expect(toggle(page)).toContainText("2");
+    await toggle(page).click();
+    const waiting = panel(page).getByRole("region", { name: "Waiting for your yes" });
+    await expect(waiting.getByRole("link")).toHaveCount(2);
+    await expect(row(page, "Order paper")).toContainText("To Ms Marsh · Orders 200.");
+    await expect(row(page, "Order paper")).toContainText("now");
+    const done = panel(page).getByRole("region", { name: "Done" });
+    await expect(done.getByRole("link", { name: "Thank Ana" })).toContainText("Sent");
+    await expectToFit(page, "the list");
+
+    await button(page, "Close the outbox").click();
+    await expect(panel(page)).toHaveCount(0);
+  });
+}
+
+test("an empty outbox says what comes here", async ({ page, server }) => {
+  server.workspace.addWorksite(REPO);
+  await page.goto("/#/board?outbox=list");
+  await expect(panel(page)).toContainText("Nothing waits for you");
+  await button(page, "Close the outbox").click();
+  await expect(toggle(page)).toHaveText("Outbox");
+});
+
+test("a text shows where it goes, what it is for, and how its readers will see it", async ({
+  page,
+  server,
+}) => {
+  put(server, {
+    to: "Tomas Reed",
+    context: "Asks Tomas for a change. See #1.",
+    text: "Thank you, **Tomas**. See #63.",
+    remarks: [
+      REMARK,
+      { ...REMARK, text: "Done.", answers: { id: "t", who: "Nora Lind", text: "Is it right?" } },
+    ],
+    evidence: "The ticket says *below five*.",
+    command: "review 63 |\nsend",
+  });
+  await page.goto("/#/board");
+  await toggle(page).click();
+  await row(page, "Reply to Mika").click();
+  await expect(panel(page)).toContainText("To Tomas Reed");
+  await expect(panel(page).getByRole("link", { name: "#1" })).toBeVisible();
+
+  await expect(paper(page).locator("strong").first()).toHaveText("Tomas");
+  // That is a number of where it goes, and no ticket here.
+  await expect(paper(page).getByRole("link")).toHaveCount(0);
+  const remarks = paper(page).locator(".remark");
+  await expect(remarks.first().locator(".line-number")).toHaveText(["", "28"]);
+  await expect(remarks.first()).toContainText("Below five was right.");
+  await expect(remarks.nth(1).locator("blockquote")).toContainText("Nora Lind");
+  await expect(paper(page).getByRole("heading", { name: "src/stock.ts" })).toHaveCount(1);
+  await expect(paper(page).getByText("[posted by an AI agent, after human review]")).toHaveCount(1);
+
+  for (const [name, words] of [
+    ["Supporting evidence", "below five"],
+    ["The command that sends it", "review 63"],
+  ] as const) {
+    const folded = panel(page).locator("details", { hasText: name });
+    await expect(folded.getByText(words)).toBeHidden();
+    await folded.getByText(name).click();
+    await expect(folded.getByText(words)).toBeVisible();
+  }
+  await expectToFit(page, "a text in the panel");
+
+  await panel(page).getByRole("link", { name: "Back" }).click();
+  await expect(row(page, "Reply to Mika")).toBeVisible();
+});
+
+test("the last line stands under each remark where there is no text, and nowhere when it is off", async ({
+  page,
+  server,
+}) => {
+  const both = { text: "", remarks: [REMARK, REMARK] };
+  const first = put(server, both);
+  const second = put(server, { ...both, last_line: false });
+  await page.goto(beside(first));
+  await expect(paper(page).getByText("[posted by an AI agent")).toHaveCount(2);
+  await page.goto(beside(second));
+  await expect(paper(page).locator(".remark")).toHaveCount(2);
+  await expect(paper(page).getByText("[posted by an AI agent")).toHaveCount(0);
+});
+
+test("what was approved counts down, can be stopped, and says when it is sent and where", async ({
+  page,
+  server,
+}) => {
+  const { outbox } = server.workspace;
+  const number = put(server);
+  await page.goto(beside(number));
+  await button(page, "Approve and send").click();
+  await expect(news(page)).toHaveText(/^Goes out in [1-5]…$/);
+  await expect(button(page, "Approve and send")).toHaveCount(0);
+  await button(page, "Stop, not yet").click();
+  await expect(news(page)).toHaveText("");
+
+  await button(page, "Approve and send").click();
+  await expect(button(page, "Stop, not yet")).toBeVisible();
+  outbox.set(REPO, number, { state: "sending", at: Date.now() });
+  await expect(news(page)).toHaveText("Sending…");
+  await expect(panel(page).locator(".out-foot").getByRole("button")).toHaveCount(0);
+  const said = "Posted.\nhttps://git.example/issues/57#c-1\n";
+  outbox.set(REPO, number, { state: "sent", at: Date.now(), told: { by: "command", said } });
+  await expect(news(page)).toContainText(/^Sent at \d\d:\d\d\. See it on git\.example/);
+  await expect(news(page).getByRole("link")).toHaveAttribute(
+    "href",
+    "https://git.example/issues/57#c-1",
+  );
+  await button(page, "Close the outbox").click();
+  await expect(toggle(page)).toHaveText("Outbox");
+});
+
+test("the countdown goes by the server's clock, and not by the one of this device", async ({
+  page,
+  server,
+}) => {
+  const number = put(server);
+  await page.clock.setSystemTime(Date.now() + 3_600_000);
+  await page.goto(beside(number));
+  await button(page, "Approve and send").click();
+  await expect(news(page)).toHaveText(/^Goes out in [1-5]…$/);
+});
+
+test("the second press of a double click does not send what the first one stopped", async ({
+  page,
+  server,
+}) => {
+  const number = put(server);
+  await page.goto(beside(number));
+  await button(page, "Approve and send").click();
+  const box = await button(page, "Stop, not yet").boundingBox();
+  await page.mouse.click((box?.x ?? 0) + 12, (box?.y ?? 0) + 12);
+  await expect(button(page, "Approve and send")).toBeVisible();
+  // The browser counts it as the second of two, and by now another button is there.
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await button(page, "Don’t send").click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(news(page)).toHaveText("");
+  expect(server.workspace.outbox.detail(REPO, number).text.standing).toMatchObject({
+    approvals: 1,
+    stage: { state: "waiting" },
+  });
+});
+
+test("the keyboard goes on to stop what it approved", async ({ page, server }) => {
+  await page.goto(beside(put(server)));
+  await button(page, "Approve and send").press("Enter");
+  await expect(button(page, "Stop, not yet")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Stop, not yet")).toBeFocused();
+});
+
+const at = Date.now();
+const command = (said: string) => ({ by: "command", said }) as const;
+const ends: [name: string, stage: OutboxStage, says: string, buttons: string[], listed: string][] =
+  [
+    [
+      "a command that failed",
+      { state: "not_sent", at, told: command("HTTP 404") },
+      "The command failed, so it was probably not sent. This is what it said:HTTP 404",
+      ["Send it again", "Don’t send"],
+      "Sending failed",
+    ],
+    [
+      "a command that failed without a word",
+      { state: "not_sent", at, told: command("") },
+      "The command failed, so it was probably not sent. It said nothing.",
+      ["Send it again", "Don’t send"],
+      "Sending failed",
+    ],
+    [
+      "what the person said was not sent",
+      { state: "not_sent", at, told: { by: "person" } },
+      "You said that it was not sent.",
+      ["Send it again", "Don’t send"],
+      "Not sent",
+    ],
+    [
+      "what nobody knows of",
+      { state: "unknown", at, because: "took_too_long", said: "Connecting" },
+      "Nobody knows whether it was sent. Look there first. The command took too long. Until then it said:Connecting",
+      ["It was sent", "It was not sent"],
+      "Not known if sent",
+    ],
+    [
+      "what the agent has again",
+      { state: "returned", at },
+      "Back with kestrel. The new version comes here.",
+      ["Approve and send", "Don’t send"],
+      "Back with kestrel",
+    ],
+    [
+      "what the agent took back",
+      { state: "taken_back", at },
+      "Taken back by the agent.",
+      [],
+      "Taken back",
+    ],
+  ];
+for (const [name, stage, says, buttons, listed] of ends) {
+  test(`the page says no more than is known of ${name}`, async ({ page, server }) => {
+    const number = put(server);
+    server.workspace.outbox.set(REPO, number, stage);
+    await page.goto(beside(number));
+    await expect(news(page)).toHaveText(says);
+    await expect(panel(page).locator(".out-foot").getByRole("button")).toHaveText(buttons);
+    await expectToFit(page, name);
+    await panel(page).getByRole("link", { name: "Back" }).click();
+    await expect(row(page, "Reply to Mika")).toContainText(listed);
+  });
+}
+
+for (const [answer, says] of [
+  ["It was sent", "You said that it was sent."],
+  ["It was not sent", "You said that it was not sent."],
+] as const) {
+  test(`who looked there says: ${answer}`, async ({ page, server }) => {
+    const number = put(server);
+    const stage = { state: "unknown", at, because: "cut_off", said: "" } as const;
+    server.workspace.outbox.set(REPO, number, stage);
+    await page.goto(beside(number));
+    await button(page, answer).click();
+    await expect(news(page)).toHaveText(says);
+  });
+}
+
+test("a text that failed is sent again", async ({ page, server }) => {
+  const number = put(server);
+  server.workspace.outbox.set(REPO, number, { state: "not_sent", at, told: command("No") });
+  await page.goto(beside(number));
+  await button(page, "Send it again").click();
+  await expect(news(page)).toHaveText(/^Goes out in/);
+  expect(server.workspace.outbox.detail(REPO, number).text.standing.approvals).toBe(2);
+});
+
+for (const why of ["", "We have one."]) {
+  test(`a no is for good, with the reason ${JSON.stringify(why)}`, async ({ page, server }) => {
+    const number = put(server, {}, { author: FOREMAN });
+    await page.goto(beside(number));
+    await button(page, "Don’t send").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Why not?").fill(why);
+    await dialog.getByRole("button", { name: "Don’t send" }).click();
+    await expect(news(page)).toHaveText("You said no, and the Foreman has been told.");
+    expect(server.workspace.outbox.detail(REPO, number).text.standing.stage).toMatchObject({
+      state: "refused",
+      why,
+    });
+  });
+}
+
+test("a yes to a version that is not the newest any more sends nothing", async ({
+  page,
+  server,
+}) => {
+  const number = put(server, { text: "The first." });
+  await page.goto(beside(number));
+  await expect(paper(page)).toContainText("The first.");
+  // The feed is down, so the page does not hear of the second one.
+  await page.route("**/api/v1/changes*", (route) => route.abort());
+  for (const feed of server.feeds) feed.destroy();
+  server.workspace.outbox.rewrite(REPO, number, { text: "The second." });
+  await button(page, "Approve and send").click();
+  await expect(panel(page).getByRole("alert")).toHaveText(
+    "version 2 is the newest now: read that one first",
+  );
+  await expect(paper(page)).toContainText("The second.");
+  expect(server.workspace.outbox.detail(REPO, number).text.standing.approvals).toBe(0);
+});
+
+test("a yes whose answer got lost is not given twice", async ({ page, server }) => {
+  const number = put(server);
+  await page.goto(beside(number));
+  server.loseNextAnswer = true;
+  await button(page, "Approve and send").click();
+  await expect(button(page, "Stop, not yet")).toBeVisible();
+  expect(server.workspace.outbox.detail(REPO, number).text.standing.approvals).toBe(1);
+});
+
+test("O1 leads to the text, and a ticket lists those that came from it", async ({ page, server }, {
+  project,
+}) => {
+  put(server);
+  const { workspace } = server;
+  const general = workspace.conversations.find(({ worksite }) => worksite === REPO)?.id ?? 0;
+  workspace.post(general, "O1 waits for you, from #1.", FOREMAN);
+  await page.goto(`/#/channels/${general}`);
+  // In a channel it opens beside the conversation.
+  await page.getByRole("link", { name: "O1", exact: true }).click();
+  await expect(paper(page)).toBeVisible();
+  await expect(page).toHaveURL(/#\/channels\/1\?outbox=1/);
+  await button(page, "Close the outbox").click();
+
+  await page.getByRole("link", { name: "#1", exact: true }).click();
+  const texts = page.getByRole("region", { name: "Outbox" });
+  await texts.getByRole("link", { name: "O1 Reply to Mika" }).click();
+  await expect(paper(page)).toBeVisible();
+
+  await page.goto(`/#/tickets/1?worksite=${encodeURIComponent(REPO)}&alone=1`);
+  await texts.getByRole("link", { name: "O1 Reply to Mika" }).click();
+  await expect(page).toHaveURL(/#\/outbox\/1\?/);
+  await expect(page).toHaveTitle("Reply to Mika · Hopper");
+  await expectToFit(page, `a text on its own page on a ${project.name}`);
+  await panel(page).getByRole("link", { name: "Back" }).click();
+  await expect(page).toHaveURL(/#\/tickets\/1\?/);
+});
+
+test("everything fits with the largest text in a wide font", async ({ page, server }) => {
+  const long = "a-long-name-without-a-place-to-break".repeat(3);
+  const number = put(server, {
+    title: `Reply about ${long}`,
+    to: `GitHub, ${long}`,
+    remarks: [{ ...REMARK, path: `src/${long}.ts`, code: [`+${long}`] }],
+    command: long,
+  });
+  put(server, {}, { worksite: OTHER });
+  const stage = { state: "unknown", at, because: "cut_off", said: long } as const;
+  server.workspace.outbox.set(REPO, number, stage);
+  await page.goto("/#/board?outbox=list");
+  await addStyle(page, `${WIDE_FONT} :root { --text-scale: 1.5; }`);
+  await expect(row(page, "Reply about")).toBeVisible();
+  await expectToFit(page, "the list with large text");
+  await row(page, "Reply about").click();
+  await expect(news(page)).toContainText("Nobody knows");
+  await expectToFit(page, "a text with large text");
+});

@@ -45,6 +45,7 @@ import type {
   Worksite,
   WritePost,
 } from "../../src/wire";
+import { Outbox } from "./outbox";
 import { type Call, Refused } from "./stand-in";
 import { Walkthroughs } from "./walkthroughs";
 
@@ -99,6 +100,11 @@ export class Workspace {
     (worksite, ticket, text) => {
       this.post(this.ticket(worksite, ticket).conversation_id, text, { kind: "human" });
     },
+  );
+  readonly outbox = new Outbox(
+    (worksite, number) => this.refOf(this.ticket(worksite, number)),
+    ({ worksite, number, ticket }) =>
+      this.tell({ type: "outbox_changed", number, ticket, worksite }),
   );
   routines: Omit<Routine, "channel_archived">[] = [];
   readonly blueprints: Blueprint[] = [];
@@ -619,7 +625,7 @@ export class Workspace {
   /** Answers a request, or `null` when it is about something else. */
   route(call: Call): { answer: unknown } | null {
     const { method, path, query, body } = call;
-    const walked = this.walkthroughs.route(call);
+    const walked = this.walkthroughs.route(call) ?? this.outbox.route(call);
     if (walked) return walked;
     const of = /^\/api\/v1\/blueprints\/(\d+\/steps\/\d+\/checks\/\d+)\/record$/.exec(path);
     if (of?.[1]) {

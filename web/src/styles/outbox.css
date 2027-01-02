@@ -1,0 +1,231 @@
+/* Texts that wait for the person before they go out in their name. */
+.out-list {
+  padding: calc(0.25rem * var(--room)) calc(0.75rem * var(--room)) calc(1rem * var(--room));
+}
+
+.out-group h2 {
+  margin: calc(0.75rem * var(--room)) calc(0.5rem * var(--room)) calc(0.25rem * var(--room));
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.out-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.out-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(0.125rem * var(--room));
+  padding: calc(0.5rem * var(--room));
+  border-radius: 0.5rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.out-row:hover {
+  background: var(--hover);
+}
+
+.out-row > span:last-child {
+  overflow-wrap: anywhere;
+  font-size: var(--text-detail);
+}
+
+.out-row-head {
+  display: flex;
+  align-items: center;
+  gap: calc(0.5rem * var(--room));
+}
+
+/* The tile alone: its name would stand in the way of the title. */
+.out-row-head .worksite-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.out-row-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.out-row-head .state {
+  flex: none;
+}
+
+.out-row-head .quiet {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+/* One text. */
+.out {
+  max-width: var(--reading-width);
+  margin: 0 auto;
+  padding: calc(0.875rem * var(--room)) calc(1.25rem * var(--room));
+}
+
+.out-to {
+  margin: 0 0 calc(0.25rem * var(--room));
+  color: var(--muted);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+
+.out-evidence {
+  font-size: var(--text-detail);
+}
+
+.out summary {
+  padding: calc(0.25rem * var(--room)) 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* The text as its readers see it. */
+.paper {
+  margin: calc(0.75rem * var(--room)) 0;
+  padding: calc(0.5rem * var(--room)) 0;
+  border: 1px solid var(--control);
+  border-radius: 0.5rem;
+}
+
+.paper-last {
+  margin: calc(0.5rem * var(--room)) calc(1rem * var(--room));
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.part {
+  position: relative;
+  padding: calc(0.375rem * var(--room)) calc(2rem * var(--text-scale)) calc(0.375rem * var(--room))
+    calc(1rem * var(--room));
+  overflow-wrap: anywhere;
+}
+
+/* What is said at lines, under the lines that it is about. */
+.remark {
+  border-top: 1px solid var(--border);
+}
+
+.paper .remark:first-child {
+  margin-top: calc(-0.5rem * var(--room));
+  border-top: 0;
+}
+
+.paper .remark:first-child h3 {
+  border-radius: 0.5rem 0.5rem 0 0;
+}
+
+.remark h3 {
+  margin: 0;
+  padding: calc(0.25rem * var(--room)) calc(1rem * var(--room));
+  background: var(--raised);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+
+.remark .line:hover {
+  box-shadow: none;
+}
+
+.remark .line-number {
+  cursor: default;
+}
+
+.remark-answers {
+  margin: calc(0.375rem * var(--room)) calc(1rem * var(--room));
+  padding-left: calc(0.75rem * var(--room));
+  border-left: 3px solid var(--border);
+  font-size: var(--text-detail);
+}
+
+.remark-answers p {
+  margin: 0;
+}
+
+.out-command {
+  font-size: var(--text-detail);
+  margin-top: calc(0.75rem * var(--room));
+}
+
+.out-command pre,
+.out-failed pre {
+  margin: calc(0.25rem * var(--room)) 0;
+  padding: calc(0.5rem * var(--room));
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--raised);
+  font:
+    var(--text-detail) ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.out-news p {
+  margin: 0;
+}
+
+/* What is to be pressed stays in sight. */
+.outbox .page-foot {
+  padding-top: calc(0.75rem * var(--room));
+  border-top: 1px solid var(--border);
+}
+
+.out-foot {
+  display: grid;
+  gap: calc(0.5rem * var(--room));
+  max-width: var(--reading-width);
+  margin: 0 auto;
+}
+
+.out-failed {
+  padding: calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  border: 1px solid var(--danger);
+  border-radius: 0.5rem;
+  font-size: var(--text-detail);
+}
+
+.out-failed > strong {
+  color: var(--danger);
+}
+
+/* A command can say a lot, and the text stays in sight above it. */
+.out-failed pre {
+  overflow-y: auto;
+  max-height: calc(9rem * var(--text-scale));
+}
+
+.outbox-alone {
+  height: 100%;
+}
+
+@media (max-width: 47.99rem) {
+  .out {
+    padding: calc(0.75rem * var(--room)) calc(1rem * var(--room));
+  }
+
+  /* One row where they fit: every row of buttons takes three lines of the text. */
+  .out-foot .button {
+    flex: 1 0 auto;
+    padding-inline: calc(0.625rem * var(--room));
+  }
+
+  .out-foot .buttons {
+    gap: calc(0.375rem * var(--room));
+  }
+}
+
+/* To whom it goes is never cut. */
+.outbox .page-head h1 {
+  line-height: 1.25;
+  white-space: normal;
+}

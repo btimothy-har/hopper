@@ -13,8 +13,17 @@ export function folderNow(
   return all.find(({ former }) => former.includes(folder))?.key ?? folder;
 }
 
+/** The same for the text that is open beside a page. */
+function outboxNow(known: WorksitesResponse, route: Route): Route {
+  if (!("outbox" in route) || !route.outbox || route.outbox === "list") return route;
+  const worksite = folderNow(known, route.outbox.worksite);
+  if (worksite === route.outbox.worksite) return route;
+  return { ...route, outbox: { ...route.outbox, worksite } };
+}
+
 /** The same page under the folder of now. It is the same object where nothing is different. */
-export function routeNow(known: WorksitesResponse, route: Route): Route {
+export function routeNow(known: WorksitesResponse, asked: Route): Route {
+  const route = outboxNow(known, asked);
   const named =
     route.view === "channels"
       ? route.ticket?.worksite

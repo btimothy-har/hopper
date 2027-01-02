@@ -18,6 +18,7 @@ test.each<KnownRoute>([
   { view: "walkthrough", worksite: "/work/a b&c", number: 12 },
   { view: "walkthrough", worksite: "/work/a b&c", number: 12, stop: 3 },
   { view: "walkthrough", worksite: "/work/a b&c", number: 12, stop: "diff" },
+  { view: "outbox", worksite: "/work/a b&c", number: 12 },
   { view: "walkthroughs" },
   { view: "file", worksite: null },
   { view: "file", worksite: "/work/repo" },
@@ -30,6 +31,9 @@ test.each<KnownRoute>([
   { view: "channels", conversation: 12, agents: "list" },
   { view: "channels", conversation: 12, agents: "ag_1" },
   { ...BOARD, worksite: "/work/repo", agents: "ag_1" },
+  { ...BOARD, worksite: "/work/repo", outbox: "list" },
+  { ...BOARD, outbox: { worksite: "/work/a b&c:d", number: 4 } },
+  { view: "channels", conversation: 12, outbox: { worksite: "/work/ré#po?", number: 4 } },
 ])("an address leads back to its view: %o", (route) => {
   expect(parseRoute(hrefTo(route))).toEqual(route);
 });
@@ -39,6 +43,13 @@ test("the bare address opens the board", () => {
   expect(parseRoute("#/")).toEqual(BOARD);
 });
 
+test.each(["4", "0:/work/repo", "4:", "nothing"])(
+  "the board opens without an outbox that is none: %s",
+  (outbox) => {
+    expect(parseRoute(`#/board?outbox=${encodeURIComponent(outbox)}`)).toEqual(BOARD);
+  },
+);
+
 test.each([
   "#/nowhere",
   "#/board/1",
@@ -47,6 +58,9 @@ test.each([
   "#/channels/1/2",
   "#/tickets/4",
   "#/agents/1",
+  "#/outbox",
+  "#/outbox/4",
+  "#/outbox/0?worksite=%2Fa",
   "#/walkthroughs/12",
   "#/walkthroughs/12/0?worksite=%2Fa",
   "#/walkthroughs/12/all?worksite=%2Fa",

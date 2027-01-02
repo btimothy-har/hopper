@@ -154,7 +154,7 @@
 
 /* A phone's arrow, which these pages have on a wide screen too: nothing else on them leads back. */
 @media (min-width: 48rem) {
-  :is(.ticket-alone, .walkthrough) .page-back {
+  :is(.ticket-alone, .walkthrough, .outbox-alone) .page-back {
     display: grid;
     flex: none;
     place-items: center;
@@ -165,7 +165,7 @@
     color: var(--text);
   }
 
-  :is(.ticket-alone, .walkthrough) .page-back:hover {
+  :is(.ticket-alone, .walkthrough, .outbox-alone) .page-back:hover {
     background: var(--hover);
   }
 }

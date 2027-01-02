@@ -1,4 +1,5 @@
 import type {
+  ActOnText,
   ActOnTicket,
   ActOnWorksite,
   AddWorksite,
@@ -36,6 +37,9 @@ import type {
   KeepComment,
   LookAtFolder,
   OpenChannel,
+  OutboxDetail,
+  OutboxNumber,
+  OutboxResponse,
   Post,
   PostsResponse,
   PressKey,
@@ -333,6 +337,25 @@ export const queries = {
     touchedBy: () => false,
   }),
 
+  /** What is in the outbox, of every worksite. */
+  outbox: (): Query<OutboxResponse> => ({
+    path: "/api/v1/outbox",
+    touchedBy: (change) => change.type === "outbox_changed" || comes(change),
+  }),
+
+  /** The texts of one ticket. */
+  ticketTexts: (worksite: WorksiteKey, ticket: TicketNumber): Query<OutboxResponse> => ({
+    path: withQuery("/api/v1/outbox", { worksite, ticket }),
+    touchedBy: (change) =>
+      change.type === "outbox_changed" && change.worksite === worksite && change.ticket === ticket,
+  }),
+
+  outboxText: (worksite: WorksiteKey, number: OutboxNumber): Query<OutboxDetail> => ({
+    path: withQuery(`/api/v1/outbox/${number}`, { worksite }),
+    touchedBy: (change) =>
+      change.type === "outbox_changed" && change.worksite === worksite && change.number === number,
+  }),
+
   posts: (conversation: number): Query<PostsResponse> => ({
     path: `/api/v1/conversations/${conversation}/posts`,
     touchedBy: (change, held) => {
@@ -354,6 +377,9 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     withQuery(`/api/v1/tickets/${number}${rest}`, { worksite });
   const walkthroughPath = (worksite: WorksiteKey, number: WalkthroughNumber, rest: string) =>
     withQuery(`/api/v1/walkthroughs/${number}${rest}`, { worksite });
+
+  const outboxPath = (worksite: WorksiteKey, number: OutboxNumber, rest: string) =>
+    withQuery(`/api/v1/outbox/${number}${rest}`, { worksite });
 
   return {
     signIn: (body: SignIn) => request<void>("POST", "/api/v1/sign-in", body),
@@ -427,6 +453,8 @@ export function createApi(request: ReturnType<typeof createRequest>) {
       request<CommentsResponse>("POST", walkthroughPath(worksite, number, "/send")),
     readComments: (worksite: WorksiteKey, number: WalkthroughNumber, through: number) =>
       request<void>("POST", walkthroughPath(worksite, number, "/read"), { through }),
+    actOnText: (worksite: WorksiteKey, number: OutboxNumber, body: ActOnText) =>
+      request<OutboxDetail>("POST", outboxPath(worksite, number, "/act"), body),
     markRead: (conversation: number, through: number) =>
       request<void>("POST", `/api/v1/conversations/${conversation}/read`, { through }),
   };

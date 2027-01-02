@@ -35,6 +35,25 @@ export const AgentsIcon = () => (
   </Icon>
 );
 
+/** A tray that something leaves. */
+export const OutboxIcon = () => (
+  <Icon>
+    <path d="M4 13v6h16v-6M4 13h4.5l1.5 2.5h4l1.5-2.5H20M12 11.5V3.5M8.5 7 12 3.5 15.5 7" />
+  </Icon>
+);
+
+export const BiggerIcon = () => (
+  <Icon>
+    <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
+  </Icon>
+);
+
+export const SmallerIcon = () => (
+  <Icon>
+    <path d="M13 5v6h6M13 11l7-7M11 19v-6H5M11 13l-7 7" />
+  </Icon>
+);
+
 /** Stops on a way. */
 export const WalkthroughsIcon = () => (
   <Icon>

@@ -50,8 +50,8 @@ function Anchor({ href, children }: { href: string; children: ComponentChildren 
 }
 
 /**
- * Where a text stands: how deep in other elements, and in which worksite, so that `#12` can lead to its ticket and `W12`
- * to its walkthrough.
+ * Where a text stands: how deep in other elements, and in which worksite, so that `#12` can lead to its ticket, `W12`
+ * to its walkthrough and `O12` to its text in the outbox.
  */
 interface At {
   depth: number;
@@ -60,6 +60,12 @@ interface At {
   /** Draws a letter in brackets, such as `(A)`, or leaves it as it is with nothing. */
   letter?: DrawLetter | undefined;
 }
+
+const VIEWS: Record<string, "ticket" | "walkthrough" | "outbox"> = {
+  "#": "ticket",
+  W: "walkthrough",
+  O: "outbox",
+};
 
 type DrawLetter = (letter: string) => ComponentChildren;
 
@@ -80,9 +86,10 @@ function renderWords(text: string, { letter, ...at }: At): ComponentChildren {
   const words = decodeEntities(text);
   if (!worksite || inLink) return words;
   // Every second part is what the group in the pattern caught.
-  return words.split(/(?<![\w&/#])([#W][1-9]\d{0,8})\b/).map((part, index) => {
-    if (index % 2 === 0) return part;
-    const view = part.startsWith("#") ? "ticket" : "walkthrough";
+  // `-O3` is how a compiler is told to hurry.
+  return words.split(/(?<![\w&/#])((?:[#W]|(?<!-)O)[1-9]\d{0,8})\b/).map((part, index) => {
+    const view = index % 2 === 1 && VIEWS[part.charAt(0)];
+    if (!view) return part;
     return <a href={hrefTo({ view, worksite, number: Number(part.slice(1)) })}>{part}</a>;
   });
 }
