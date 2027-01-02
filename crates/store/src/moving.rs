@@ -6,9 +6,10 @@ mod file;
 mod rows;
 
 use crate::tickets::{release_held, withdraw_all};
-use crate::{Result, Store, changes, migrate, stored, unreadable, worksites};
+use crate::{Result, Store, changes, migrate, outbox, stored, unreadable, worksites};
 use file::{Line, Reader, Writer};
 use hopper_domain::conversations::GENERAL;
+use hopper_domain::outbox::Unsure;
 use hopper_domain::{Caller, Refusal, WorksiteKey};
 use hopper_protocol::{Attachment, ChangeBody, Worksite};
 use rows::Ids;
@@ -303,6 +304,8 @@ fn unpack_with(
     let contents = store.read(contents)?;
     close_all(&store, now).map_err(|_| not_ours("a Job or a Foreman that is still open"))?;
     check::is_closed(&store)?;
+    // The command of a text may have run on the other machine, and what was only approved there is not sent from here.
+    store.write(|tx| outbox::interrupt_all(tx, Unsure::Moved, now))?;
     Ok(Unpacked {
         store,
         worksite,

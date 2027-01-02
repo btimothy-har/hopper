@@ -140,19 +140,26 @@ fn every_table_and_column_says_whether_it_goes_along() {
                 assert_eq!(listed.len(), table.columns.len(), "{name} lists one twice");
                 // What the store itself knows of references.
                 let mut query = db.prepare(&format!(
-                    r#"SELECT "from", "table" FROM pragma_foreign_key_list('{name}')"#
+                    r#"SELECT "from", "table", "to" FROM pragma_foreign_key_list('{name}')"#
                 ))?;
                 let references = query
-                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
-                for (column, to) in references {
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                    .collect::<rusqlite::Result<Vec<(String, String, Option<String>)>>>()?;
+                for (column, to, key) in references {
                     let col = table.columns.iter().find(|(name, _)| *name == column);
                     let (_, col) = col.expect("a column");
                     let to = GOES
                         .iter()
                         .find(|table| table.name == to)
                         .expect("goes along");
+                    // Part of a key of several columns, which an import changes in the same way on both sides.
+                    let other = to
+                        .columns
+                        .iter()
+                        .find(|(name, _)| Some(*name) == key.as_deref());
+                    let is_same = other.is_some_and(|(_, other)| other == col);
                     let is_right = match col {
+                        Col::To(_) | Col::Number if is_same => true,
                         Col::To(named) => *named == to.name && to.columns[0].1 == Col::Own,
                         Col::Worksite => to.name == "worksites",
                         Col::Agent => to.name == "agents",

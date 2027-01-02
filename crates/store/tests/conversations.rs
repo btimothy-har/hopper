@@ -486,13 +486,8 @@ fn a_summary_takes_the_place_of_the_one_it_was_made_from_and_of_no_other() {
     // These came too late: another summary stands there by now.
     store.fold(&due, "First again.", 8).expect("fold");
     store.fold(&next, "Second again.", 8).expect("fold");
-    let all = store.summaries(&repo()).expect("reads");
-    let all: Vec<_> = all
-        .iter()
-        .map(|(at, s)| (at.as_str(), s.text.as_str()))
-        .collect();
-    assert_eq!(all, [("general", "Second.")]);
-    assert_eq!(store.summaries(&other()), Ok(vec![]));
+    let read = store.read_channel(&Human, id).expect("reads");
+    assert_eq!(read.summary.expect("a summary").text, "Second.");
     let page = store.posts(&Human, id, None, None).expect("posts");
     assert_eq!(
         (page.posts.len(), page.older),

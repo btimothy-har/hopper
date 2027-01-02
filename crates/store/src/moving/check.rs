@@ -4,7 +4,7 @@
 use super::rows::{self, Ids};
 use super::{damaged, not_ours};
 use crate::walkthroughs as kept;
-use crate::{Result, Store, attachments, conversations, stored, unreadable, worksites};
+use crate::{Result, Store, attachments, conversations, outbox, stored, unreadable, worksites};
 use hopper_domain::attachments::{self as files, AttachmentType};
 use hopper_domain::deliveries::News;
 use hopper_domain::scratchpad::NewEntry;
@@ -168,6 +168,24 @@ const NEVER: &[Never] = &[
         "the count of walkthroughs",
         "SELECT NULL FROM worksites WHERE last_walkthrough < (SELECT COALESCE(MAX(number), 0) FROM walkthroughs)",
     ),
+    (
+        "outbox_comments",
+        "{}",
+        "SELECT c.text_id FROM outbox_comments c JOIN outbox_texts x ON x.id = c.text_id
+         JOIN posts s ON s.id = c.post_id JOIN conversations v ON v.id = s.conversation_id
+         WHERE v.ticket_id IS NOT x.ticket_id OR s.author_kind <> 'human'",
+    ),
+    (
+        "outbox_comments",
+        "{}",
+        "SELECT c.text_id FROM outbox_comments c JOIN outbox_texts x ON x.id = c.text_id
+         WHERE c.number > x.last_comment",
+    ),
+    (
+        "worksites",
+        "the count of texts",
+        "SELECT NULL FROM worksites WHERE last_text < (SELECT COALESCE(MAX(number), 0) FROM outbox_texts)",
+    ),
     // A number that would be given out again, or an order that is not the one of the numbers.
     (
         "worksites",
@@ -317,6 +335,9 @@ const NAMES: &[(&str, &str, &str, Rule)] = &[
     ("walkthrough_comments", "{}", "text", |raw| {
         walkthroughs::comment(raw)
     }),
+    ("outbox_comments", "{}", "text", |raw| {
+        walkthroughs::comment(raw)
+    }),
     ("deliveries", "{}", "news", is_news),
     ("floors", "the id of {}", "id", |raw| {
         hopper_domain::FloorId::parse(raw).map(|id| id.to_string())
@@ -354,6 +375,17 @@ pub(super) fn all(store: &Store, worksite: &WorksiteKey) -> Result<()> {
             let (id, number): (i64, i64) = (row.get(0)?, row.get(1)?);
             if !matches!(kept::is_as_made(db, id), Ok(true)) {
                 return Err(not_ours(&format!("walkthrough {number}")));
+            }
+        }
+        for id in numbers(db, "SELECT id FROM outbox_texts")? {
+            if !matches!(outbox::is_as_kept(db, id), Ok(true)) {
+                let sql = "SELECT number FROM outbox_texts WHERE id = ?1";
+                return Err(wrong_row(
+                    db,
+                    "outbox_texts",
+                    "{}",
+                    db.query_row(sql, [id], |r| r.get(0))?,
+                ));
             }
         }
         for id in numbers(db, "SELECT id FROM conversations")? {

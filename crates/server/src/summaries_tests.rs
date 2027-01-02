@@ -61,10 +61,8 @@ impl Channel {
     }
 
     fn summary(&self) -> Option<Summary> {
-        let general = self.world.store.summaries(&self.world.worksite());
-        let mut all = general.expect("reads");
-        assert!(all.len() < 2, "{all:?}");
-        all.pop().map(|(_, summary)| summary)
+        let read = self.world.store.read_channel(&Caller::Human, self.id);
+        read.expect("reads").summary
     }
 
     fn asked(&self) -> Vec<Once> {

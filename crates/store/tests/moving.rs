@@ -10,6 +10,9 @@ use hopper_domain::blueprints::{
     Evidence, Finding, Holding, Judged, Outcome, Report, Seen, Stage, StepKind,
 };
 use hopper_domain::leftovers::{Change, Thing, Touch};
+use hopper_domain::outbox::{
+    OutboxNumber, Outcome as Ran, Place as TextPlace, Stage as TextStage, Unsure,
+};
 use hopper_domain::routines::{Days, TimeOfDay, Weekday, Zones};
 use hopper_domain::tickets::{CloseReason, HandIn, TicketNumber, TicketState};
 use hopper_domain::walkthroughs::{Place, WalkthroughNumber};
@@ -18,12 +21,15 @@ use hopper_domain::{
 };
 use hopper_protocol::*;
 use hopper_store::{
-    AgentRecord, DueFold, NewFolder, NewToken, Run, SetRoutine, Store, StoreError, TicketFilter,
-    Told, Unpacked, WalkthroughFilter, WriteEntry,
+    AgentRecord, DueFold, NewFolder, NewToken, NewVersion, OutboxFilter, Run, SetRoutine, Store,
+    StoreError, TicketFilter, Told, Unpacked, WalkthroughFilter, WriteEntry,
 };
 use rusqlite::Connection;
 use rusqlite::types::Value;
 use serde_json::{Value as Json, json};
+
+/// How many texts `full` files.
+const TEXTS: u32 = 3;
 
 struct Utc;
 
@@ -301,6 +307,81 @@ fn full(store: &Store) {
         .take_back_comment(&Human, &repo(), (w, gone), 52)
         .expect("gone");
     comment(&Human, under, "I see.");
+    texts(store, held);
+}
+
+/// Texts in several states, with versions of all who can write one, and comments that were sent and that wait.
+fn texts(store: &Store, ticket: TicketNumber) {
+    let on_line_1 = TextPlace::Text { first: 1, last: 1 };
+    let comment = |text, version, place, words: &str| {
+        let wanted = KeepTextComment {
+            version,
+            place,
+            text: words.into(),
+            key: Some(format!("key-of-{text}-{}", words.len())),
+        };
+        let kept = store.write_text_comment(&Human, &repo(), text, &wanted, 50);
+        kept.expect("a comment").number
+    };
+    let file = |words: &str| put_out(store, &operator(1), ticket, words);
+    let sent = file("The first.");
+    let yes = ActOnText::Approve {
+        version: 1,
+        approvals: 0,
+    };
+    decided(store, sent, &yes, 100).expect("approved");
+    let due = store.due_texts().expect("due").remove(0);
+    store
+        .start_sending(due.text, due.approval, due.at)
+        .expect("starts");
+    let outcome = Ran::Ended {
+        code: 0,
+        said: "done".into(),
+    };
+    store
+        .end_sending(due.text, due.approval, outcome, 6000)
+        .expect("ends");
+
+    let back = file("The second.");
+    comment(back, 1, on_line_1, "Shorter.");
+    decided(store, back, &ActOnText::SendBack, 51).expect("sent back");
+    let content = content("Second.");
+    let next = NewVersion {
+        on: 1,
+        content: &content,
+        key: Some("key-of-a-version"),
+    };
+    store
+        .file_next_version(&foreman(3), &repo(), back, &next, 52)
+        .expect("filed by a Foreman of another worksite");
+    let edit = ActOnText::Edit {
+        on: 2,
+        text: "2.".into(),
+        remarks: vec![],
+    };
+    decided(store, back, &edit, 53).expect("edited");
+    comment(back, 3, TextPlace::Remark { number: 2 }, "And this?");
+    let gone = comment(back, 3, on_line_1, "no");
+    store
+        .take_back_text_comment(&Human, &repo(), (back, gone), 54)
+        .expect("gone");
+
+    let no = ActOnText::Refuse {
+        why: "Not now.".into(),
+    };
+    decided(store, file("The third."), &no, 55).expect("refused");
+}
+
+/// Every text of a worksite, whole.
+fn outbox(store: &Store, at: &WorksiteKey) -> Json {
+    let wanted = OutboxFilter {
+        worksite: Some(at.clone()),
+        ..Default::default()
+    };
+    let all = store.outbox(&Human, &wanted, 60).expect("lists").texts;
+    all.iter()
+        .map(|one| plain(store.outbox_text(&Human, at, one.number, 60).expect("one")))
+        .collect()
 }
 
 /// Every walkthrough of a worksite with the bytes of its files and its diff.
@@ -438,6 +519,7 @@ fn read_all(store: &Store, at: &WorksiteKey) -> Json {
         .map(|t| plain(store.ticket(&Human, at, t.number).expect("a ticket")))
         .collect();
     let mut talks = Vec::new();
+    let mut summaries = Vec::new();
     for archived in [false, true] {
         for talk in store
             .conversations(&Human, Some(at), archived)
@@ -445,6 +527,8 @@ fn read_all(store: &Store, at: &WorksiteKey) -> Json {
         {
             let posts = store.posts(&Human, talk.id, None, None).expect("posts");
             talks.push(json!([plain(&talk), plain(posts)]));
+            let read = store.read_channel(&Human, talk.id).expect("reads");
+            summaries.push(read.summary.map(|it| json!([it.text, it.through_number])));
         }
     }
     let floor = FloorId::mint(1);
@@ -458,9 +542,9 @@ fn read_all(store: &Store, at: &WorksiteKey) -> Json {
         "routines": plain(store.routines(&Human, at).expect("routines")),
         "agents": store.agents(Some(at), true).expect("agents").len(),
         "walkthroughs": walkthroughs(store, at),
+        "outbox": outbox(store, at),
         "blueprints": plain(store.blueprints(Some(at), None, true).expect("blueprints")),
-        "summaries": plain(store.summaries(at).expect("summaries").iter()
-            .map(|(name, it)| json!([name, it.text, it.through_number])).collect::<Vec<_>>()),
+        "summaries": summaries,
     })
 }
 
@@ -924,7 +1008,7 @@ fn a_file_from_before_walkthroughs_named_their_change_is_taken_in() {
     let before = forged(&file, |line| {
         let then = line.replace(&shows, "").replace(&version, "\"store\":27");
         changed.set(changed.get() + u32::from(then != line));
-        Some(then.replace(",\"last_text\":0", ""))
+        before_texts(&then)
     });
     let all = walkthroughs(&old, &repo());
     let count = all.as_array().expect("a list").len();
@@ -938,6 +1022,105 @@ fn a_file_from_before_walkthroughs_named_their_change_is_taken_in() {
         let one = new.walkthrough(&Human, &repo(), WalkthroughNumber(n));
         assert_eq!(one.expect("there").shows, None);
     }
+}
+
+/// A line of a file as 0.7.0 wrote it, which knew of no texts.
+fn before_texts(line: &str) -> Option<String> {
+    let count = format!(",\"last_text\":{TEXTS}");
+    (!line.contains(r#""table":"outbox_"#)).then(|| line.replace(&count, ""))
+}
+
+#[test]
+fn a_file_of_0_7_0_is_taken_in_and_its_first_text_has_the_first_number() {
+    let (from, to, now) = (Folder::new(), Folder::new(), Folder::new());
+    let (old, new, whole) = (from.open(), to.open(), now.open());
+    full(&old);
+    let file = export(&old, &repo());
+    take_in(&whole, &file, &repo()).expect("taken in");
+    let version = format!("\"store\":{}", version_of(&file));
+    let then = forged(&file, |line| {
+        before_texts(&line.replace(&version, "\"store\":28"))
+    });
+    assert!(!String::from_utf8_lossy(&then).contains("last_text"));
+    take_in(&new, &then, &repo()).expect("taken in");
+    assert_eq!(outbox(&new, &repo()), json!([]));
+    assert!(walkthroughs(&new, &repo()) == walkthroughs(&whole, &repo()));
+    let counted = table(&to.raw(), "SELECT last_text FROM worksites", None);
+    assert_eq!(counted, [[Value::Integer(0)]]);
+}
+
+fn stands(store: &Store, at: &WorksiteKey, text: OutboxNumber) -> TextStage {
+    let one = store.outbox_text(&Human, at, text, 95).expect("reads");
+    one.text.standing.stage
+}
+
+#[test]
+fn what_was_being_sent_when_it_left_is_not_sent_again_over_there() {
+    let (from, to) = (Folder::new(), Folder::new());
+    let (old, new) = (from.open(), to.open());
+    crew(&old);
+    let ticket = ready(&old, "a ticket");
+    let [sending, approved] = ["one", "two"].map(|words| {
+        let text = put_out(&old, &operator(1), ticket, words);
+        let yes = ActOnText::Approve {
+            version: 1,
+            approvals: 0,
+        };
+        decided(&old, text, &yes, 40).expect("approved");
+        text
+    });
+    let due = old.due_texts().expect("due").remove(0);
+    old.start_sending(due.text, due.approval, due.at)
+        .expect("starts");
+    let before = dump(&from);
+
+    let at = key("/there/second");
+    take_in(&new, &export(&old, &repo()), &at).expect("taken in");
+    let unknown = TextStage::Unknown {
+        at: 80,
+        because: Unsure::Moved,
+        said: String::new(),
+    };
+    assert_eq!(stands(&new, &at, sending), unknown);
+    assert_eq!(stands(&new, &at, approved), TextStage::Waiting);
+    assert_eq!(new.due_texts(), Ok(vec![]));
+    let told = "SELECT 1 FROM posts WHERE text LIKE 'Nobody knows whether O1 was sent.%'";
+    assert_eq!(table(&to.raw(), told, None).len(), 1);
+
+    assert_eq!(dump(&from), before);
+    assert_eq!(
+        stands(&old, &repo(), sending),
+        TextStage::Sending { at: due.at }
+    );
+}
+
+#[test]
+fn a_sending_ends_although_its_worksite_got_another_folder() {
+    let folder = Folder::new();
+    let store = folder.open();
+    full(&store);
+    settle(&store, &repo());
+    let text = put_out(&store, &operator(1), number(1), "one");
+    let yes = ActOnText::Approve {
+        version: 1,
+        approvals: 0,
+    };
+    decided(&store, text, &yes, 100).expect("approved");
+    let due = store.due_texts().expect("due").remove(0);
+    store
+        .start_sending(due.text, due.approval, due.at)
+        .expect("starts");
+    let new = key("/work/renamed");
+    let open = noted(&store, &repo());
+    change(&store, &Human, (&repo(), &new), &open).expect("changed");
+    let outcome = Ran::Ended {
+        code: 0,
+        said: String::new(),
+    };
+    store
+        .end_sending(due.text, due.approval, outcome, 6000)
+        .expect("ends");
+    assert!(matches!(stands(&store, &new, text), TextStage::Sent { .. }));
 }
 
 /// The version of the store that wrote a file.
@@ -1074,6 +1257,66 @@ fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
             r#""table":"walkthrough_comments""#,
             r#""post_id":"#,
             r#""post_id":1,"at":"#,
+        ),
+        // A text: a version that the rules would not have made, one that is not there, and how it stands.
+        (r#""table":"outbox_versions""#, "set -eu", r"set -eu\u202e"),
+        (r#""table":"outbox_versions""#, r#"+    return"#, "return"),
+        (
+            r#""table":"outbox_versions""#,
+            r#""author_kind":"agent""#,
+            r#""author_kind":"human""#,
+        ),
+        (
+            r#""table":"outbox_versions""#,
+            r#""number":2"#,
+            r#""number":7"#,
+        ),
+        (
+            r#""table":"outbox_texts""#,
+            r#"\"version\":3"#,
+            r#"\"version\":2"#,
+        ),
+        (
+            r#""table":"outbox_texts""#,
+            r#"\"version\":3"#,
+            r#"\"version\":4"#,
+        ),
+        (
+            r#""table":"outbox_texts""#,
+            r#"\"approvals\":1"#,
+            r#"\"approvals\":0"#,
+        ),
+        (
+            r#""table":"outbox_texts""#,
+            r#"\"state\":\"waiting\""#,
+            r#"\"state\":\"ready\""#,
+        ),
+        // Its comments, and the counts.
+        (
+            r#""table":"outbox_comments""#,
+            r#"\"last\":1"#,
+            r#"\"last\":9"#,
+        ),
+        (
+            r#""table":"outbox_comments""#,
+            r#""version":3"#,
+            r#""version":5"#,
+        ),
+        (r#""table":"outbox_comments""#, r#""Shorter.""#, r#""  ""#),
+        (
+            r#""table":"outbox_comments""#,
+            r#""post_id":"#,
+            r#""post_id":1,"at":"#,
+        ),
+        (
+            r#""table":"outbox_texts""#,
+            r#""last_comment":3"#,
+            r#""last_comment":1"#,
+        ),
+        (
+            r#""table":"worksites""#,
+            r#""last_text":3"#,
+            r#""last_text":2"#,
         ),
         // Ids of files and agents that are not ids.
         (r#""table":"floors""#, "fl_", "xx_"),
