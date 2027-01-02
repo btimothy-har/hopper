@@ -126,11 +126,15 @@ fn what_0_1_0_gives_to_the_core_still_reaches_the_engine_and_nothing_else_does()
 
 #[test]
 fn a_signal_reaches_the_engine_and_nothing_it_started_is_left() {
-    // The engine ends in its own way when asked, and leaves a child that would go on.
-    let mut held = hold("trap 'exit 7' TERM; sleep 300 & echo $!; while :; do sleep 0.05; done")
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
+    // The engine ends in its own way when asked, and leaves a child that would go on. The child says its number itself:
+    // until it runs a program of its own it has the engine's handler, which would take the signal and let it go on.
+    let child = "sh -c 'echo $$; exec sleep 300'";
+    let mut held = hold(&format!(
+        "trap 'exit 7' TERM; {child} & while :; do sleep 0.05; done"
+    ))
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
     let mut child = String::new();
     BufReader::new(held.stdout.take().unwrap())
         .read_line(&mut child)
