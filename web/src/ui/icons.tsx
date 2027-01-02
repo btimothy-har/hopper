@@ -42,6 +42,18 @@ export const OutboxIcon = () => (
   </Icon>
 );
 
+export const BiggerIcon = () => (
+  <Icon>
+    <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
+  </Icon>
+);
+
+export const SmallerIcon = () => (
+  <Icon>
+    <path d="M13 5v6h6M13 11l7-7M11 19v-6H5M11 13l-7 7" />
+  </Icon>
+);
+
 /** Stops on a way. */
 export const WalkthroughsIcon = () => (
   <Icon>

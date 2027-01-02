@@ -33,15 +33,6 @@ export type OutState =
   | { is: "back"; at: number }
   | { is: "dropped"; at: number; why: string };
 
-/** Something in a text that could be wrong. */
-export interface Fact {
-  /** As they stand in the text. */
-  words: string;
-  /** Who says so. */
-  from: string;
-  checked: boolean;
-}
-
 export interface Turn {
   who: string;
   at: number;
@@ -68,7 +59,8 @@ export interface OutText {
   about: string;
   /** What it commits the person to. */
   promise: string | null;
-  facts: Fact[];
+  /** What backs the text, in a few lines with links. The agent leaves it out where there is nothing to say. */
+  evidence: string | null;
   /** What was said before it, where it goes. */
   thread: Turn[];
   /** A review's answer as a whole. */
@@ -109,13 +101,6 @@ export const isOver = ({ state }: OutText) => state.is === "sent" || state.is ==
 
 export const newest = ({ versions }: OutText): Version => versions.at(-1) as Version;
 export const unsent = ({ comments }: OutText) => comments.filter((one) => one.sent_at === null);
-
-/** Those that are still in the text as it is now. */
-export function factsIn(one: OutText): Fact[] {
-  const { text, notes } = newest(one);
-  const all = [text, ...notes.map((note) => note.text)];
-  return one.facts.filter(({ words }) => all.some((text) => text.includes(words)));
-}
 
 /** What is said at the end of a published text, which Hopper knows and no agent has to. */
 export const lastLine = (one: OutText) =>

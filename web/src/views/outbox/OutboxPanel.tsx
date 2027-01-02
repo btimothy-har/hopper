@@ -2,14 +2,15 @@ import type { ComponentChildren } from "preact";
 import { useRef } from "preact/hooks";
 import { useQuery } from "../../data";
 import { isOver, isWaiting, newest, type OutText, outbox } from "../../outbox";
-import { BOARD, hrefTo, type OpenOutbox } from "../../route";
+import { BOARD, cameFrom, hrefTo, type OpenOutbox, retreat } from "../../route";
 import { Time, Unread } from "../../ui/bits";
-import { OutboxIcon } from "../../ui/icons";
+import { BiggerIcon, OutboxIcon, SmallerIcon } from "../../ui/icons";
 import { Loaded } from "../../ui/Loaded";
 import { PanelEdge } from "../../ui/PanelEdge";
 import { Empty, Page } from "../../ui/Shell";
 import { personName } from "../../words";
 import { WorksiteMark } from "../worksites";
+import { leave } from "./kept";
 import { OneText } from "./OneText";
 
 type HrefWith = (shows?: OpenOutbox) => string;
@@ -75,12 +76,11 @@ export function OutboxPanel({ out }: { out: Out }) {
           tools={
             <>
               <a
-                class="page-close"
+                class="button small out-size"
                 href={hrefTo({ view: "outbox", text: one.id })}
-                aria-label="Open on a page of its own"
-                title="Open on a page of its own"
+                onClick={() => leave(one.id)}
               >
-                ↗
+                <BiggerIcon /> Open up
               </a>
               {close}
             </>
@@ -107,7 +107,11 @@ function nextOf(texts: OutText[], one: OutText, hrefOf: (id: number) => string) 
 export function OutboxPage({ id }: { id: number }) {
   const answer = useQuery(outbox);
   const one = answer.data?.texts.find((text) => text.id === id);
-  const back = hrefTo({ ...BOARD, outbox: id });
+  // Back beside the page that it was opened from, with the text that is open now.
+  const came = cameFrom("#/outbox/");
+  const back = came?.includes("outbox=")
+    ? came.replace(/outbox=\w+/, `outbox=${id}`)
+    : hrefTo({ ...BOARD, outbox: id });
   if (!one) {
     return (
       <Page title="Outbox" back={back}>
@@ -124,8 +128,16 @@ export function OutboxPage({ id }: { id: number }) {
         back={back}
         next={nextOf(answer.data?.texts ?? [], one, hrefOf)}
         tools={
-          <a class="page-close" href={back} aria-label="Back beside the board">
-            ×
+          <a
+            class="button small out-size"
+            href={back}
+            onClick={(event) => {
+              leave(id);
+              event.preventDefault();
+              retreat(back);
+            }}
+          >
+            <SmallerIcon /> Back to the side
           </a>
         }
       />

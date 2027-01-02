@@ -149,47 +149,23 @@
   margin-bottom: 0;
 }
 
-.out-rests {
-  padding: 0;
-  color: var(--text);
+.out-evidence {
   font-size: var(--text-detail);
 }
 
-::highlight(fact) {
-  text-decoration: underline dotted var(--accent);
-}
-
-.fact-mark {
-  text-decoration: underline dotted var(--accent);
-}
-
-.out-facts {
-  margin: calc(0.75rem * var(--room)) 0;
-  font-size: var(--text-detail);
-}
-
-.out-facts h3 {
+.out-evidence ul {
   margin: 0;
-  font-size: var(--text-detail);
+  padding-left: calc(1.25rem * var(--text-scale));
 }
 
-.out-facts ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.out-size {
+  gap: calc(0.25rem * var(--room));
+  margin-right: calc(0.25rem * var(--room));
 }
 
-.out-facts li {
-  padding: calc(0.375rem * var(--room)) 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.out-facts .state {
-  margin-left: calc(0.375rem * var(--room));
-}
-
-.out-facts .markdown {
-  color: var(--muted);
+.out-size .icon {
+  width: calc(1rem * var(--text-scale));
+  height: calc(1rem * var(--text-scale));
 }
 
 .out-again {
@@ -437,6 +413,11 @@
 }
 
 @media (max-width: 47.99rem) {
+  /* A text fills the screen already. */
+  .outbox .out-size {
+    display: none;
+  }
+
   .out {
     padding: calc(0.75rem * var(--room)) calc(1rem * var(--room));
   }
@@ -454,4 +435,10 @@
   .out-foot a.button {
     justify-content: center;
   }
+}
+
+/* To whom it goes is never cut. */
+.outbox .page-head h1 {
+  line-height: 1.25;
+  white-space: normal;
 }

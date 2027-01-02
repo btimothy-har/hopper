@@ -1,10 +1,8 @@
-import type { ComponentChildren, RefObject } from "preact";
+import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Markdown } from "../../markdown";
 import {
   act,
-  type Fact,
-  factsIn,
   isWaiting,
   lastLine,
   type Note,
@@ -29,6 +27,7 @@ import { coloured } from "../walkthrough/colours";
 import { CommentingContext, type Writing } from "../walkthrough/commenting";
 import { Places, useChoosing } from "../walkthrough/Places";
 import { FromContext } from "../walkthrough/source";
+import { useArrival, useKept } from "./kept";
 
 interface Next {
   title: string;
@@ -84,9 +83,10 @@ export function OneText({
   const version = newest(one);
   const earlier = one.versions.at(-2);
   const open = isWaiting(one);
-  const [writing, write] = useState<Writing | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [compares, setComparing] = useState(true);
+  const [writing, write] = useKept<Writing | null>(`${id} writing`, null);
+  const [editing, setEditing] = useKept<string | null>(`${id} editing`, null);
+  const [shows, setShows] = useKept(`${id} evidence`, false);
+  const [compares, setComparing] = useKept(`${id} compares`, true);
   // What went out is shown as it went out.
   const comparing = compares && open;
   const parts = useMemo(() => partsOf(version.text, one.looks), [version.text, one.looks]);
@@ -138,9 +138,7 @@ export function OneText({
     draftOf: (what: string) => `outbox:${id}:${what}`,
   };
   const root = useRef<HTMLDivElement>(null);
-  const facts = factsIn(one);
-  useMarked(root, facts);
-  const unchecked = facts.filter(({ checked }) => !checked).length;
+  useArrival(id, root);
   const isEditing = open && editing !== null;
 
   return (
@@ -183,20 +181,8 @@ export function OneText({
             </p>
             <p class="out-summary">{one.summary}</p>
             <Context one={one} />
-            <Thread turns={one.thread} />
+            <Thread id={id} turns={one.thread} />
             <Again one={one} comparing={comparing} onCompare={() => setComparing(!comparing)} />
-            {facts.length > 0 && (
-              <button
-                type="button"
-                class="link out-rests"
-                onClick={() =>
-                  root.current?.querySelector(".out-facts")?.scrollIntoView({ block: "center" })
-                }
-              >
-                <span class="fact-mark">{counted(facts.length, "fact")}</span> in it
-                {unchecked > 0 && <strong>, {unchecked} not checked</strong>} ↓
-              </button>
-            )}
             <article class={open ? "paper open" : "paper"} aria-label="The text">
               {mail && (
                 <p class="paper-head">
@@ -265,7 +251,16 @@ export function OneText({
                 </button>
               </div>
             )}
-            <Facts one={one} />
+            {one.evidence && (
+              <details
+                class="out-evidence"
+                open={shows}
+                onToggle={(event) => setShows(event.currentTarget.open)}
+              >
+                <summary>Supporting evidence</summary>
+                <Markdown text={one.evidence} worksite={worksite} />
+              </details>
+            )}
             <details class="out-command">
               <summary>The command that sends it</summary>
               <pre>
@@ -326,8 +321,8 @@ const Context = ({ one }: { one: OutText }) => (
 );
 
 /** What was said before. The last words are in sight. */
-function Thread({ turns }: { turns: Turn[] }) {
-  const [open, setOpen] = useState(false);
+function Thread({ id, turns }: { id: number; turns: Turn[] }) {
+  const [open, setOpen] = useKept(`${id} thread`, false);
   const last = turns.at(-1);
   if (!last) return null;
   const earlier = turns.slice(0, -1);
@@ -363,48 +358,6 @@ const Said = ({
     </Cut>
   </blockquote>
 );
-
-/** What could be wrong in it, and who says so. */
-function Facts({ one }: { one: OutText }) {
-  const facts = factsIn(one);
-  if (facts.length === 0) return null;
-  const sorted = [...facts].sort((a, b) => Number(a.checked) - Number(b.checked));
-  return (
-    <section class="out-facts" aria-label="What it rests on">
-      <h3>What it rests on</h3>
-      <ul>
-        {sorted.map(({ words, from, checked }) => (
-          <li key={words}>
-            “{words}”{!checked && <span class="state agent-blocked">Not checked</span>}
-            <Markdown text={from} worksite={one.worksite} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** Underlines the words of the facts where they stand, and leaves the text itself as it is. */
-function useMarked(root: RefObject<HTMLElement | null>, facts: Fact[]) {
-  useEffect(() => {
-    const paper = root.current?.querySelector(".paper");
-    if (!paper || !("highlights" in CSS)) return;
-    const ranges: Range[] = [];
-    const walk = document.createTreeWalker(paper, NodeFilter.SHOW_TEXT);
-    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-      for (const { words } of facts) {
-        const at = node.textContent?.indexOf(words) ?? -1;
-        if (at < 0) continue;
-        const range = new Range();
-        range.setStart(node, at);
-        range.setEnd(node, at + words.length);
-        ranges.push(range);
-      }
-    }
-    CSS.highlights.set("fact", new Highlight(...ranges));
-  });
-  useEffect(() => () => void CSS.highlights?.delete("fact"), []);
-}
 
 /** What the person asked for before, and what came of it. */
 function Again({
@@ -544,7 +497,7 @@ function OneNote({
   note: Note;
   was: string | undefined;
 }) {
-  const [words, setWords] = useState<string | null>(null);
+  const [words, setWords] = useKept<string | null>(`${id} ${note.id}`, null);
   const { sending, failure, send } = useSending(
     () => act(id, { do: "edit", note: note.id, text: words ?? "" }),
     () => setWords(null),

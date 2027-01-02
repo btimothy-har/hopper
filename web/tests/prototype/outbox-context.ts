@@ -1,4 +1,4 @@
-import type { Fact, Turn } from "../../src/outbox";
+import type { Turn } from "../../src/outbox";
 import type { Person } from "../../src/wire";
 import type { Workspace } from "../browser/workspace";
 
@@ -13,7 +13,7 @@ export interface Context {
   summary: string;
   about: string;
   promise: string | null;
-  facts: Fact[];
+  evidence: string | null;
   thread: Turn[];
 }
 
@@ -111,7 +111,6 @@ export function fileTickets(
   };
 }
 
-const fact = (words: string, from: string, checked = true): Fact => ({ words, from, checked });
 const turn = (who: string, daysAgo: number, text: string): Turn => ({
   who,
   at: Date.now() - daysAgo * DAY,
@@ -125,16 +124,10 @@ export const contexts = ({ islands, review, release, printing }: Tickets) =>
         "Mika wants us to ship to the islands. This says no for this year, and leaves the issue open.",
       about: `The one carrier that goes there takes nine days, and green tea does not keep that long in a warm van. You decided in #${islands} to say no for this year, and why. New since then: eleven people would share one parcel a month. That solves the price, but not the nine days.`,
       promise: "To look at it again in September.",
-      facts: [
-        fact("takes nine days", `The carrier's written offer of 18 December, in #${islands}.`),
-        fact("The only carrier", `heron asked three, in #${islands}. Two do not go there.`),
-        fact(
-          "after about five",
-          "From our supplier's leaflet, for more than 25 degrees. We have not tried it.",
-          false,
-        ),
-        fact("ends in September", `On 30 September, as the Foreman says in #${islands}.`),
-      ],
+      evidence: `- The carrier's written offer of 18 December says 9 days and 14.80 euros a parcel. It is in #${islands}.
+- heron asked three carriers there. The other two do not go to the islands.
+- That green tea keeps for about five days in the heat is from [our supplier's leaflet](https://example.com/keeping-tea). We have not tried it ourselves.
+- The contract ends on 30 September, also in #${islands}.`,
       thread: [
         turn(
           "Mika Sund",
@@ -168,19 +161,10 @@ export const contexts = ({ islands, review, release, printing }: Tickets) =>
 
 **Smaller:** eight more, and three of those are questions.`,
       promise: "To look again on the day he pushes.",
-      facts: [
-        fact(
-          "the whole page breaks",
-          `kestrel opened such a tea and got an error page, in #${review}.`,
-        ),
-        fact("takes three seconds", "Measured on the test warehouse: 3.1 seconds for 30 packets."),
-        fact("We said below five", "In #3: “Say *few left* below five packets.”"),
-        fact(
-          "shops that compete with us read these pages",
-          "kestrel supposes so. Nobody here has said it, and no ticket does.",
-          false,
-        ),
-      ],
+      evidence: `- The error page for a tea without an entry, and 3.1 seconds for a basket of 30 packets on the test warehouse: both in #${review}.
+- “Say *few left* below five packets” is in #3.
+- \`fakeWarehouse()\` is in [tests/stand-ins.ts, line 40](https://github.com/example/tea-shop/blob/main/tests/stand-ins.ts#L40).
+- That other shops read our pages is a guess of mine. No ticket says it.`,
       thread: [
         turn(
           "Tomas Reed",
@@ -203,19 +187,11 @@ export const contexts = ({ islands, review, release, printing }: Tickets) =>
 
 **Goes away:** the old address for guest baskets, in 2.6.`,
       promise: "That the old basket address answers until 2.6.",
-      facts: [
-        fact(
-          "about a minute for ten thousand orders",
-          `52 seconds for 10,400 orders, in #${release}.`,
-        ),
-        fact(
-          "the shop can stay open",
-          "Nobody has tried it while orders came in. The migration locks no table, so it should hold.",
-          false,
-        ),
-        fact("a tenth of their size", "4 MB before and 380 KB now, over all 212 photos, in #7."),
-        fact("until 2.6", "You decided it on 29 December, in #2."),
-      ],
+      evidence: `- The list is made from the 23 pull requests in #${release}, and W2 shows how stock is held.
+- The migration took 52 seconds on a copy with 10,400 orders, also in #${release}.
+- I have not tried whether the shop can stay open while orders come in. The migration locks no table, so I expect it to hold.
+- The photos were 4 MB and are 380 KB now, over all 212 of them: #7.
+- You decided on 2.6 for the old address on 29 December, in #2.`,
       thread: [],
     },
     mail: {
@@ -223,15 +199,8 @@ export const contexts = ({ islands, review, release, printing }: Tickets) =>
         "Orders 200 spring notebooks from Hillside Print for 1,240 euros, and tells them where invoices go now.",
       about: `Last spring's 150 copies were gone in April, so you said yes to 200 in #${printing}. A copy costs 6.20 euros, 33 cents less than last year. Their offer ends on 10 January.`,
       promise: "To pay 1,240 euros, at the latest on 30 April.",
-      facts: [
-        fact("200 copies of 96 pages for 1,240 euros", "Ms Marsh's offer of 28 December."),
-        fact("on the same paper as last year", `You said so in #${printing}.`),
-        fact(
-          "stops working at the end of January",
-          "From the mail provider's notice. Nobody has looked whether others still write there.",
-          false,
-        ),
-      ],
+      evidence: `- Ms Marsh's offer of 28 December is above. Your yes, and the same paper, are in #${printing}.
+- The old address for invoices stops according to [the provider's notice](https://example.com/notice). I do not know whether others still write there.`,
       thread: [
         turn(
           "You",
@@ -250,7 +219,7 @@ export const contexts = ({ islands, review, release, printing }: Tickets) =>
         "Ana's photos took for ever on a phone. This says that they are a tenth of their size now.",
       about: "Live since this morning, from #7.",
       promise: null,
-      facts: [],
+      evidence: null,
       thread: [turn("Ana Brook", 12, "The photos take for ever on my phone.")],
     },
   }) satisfies Record<string, Context>;
