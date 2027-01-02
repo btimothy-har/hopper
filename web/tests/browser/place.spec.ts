@@ -164,11 +164,47 @@ test("the page of a Foreman says where to change a folder that is not there", as
 
   workspace.gone.add(OLD);
   await page.goto("/#/agents");
+  // Two addresses at once are one to the app, and it would never leave the page.
+  await expect(page.getByRole("region", { name: "About this agent" })).toHaveCount(0);
   await page.goto("/#/agents/ag_2");
   await expect(page.getByText(`${OLD}, is not there`)).toBeVisible();
   await expectToFit(page, "the Foreman's page");
   await page.getByRole("link", { name: "Settings, under Worksites" }).click();
   await expect(button(page, "Edit: shop")).toBeVisible();
+});
+
+test("an answer from before the folder went is not the last word on the page of a Foreman", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addWorksite(OLD, "shop");
+  workspace.addAgent(OLD, FOREMAN);
+  // The live feed has everything read again when it connects, which would hide a page that does not ask.
+  await page.route("**/api/v1/changes*", (route) => route.abort());
+  let arrive = () => {};
+  const late = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  let answers = 0;
+  await page.route("**/api/v1/worksites/folder?*", async (route) => {
+    const response = await route.fetch();
+    answers += 1;
+    if (answers === 1) await late;
+    await route.fulfill({ response });
+  });
+  const about = page.getByRole("region", { name: "About this agent" });
+  await page.goto("/#/agents/ag_2");
+  await expect(about).toBeVisible();
+  await expect.poll(() => answers).toBe(1);
+
+  workspace.gone.add(OLD);
+  await page.goto("/#/agents");
+  await expect(about).toHaveCount(0);
+  await page.goto("/#/agents/ag_2");
+  await expect(about).toBeVisible();
+  arrive();
+  await expect(page.getByText(`${OLD}, is not there`)).toBeVisible();
 });
 
 test("a name changes with the folder, and not when that is refused", async ({ page, server }) => {

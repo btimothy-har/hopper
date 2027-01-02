@@ -1,7 +1,7 @@
 use super::*;
 use crate::git::test_support::{SandboxRunner, run_git as git};
 use crate::git::{base_commit, capture_tree};
-use crate::run::CommandOutput;
+use crate::run::{CommandOutput, RunOptions};
 use hopper_domain::walkthroughs::fit;
 use std::path::PathBuf;
 

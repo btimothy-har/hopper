@@ -1,4 +1,3 @@
-import { useEffect } from "preact/hooks";
 import { queries, useQuery } from "../data";
 import { hrefTo } from "../route";
 import { FormDialog } from "../ui/Dialog";
@@ -62,11 +61,6 @@ export function SureDialog({
 /** On the page of a Foreman, when the folder of its worksite is not on the machine. */
 export function FolderGone({ worksite }: { worksite: WorksiteKey }) {
   const folder = useQuery(queries.folder(worksite));
-  // Nothing tells of a folder that goes, so what is held from an earlier visit may be old.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the page opens
-  useEffect(() => {
-    if (folder.data) folder.retry();
-  }, [worksite]);
   if (folder.data?.is_there !== false) return null;
   return (
     <p class="failure" role="status">

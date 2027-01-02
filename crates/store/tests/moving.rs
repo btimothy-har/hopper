@@ -370,7 +370,9 @@ fn texts(store: &Store, ticket: TicketNumber) {
     let no = ActOnText::Refuse {
         why: "Not now.".into(),
     };
-    decided(store, file("The third."), &no, 55).expect("refused");
+    let third = file("The third.");
+    comment(third, 1, on_line_1, "Why?");
+    decided(store, third, &no, 55).expect("refused");
 }
 
 /// Every text of a worksite, whole.
@@ -1272,6 +1274,15 @@ fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
             r#""number":2"#,
             r#""number":7"#,
         ),
+        // The person's version, which can have other words and nothing else.
+        (r#"\"text\":\"2.\""#, "set -eu", "set -ex"),
+        (r#"\"text\":\"2.\""#, "pull request 63", "pull request 64"),
+        // Another agent filed it than its first version says.
+        (
+            r#""table":"outbox_texts""#,
+            r#""author_agent":"ag_0000000000000001""#,
+            r#""author_agent":"ag_0000000000000002""#,
+        ),
         (
             r#""table":"outbox_texts""#,
             r#"\"version\":3"#,
@@ -1353,6 +1364,33 @@ fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
     let without = |line: &str| (!line.contains(r#""table":"worksites""#)).then(|| line.to_owned());
     refusal(unpack(&forged(&file, without)));
     assert_eq!(dump(&to), before);
+}
+
+#[test]
+fn a_post_that_brings_comments_on_two_texts_is_refused() {
+    let folder = Folder::new();
+    let store = folder.open();
+    full(&store);
+    let file = export(&store, &repo());
+    // The file numbers its posts anew.
+    let post_of = |line: &str| {
+        let of_a_comment = line.contains(r#""table":"outbox_comments""#);
+        let (_, rest) = line.split_once("\"post_id\":").filter(|_| of_a_comment)?;
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        (!digits.is_empty()).then(|| format!("\"post_id\":{digits}"))
+    };
+    let first = std::cell::OnceCell::new();
+    let hits = std::cell::Cell::new(0);
+    let file = forged(&file, |line| {
+        let Some(post) = post_of(line) else {
+            return Some(line.to_owned());
+        };
+        let first = first.get_or_init(|| post.clone());
+        hits.set(hits.get() + u32::from(*first != post));
+        Some(line.replace(&post, first))
+    });
+    assert_eq!(hits.get(), 1);
+    refusal(unpack(&file));
 }
 
 /// Each breaks a rule of today in a way that the store itself lets through, as something old might.

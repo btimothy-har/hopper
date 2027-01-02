@@ -1,7 +1,7 @@
 //! A working copy's files as a git tree: captured, compared and put back.
 
 use super::{GitError, TREE_TIMEOUT, first_line, git_exec, io_error_code, private_dir};
-use crate::run::CommandRunner;
+use crate::run::{CommandOutput, CommandRunner, RunOptions};
 use crate::{Random, SystemRandom};
 use hopper_domain::printable_line;
 use std::fs;
@@ -40,6 +40,71 @@ pub(super) const PLAIN: &[&str] = &[
     "core.fsmonitor=false",
 ];
 
+/// What a read of commits gets besides [`PLAIN`], so that it gives what they hold, whatever is set in the repository.
+/// All working copies of a repository share its settings, so any agent in one can change them.
+const AS_COMMITTED: &[&str] = &[
+    // `git replace` gives another object in the place of the one that is asked for.
+    "--no-replace-objects",
+    // A path is the name of a file, also one such as `:!x`.
+    "--literal-pathspecs",
+    // It says which tree and which parents a commit has, and git does not check that against the commit.
+    "-c",
+    "core.commitGraph=false",
+    // It says where each object is, and git does not check that what is there is the one.
+    "-c",
+    "core.multiPackIndex=false",
+    // [`read_exec`] names an empty grafts file, and git would remark on that each time.
+    "-c",
+    "advice.graftFileDeprecated=false",
+];
+
+/// Runs git for a read of commits. `input` is a file that it reads from.
+pub(super) fn read_exec(
+    runner: &dyn CommandRunner,
+    dir: &Path,
+    args: &[&str],
+    input: Option<&Path>,
+) -> CommandOutput {
+    let dir = dir.to_string_lossy();
+    let args = [&["-C", dir.as_ref()], AS_COMMITTED, PLAIN, args].concat();
+    let env = [
+        ("LC_ALL", "C".to_owned()),
+        // A grafts file gives a commit other parents.
+        ("GIT_GRAFT_FILE", "/dev/null".to_owned()),
+        // It would change how many lines are around a change.
+        ("GIT_DIFF_OPTS", String::new()),
+    ];
+    let options = RunOptions {
+        env: &env,
+        timeout: Some(TREE_TIMEOUT),
+        stdin_file: input,
+        ..Default::default()
+    };
+    runner.run("git", &args, options)
+}
+
+/// [`read_exec`], and what it printed.
+pub(super) fn read_ok(
+    runner: &dyn CommandRunner,
+    dir: &Path,
+    args: &[&str],
+    input: Option<&Path>,
+) -> Result<String, GitError> {
+    said(read_exec(runner, dir, args, input), "git")
+}
+
+fn said(out: CommandOutput, what: &str) -> Result<String, GitError> {
+    if out.code == 0 {
+        return Ok(out.stdout);
+    }
+    let detail = first_line(&out.stderr);
+    Err(GitError::new(if detail.is_empty() {
+        format!("{what} failed (exit {})", out.code)
+    } else {
+        detail
+    }))
+}
+
 /// Runs git in `dir` and gives what it printed.
 pub(super) fn git_ok(
     runner: &dyn CommandRunner,
@@ -49,15 +114,7 @@ pub(super) fn git_ok(
     env: &[(&str, String)],
 ) -> Result<String, GitError> {
     let out = git_exec(runner, dir, args, timeout, env);
-    if out.code == 0 {
-        return Ok(out.stdout);
-    }
-    let detail = first_line(&out.stderr);
-    Err(GitError::new(if detail.is_empty() {
-        format!("git {} failed (exit {})", args[0], out.code)
-    } else {
-        detail
-    }))
+    said(out, &format!("git {}", args[0]))
 }
 
 /// Runs git with an index of our own, which `idx_env` names.
@@ -180,15 +237,8 @@ pub fn base_commit(
     base_ref: &str,
     runner: &dyn CommandRunner,
 ) -> Result<String, GitError> {
-    Ok(git_ok(
-        runner,
-        worktree,
-        &["merge-base", "HEAD", base_ref],
-        None,
-        &[],
-    )?
-    .trim()
-    .to_string())
+    let args = ["merge-base", "HEAD", base_ref];
+    Ok(read_ok(runner, worktree, &args, None)?.trim().to_string())
 }
 
 /// Names the files that differ between two trees; a renamed file is named by both its names.
