@@ -77,9 +77,9 @@ The server runs it (`crates/server/src/outbox/sending.rs`, `crates/host/src/run/
   the engines and git's settings for recording.
 - **How a command ended has words of its own.** The runner for git gives one number, where 124 is both "took too long"
   and a command that ended with 124 itself. Nobody knows whether the first was sent, and the second was not.
-- **When its shell ends, everything else of it is ended too,** and the exit code counts at once. What is left may hold
-  the output open, and waiting for that would turn a text that was sent into one that took too long. Programs are found
-  by their session and by who started whom, and never by a name.
+- **When its shell ends, what still runs in its session is ended too,** and the exit code counts at once. What is left
+  may hold the output open, and waiting for that would turn a text that was sent into one that took too long. Programs
+  are found by their session and by who started whom, and never by a name.
 - **Output and errors are one text,** in the order in which they came. Only the end is held, since a command may print
   without end.
 - **The server waits for no command when it stops.** An upgrade in the middle of a sending leaves a text of which nobody
@@ -100,7 +100,9 @@ The server runs it (`crates/server/src/outbox/sending.rs`, `crates/host/src/run/
 - **That a text was not sent is the word of its command,** and no proof.
 - **A command can do anything that the person can.** It gives agents no new power, since they can run any command
   today. The person has to read it.
-- **Some of a command can outlive it.** A program that left its session, and whose parent has ended, is not found. When
-  the server is killed, only the command's own process group is ended, and its folder stays among the temporary files.
-  The text is not in there unless the command wrote it.
+- **Some of a command can outlive it, and could still send something:** a daemon, a program that another one starts
+  while it is being ended, and, when the server dies or stops, what is outside the command's own process group. That is
+  rare, and finding it all would take a program beside each command and a search that has to be right under load.
+- **A server that ends in the middle leaves the command's folder** among the temporary files. The text is not in there
+  unless the command wrote it.
 - **An agent that finds a mistake in the five seconds can do nothing.** Only the person can stop a text then.

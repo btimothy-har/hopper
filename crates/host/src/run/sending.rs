@@ -20,11 +20,11 @@ const LIMIT: Duration = Duration::from_secs(60);
 const HELD: usize = 64 * 1024;
 const LOOK_AGAIN: Duration = Duration::from_millis(10);
 
-/// Runs `command` in a shell, once, and comes back when it is over and nothing of it runs any more.
+/// Runs `command` in a shell, once, and comes back when it is over.
 ///
 /// It gets `input` on its standard input, `env` and no other variable, a new and empty folder, and no terminal. What it
-/// left running is ended, in whatever process group of its session. Something that left the session and whose parent
-/// has ended is not found. When this process ends, its group ends too.
+/// left running is ended, as far as it is found in its session at that moment. When this process ends, its process group
+/// is ended. Decision 140 names what gets away from that.
 pub fn send(command: &str, input: &str, env: &[(String, String)]) -> Outcome {
     send_within(command, input, env, (LIMIT, KILL_GRACE))
 }
