@@ -110,7 +110,9 @@ pub fn file_name(raw: &str) -> Option<String> {
         .collect();
     let is_plain =
         |part: &&str| *part != ".." && !part.chars().any(|c| c == '\\' || breaks_a_line(c));
-    (!parts.is_empty() && parts.iter().all(is_plain)).then(|| parts.join("/"))
+    let plain = parts.join("/");
+    // What is left may begin or end with a blank, as in `./ a`. Read again, that would be another name.
+    (!plain.is_empty() && plain.trim() == plain && parts.iter().all(is_plain)).then_some(plain)
 }
 
 #[cfg(test)]
@@ -141,7 +143,18 @@ mod tests {
     #[test]
     fn a_name_has_one_form_and_leads_nowhere_else() {
         assert_eq!(file_name(" ./a//b.png "), Some("a/b.png".into()));
-        for bad in ["", ".", "/etc/passwd", "../a", "a/../../b", "a\\b", "a\nb"] {
+        for bad in [
+            "",
+            ".",
+            "/etc/passwd",
+            "../a",
+            "a/../../b",
+            "a\\b",
+            "a\nb",
+            "./ a",
+            "./ ..",
+            "a /.",
+        ] {
             assert_eq!(file_name(bad), None, "{bad:?}");
         }
         assert_eq!(file_name(&"a".repeat(401)), None);

@@ -2,12 +2,14 @@
 //! written once (decision 136).
 
 mod comments;
+mod holds;
 mod read;
 
 pub use comments::Brought;
 pub(crate) use comments::{numbers_of_posts, of_post};
+pub(crate) use holds::is_as_made;
 pub use read::WalkthroughFilter;
-pub(crate) use read::{changes_of, stops_of};
+use read::{changes_of, stops_of};
 
 use crate::conversations::key_taken;
 use crate::{Result, Store, changes, fleet, people, stored, tickets, unreadable, worksites};
@@ -174,6 +176,12 @@ impl Store {
                     file.cut.map(|cut| cut.as_str()),
                     json(&file.parts)?
                 ])?;
+            }
+            if !matches!(is_as_made(tx, id), Ok(true)) {
+                return Err(Refusal::invalid(
+                    "this walkthrough would not come back as it is: give its files and things plain names",
+                )
+                .into());
             }
             let number = WalkthroughNumber(number);
             find(tx, caller, &worksite, number)?.announce(tx, now)?;

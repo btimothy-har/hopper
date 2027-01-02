@@ -202,6 +202,39 @@ fn half_of_one_is_never_there_and_uses_up_no_number() {
     assert_eq!(make(&store, ticket, &whole, &files(), None), Ok(W1));
 }
 
+/// Nobody can put right what is kept, and one that an import refuses would keep its whole worksite from moving.
+#[test]
+fn nothing_is_kept_that_could_not_move() {
+    let (folder, store, ticket) = started();
+    let odd = json!({"title": "a", "stops": [{"title": "b", "show": [{"kind": "pictures", "file": "./ a.png"}]}]});
+    let odd = read_draft(&odd.to_string()).expect("a draft");
+    let file = File {
+        name: " a.png".into(),
+        content: PNG.into(),
+    };
+    assert_eq!(
+        refused(make(&store, ticket, &odd, &[file], None)),
+        RefusalKind::Invalid
+    );
+    // Lines without their sign are nothing that the rules look at, and an import does.
+    let draft = read_draft(&payload().to_string()).expect("a draft");
+    let mut changes = diff();
+    changes[0].parts[0].lines[0] = "Read me".into();
+    let new = NewWalkthrough {
+        ticket,
+        draft: &draft,
+        files: &files(),
+        changes,
+        key: None,
+    };
+    let made = store.make_walkthrough(&operator(1), new, 30);
+    assert_eq!(refused(made), RefusalKind::Invalid);
+    for table in ["walkthroughs", "walkthrough_files", "walkthrough_changes"] {
+        assert_eq!(count(&folder, table), 0, "{table}");
+    }
+    assert_eq!(walk(&store, &operator(1), ticket), W1);
+}
+
 #[test]
 fn one_that_is_sent_again_is_made_once_and_a_newer_one_is_told_of() {
     let (_folder, store, ticket) = started();

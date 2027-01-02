@@ -352,7 +352,7 @@ pub(super) fn all(store: &Store, worksite: &WorksiteKey) -> Result<()> {
         let mut rows = query.query([])?;
         while let Some(row) = rows.next()? {
             let (id, number): (i64, i64) = (row.get(0)?, row.get(1)?);
-            if !matches!(walkthrough(db, id), Ok(true)) {
+            if !matches!(kept::is_as_made(db, id), Ok(true)) {
                 return Err(not_ours(&format!("walkthrough {number}")));
             }
         }
@@ -424,53 +424,6 @@ fn notes(db: &Connection) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// Whether a walkthrough is what the rules would make of it again, and its comments are about places in it.
-fn walkthrough(db: &Connection, id: i64) -> Result<bool> {
-    let (title, stops): (String, String) = db.query_row(
-        "SELECT title, stops FROM walkthroughs WHERE id = ?1",
-        [id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    let quoted = serde_json::to_string(&title).map_err(|_| unreadable("a title"))?;
-    let draft = hopper_protocol::read_draft(&format!(r#"{{"title":{quoted},"stops":{stops}}}"#))?;
-    let kept = kept::stops_of(db, id)?;
-    let changes = kept::changes_of(db, id, None)?;
-    // First, since everything else counts with its numbers.
-    if !changes.iter().all(walkthroughs::FileChange::is_sound) {
-        return Ok(false);
-    }
-    let mut query = db.prepare(
-        "SELECT name, content, kind FROM walkthrough_files WHERE walkthrough_id = ?1 ORDER BY name",
-    )?;
-    let mut rows = query.query([id])?;
-    let mut files = Vec::new();
-    while let Some(row) = rows.next()? {
-        let (name, content, kind): (String, Vec<u8>, String) =
-            (row.get(0)?, row.get(1)?, row.get(2)?);
-        if walkthroughs::FileType::of(&content).map(|kind| kind.as_str()) != Some(&kind) {
-            return Ok(false);
-        }
-        files.push(walkthroughs::File { name, content });
-    }
-    let checked = walkthroughs::check(&draft, &files, &changes)?;
-    let is_same = checked.title == title
-        && checked.stops == kept
-        && files.iter().map(|file| &file.name).eq(&checked.files);
-    let places =
-        "SELECT about FROM walkthrough_comments WHERE walkthrough_id = ?1 AND about IS NOT NULL";
-    let mut query = db.prepare(places)?;
-    let mut rows = query.query([id])?;
-    while let Some(row) = rows.next()? {
-        let place: String = row.get(0)?;
-        let place: walkthroughs::Place =
-            serde_json::from_str(&place).map_err(|_| unreadable("a place"))?;
-        if walkthroughs::check_place(place.clone(), &kept, &changes)? != place {
-            return Ok(false);
-        }
-    }
-    Ok(is_same)
 }
 
 fn numbers(db: &Connection, sql: &str) -> Result<Vec<i64>> {
