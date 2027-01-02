@@ -58,6 +58,31 @@
   height: 100%;
 }
 
+/* Its pull requests stand right after the title, and the tabs at the end of the row. */
+.walkthrough .page-head h1 {
+  max-width: max-content;
+}
+
+.walkthrough .page-tools {
+  margin-left: auto;
+}
+
+.shows {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 0 calc(0.625rem * var(--room));
+  min-width: 0;
+  margin: 0;
+}
+
+.shows > * {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .stops {
   display: grid;
   grid-template: minmax(0, 1fr) auto / var(--story-width) minmax(0, 1fr);
@@ -1142,6 +1167,10 @@
   }
 
   .walkthrough .page-head .page-tools {
+    width: 100%;
+  }
+
+  .shows {
     width: 100%;
   }
 

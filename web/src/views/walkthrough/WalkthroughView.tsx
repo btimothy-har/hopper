@@ -10,10 +10,11 @@ import { AllComments } from "./AllComments";
 import { CommentingContext, useCommentingOn } from "./commenting";
 import { DiffFiles } from "./DiffFiles";
 import { LetteringContext, useLetteringOfStop } from "./letters";
+import { Shows } from "./Shows";
 import { StopComments } from "./StopComments";
 import { StopWords } from "./StopWords";
 import { Story, type StoryOf } from "./Story";
-import { type From, FromContext, WhereContext } from "./source";
+import { type From, FromContext, HasDiffContext, WhereContext } from "./source";
 import { ThingView } from "./Thing";
 
 /** An agent leads the person through its work, one stop at a time. */
@@ -47,6 +48,7 @@ export function WalkthroughView({ worksite, number, stop = 1 }: From & { stop?: 
           title={title ? `W${number} ${title}` : `W${number}`}
           back={back}
           scrolls={false}
+          about={answer.data && <Shows detail={answer.data} />}
           tools={answer.data && <Tabs detail={answer.data} at={stop} last={last.current} />}
         >
           <Loaded answer={answer}>{(detail) => <Opened detail={detail} at={stop} />}</Loaded>
@@ -101,9 +103,11 @@ const Count = ({ all, what }: { all: number; what: string }) =>
 function Opened({ detail, at }: { detail: WalkthroughDetail; at: WalkthroughAt }) {
   return (
     <CommentingContext.Provider value={useCommentingOn(detail)}>
-      {at === "comments" && <AllComments detail={detail} />}
-      {at === "diff" && <Diff detail={detail} />}
-      {typeof at === "number" && <Stops detail={detail} at={at} />}
+      <HasDiffContext.Provider value={changedIn(detail).length > 0}>
+        {at === "comments" && <AllComments detail={detail} />}
+        {at === "diff" && <Diff detail={detail} />}
+        {typeof at === "number" && <Stops detail={detail} at={at} />}
+      </HasDiffContext.Provider>
     </CommentingContext.Provider>
   );
 }

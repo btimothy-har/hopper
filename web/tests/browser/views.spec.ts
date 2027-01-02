@@ -391,7 +391,10 @@ test("a ticket says who filed it, when, and what it links to", async ({ page, se
   const facts = page.getByLabel("About this ticket");
   await expect(facts.locator("dt")).toHaveText(["Filed by", "Filed on", "Links"]);
   await expect(facts.locator("dd").first()).toHaveText("You");
-  await expect(facts.getByRole("link")).toHaveAttribute("href", "https://example.com/pull/1");
+  await expect(facts.getByRole("link", { name: "PR #1", exact: true })).toHaveAttribute(
+    "href",
+    "https://example.com/pull/1",
+  );
   // Who finished it is in the log.
   await expect(posts(page).last()).toContainText("You finished it");
 });

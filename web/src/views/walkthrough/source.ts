@@ -17,6 +17,9 @@ export function useFrom(): From {
   return from;
 }
 
+/** Whether any file changed. Without a change there is nothing that a file could have stayed out of. */
+export const HasDiffContext = createContext(false);
+
 /** Where the thing stands that is being drawn. */
 export const WhereContext = createContext<Where | null>(null);
 

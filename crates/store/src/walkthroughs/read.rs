@@ -200,9 +200,11 @@ fn text_of(db: &Connection, one: &Walkthrough) -> Result<String> {
         "{} {} {} {}",
         one.number, one.title, one.ticket.number, one.ticket.title
     );
-    if let Some(Compared::Commits { name, .. }) = shows_of(db, id)? {
-        text.push(' ');
-        text.push_str(&name);
+    if let Some(Compared::Commits { pulls, .. }) = shows_of(db, id)? {
+        for pull in pulls {
+            text.push(' ');
+            text.push_str(&pull);
+        }
     }
     for stop in stops_of(db, id)? {
         let names = stop.show.iter().map(|thing| thing.name.as_str());

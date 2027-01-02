@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { api, queries, ticketsMoved, useQuery } from "../data";
 import { Markdown, safeHref } from "../markdown";
+import { pullName } from "../pulls";
 import { BOARD, cameFrom, hrefTo, type OpenTicket } from "../route";
 import { Fact, Labels, Progress, StateBadge, TicketLink, Time } from "../ui/bits";
 import { ActionButton } from "../ui/Dialog";
@@ -223,8 +224,8 @@ function LinkValue({ link }: { link: Link }) {
   const href = safeHref(link.value);
   if (!href) return <code>{link.value}</code>;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {link.value}
+    <a href={href} target="_blank" rel="noopener noreferrer" title={link.value}>
+      {pullName(link.value) ?? link.value}
     </a>
   );
 }

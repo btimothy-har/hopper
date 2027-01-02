@@ -10,19 +10,27 @@ main, which has the change already, so its own diff is empty. The owner: "someti
 on main? so idk the diff could be a PR/series of commits from main".
 
 - **Nothing said means work in progress,** the files as they are now. Everything else is named in `walkthrough.json`
-  with `change`: a `name` for the page, `to` where it ends, and `from` what it is compared with. The tool keeps its two
-  fields, since every agent carries its words all the time.
+  with `change`: `to` is where it ends, and `from` what it is compared with. The tool keeps its two fields, since every
+  agent carries its words all the time.
 - **Without `from` it is the first parent of `to`,** so a change that was merged as one commit or with a merge commit
   needs only that commit. With `from` it is where the two parted, as a pull request is compared: what main did since
   stays out, also when main was merged into the branch.
 - **All code is that of `to`,** and not of the working copy, which may be anywhere.
 - **No change is the same commit twice.** It needs no word of its own, and says which state of the code is shown.
-- **Only ids of commits are taken,** in hex digits, before git sees them. A branch moves or is deleted, and a text that
-  can be nothing but an id cannot be an option of git either. A branch that is called like an id is not taken for one.
+- **Only ids of commits are taken,** in hex digits, before git sees them. A branch moves or is deleted, and a text
+  that can be nothing but an id cannot be an option of git either. A branch that is called like an id is not taken for
+  one.
+- **It may have `pulls`,** the addresses of its pull requests, so that the person gets from the page to each. Hopper
+  asks nothing of them, and the page makes "PR #12" of the address. The owner: "one walkthrough could cover a few
+  PRs". Several are still one range, with the work of others that lies in between. Work in progress names none, and
+  the page takes those of the ticket, since a walkthrough is often made before there is any.
+- **The page shows pull requests and nothing else,** one in the same place as several, and nothing where there are none.
+  The owner: "i think for PRs just anchor to the multi/many one. one PR = just one. no PR = hide the row." So a change
+  has no name: nobody would see it, and an agent would have to write it each time.
 - **The full ids are kept,** and go along in an export. The diff itself is kept too, so a commit may vanish later.
-- **The answer says what was compared,** in files and commits. Of a series that was fast-forwarded, `to` alone gives the
-  last commit, and nothing but the number shows that. An empty diff is told and not refused: the walkthrough may be
-  about something else.
+- **The answer says what was compared,** with the titles of the newest ten commits. Nothing else shows that a range is
+  too narrow or too wide, and a number alone helps only who meant the right one. An empty diff is told and not
+  refused: the walkthrough may be about something else.
 
 **What else was weighed:**
 
@@ -32,12 +40,20 @@ on main? so idk the diff could be a PR/series of commits from main".
 - **A field for commits to leave out** of a series. Where both touched the same file, no diff shows one without the
   other. The agent takes the narrowest range and says at a stop what belongs to something else.
 
-**The tries:** four runs of a real model, two on each engine, in a made-up repository without a remote. Nobody told the
-agents of ids.
+**The tries:** eight runs of a real model, half on each engine, in a made-up repository without a remote. Nobody told
+the agents of ids.
 
-- **A change merged as one commit:** 2 of 2 compared that commit and no other.
-- **Three commits in a row, with work of others before and after:** 0 of 2. Both began at the right commit and went on
-  to the newest on main, one commit too far. One of them said at a stop that this commit is about something else. The
-  skill says now that the end is often not the newest commit, which was not tried.
+| What was asked for | Compared the right commits |
+| --- | --- |
+| A change merged as one commit | 2 of 2 |
+| Three commits in a row, with work of others before and after | 0 of 2: both went on to the newest on main, one commit too far |
+| The same, once the skill said that a change often ends before the newest commit | 2 of 2 |
+| Three pull requests, with one of somebody else in between | 2 of 2, with the three addresses and no other |
 
-**What it costs:** the agent has to look up ids. A walkthrough of a branch is as the branch was when it was made.
+- **The one in between** was in the diff, and both agents said at a stop that it belongs to something else.
+- **Nobody made up an address,** and nobody named a branch.
+- **That the answer lists the commits** came with the last four runs. They were right before they read it, so no run
+  shows that the list puts a wrong range right.
+
+**What it costs:** the agent has to look up ids. Without a pull request the page does not say which commits it shows. A
+walkthrough of a branch is as the branch was when it was made.
