@@ -1,18 +1,19 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FileChange, FileType, Part, Thing } from "../../src/wire";
 import type { MadeWalkthrough } from "../browser/walkthroughs";
 
-// Whole examples as an agent writes them: `walkthrough.json` with the files it names, and the change in `before` and
-// `now`, which stand for the two commits.
+// Whole examples as an agent writes them: `walkthrough.json` with the files it names. `change.diff` has what git says
+// about the change, with every file whole.
 
 const SAMPLES = fileURLToPath(new URL("walkthroughs/", import.meta.url));
+const PAYLOAD = "walkthrough.json";
+const CHANGE = "change.diff";
 const TYPES: Record<string, FileType> = { ".svg": "image/svg+xml", ".png": "image/png" };
 
 export const sampleNames = (): string[] =>
-  readdirSync(SAMPLES).filter((name) => existsSync(join(SAMPLES, name, "walkthrough.json")));
+  readdirSync(SAMPLES).filter((name) => existsSync(join(SAMPLES, name, PAYLOAD)));
 
 const isFile = (path: string) => statSync(path).isFile();
 
@@ -38,33 +39,11 @@ function readChange(text: string): FileChange {
   };
 }
 
-function readUnchanged(folder: string, path: string): FileChange {
-  const lines = readFileSync(join(folder, path), "utf8").replace(/\n$/, "").split("\n");
-  return {
-    path,
-    was: null,
-    kind: "unchanged",
-    added: 0,
-    removed: 0,
-    cut: null,
-    parts: [{ now: 1, before: 1, lines: lines.map((line) => ` ${line}`) }],
-  };
-}
-
-function diffOf(folder: string): FileChange[] {
-  const how = ["--no-index", "--no-color", "--no-renames", "--no-ext-diff", "-U100000"];
-  let text = "";
-  try {
-    execFileSync("git", ["diff", ...how, "before", "now"], { cwd: folder, stdio: "pipe" });
-  } catch (error) {
-    // Git says 1 where there is a difference.
-    text = String((error as { stdout: Buffer }).stdout);
-  }
-  return text
+const readDiff = (text: string): FileChange[] =>
+  text
     .split(/^diff --git /m)
     .slice(1)
     .map(readChange);
-}
 
 // biome-ignore lint/suspicious/noExplicitAny: as loose as agents write it
 type Written = any;
@@ -89,20 +68,11 @@ export function tidy({ kind, name, from = "", versions, draw, points, ...only }:
 
 export function readSample(name: string): MadeWalkthrough {
   const folder = join(SAMPLES, name);
-  const { title, stops }: Written = JSON.parse(
-    readFileSync(join(folder, "walkthrough.json"), "utf8"),
-  );
+  const { title, stops }: Written = JSON.parse(readFileSync(join(folder, PAYLOAD), "utf8"));
   const show: Thing[][] = stops.map((stop: Written) => stop.show.map(tidy));
-  const changes = diffOf(folder);
-  const shown = show
-    .flat()
-    .flatMap((thing) => (thing.kind === "code" ? thing.versions.map(({ file }) => file) : []));
-  const unchanged = [...new Set(shown)]
-    .filter((path) => !changes.some((one) => one.path === path))
-    .filter((path) => existsSync(join(folder, "now", path)))
-    .map((path) => readUnchanged(join(folder, "now"), path));
+  const changes = readDiff(readFileSync(join(folder, CHANGE), "utf8"));
   const files = readdirSync(folder)
-    .filter((file) => file !== "walkthrough.json" && isFile(join(folder, file)))
+    .filter((file) => file !== PAYLOAD && file !== CHANGE && isFile(join(folder, file)))
     .map((file) => ({
       name: file,
       type: TYPES[extname(file)] ?? "text/plain",
@@ -116,6 +86,6 @@ export function readSample(name: string): MadeWalkthrough {
       show: show[index] ?? [],
     })),
     files,
-    changes: [...changes, ...unchanged],
+    changes,
   };
 }

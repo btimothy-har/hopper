@@ -1,0 +1,94 @@
+diff --git a/before/schema.sql b/now/schema.sql
+index 7268b60..bd8064c 100644
+--- a/before/schema.sql
++++ b/now/schema.sql
+@@ -1 +1 @@
+-create table outbox (id text primary key, url text, body text, tries integer default 0, due_at real);
++create table outbox (id text primary key, url text, body text, tries integer default 0, due_at real, parked integer);
+diff --git a/before/tests/test_retry.py b/now/tests/test_retry.py
+index 21c79d8..510122f 100644
+--- a/before/tests/test_retry.py
++++ b/now/tests/test_retry.py
+@@ -1,6 +1,10 @@
+ from webhooks.retry import next_try
+ 
+ 
+-def test_it_is_given_up_after_five_tries():
+-    assert next_try(4) == 5
+-    assert next_try(5) is None
++def test_each_wait_is_twice_the_last():
++    assert [next_try(n, lambda: 1.0) for n in range(1, 5)] == [5, 10, 20, 40]
++
++
++def test_it_is_given_up_after_nine_tries():
++    assert next_try(8) is not None
++    assert next_try(9) is None
+diff --git a/before/webhooks/retry.py b/now/webhooks/retry.py
+index 70c9a84..172451e 100644
+--- a/before/webhooks/retry.py
++++ b/now/webhooks/retry.py
+@@ -1,8 +1,15 @@
+ """When a message that was not taken is sent again."""
+-TRIES = 5
+-WAIT = 5
++import random
+ 
++TRIES = 9
++FIRST = 5
++LONGEST = 600
+ 
+-def next_try(tries):
++
++def next_try(tries, chance=random.random):
+     """Seconds until the next one, or None when it is given up."""
+-    return WAIT if tries < TRIES else None
++    if tries >= TRIES:
++        return None
++    wait = min(FIRST * 2 ** (tries - 1), LONGEST)
++    # Between half of it and all of it, so that messages which failed together do not come back together.
++    return wait * (0.5 + chance() / 2)
+diff --git a/before/webhooks/send.py b/now/webhooks/send.py
+index 58a1c09..28fe0ad 100644
+--- a/before/webhooks/send.py
++++ b/now/webhooks/send.py
+@@ -1,14 +1,15 @@
+ """Sends one message to the receiver."""
+ from .retry import next_try
+ 
+ 
+ def send(post, store, message, now):
+-    answer = post(message.url, message.body, headers={})
++    # The same for each try, so that a receiver can tell a repeat from a new message.
++    answer = post(message.url, message.body, headers={"Message-Id": message.id})
+     if answer.status < 300:
+         store.done(message)
+         return
+     wait = next_try(message.tries + 1)
+     if wait is None:
+-        store.drop(message)
++        store.park(message, answer.status)
+     else:
+         store.again(message, now + wait)
+diff --git a/before/webhooks/store.py b/now/webhooks/store.py
+index 0beb08c..8e91306 100644
+--- a/before/webhooks/store.py
++++ b/now/webhooks/store.py
+@@ -1,15 +1,16 @@
+ """What is still to be sent."""
+ 
+ 
+ class Store:
+     def __init__(self, db):
+         self.db = db
+ 
+     def done(self, message):
+         self.db.execute("delete from outbox where id = ?", (message.id,))
+ 
+     def again(self, message, at):
+         self.db.execute("update outbox set tries = tries + 1, due_at = ? where id = ?", (at, message.id))
+ 
+-    def drop(self, message):
+-        self.db.execute("delete from outbox where id = ?", (message.id,))
++    def park(self, message, status):
++        """Keeps it for somebody to look at. Nothing is thrown away."""
++        self.db.execute("update outbox set parked = ?, due_at = null where id = ?", (status, message.id))

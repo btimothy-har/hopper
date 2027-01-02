@@ -19,7 +19,7 @@ const SERVED = readFileSync(join(import.meta.dirname, "../../../crates/server/sr
 
 /** What the server says a page may do, as its source has it. */
 export function policy(name: "POLICY" | "CLOSED_POLICY"): string {
-  const [, text] = new RegExp(`const ${name}: &str = "([^"]+)";`).exec(SERVED) ?? [];
+  const [, text] = SERVED.match(new RegExp(`const ${name}: &str = "([^"]+)";`)) ?? [];
   if (!text) throw new Error(`There is no ${name} in web.rs.`);
   return text.replace(/\\\n\s*/g, "");
 }

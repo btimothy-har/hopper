@@ -1,0 +1,101 @@
+diff --git a/before/README.md b/now/README.md
+index 1f32d32..9edad50 100644
+--- a/before/README.md
++++ b/now/README.md
+@@ -1,5 +1,6 @@
+ # tidy
+ 
+-    tidy FOLDER
++    tidy FOLDER         shows what would happen
++    tidy FOLDER --yes   does it
+ 
+-Names pictures after the time they were taken.
++Names pictures after the time they were taken. Other files stay as they are.
+diff --git a/now/tests/test_plan.py b/now/tests/test_plan.py
+new file mode 100644
+index 0000000..358436e
+--- /dev/null
++++ b/now/tests/test_plan.py
+@@ -0,0 +1,11 @@
++import os
++
++from tidy.plan import plan
++
++
++def test_two_pictures_of_one_minute_keep_both(tmp_path):
++    for name in ("a.jpg", "b.jpg"):
++        (tmp_path / name).write_text(name)
++        os.utime(tmp_path / name, (0, 0))
++    first, second = [to.name for _, to in plan(tmp_path)]
++    assert first != second
+diff --git a/before/tidy/cli.py b/now/tidy/cli.py
+index 3d3d29f..13b5dd3 100644
+--- a/before/tidy/cli.py
++++ b/now/tidy/cli.py
+@@ -1,14 +1,29 @@
+ import argparse
++import json
+ from pathlib import Path
+ 
+ from .plan import plan
+ 
+ 
+ def main():
+     parser = argparse.ArgumentParser(prog="tidy", description="Name pictures after the time they were taken.")
+     parser.add_argument("folder", type=Path)
+-    folder = parser.parse_args().folder
+-    for file, to in plan(folder):
+-        file.rename(to)
+-    print("Done.")
+-    return 0
++    parser.add_argument("--yes", action="store_true", help="rename them; without it, only show what would happen")
++    parser.add_argument("--json", action="store_true", help="print one JSON object, for other programs")
++    options = parser.parse_args()
++
++    if not options.folder.is_dir():
++        parser.error(f"{options.folder} is not a folder")
++
++    moves = [(file, to) for file, to in plan(options.folder) if file != to]
++    if options.json:
++        print(json.dumps({"renamed": options.yes, "files": {a.name: b.name for a, b in moves}}, indent=2))
++    else:
++        for file, to in moves:
++            print(f"{file.name:<14} → {to.name}")
++    if options.yes:
++        for file, to in moves:
++            file.rename(to)
++    elif not options.json:
++        print(f"\n{len(moves)} to rename. Nothing is changed yet: add --yes.")
++    return 0 if options.yes or not moves else 3
+diff --git a/before/tidy/plan.py b/now/tidy/plan.py
+index 77affce..053ef42 100644
+--- a/before/tidy/plan.py
++++ b/now/tidy/plan.py
+@@ -1,11 +1,26 @@
+ """What each picture is going to be called."""
+ from datetime import datetime
+ 
++PICTURES = {".jpg", ".jpeg", ".png", ".heic"}
++
+ 
+ def new_name(file):
+     taken = datetime.fromtimestamp(file.stat().st_mtime)
+     return taken.strftime("%Y-%m-%d_%H-%M") + file.suffix.lower()
+ 
+ 
+ def plan(folder):
+-    return [(file, file.with_name(new_name(file))) for file in sorted(folder.iterdir()) if file.is_file()]
++    moves = []
++    used = set()
++    for file in sorted(folder.iterdir()):
++        if file.suffix.lower() not in PICTURES:
++            continue
++        wanted = file.with_name(new_name(file))
++        to = wanted
++        count = 2
++        while to in used or (to.exists() and to != file):
++            to = wanted.with_stem(f"{wanted.stem}_{count}")
++            count += 1
++        used.add(to)
++        moves.append((file, to))
++    return moves
