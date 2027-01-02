@@ -1,5 +1,6 @@
 //! What may happen to a text. The person decides, the agent that filed it writes it anew, and Hopper sends it.
 
+use super::OutboxNumber;
 use crate::text::at_most;
 use crate::tickets::words;
 use crate::{AgentId, Caller, Refusal, hiding};
@@ -216,6 +217,39 @@ impl Stage {
             self,
             Self::Sent { .. } | Self::Refused { .. } | Self::TakenBack { .. }
         )
+    }
+
+    /// Whether it waits for the person, to read it or to say how it goes on.
+    pub fn needs_person(&self) -> bool {
+        matches!(
+            self,
+            Self::Waiting | Self::NotSent { .. } | Self::Unknown { .. }
+        )
+    }
+
+    /// What the post says that tells of it in the ticket, or nothing where nobody has to hear. What the command printed
+    /// stays with the text.
+    pub fn told(&self, text: OutboxNumber) -> Option<String> {
+        Some(match self {
+            Self::Waiting
+            | Self::Returned { .. }
+            | Self::Approved { .. }
+            | Self::Sending { .. }
+            | Self::TakenBack { .. } => return None,
+            Self::Sent { .. } => format!("{text} was sent."),
+            Self::NotSent {
+                told: Told::Command { .. },
+                ..
+            } => format!("{text} could not be sent. What its command printed is with the text."),
+            Self::NotSent {
+                told: Told::Person, ..
+            } => format!("{text} was not sent."),
+            Self::Unknown { .. } => format!(
+                "Nobody knows whether {text} was sent. Do not send it in another way: the person looks there first."
+            ),
+            Self::Refused { why, .. } if why.is_empty() => format!("{text} is not to be sent."),
+            Self::Refused { why, .. } => format!("{text} is not to be sent: {why}"),
+        })
     }
 
     /// For whoever wants to comment on it or change it.

@@ -36,6 +36,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0026_channel_descriptions.sql"),
     include_str!("../migrations/0027_walkthroughs.sql"),
     include_str!("../migrations/0028_what_a_walkthrough_shows.sql"),
+    include_str!("../migrations/0029_outbox.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -583,6 +584,70 @@ mod tests {
              SELECT key, last_walkthrough, 1, 'ag_1', 2, 'a title', '[]' FROM worksites;",
         )
         .expect("a walkthrough");
+    }
+
+    /// Every row that a store has, by its table.
+    fn all_rows(db: &Connection, tables: &[String]) -> Vec<(String, Vec<String>)> {
+        let of = |table: &String| {
+            let columns: Vec<String> = db
+                .prepare("SELECT name FROM pragma_table_info(?1) WHERE name <> 'last_text'")
+                .and_then(|mut q| q.query_map([table], |r| r.get(0))?.collect())
+                .expect("columns");
+            let sql = format!("SELECT json_array({}) FROM {table}", columns.join(", "));
+            let rows = db
+                .prepare(&sql)
+                .and_then(|mut q| q.query_map([], |r| r.get(0))?.collect())
+                .expect("rows");
+            (table.clone(), rows)
+        };
+        tables.iter().map(of).collect()
+    }
+
+    /// 0.7.0 had the first 28.
+    #[test]
+    fn a_store_of_0_7_0_takes_texts_and_loses_nothing() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", true).expect("set");
+        migrate_with(&mut db, &MIGRATIONS[..28]).expect("0.7.0");
+        db.execute_batch(
+            "INSERT INTO worksites (key, label, added_at, last_ticket, last_post, last_walkthrough)
+             VALUES ('/work/repo', 'repo', 1, 1, 1, 1);
+             INSERT INTO floors (id, worksite, created_at) VALUES ('fl_1', '/work/repo', 1);
+             INSERT INTO agents (id, kind, floor_id, created_at) VALUES ('ag_1', 'foreman', 'fl_1', 1);
+             INSERT INTO tickets (worksite, number, title, body, state, author_kind, created_at, updated_at)
+             VALUES ('/work/repo', 1, 'a ticket', 'Do it.', 'new', 'human', 1, 1);
+             INSERT INTO conversations (worksite, ticket_id, created_at) VALUES ('/work/repo', 1, 1);
+             INSERT INTO posts (conversation_id, author_kind, at, text, number)
+             VALUES (1, 'human', 1, 'Comment 1 on W1.', 1);
+             INSERT INTO walkthroughs (worksite, number, ticket_id, author_agent, at, title, stops, last_comment)
+             VALUES ('/work/repo', 1, 1, 'ag_1', 2, 'a title', '[]', 1);
+             INSERT INTO walkthrough_comments (walkthrough_id, number, author_kind, about, text, at, post_id)
+             VALUES (1, 1, 'human', '{}', 'Why?', 3, 1);",
+        )
+        .expect("insert");
+        let tables: Vec<String> = db
+            .prepare(
+                "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            )
+            .and_then(|mut q| q.query_map([], |r| r.get(0))?.collect())
+            .expect("tables");
+        let before = all_rows(&db, &tables);
+        let filled = before.iter().filter(|(_, rows)| !rows.is_empty()).count();
+        assert!(filled >= 8, "{before:?}");
+        migrate_with(&mut db, MIGRATIONS).expect("after");
+        assert_eq!(all_rows(&db, &tables), before);
+        db.execute_batch(
+            "UPDATE worksites SET last_text = last_text + 1;
+             INSERT INTO outbox_texts (worksite, number, ticket_id, author_agent, at, standing)
+             SELECT key, last_text, 1, 'ag_1', 2, '{}' FROM worksites;
+             INSERT INTO outbox_versions (text_id, number, author_kind, author_agent, at, content)
+             VALUES (1, 1, 'agent', 'ag_1', 2, '{}');",
+        )
+        .expect("a text");
+        let number: i64 = db
+            .query_row("SELECT number FROM outbox_texts", [], |r| r.get(0))
+            .expect("the text");
+        assert_eq!(number, 1);
     }
 
     #[test]

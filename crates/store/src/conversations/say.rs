@@ -1,6 +1,6 @@
 //! How a post is written: whom it reaches, and which updates it answers.
 
-use super::read::update_kind;
+use super::read::{holder, update_kind};
 use crate::{Result, changes, deliveries, fleet, news, people, stored, unreadable};
 use hopper_domain::deliveries::{Origin, Said, recipients, way};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
@@ -83,6 +83,44 @@ pub(crate) fn say(
     };
     changes::record(tx, now, &worksite, &body)?;
     Ok(post_id)
+}
+
+/// Writes a post in a ticket about something that an agent made. That agent hears of it as long as it is open, whoever
+/// holds the ticket now. After that the foreman alone does, and not another agent that took the ticket.
+pub(crate) fn say_to_maker(
+    tx: &Transaction<'_>,
+    conversation: i64,
+    maker: &AgentId,
+    (author, origin, text): (&Actor, Origin, &str),
+    now: i64,
+) -> Result<i64> {
+    let is_open: bool = tx
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM agents a JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
+             WHERE a.id = ?1 AND d.ended_at IS NULL AND b.closed_at IS NULL)",
+        )?
+        .query_row([maker.as_str()], |r| r.get(0))?;
+    let holder = if is_open {
+        holder(tx, conversation)?
+    } else {
+        None
+    };
+    let new = NewPost {
+        text,
+        change: None,
+        key: None,
+        origin,
+        audience: Audience {
+            holder: holder.as_ref(),
+            addressed: None,
+            mentioned: if is_open {
+                std::slice::from_ref(maker)
+            } else {
+                &[]
+            },
+        },
+    };
+    say(tx, conversation, author, &new, now)
 }
 
 /// What an agent writes in a conversation answers every post that it has read there, in whichever turn that was.

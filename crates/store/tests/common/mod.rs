@@ -3,15 +3,17 @@
 #![allow(dead_code)]
 
 use hopper_domain::blueprints::{NewStep, StepKind};
+use hopper_domain::outbox::{Answered, Content, OutboxNumber, Remark};
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::walkthroughs::{
-    ChangeKind, Compared, File, FileChange, Part, Place, WalkthroughNumber,
+    ChangeKind, Compared, File, FileChange, Part, Place, Side, WalkthroughNumber,
 };
 use hopper_domain::{AgentId, Caller, FloorId, JobId, RefusalKind, WorksiteKey};
 use hopper_protocol::{
-    ActOnTicket, AddWorksite, Blueprint, FileTicket, KeepComment, Ticket, TicketAction, read_draft,
+    ActOnText, ActOnTicket, AddWorksite, Blueprint, FileTicket, KeepComment, OutboxDetail, Ticket,
+    TicketAction, read_draft,
 };
-use hopper_store::{NewWalkthrough, Store, StoreError};
+use hopper_store::{NewText, NewWalkthrough, Store, StoreError};
 use std::fmt::Debug;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -299,4 +301,78 @@ pub fn file_blueprint(
         .collect();
     let wanted = (&["a goal".to_owned()][..], tickets, &steps[..]);
     store.file_blueprint(&operator(n), wanted, ("start", "base"), now)
+}
+
+/// A text as the rules make it, with remarks: one on a removed line, and one that answers a comment at another commit.
+pub fn content(text: &str) -> Content {
+    let remark = |side, first, last, code: &[&str], commit: &str, answers| Remark {
+        path: "src/thumbs.py".into(),
+        side,
+        first,
+        last,
+        commit: commit.repeat(40),
+        code: code.iter().map(|line| (*line).to_owned()).collect(),
+        text: format!("About line {first}."),
+        answers,
+    };
+    let question = Answered {
+        id: "T_1".into(),
+        who: "Nora Lind".into(),
+        text: "Why not md5?\n\nIt is shorter.".into(),
+    };
+    let now = ["+    return sha256(p)", "+", "     pass"];
+    Content {
+        title: "Review of pull request 63".into(),
+        to: "Tomas Reed".into(),
+        context: "It asks for **one** change. He wrote it in two days.".into(),
+        text: text.into(),
+        remarks: vec![
+            remark(Side::Before, 2, 2, &["-    return name"], "5", None),
+            remark(Side::Now, 2, 4, &now, "7", Some(question)),
+        ],
+        evidence: Some("- [the run](https://git.example/runs/1)".into()),
+        command: "set -eu\njq .text | send --to 63".into(),
+        last_line: true,
+    }
+}
+
+/// Files that text, and answers with its number.
+pub fn put_out(store: &Store, by: &Caller, ticket: TicketNumber, text: &str) -> OutboxNumber {
+    let new = NewText {
+        ticket,
+        content: &content(text),
+        key: None,
+    };
+    store.file_text(by, &new, 30).expect("filed").number
+}
+
+/// Does what the person wants with a text of the first worksite.
+pub fn decided(
+    store: &Store,
+    number: OutboxNumber,
+    wanted: &ActOnText,
+    now: i64,
+) -> Result<OutboxDetail, StoreError> {
+    store.act_on_text(&Caller::Human, &repo(), number, wanted, now)
+}
+
+/// Runs `work` on two connections at the same moment: each waits for a lock that is held until both are on their way.
+pub fn at_once<T: Send>(folder: &Folder, work: [&(dyn Fn(&Store) -> T + Sync); 2]) -> [T; 2] {
+    let stores = [folder.open(), folder.open()];
+    let held = folder.raw();
+    held.execute_batch("BEGIN IMMEDIATE").expect("held");
+    let ready = std::sync::Barrier::new(3);
+    std::thread::scope(|scope| {
+        let [one, two] = [0, 1].map(|n| {
+            let (ready, store, work) = (&ready, &stores[n], work[n]);
+            scope.spawn(move || {
+                ready.wait();
+                work(store)
+            })
+        });
+        ready.wait();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        held.execute_batch("COMMIT").expect("let go");
+        [one, two].map(|thread| thread.join().expect("no panic"))
+    })
 }

@@ -848,3 +848,39 @@ fn a_post_names_the_comments_by_their_numbers() {
         "Comments 1, 2 and 4 on O12."
     );
 }
+
+#[test]
+fn a_ticket_is_told_what_came_of_a_text_and_not_what_goes_on() {
+    let told = |by| Stage::NotSent { at: 1, told: by };
+    let said = || "kestrel".to_owned();
+    let silent = [
+        Stage::Waiting,
+        Stage::Returned { at: 1 },
+        Stage::Approved { at: 1 },
+        Stage::Sending { at: 1 },
+        Stage::TakenBack { at: 1 },
+    ];
+    for stage in silent {
+        assert_eq!(stage.told(OutboxNumber(3)), None, "{stage:?}");
+    }
+    for (stage, starts) in [
+        (
+            told(Told::Command { said: said() }),
+            "O3 could not be sent.",
+        ),
+        (told(Told::Person), "O3 was not sent."),
+        (
+            Stage::Unknown {
+                at: 1,
+                because: Unsure::NoAnswer,
+                said: said(),
+            },
+            "Nobody knows whether O3 was sent.",
+        ),
+    ] {
+        let words = stage.told(OutboxNumber(3)).expect("words");
+        assert!(words.starts_with(starts), "{words}");
+        assert!(!words.contains("kestrel"), "{words}");
+        assert!(stage.needs_person());
+    }
+}

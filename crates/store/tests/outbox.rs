@@ -1,0 +1,729 @@
+//! Texts in the outbox: their versions, what happens to them, and that each goes out at most once.
+
+mod common;
+
+use common::*;
+use hopper_domain::Caller::{self, Human};
+use hopper_domain::outbox::{
+    Content, LATE, NOT_KNOWN, OutboxNumber, Outcome, STOP_FOR, Stage, Told, Unsure,
+};
+use hopper_domain::{AgentId, RefusalKind, SessionId, TokenId, tickets::TicketNumber};
+use hopper_protocol::{
+    ActOnText, ChangeBody, FileTicket, OutboxText, Person, RemarkWords, TicketAction,
+};
+use hopper_store::{
+    Handed, NewText, NewToken, NewVersion, Next, OutboxFilter, Store, StoreError, ToSend,
+};
+use rusqlite::types::Value;
+
+const O1: OutboxNumber = OutboxNumber(1);
+const YES: ActOnText = ActOnText::Approve {
+    version: 1,
+    approvals: 0,
+};
+
+fn started() -> (Folder, Store, TicketNumber) {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let ticket = ready(&store, "Make thumbnails once");
+    moved(&store, &operator(1), ticket, TicketAction::Claim);
+    (folder, store, ticket)
+}
+
+/// With one text, which waits.
+fn waiting() -> (Folder, Store, TicketNumber) {
+    let (folder, store, ticket) = started();
+    assert_eq!(put_out(&store, &operator(1), ticket, "Thank you."), O1);
+    (folder, store, ticket)
+}
+
+fn next(
+    store: &Store,
+    by: &Caller,
+    on: u32,
+    text: &str,
+    key: Option<&str>,
+) -> Result<OutboxText, StoreError> {
+    let content = content(text);
+    let new = NewVersion {
+        on,
+        content: &content,
+        key,
+    };
+    store.file_next_version(by, &repo(), O1, &new, 40)
+}
+
+fn edit(on: u32, text: &str) -> ActOnText {
+    ActOnText::Edit {
+        on,
+        text: text.into(),
+        remarks: vec![],
+    }
+}
+
+fn refuse(why: &str) -> ActOnText {
+    ActOnText::Refuse { why: why.into() }
+}
+
+fn stage(store: &Store) -> Stage {
+    let one = store.outbox_text(&Human, &repo(), O1, 50).expect("reads");
+    one.text.standing.stage
+}
+
+/// Starts what is due at `now`, and answers with the row of the text, its approval and what to run.
+fn start(store: &Store, now: i64) -> (i64, u32, Option<ToSend>) {
+    let due = store.due_texts().expect("due");
+    let [one] = due.as_slice() else {
+        panic!("not one: {due:?}");
+    };
+    let sent = store.start_sending(one.text, one.approval, now);
+    (one.text, one.approval, sent.expect("starts"))
+}
+
+fn ended(code: i32) -> Outcome {
+    Outcome::Ended {
+        code,
+        said: "kestrel".into(),
+    }
+}
+
+fn run(store: &Store, agent: &AgentId, n: u64) -> SessionId {
+    let session = SessionId::mint(n);
+    let secret = format!("secret of {n}");
+    let token = NewToken {
+        id: TokenId::mint(n),
+        secret: &secret,
+    };
+    store
+        .start_session(&session, agent, "one", &token, 40)
+        .expect("a session");
+    session
+}
+
+/// Everything that is pushed to an agent, each once.
+fn pushed(store: &Store, session: &SessionId) -> Vec<Handed> {
+    let mut found = Vec::new();
+    loop {
+        let mark = format!("mark-{}-{}", session.as_str(), found.len());
+        let Next::Post(post) = store.next_post(session, &[], &mark, 50).expect("next") else {
+            return found;
+        };
+        store.take(session, &post.mark, 50).expect("taken");
+        found.push(*post);
+    }
+}
+
+fn rows(folder: &Folder, sql: &str) -> Vec<Vec<Value>> {
+    let db = folder.raw();
+    let mut query = db.prepare(sql).expect("query");
+    let width = query.column_count();
+    query
+        .query_map([], |r| (0..width).map(|i| r.get(i)).collect())
+        .and_then(Iterator::collect)
+        .expect("rows")
+}
+
+fn count(folder: &Folder, of: &str) -> usize {
+    rows(folder, &format!("SELECT 1 FROM {of}")).len()
+}
+
+#[test]
+fn a_text_with_remarks_comes_back_as_it_went_in() {
+    let (folder, store, ticket) = waiting();
+    // Another connection has nothing but the file.
+    let there = folder.open();
+    for caller in [Human, foreman(1), operator(3)] {
+        let one = there.outbox_text(&caller, &repo(), O1, 50).expect("reads");
+        let [version] = one.versions.as_slice() else {
+            panic!("not one version: {one:?}");
+        };
+        assert_eq!(version.content, content("Thank you."));
+        assert_eq!((version.number, version.at), (1, 30));
+        assert_eq!(version.author, one.text.author);
+        assert_eq!(one.text.ticket.number, ticket);
+        assert_eq!(one.text.purpose, "It asks for one change.");
+        assert_eq!(
+            (one.text.title.as_str(), one.text.to.as_str()),
+            ("Review of pull request 63", "Tomas Reed")
+        );
+        assert_eq!((one.text.at, one.text.version_at), (30, 30));
+        assert_eq!(one.text.standing.stage, Stage::Waiting);
+        assert_eq!(one.text.stop_within, None);
+    }
+    let next_door = store.outbox_text(&operator(5), &repo(), O1, 50);
+    assert_eq!(refused(next_door), RefusalKind::Forbidden);
+    let none = store.outbox_text(&Human, &repo(), OutboxNumber(9), 50);
+    assert_eq!(refused(none), RefusalKind::NotFound);
+}
+
+#[test]
+fn what_the_rules_would_not_have_made_is_not_kept_and_uses_up_no_number() {
+    let (folder, store, ticket) = started();
+    let bad = [
+        Content {
+            title: " a title ".into(),
+            ..content("x")
+        },
+        Content {
+            command: "send\u{202e}".into(),
+            ..content("x")
+        },
+        Content {
+            remarks: vec![],
+            ..content("")
+        },
+    ];
+    let file = |content: &Content, ticket| {
+        let new = NewText {
+            ticket,
+            content,
+            key: None,
+        };
+        store.file_text(&operator(1), &new, 30)
+    };
+    for content in &bad {
+        assert_eq!(refused(file(content, ticket)), RefusalKind::Invalid);
+    }
+    let nowhere = file(&content("x"), TicketNumber(99));
+    assert_eq!(refused(nowhere), RefusalKind::NotFound);
+    assert_eq!(count(&folder, "outbox_texts"), 0);
+    assert_eq!(count(&folder, "changes WHERE body LIKE '%outbox%'"), 0);
+
+    assert_eq!(put_out(&store, &operator(1), ticket, "x"), O1);
+    for content in &bad {
+        let new = NewVersion {
+            on: 1,
+            content,
+            key: None,
+        };
+        let result = store.file_next_version(&operator(1), &repo(), O1, &new, 40);
+        assert_eq!(refused(result), RefusalKind::Invalid);
+    }
+    assert_eq!(count(&folder, "outbox_versions"), 1);
+    assert_eq!(stage(&store), Stage::Waiting);
+}
+
+#[test]
+fn a_version_stays_as_it_was_filed_whatever_happens() {
+    let (folder, store, _) = waiting();
+    let version = |n: u32| {
+        let sql = format!("SELECT * FROM outbox_versions WHERE number = {n}");
+        rows(&folder, &sql)
+    };
+    let first = version(1);
+    assert_eq!(first.len(), 1);
+
+    let words = ActOnText::Edit {
+        on: 1,
+        text: "Thanks a lot.".into(),
+        remarks: vec![RemarkWords {
+            number: 1,
+            text: String::new(),
+        }],
+    };
+    let edited = decided(&store, O1, &words, 41).expect("edited");
+    let theirs = &edited.versions[1];
+    assert_eq!((theirs.number, &theirs.author), (2, &Person::Human));
+    assert_eq!(theirs.content.text, "Thanks a lot.");
+    assert_eq!(theirs.content.remarks, content("").remarks[1..]);
+    assert_eq!(theirs.content.command, content("").command);
+    let second = version(2);
+
+    next(&store, &operator(1), 2, "Third.", None).expect("filed");
+    let yes = ActOnText::Approve {
+        version: 3,
+        approvals: 0,
+    };
+    decided(&store, O1, &yes, 100).expect("approved");
+    let (text, approval, _) = start(&store, 100 + STOP_FOR);
+    store
+        .end_sending(text, approval, ended(1), 9000)
+        .expect("ends");
+    assert_eq!((version(1), version(2)), (first, second));
+    assert_eq!(count(&folder, "outbox_versions"), 3);
+}
+
+#[test]
+fn an_edit_that_changes_nothing_makes_no_version() {
+    let (folder, store, _) = waiting();
+    let same = decided(&store, O1, &edit(1, "Thank you."), 41).expect("taken");
+    assert_eq!(same.versions.len(), 1);
+    assert_eq!(count(&folder, "changes WHERE body LIKE '%outbox%'"), 1);
+    // It is about what the person saw, also when nothing would change.
+    next(&store, &operator(1), 1, "Second.", None).expect("filed");
+    let late = decided(&store, O1, &edit(1, "Second."), 42);
+    assert_eq!(refused(late), RefusalKind::Conflict);
+}
+
+#[test]
+fn a_yes_meets_only_the_newest_version_in_either_order() {
+    let (_folder, store, _) = waiting();
+    next(&store, &operator(1), 1, "Second.", None).expect("filed");
+    assert_eq!(
+        refused(decided(&store, O1, &YES, 41)),
+        RefusalKind::Conflict
+    );
+    assert_eq!(store.due_texts(), Ok(vec![]));
+
+    let (_folder, store, _) = waiting();
+    decided(&store, O1, &YES, 41).expect("approved");
+    for late in [
+        next(&store, &operator(1), 1, "Second.", None).map(drop),
+        decided(&store, O1, &edit(1, "Mine."), 42).map(drop),
+    ] {
+        assert_eq!(refused(late), RefusalKind::Conflict);
+    }
+}
+
+#[test]
+fn of_a_yes_and_a_new_version_at_the_same_moment_one_is_refused() {
+    let yes = |store: &Store| decided(store, O1, &YES, 41).is_ok();
+    let new = |store: &Store| next(store, &operator(1), 1, "Second.", None).is_ok();
+    for turn in 0..6 {
+        let (folder, store, _) = waiting();
+        let (approved, filed) = if turn % 2 == 0 {
+            let [approved, filed] = at_once(&folder, [&yes, &new]);
+            (approved, filed)
+        } else {
+            let [filed, approved] = at_once(&folder, [&new, &yes]);
+            (approved, filed)
+        };
+        assert_ne!(approved, filed);
+        let one = store.outbox_text(&Human, &repo(), O1, 50).expect("reads");
+        assert_eq!(one.versions.len(), 1 + usize::from(filed));
+        assert_eq!(one.text.standing.version as usize, one.versions.len());
+        assert_eq!(store.due_texts().expect("due").len(), usize::from(approved));
+    }
+}
+
+#[test]
+fn two_approvals_and_two_starts_at_the_same_moment_send_once() {
+    let (folder, store, _) = waiting();
+    let yes = |store: &Store| decided(store, O1, &YES, 100).is_ok();
+    let took = at_once(&folder, [&yes, &yes]);
+    assert_eq!(took.iter().filter(|took| **took).count(), 1);
+
+    let due = store.due_texts().expect("due");
+    assert_eq!(due.len(), 1);
+    assert_eq!((due[0].approval, due[0].at), (1, 100 + STOP_FOR));
+    let go = |store: &Store| store.start_sending(due[0].text, due[0].approval, due[0].at);
+    let started = at_once(&folder, [&go, &go]);
+    let given = started.iter().filter(|one| matches!(one, Ok(Some(_))));
+    assert_eq!(given.count(), 1);
+    assert!(started.iter().any(|one| one.is_err()), "{started:?}");
+    assert_eq!(refused(go(&store)), RefusalKind::Conflict);
+    assert_eq!(store.due_texts(), Ok(vec![]));
+}
+
+#[test]
+fn what_to_send_is_given_out_once_it_is_kept_that_it_is_being_sent() {
+    let (folder, store, _) = waiting();
+    let approved = decided(&store, O1, &YES, 100).expect("approved");
+    assert_eq!(approved.text.stop_within, Some(STOP_FOR as u32));
+    let due = store.due_texts().expect("due").remove(0);
+    let early = store.start_sending(due.text, due.approval, due.at - 1);
+    assert_eq!(refused(early), RefusalKind::Conflict);
+
+    let (text, approval, sent) = start(&store, due.at);
+    assert_eq!(stage(&folder.open()), Stage::Sending { at: due.at });
+    let sent = sent.expect("something to send");
+    assert_eq!(sent.command, content("").command);
+    let input: serde_json::Value = serde_json::from_str(&sent.input).expect("JSON");
+    assert_eq!(
+        input["text"],
+        "Thank you.\n\n[posted by an AI agent, after human review]"
+    );
+    assert_eq!(input["remarks"].as_array().map(Vec::len), Some(2));
+    let stop = decided(&store, O1, &ActOnText::Stop, 6000);
+    assert_eq!(refused(stop), RefusalKind::Conflict);
+
+    store
+        .end_sending(text, approval, ended(0), 7000)
+        .expect("ends");
+    let told = Told::Command {
+        said: "kestrel".into(),
+    };
+    assert_eq!(stage(&store), Stage::Sent { at: 7000, told });
+    let twice = store.end_sending(text, approval, ended(1), 7001);
+    assert_eq!(refused(twice), RefusalKind::Conflict);
+}
+
+#[test]
+fn what_the_person_edited_goes_out_as_edited() {
+    let (_folder, store, _) = waiting();
+    decided(&store, O1, &edit(1, "Mine."), 41).expect("edited");
+    let yes = ActOnText::Approve {
+        version: 2,
+        approvals: 0,
+    };
+    decided(&store, O1, &yes, 100).expect("approved");
+    let (_, _, sent) = start(&store, 100 + STOP_FOR);
+    let input = sent.expect("something").input;
+    assert!(
+        input.contains(r"Mine.\n\n[posted by an AI agent, after human edits]"),
+        "{input}"
+    );
+}
+
+#[test]
+fn a_start_that_is_too_late_or_stopped_sends_nothing() {
+    let (_folder, store, _) = waiting();
+    decided(&store, O1, &YES, 100).expect("approved");
+    let (_, _, sent) = start(&store, 100 + STOP_FOR + LATE + 1);
+    assert_eq!((sent, stage(&store)), (None, Stage::Waiting));
+
+    let again = ActOnText::Approve {
+        version: 1,
+        approvals: 1,
+    };
+    decided(&store, O1, &again, 200).expect("approved");
+    let due = store.due_texts().expect("due").remove(0);
+    decided(&store, O1, &ActOnText::Stop, 300).expect("stopped");
+    let stopped = store.start_sending(due.text, due.approval, due.at);
+    assert_eq!(refused(stopped), RefusalKind::Conflict);
+    // The press that led there arrives once more.
+    assert_eq!(
+        refused(decided(&store, O1, &again, 301)),
+        RefusalKind::Conflict
+    );
+}
+
+#[test]
+fn after_a_restart_nobody_knows_of_a_started_one_and_an_approved_one_waits() {
+    let (folder, store, ticket) = waiting();
+    decided(&store, O1, &YES, 100).expect("approved");
+    start(&store, 100 + STOP_FOR);
+    let second = put_out(&store, &operator(1), ticket, "Two.");
+    decided(&store, second, &YES, 5200).expect("approved");
+    let third = put_out(&store, &operator(1), ticket, "Three.");
+    drop(store);
+
+    let store = folder.open();
+    let posts = count(&folder, "posts");
+    for now in [9000, 9001] {
+        store.interrupt_sendings(now).expect("interrupted");
+    }
+    let unknown = Stage::Unknown {
+        at: 9000,
+        because: Unsure::CutOff,
+        said: String::new(),
+    };
+    assert_eq!(stage(&store), unknown);
+    for number in [second, third] {
+        let one = store
+            .outbox_text(&Human, &repo(), number, 9002)
+            .expect("reads");
+        assert_eq!(one.text.standing.stage, Stage::Waiting);
+    }
+    assert_eq!(store.due_texts(), Ok(vec![]));
+    assert_eq!(count(&folder, "posts"), posts + 1);
+}
+
+/// Words, and what makes Hopper or the person say them.
+type Way = (&'static str, fn(&Store));
+
+/// The words of the posts that say how a text stands, with each way that it can end.
+fn ways() -> Vec<Way> {
+    fn sends(store: &Store, outcome: Outcome) {
+        decided(store, O1, &YES, 100).expect("approved");
+        let (text, approval, _) = start(store, 100 + STOP_FOR);
+        store
+            .end_sending(text, approval, outcome, 6000)
+            .expect("ends");
+    }
+    vec![
+        ("O1 was sent.", |s| sends(s, ended(0))),
+        (
+            "O1 could not be sent. What its command printed is with the text.",
+            |s| sends(s, ended(1)),
+        ),
+        (
+            "Nobody knows whether O1 was sent. Do not send it in another way: the person looks there first.",
+            |s| sends(s, ended(NOT_KNOWN)),
+        ),
+        ("O1 is not to be sent: Too long.", |s| {
+            decided(s, O1, &refuse("Too long."), 41).expect("refused");
+        }),
+        ("O1 is not to be sent.", |s| {
+            decided(s, O1, &refuse(""), 41).expect("refused");
+        }),
+    ]
+}
+
+#[test]
+fn the_agent_that_filed_it_hears_once_what_came_of_it() {
+    for (words, happens) in ways() {
+        let (folder, store, ticket) = waiting();
+        // Somebody else has the ticket by now.
+        let release = TicketAction::Release { rank: None };
+        moved(&store, &operator(1), ticket, release);
+        let maker = run(&store, &AgentId::mint(1), 1);
+        pushed(&store, &maker);
+        let posts = count(&folder, "posts");
+        happens(&store);
+        let heard = pushed(&store, &maker);
+        let heard: Vec<_> = heard.iter().map(|post| post.text.as_str()).collect();
+        assert_eq!(heard, [words]);
+        assert_eq!(count(&folder, "posts"), posts + 1);
+        let printed = "posts WHERE text LIKE '%kestrel%'";
+        assert_eq!(count(&folder, printed), 0);
+    }
+}
+
+#[test]
+fn once_its_job_is_closed_the_foreman_alone_hears_what_came_of_it() {
+    for (words, happens) in ways() {
+        let (folder, store, ticket) = waiting();
+        store
+            .close_agent(&Human, &AgentId::mint(1), Some("done"), 35)
+            .expect("closed");
+        let claim = act(TicketAction::Claim, "");
+        store
+            .act_on_ticket(&operator(2), &repo(), ticket, &claim, 36)
+            .expect("claimed");
+        happens(&store);
+        let heard = format!(
+            "SELECT d.agent_id FROM deliveries d JOIN posts s ON s.id = d.post_id WHERE s.text = '{words}'"
+        );
+        let boss = Value::Text(floor_agent(1).to_string());
+        assert_eq!(rows(&folder, &heard), [[boss]], "{words}");
+    }
+}
+
+#[test]
+fn the_persons_word_settles_what_nobody_knew() {
+    for (was_sent, words) in [(true, "O1 was sent."), (false, "O1 was not sent.")] {
+        let (folder, store, _) = waiting();
+        decided(&store, O1, &YES, 100).expect("approved");
+        let (text, approval, _) = start(&store, 100 + STOP_FOR);
+        let lost = Outcome::Lost {
+            because: Unsure::TookTooLong,
+            said: String::new(),
+        };
+        store.end_sending(text, approval, lost, 6000).expect("ends");
+        let blind = next(&store, &operator(1), 1, "Again.", None);
+        assert_eq!(refused(blind), RefusalKind::Conflict);
+        let settle = ActOnText::Settle {
+            approvals: 1,
+            was_sent,
+        };
+        let one = decided(&store, O1, &settle, 7000).expect("settled");
+        assert_eq!(one.text.standing.stage.is_over(), was_sent);
+        let said = format!("posts WHERE author_kind = 'human' AND text = '{words}'");
+        assert_eq!(count(&folder, &said), 1);
+    }
+}
+
+#[test]
+fn each_does_only_what_is_theirs() {
+    let (_folder, store, ticket) = waiting();
+    let by_person = NewText {
+        ticket,
+        content: &content("x"),
+        key: None,
+    };
+    assert_eq!(
+        refused(store.file_text(&Human, &by_person, 30)),
+        RefusalKind::Forbidden
+    );
+    assert_eq!(
+        refused(next(&store, &Human, 1, "x", None)),
+        RefusalKind::Forbidden
+    );
+    for agent in [operator(1), operator(2), foreman(1), operator(5)] {
+        for wanted in [
+            YES,
+            ActOnText::Stop,
+            ActOnText::SendBack,
+            refuse("no"),
+            edit(1, "x"),
+        ] {
+            let result = store.act_on_text(&agent, &repo(), O1, &wanted, 41);
+            assert_eq!(refused(result), RefusalKind::Forbidden, "{wanted:?}");
+        }
+    }
+    for stranger in [operator(2), operator(5)] {
+        let back = store.take_back_text(&stranger, &repo(), O1, 41);
+        assert_eq!(refused(back), RefusalKind::Forbidden);
+        assert_eq!(
+            refused(next(&store, &stranger, 1, "x", None)),
+            RefusalKind::Forbidden
+        );
+    }
+    let by_person = store.take_back_text(&Human, &repo(), O1, 41);
+    assert_eq!(refused(by_person), RefusalKind::Forbidden);
+    // A Foreman goes on with what its Operator filed.
+    next(&store, &foreman(1), 1, "Second.", None).expect("filed");
+    let back = store
+        .take_back_text(&operator(1), &repo(), O1, 42)
+        .expect("taken back");
+    assert_eq!(back.standing.stage, Stage::TakenBack { at: 42 });
+}
+
+#[test]
+fn what_is_sent_again_with_its_key_is_there_once() {
+    let (folder, store, ticket) = started();
+    let content = content("Thank you.");
+    let file = |by: &Caller, ticket, key| {
+        let new = NewText {
+            ticket,
+            content: &content,
+            key: Some(key),
+        };
+        store.file_text(by, &new, 30).map(|one| one.number)
+    };
+    assert_eq!(file(&operator(1), ticket, "k-1"), Ok(O1));
+    next(&store, &operator(1), 1, "Second.", Some("k-2")).expect("filed");
+    let changes = count(&folder, "changes");
+    assert_eq!(file(&operator(1), ticket, "k-1"), Ok(O1));
+    let again = next(&store, &operator(1), 1, "Second.", Some("k-2")).expect("the same");
+    assert_eq!(again.standing.version, 2);
+    assert_eq!(count(&folder, "changes"), changes);
+    assert_eq!(count(&folder, "outbox_versions"), 2);
+
+    let elsewhere = ready(&store, "Another");
+    for taken in [
+        file(&operator(1), elsewhere, "k-1").map(drop),
+        file(&foreman(1), ticket, "k-1").map(drop),
+        file(&operator(1), ticket, "k-2").map(drop),
+        next(&store, &operator(1), 2, "x", Some("k-2")).map(drop),
+        next(&store, &foreman(1), 1, "x", Some("k-2")).map(drop),
+        next(&store, &operator(1), 2, "x", Some("k-1")).map(drop),
+    ] {
+        assert_eq!(refused(taken), RefusalKind::Conflict);
+    }
+}
+
+#[test]
+fn the_feed_tells_of_each_change_once_and_carries_no_words() {
+    let (folder, store, ticket) = started();
+    let changed = ChangeBody::OutboxChanged { number: O1, ticket };
+    let mut cursor = store.changes_after(None).expect("the feed").cursor;
+    let mut told = |times: usize, what: &str| {
+        let read = store.changes_after(Some(cursor)).expect("the feed");
+        cursor = read.cursor;
+        let of_it = read.changes.iter().filter(|c| c.body == changed);
+        assert_eq!(of_it.count(), times, "{what}");
+    };
+    put_out(&store, &operator(1), ticket, "kestrel");
+    told(1, "filed");
+    next(&store, &operator(1), 1, "kestrel two", None).expect("filed");
+    told(1, "the next version");
+    refused(decided(&store, O1, &YES, 41));
+    refused(next(&store, &operator(1), 1, "kestrel", None));
+    told(0, "refused");
+    decided(&store, O1, &edit(2, "kestrel three"), 42).expect("edited");
+    told(1, "edited");
+    for approvals in [0, 1] {
+        let yes = ActOnText::Approve {
+            version: 3,
+            approvals,
+        };
+        decided(&store, O1, &yes, 100).expect("approved");
+        told(1, "approved");
+        if approvals == 0 {
+            decided(&store, O1, &ActOnText::Stop, 101).expect("stopped");
+            told(1, "stopped");
+        }
+    }
+    let (text, approval, _) = start(&store, 100 + STOP_FOR);
+    told(1, "started");
+    store
+        .end_sending(text, approval, ended(1), 6000)
+        .expect("ends");
+    told(1, "ended");
+    store
+        .take_back_text(&operator(1), &repo(), O1, 6001)
+        .expect("taken back");
+    told(1, "taken back");
+    assert_eq!(count(&folder, "changes WHERE body LIKE '%kestrel%'"), 0);
+}
+
+#[test]
+fn the_list_has_what_is_not_over_first_and_counts_what_needs_the_person() {
+    let (_folder, store, ticket) = started();
+    for (n, text) in (1..).zip(["one", "two", "three", "four"]) {
+        let new = NewText {
+            ticket,
+            content: &content(text),
+            key: None,
+        };
+        store.file_text(&operator(1), &new, 30 + n).expect("filed");
+    }
+    let other_ticket = ready(&store, "Another");
+    put_out(&store, &foreman(1), other_ticket, "five");
+    decided(&store, OutboxNumber(4), &refuse(""), 41).expect("refused");
+    decided(&store, OutboxNumber(3), &YES, 41).expect("approved");
+    let next_door = FileTicket {
+        worksite: other(),
+        ..wanted("theirs")
+    };
+    let theirs = store.file_ticket(&Human, &next_door, 0, 10).expect("filed");
+    let new = NewText {
+        ticket: theirs.number,
+        content: &content("theirs"),
+        key: None,
+    };
+    store.file_text(&operator(5), &new, 50).expect("filed");
+
+    let list = |caller: &Caller, filter: &OutboxFilter| {
+        let found = store.outbox(caller, filter, 41).expect("lists");
+        let of = found
+            .texts
+            .iter()
+            .map(|one| (if one.worksite == repo() { "r" } else { "o" }, one.number.0));
+        (of.collect::<Vec<_>>(), found.waiting, found.more)
+    };
+    let all = OutboxFilter::default();
+    let here = [("r", 3), ("r", 2), ("r", 1), ("r", 5), ("r", 4)];
+    let mut every = here.to_vec();
+    every.insert(0, ("o", 1));
+    assert_eq!(list(&Human, &all), (every, 4, false));
+    assert_eq!(list(&operator(1), &all), (here.to_vec(), 3, false));
+    assert_eq!(list(&foreman(3), &all), (vec![("o", 1)], 1, false));
+    let first = OutboxFilter {
+        limit: Some(1),
+        ..all.clone()
+    };
+    assert_eq!(list(&Human, &first), (vec![("o", 1)], 4, true));
+    let of_ticket = OutboxFilter {
+        worksite: Some(repo()),
+        ticket: Some(other_ticket),
+        limit: None,
+    };
+    assert_eq!(list(&Human, &of_ticket), (vec![("r", 5)], 1, false));
+    let nowhere = OutboxFilter {
+        worksite: None,
+        ..of_ticket
+    };
+    assert_eq!(
+        refused(store.outbox(&Human, &nowhere, 41)),
+        RefusalKind::Invalid
+    );
+    let not_theirs = OutboxFilter {
+        worksite: Some(other()),
+        ..all.clone()
+    };
+    assert_eq!(
+        refused(store.outbox(&operator(1), &not_theirs, 41)),
+        RefusalKind::Forbidden
+    );
+
+    store
+        .set_worksite_active(&Human, &repo(), false, 50)
+        .expect("made inactive");
+    assert_eq!(list(&Human, &all), (vec![("o", 1)], 1, false));
+    let asked = OutboxFilter {
+        worksite: Some(repo()),
+        ..all
+    };
+    assert_eq!(list(&Human, &asked), (here.to_vec(), 3, false));
+    // Nothing goes out of it, and what was approved can still be stopped.
+    assert_eq!(store.due_texts(), Ok(vec![]));
+    assert_eq!(
+        refused(decided(&store, O1, &YES, 51)),
+        RefusalKind::Conflict
+    );
+    decided(&store, OutboxNumber(3), &ActOnText::Stop, 52).expect("stopped");
+}

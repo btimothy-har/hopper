@@ -924,7 +924,7 @@ fn a_file_from_before_walkthroughs_named_their_change_is_taken_in() {
     let before = forged(&file, |line| {
         let then = line.replace(&shows, "").replace(&version, "\"store\":27");
         changed.set(changed.get() + u32::from(then != line));
-        Some(then)
+        Some(then.replace(",\"last_text\":0", ""))
     });
     let all = walkthroughs(&old, &repo());
     let count = all.as_array().expect("a list").len();
