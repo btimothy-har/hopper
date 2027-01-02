@@ -345,6 +345,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 - 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 - 139. [A walkthrough shows work in progress, or a change that its maker names by commits](139-a-walkthrough-names-its-change-by-commits.md)
+- 140. [A text that needs the person's review waits in the outbox, and is never sent twice by itself](140-a-text-waits-in-the-outbox-until-the-person-approves-it.md)
 
 ### scripts
 
