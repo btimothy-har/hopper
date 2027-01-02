@@ -1,7 +1,7 @@
 //! The outbox on the built server, as the person's browsers and an agent's key meet it. Nothing can file a text yet, so
 //! a test writes it into the store, where the test also stands in for whoever sends.
 
-use crate::agents::{Crew, operator};
+use crate::agents::{Crew, operator, posts};
 use crate::machine::{Answer, Feed, Server, in_address, send};
 use hopper_domain::outbox::{Content, Outcome, STOP_FOR};
 use hopper_domain::tickets::TicketNumber;
@@ -212,6 +212,74 @@ fn what_one_browser_does_the_other_sees() {
     assert_eq!(phone.get("/api/v1/outbox")["waiting"], 0);
 }
 
+fn comment(text: &str) -> Value {
+    json!({"version": 1, "place": {"on": "text", "first": 1, "last": 1}, "text": text})
+}
+
+#[test]
+fn a_comment_is_kept_in_one_browser_and_sent_back_from_the_other() {
+    let crew = Crew::new();
+    file(&crew, "One");
+    let server = crew.home.serve();
+    let (phone, desk) = (Browser::new(&server, &crew), Browser::new(&server, &crew));
+    let mut feed = Feed::open(&server, "/api/v1/changes", &[&desk.cookie]);
+    feed.expect("ready");
+    let keep = at(&crew, 1, "/comments");
+    let one = |number: u32| at(&crew, 1, &format!("/comments/{number}"));
+    let whole = || desk.get(&at(&crew, 1, ""));
+
+    let mut wanted = comment("Warmer, please.");
+    wanted["key"] = json!("k-1");
+    let kept = phone.act(&keep, &wanted);
+    assert_eq!(
+        (&kept["number"], &kept["label"], &kept["sent_at"]),
+        (
+            &json!(1),
+            &json!("Version 1, line 1 \"Thank you.\""),
+            &Value::Null
+        )
+    );
+    assert_eq!(phone.act(&keep, &wanted), kept);
+    assert_eq!(whole()["comments"], json!([kept]));
+    assert_eq!(whole()["text"]["unsent"], 1);
+    changed(&mut feed, 1);
+
+    let words = json!({"text": "Much warmer."});
+    let answer = desk.ask("PATCH", &one(1), Some(&words));
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    assert_eq!(answer.json()["text"], "Much warmer.");
+    assert_eq!(phone.get(&at(&crew, 1, ""))["comments"][0], answer.json());
+    changed(&mut feed, 1);
+
+    phone.act(&keep, &comment("Never mind."));
+    changed(&mut feed, 1);
+    assert_eq!(desk.ask("DELETE", &one(2), None).status, 204);
+    desk.ask("DELETE", &one(2), None).refused(404, "not_found");
+    changed(&mut feed, 1);
+    let mut nowhere = comment("x");
+    nowhere["place"]["last"] = json!(9);
+    desk.ask("POST", &keep, Some(&nowhere))
+        .refused(400, "invalid");
+
+    let back = desk.act(&at(&crew, 1, "/act"), &json!({"action": "send_back"}));
+    assert_eq!(back["text"]["standing"]["stage"]["state"], "returned");
+    assert_eq!(back["comments"][0]["text"], "Much warmer.");
+    assert!(back["comments"][0]["sent_at"].is_i64(), "{back}");
+    assert_eq!(phone.get(&at(&crew, 1, "")), back);
+    changed(&mut feed, 1);
+    let inside = in_address(&worksite(&crew));
+    let ticket = desk.get(&format!("/api/v1/tickets/1?worksite={inside}"));
+    let posts = posts(&server, ticket["conversation_id"].as_i64().expect("an id"));
+    let brought: Vec<_> = posts
+        .iter()
+        .filter_map(|post| post.get("text_comments"))
+        .collect();
+    assert_eq!(brought, [&json!({"text": 1, "comments": [1]})]);
+    desk.ask("PATCH", &one(1), Some(&words))
+        .refused(409, "conflict");
+    desk.ask("DELETE", &one(1), None).refused(409, "conflict");
+}
+
 #[test]
 fn only_the_signed_in_person_gets_any_of_it() {
     let mut crew = Crew::new();
@@ -219,6 +287,7 @@ fn only_the_signed_in_person_gets_any_of_it() {
     crew.enlist(&operator());
     let server = crew.home.serve();
     let browser = Browser::new(&server, &crew);
+    browser.act(&at(&crew, 1, "/comments"), &comment("Mine to see."));
     let before = browser.get(&at(&crew, 1, ""));
     let edit = json!({"action": "edit", "on": 1, "text": "Mine."});
 
@@ -234,6 +303,20 @@ fn only_the_signed_in_person_gets_any_of_it() {
         let answer = send(&server.host, "POST", &act, &[], Some(&wanted)).expect("an answer");
         answer.refused(401, "unauthorized");
         crew.ask(&server, &act, &wanted).refused(403, "forbidden");
+    }
+    let (keep, one) = (at(&crew, 1, "/comments"), at(&crew, 1, "/comments/1"));
+    let words = json!({"text": "Theirs."});
+    for (method, path, body) in [
+        ("POST", &keep, Some(comment("Theirs."))),
+        ("PATCH", &one, Some(words)),
+        ("DELETE", &one, None),
+    ] {
+        let body = body.as_ref();
+        let answer = send(&server.host, method, path, &[], body).expect("an answer");
+        answer.refused(401, "unauthorized");
+        let key = crew.key();
+        let answer = send(&server.host, method, path, &[&key], body).expect("an answer");
+        answer.refused(403, "forbidden");
     }
     assert_eq!(browser.get(&at(&crew, 1, "")), before);
 }

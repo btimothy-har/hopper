@@ -330,6 +330,9 @@ and has a number in its worksite, written `O12`. All these routes are the person
 | `GET /api/v1/outbox` | `worksite`, `ticket`, `limit` | `OutboxResponse` |
 | `GET /api/v1/outbox/{number}?worksite=` | | `OutboxDetail`: the text with all its versions and comments |
 | `POST /api/v1/outbox/{number}/act?worksite=` | `ActOnText` | `OutboxDetail`, as it is afterwards |
+| `POST /api/v1/outbox/{number}/comments?worksite=` | `KeepTextComment` | `TextComment`, which is not sent |
+| `PATCH /api/v1/outbox/{number}/comments/{comment}?worksite=` | `EditComment` | `TextComment` |
+| `DELETE /api/v1/outbox/{number}/comments/{comment}?worksite=` | | `204`. `404` for one that is gone already |
 
 - Without `worksite` the list has the texts of every worksite that is not inactive. `ticket` needs its `worksite`.
   `limit` is 1 to 500, and 100 without it. Those that are not over come first. `waiting` counts those that need the
@@ -337,8 +340,16 @@ and has a number in its worksite, written `O12`. All these routes are the person
 - `approve` names the `version` and the number of `approvals` that were on the screen, and is refused with `409` when
   either is old. The command runs 5 seconds later, until when `stop` takes the yes back. `approve` also sends again
   what was not sent, or what nobody knows of, and `settle` says for the latter whether it was sent.
-- The feed says `outbox_changed` for a new text, for every version, and for every change in how one stands, the start
-  and the end of its sending too.
+- A comment is about lines of the Markdown of one `version`, or about a remark of it by its number, and the answer has
+  that place in words as `label`. It is the person's alone until it is sent, and until then it can be changed and taken
+  back. One that was sent stays, and `409` says so.
+- A comment has 1 to 2000 characters and at most 50 wait. A new one is taken while the text waits, is with its agent,
+  or was not sent. Writing one again with the same `key` answers with the first.
+- `send_back` sends all that wait, in one post in the ticket's conversation, and `refuse` takes them along. The post's
+  `text_comments` names the text and their numbers, and its words say only those. Their words are with the text. An
+  `approve` is refused while one waits.
+- The feed says `outbox_changed` for a new text, for every version, for every change in how one stands, the start
+  and the end of its sending too, and for everything about its comments.
 
 ## Waiting on you
 
