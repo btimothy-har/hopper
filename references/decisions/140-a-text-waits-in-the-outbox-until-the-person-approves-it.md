@@ -75,4 +75,8 @@ agent can say that there is none.
 - **That a text was not sent is the word of its command,** and no proof.
 - **A command can do anything that the person can.** It gives agents no new power, since they can run any command
   today. The person has to read it.
+- **What runs is what the person saw only in the command's own words.** A command that runs a file, such as
+  `sh some/script`, runs what is in that file then.
+- **"As a pull request shows it" rests on what the agent compares with.** An agent chooses that, so a line can be marked
+  as added that the pull request did not add.
 - **An agent that finds a mistake in the five seconds can do nothing.** Only the person can stop a text then.

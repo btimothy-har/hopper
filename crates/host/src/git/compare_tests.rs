@@ -197,3 +197,88 @@ fn what_names_no_commit_here_is_refused() {
     let nowhere = Folder::new("nowhere");
     assert!(ends(&nowhere.0, None, &id(&head), &SandboxRunner).is_err());
 }
+
+/// A change of one file by the commit at its end, as it is read: what it is compared with and its lines.
+fn read(repo: &Repository, to: &str) -> (Option<String>, u32, Vec<String>) {
+    let ends = repo.ends(None, to);
+    let (base, to) = (ends.base.as_str(), ends.to.as_str());
+    let found = changes(&repo.0.0, (base, to), &BTreeSet::new(), &SandboxRunner);
+    let parts = found
+        .expect("a diff")
+        .into_iter()
+        .flat_map(|file| file.parts);
+    let lines = parts.flat_map(|part| part.lines).collect();
+    (ends.from, ends.commits, lines)
+}
+
+#[test]
+fn a_grafts_file_does_not_change_what_a_commit_is_compared_with() {
+    let repo = Repository::new("grafts");
+    let first = repo.git(&["rev-parse", "HEAD"]);
+    repo.commit("a.txt", "one\ntwo\n");
+    let to = repo.commit("a.txt", "one\ntwo\nthree\n");
+    let expected = read(&repo, &to);
+    std::fs::write(repo.0.0.join(".git/info/grafts"), format!("{to} {first}\n")).expect("write");
+    assert_eq!(read(&repo, &to), expected);
+}
+
+#[test]
+fn a_commit_graph_that_names_another_tree_is_not_believed() {
+    let repo = Repository::new("graph");
+    let other = repo.git(&["rev-parse", "HEAD^{tree}"]);
+    let to = repo.commit("a.txt", "one\ntwo\n");
+    let real = repo.git(&["rev-parse", "HEAD^{tree}"]);
+    let expected = read(&repo, &to);
+    repo.git(&["commit-graph", "write", "--reachable"]);
+
+    let path = repo.0.0.join(".git/objects/info/commit-graph");
+    let mut graph = std::fs::read(&path).expect("read");
+    let bytes = |id: &str| -> Vec<u8> {
+        let pairs = (0..id.len()).step_by(2);
+        pairs
+            .map(|at| u8::from_str_radix(&id[at..at + 2], 16).expect("hex"))
+            .collect()
+    };
+    let (real, other) = (bytes(&real), bytes(&other));
+    let at = graph.windows(real.len()).rposition(|part| part == real);
+    let at = at.expect("the tree of the commit");
+    graph[at..at + other.len()].copy_from_slice(&other);
+    std::fs::remove_file(&path).expect("remove");
+    std::fs::write(&path, graph).expect("write");
+
+    assert_eq!(read(&repo, &to), expected);
+}
+
+#[test]
+fn the_settings_of_a_repository_do_not_move_which_lines_are_marked() {
+    let repo = Repository::new("algorithm");
+    repo.commit("a.txt", "y\nx\nz\n");
+    let to = repo.commit("a.txt", "x\nx\ny\n");
+    let expected = read(&repo, &to);
+    repo.git(&["config", "diff.algorithm", "patience"]);
+    assert_eq!(read(&repo, &to), expected);
+}
+
+#[test]
+fn a_rename_limit_of_a_repository_does_not_make_a_moved_file_new() {
+    let repo = Repository::new("renames");
+    let lines = |name: &str| {
+        (1..=8)
+            .map(|at| format!("{name} {at}\n"))
+            .collect::<String>()
+    };
+    repo.commit("b.txt", &lines("b"));
+    repo.commit("c.txt", &lines("c"));
+    for (old, new) in [("b.txt", "d.txt"), ("c.txt", "e.txt")] {
+        repo.git(&["mv", old, new]);
+        let text = std::fs::read_to_string(repo.0.0.join(new)).expect("read");
+        std::fs::write(repo.0.0.join(new), text + "more\n").expect("write");
+    }
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "moved"]);
+    let to = repo.git(&["rev-parse", "HEAD"]);
+    let expected = read(&repo, &to);
+    assert_eq!(expected.2.len(), 18, "{expected:?}");
+    repo.git(&["config", "diff.renameLimit", "1"]);
+    assert_eq!(read(&repo, &to), expected);
+}
