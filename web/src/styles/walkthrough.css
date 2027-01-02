@@ -1,0 +1,504 @@
+/* The things that a walkthrough shows, and the letters that lead to places in them. */
+:root {
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
+  --plus: light-dark(#e3f4e6, #1d3a26);
+  --minus: light-dark(#fbe6e8, #43242a);
+  --plus-ink: light-dark(#1f6b35, #86d79b);
+  --minus-ink: light-dark(#a3243b, #ff9aa8);
+  --letter: #f4b860;
+  --on-letter: #2b1d00;
+}
+
+/* Letters. */
+.letter {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: calc(1.25rem * var(--text-scale));
+  height: calc(1.25rem * var(--text-scale));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--letter);
+  color: var(--on-letter);
+  font:
+    700 var(--text-small) system-ui,
+    sans-serif;
+  text-indent: 0;
+}
+
+.letters {
+  display: inline-flex;
+  gap: calc(0.125rem * var(--room));
+}
+
+.lit {
+  animation: lit 1.2s;
+}
+
+@keyframes lit {
+  from {
+    background-color: var(--letter);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lit {
+    animation-timing-function: step-end;
+  }
+}
+
+/* The words of a stop. */
+.stop-paragraph {
+  margin: calc(0.5rem * var(--room)) 0;
+}
+
+.stop-paragraph.lettered {
+  position: relative;
+}
+
+.stop-words {
+  padding-left: calc(1.25rem * var(--text-scale) + 0.625rem * var(--room));
+}
+
+.stop-words button.letter {
+  position: relative;
+  cursor: pointer;
+}
+
+.stop-paragraph.lettered > .letter {
+  position: absolute;
+  top: calc(0.125rem * var(--text-scale));
+  right: calc(100% + 0.5rem * var(--room));
+}
+
+/* A finger needs more than the letter. */
+.stop-words button.letter::after {
+  position: absolute;
+  inset: calc(-0.625rem * var(--text-scale));
+  content: "";
+}
+
+.stop-things > * + * {
+  margin-top: calc(0.875rem * var(--room));
+}
+
+/* A thing: what it is called, the switch between its versions, and what it shows. */
+.thing,
+.code-file {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  scroll-margin: calc(0.75rem * var(--room));
+}
+
+.thing > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.25rem * var(--room)) calc(0.5rem * var(--room));
+  padding: calc(0.375rem * var(--room)) calc(0.5rem * var(--room));
+  border-bottom: 1px solid var(--border);
+}
+
+.thing-name {
+  display: flex;
+  flex: 1 1 calc(10rem * var(--text-scale));
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 calc(0.625rem * var(--room));
+  min-width: 0;
+  padding-left: calc(0.375rem * var(--room));
+  overflow-wrap: anywhere;
+}
+
+.thing-name .quiet {
+  font-size: var(--text-detail);
+}
+
+.thing-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(0.75rem * var(--room));
+  margin: 0;
+  padding: calc(0.75rem * var(--room)) calc(0.875rem * var(--room));
+}
+
+.thing-link span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Lines of code and of output. */
+.lines {
+  padding: calc(0.25rem * var(--room)) 0;
+}
+
+.lines + .lines {
+  border-top: 3px double var(--border);
+}
+
+.line {
+  position: relative;
+  display: flex;
+  font:
+    var(--text-detail) ui-monospace,
+    monospace;
+  line-height: var(--line);
+}
+
+.line.added,
+.line.differs {
+  background: var(--plus);
+}
+
+.line.removed {
+  background: var(--minus);
+}
+
+.line.lettered {
+  box-shadow: inset 4px 0 var(--letter);
+}
+
+.line code {
+  flex: 1;
+  min-width: 0;
+  padding-right: calc(2rem * var(--text-scale));
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.line-number {
+  flex: none;
+  width: calc(2.75rem * var(--text-scale));
+  padding-right: calc(0.375rem * var(--text-scale));
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.line-sign {
+  flex: none;
+  width: calc(1.25rem * var(--text-scale));
+  color: var(--muted);
+  text-align: center;
+  user-select: none;
+}
+
+.line > .letters {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: calc(0.375rem * var(--room));
+}
+
+.code-comment {
+  color: var(--muted);
+}
+
+.code-text {
+  color: light-dark(#8a4b12, #f0bd86);
+}
+
+.code-word {
+  color: light-dark(#6b3fa0, #c9a8f0);
+}
+
+/* Files of the repository. */
+.code-file.open > header {
+  border-bottom: 1px solid var(--border);
+}
+
+.code-file > header button {
+  display: flex;
+  align-items: center;
+  gap: calc(0.5rem * var(--room));
+  width: 100%;
+  min-height: calc(2.5rem * var(--control-room));
+  padding: calc(0.25rem * var(--room)) calc(0.625rem * var(--room));
+  border: 0;
+  background: none;
+  font-size: var(--text-detail);
+  text-align: left;
+  cursor: pointer;
+}
+
+.code-file > header .icon {
+  transition: transform 0.1s;
+}
+
+.code-file > header [aria-expanded="false"] .icon {
+  transform: rotate(-90deg);
+}
+
+.file-path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-name {
+  display: block;
+  font-size: var(--text-body);
+}
+
+.file-size {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.plus {
+  color: var(--plus-ink);
+}
+
+.minus {
+  color: var(--minus-ink);
+}
+
+/* Tables. */
+.thing-table {
+  overflow-x: auto;
+}
+
+.thing-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-detail);
+}
+
+.thing-table :is(th, td) {
+  padding: calc(0.375rem * var(--room)) calc(0.75rem * var(--room));
+  text-align: left;
+  vertical-align: top;
+}
+
+.thing-table thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.thing-table tbody th {
+  font-weight: 400;
+}
+
+.thing-table .number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.thing-table tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+.thing-table tr.lettered th {
+  box-shadow: inset 4px 0 var(--letter);
+}
+
+.thing-table .differs {
+  background: var(--plus);
+}
+
+/* Charts. */
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 calc(0.875rem * var(--room));
+  padding: calc(0.375rem * var(--room)) calc(0.875rem * var(--room)) 0;
+  font-size: var(--text-detail);
+}
+
+.chart-legend i {
+  display: inline-block;
+  width: calc(0.625rem * var(--text-scale));
+  height: calc(0.625rem * var(--text-scale));
+  margin-right: calc(0.375rem * var(--room));
+  border-radius: 0.1875rem;
+}
+
+.chart-legend b {
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-legend .link {
+  margin-left: auto;
+  font-size: var(--text-detail);
+}
+
+.chart {
+  display: block;
+  font-size: var(--text-small);
+  fill: var(--text);
+}
+
+.chart .soft {
+  fill: var(--muted);
+}
+
+.chart .grid {
+  stroke: var(--border);
+}
+
+.chart .over {
+  fill: var(--hover);
+}
+
+.chart .hit {
+  fill: transparent;
+}
+
+.series-1 {
+  --series: var(--series-1);
+}
+
+.series-2 {
+  --series: var(--series-2);
+}
+
+.series-3 {
+  --series: var(--series-3);
+}
+
+.series-4 {
+  --series: var(--series-4);
+}
+
+.series-5 {
+  --series: var(--series-5);
+}
+
+.chart-legend i {
+  background: var(--series);
+}
+
+.chart .bar {
+  fill: var(--series);
+}
+
+.chart .drawn-line {
+  fill: none;
+  stroke: var(--series);
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.chart circle[class^="series"] {
+  fill: var(--series);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.drawn-letter circle {
+  fill: var(--letter);
+}
+
+.drawn-letter text {
+  fill: var(--on-letter);
+  font-weight: 700;
+}
+
+/* Diagrams. */
+.diagram {
+  overflow-x: auto;
+  padding: calc(0.875rem * var(--room));
+}
+
+.diagram-drawn {
+  position: relative;
+  width: fit-content;
+  min-width: min(100%, max-content);
+  margin: 0 auto;
+}
+
+/* Mermaid takes its colours from these. */
+.diagram svg {
+  --mermaid-mainBkg: var(--raised);
+  --mermaid-nodeBorder: var(--control);
+  --mermaid-nodeTextColor: var(--text);
+  --mermaid-primaryTextColor: var(--text);
+  --mermaid-primaryBorderColor: var(--control);
+  --mermaid-textColor: var(--text);
+  --mermaid-lineColor: var(--muted);
+  --mermaid-strokeWidth: 1px;
+  --mermaid-background: var(--surface);
+  --mermaid-edgeLabelBackground: var(--surface);
+  --mermaid-flowchartEdgeLabelColor: var(--text);
+  --mermaid-erEdgeLabelColor: var(--text);
+  --mermaid-actorLineColor: var(--control);
+  --mermaid-signalColor: var(--muted);
+  --mermaid-signalTextColor: var(--text);
+  --mermaid-noteBkgColor: var(--selected);
+  --mermaid-noteBorderColor: var(--control);
+  --mermaid-noteTextColor: var(--text);
+  --mermaid-dropShadow: none;
+  display: block;
+}
+
+.diagram-letters {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -40%);
+}
+
+/* Pictures. */
+.pictures {
+  display: flex;
+  gap: calc(0.875rem * var(--room));
+  margin: 0;
+  padding: calc(0.875rem * var(--room));
+  overflow-x: auto;
+  list-style: none;
+  scroll-padding: calc(0.875rem * var(--room));
+  scroll-snap-type: x mandatory;
+}
+
+.pictures li {
+  flex: 1 0 calc(13rem * var(--text-scale));
+  max-width: calc(19rem * var(--text-scale));
+  scroll-snap-align: start;
+}
+
+.pictures.single {
+  justify-content: center;
+}
+
+.pictures.single li {
+  max-width: 100%;
+}
+
+.pictures figure {
+  margin: 0;
+}
+
+.pictures img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.pictures figcaption {
+  margin-top: calc(0.375rem * var(--room));
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+
+/* A page that an agent made. */
+.own-page {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+
+.own-page[hidden] {
+  display: none;
+}

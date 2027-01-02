@@ -1,0 +1,6 @@
+> orders of Ada.Moss3@Mail.Example
+
+SCAN orders
+USE TEMP B-TREE FOR ORDER BY
+
+0 orders, 11.9 ms
