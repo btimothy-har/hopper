@@ -334,6 +334,7 @@ const UNSEEN: &[char] = &[
     '\u{e0100}',
     '\u{e0101}',
     '\u{e01ef}',
+    '\u{fffc}',
     '\u{13441}',
     '\u{13442}',
     '\u{1da7f}',
@@ -415,6 +416,7 @@ const HONEST: &[&str] = &[
     "این را نمی\u{200c}خواهیم، PDF\u{200c}ها در سال ۱۴۰۵ ه\u{200d}. ش.",
     "السلام عليكم، شكرًا لك ۝",
     "क\u{94d}\u{200d}ष और क\u{94d}\u{200c}ष, नमस्ते",
+    "𑐎\u{11442}\u{200d}𑐎 ᯂ\u{200c}ᯂ",
     "ශ\u{dca}\u{200d}රී ලංකා",
     "葛飾区の件、ありがとうございます。「はい」",
     "한국어, Ελληνικά, Русский, ไทย, ខ្មែរ, አማርኛ",
@@ -1086,6 +1088,91 @@ fn what_a_command_printed_is_kept_without_keys_and_by_its_end() {
 }
 
 #[test]
+fn what_a_command_printed_is_kept_without_what_nobody_can_see() {
+    // No real key, as above.
+    let (start, end) = ("ghp_".to_owned() + &"Zq7".repeat(4), "Zq7".repeat(4));
+    let kept = |printed: String| {
+        let action = Action::End {
+            approval: 3,
+            outcome: Outcome::Ended {
+                code: 1,
+                said: printed,
+            },
+        };
+        let sending = standing(Stage::Sending { at: 1 });
+        match decide(&sending, 0, By::Hopper, action, NOW)
+            .expect("is over")
+            .stage
+        {
+            Stage::NotSent {
+                told: Told::Command { said },
+                ..
+            } => said,
+            other => panic!("{other:?}"),
+        }
+    };
+    for (printed, wanted) in [
+        (
+            "no\u{202e}t s\u{200b}ent\u{e0041}\r\n",
+            "not sent".to_owned(),
+        ),
+        (
+            "می\u{200c}شود ❤\u{fe0f}",
+            "می\u{200c}شود ❤\u{fe0f}".to_owned(),
+        ),
+        (&format!("{start}\u{200b}{end}"), "[hidden]".to_owned()),
+        // The flag itself is cut off, and its unseen letters go with it.
+        (
+            &format!(
+                "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}{}",
+                "x".repeat(3997)
+            ),
+            "x".repeat(3997),
+        ),
+    ] {
+        let said = kept(printed.to_owned());
+        let start: String = said.chars().take(20).collect();
+        assert!(said == wanted, "{start:?}");
+    }
+}
+
+/// Nothing is left that a check would refuse, whatever stood side by side.
+#[test]
+fn what_is_left_when_the_unseen_is_taken_out_has_nothing_unseen() {
+    let signs = [
+        'a',
+        '1',
+        '\n',
+        '\u{a0}',
+        'ا',
+        'ש',
+        '😀',
+        '🏴',
+        '\u{20e3}',
+        '\u{200b}',
+        '\u{200c}',
+        '\u{200d}',
+        '\u{200f}',
+        '\u{fe0f}',
+        '\u{e0067}',
+        '\u{2028}',
+    ];
+    let mut all = vec![String::new()];
+    for _ in 0..4 {
+        let longer = all
+            .iter()
+            .flat_map(|one| signs.map(|c| format!("{one}{c}")));
+        all = longer.collect();
+        for one in &all {
+            let left = seen::without_unseen(one);
+            assert_eq!(seen::without_unseen(&left), left, "{one:?}");
+            let shown = seen::with_unseen_shown(one);
+            assert_eq!(seen::with_unseen_shown(&shown), shown, "{one:?}");
+        }
+    }
+}
+
+#[test]
 fn a_standing_that_nothing_makes_is_not_sound() {
     assert!(Standing::first().is_sound());
     for stage in stages() {
@@ -1111,6 +1198,14 @@ fn a_standing_that_nothing_makes_is_not_sound() {
         .is_sound()
     );
     assert!(!standing(Stage::Returned { at: -1 }).is_sound());
+    let unseen = Told::Command {
+        said: "no\u{202e}t sent".into(),
+    };
+    let unseen = Stage::NotSent {
+        at: 1,
+        told: unseen,
+    };
+    assert!(!standing(unseen).is_sound());
 }
 
 #[test]

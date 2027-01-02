@@ -59,10 +59,14 @@ const EMOJI: [u32; 282] = [
     0x1fa70, 0x1faff,
 ];
 /// The first and the last of each block of letters that join.
-const JOINING: [u32; 34] = [
+const JOINING: [u32; 66] = [
     0x600, 0x77f, 0x7c0, 0x7ff, 0x840, 0xdff, 0x1000, 0x109f, 0x1780, 0x18af, 0x1a20, 0x1aaf,
-    0x1b00, 0x1bbf, 0xa800, 0xa82f, 0xa840, 0xa877, 0xa880, 0xa8ff, 0xa980, 0xa9ff, 0xaa60, 0xaa7f,
-    0xaae0, 0xaaff, 0xabc0, 0xabff, 0x10d00, 0x10d3f, 0x11100, 0x1114f, 0x1e900, 0x1e95f,
+    0x1b00, 0x1bff, 0xa800, 0xa82f, 0xa840, 0xa877, 0xa880, 0xa8ff, 0xa980, 0xa9ff, 0xaa60, 0xaa7f,
+    0xaae0, 0xaaff, 0xabc0, 0xabff, 0x10a00, 0x10a5f, 0x10ac0, 0x10aff, 0x10b80, 0x10baf, 0x10d00,
+    0x10d3f, 0x10f30, 0x10fdf, 0x11000, 0x110cf, 0x11100, 0x1114f, 0x11180, 0x111df, 0x11200,
+    0x1124f, 0x11300, 0x114df, 0x11580, 0x1165f, 0x11680, 0x116cf, 0x11800, 0x1184f, 0x11900,
+    0x1195f, 0x119a0, 0x11aaf, 0x11c00, 0x11c6f, 0x11d00, 0x11daf, 0x11f00, 0x11f5f, 0x1e900,
+    0x1e95f,
 ];
 
 fn is_in(c: char, runs: &[u32]) -> bool {
@@ -81,7 +85,7 @@ fn is_emoji(c: char) -> bool {
 fn has_no_shape(c: char) -> bool {
     matches!(c,
         '\u{34f}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}'
-        | '\u{2800}' | '\u{2d7f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{ffa0}' | '\u{16fe4}'
+        | '\u{2800}' | '\u{2d7f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{ffa0}' | '\u{fffc}' | '\u{16fe4}'
         | '\u{13440}'..='\u{13442}' | '\u{1bc9d}' | '\u{1d159}' | '\u{1da7f}' | '\u{1da80}' | '\u{e0000}'..='\u{e0fff}')
 }
 
@@ -121,7 +125,7 @@ fn is_blank(c: char, used: For) -> bool {
     }
 }
 
-/// A letter, or a mark on one, of a living script whose letters take another shape by what is beside them: those that
+/// A letter, or a mark on one, of a script whose letters take another shape by what is beside them: those that
 /// Unicode gives a `Joining_Type`, such as Arabic, and those with a virama, as in India.
 fn is_joining(c: char) -> bool {
     // Escaped when it stands alone, as it belongs on top of another one.

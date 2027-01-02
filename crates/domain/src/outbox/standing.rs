@@ -1,6 +1,7 @@
 //! What may happen to a text. The person decides, the agent that filed it writes it anew, and Hopper sends it.
 
 use super::OutboxNumber;
+use super::seen::without_unseen;
 use crate::text::at_most;
 use crate::tickets::words;
 use crate::{AgentId, Caller, Refusal, hiding};
@@ -309,7 +310,8 @@ impl Standing {
 
     /// Whether [`decide`] can have made it, for one that comes from elsewhere.
     pub fn is_sound(&self) -> bool {
-        let said_fits = |said: &str| said.chars().count() <= MAX_SAID;
+        let said_fits =
+            |said: &str| said.chars().count() <= MAX_SAID && without_unseen(said) == said;
         let (at, was_approved, fits) = match &self.stage {
             Stage::Waiting => (0, false, true),
             Stage::Returned { at } | Stage::TakenBack { at } => (*at, false, true),
@@ -343,13 +345,14 @@ fn without_colours(raw: &str) -> String {
     said
 }
 
-/// What a command printed, as it is kept: its end, without keys.
+/// What a command printed, as it is kept: its end, without keys and without what nobody can see. That goes first, as it
+/// would keep a key from being known.
 fn said(raw: &str) -> String {
-    let mut plain = without_colours(raw);
-    plain.retain(|c| !c.is_control() || matches!(c, '\n' | '\t'));
+    let plain = without_unseen(&without_colours(raw));
     let text = hiding::hide(plain.trim(), &[]);
     let over = text.chars().count().saturating_sub(MAX_SAID);
-    text.chars().skip(over).collect()
+    // The cut may part an unseen character from the one that it belongs to.
+    without_unseen(&text.chars().skip(over).collect::<String>())
 }
 
 fn seen_before(approvals: u32, now: u32) -> Result<(), Refusal> {
