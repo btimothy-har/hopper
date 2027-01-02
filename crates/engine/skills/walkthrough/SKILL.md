@@ -9,7 +9,7 @@ A walkthrough leads a person through your work, one stop at a time: a few words,
 
 1. **Run the work first** and keep what it printed, measured or drew, before and after the change where you can. What you show has to come from there.
 2. **Write `walkthrough.json`** into a new folder outside the repository, such as in the temporary folder. Long content and pictures go into files next to it.
-3. **Call `make_walkthrough`.** It says what does not fit. Put that right and make it again: the new one takes the place of the old.
+3. **Call `make_walkthrough` once the files are written,** and never together with the call that writes or changes them: the two may run at the same time. It says what does not fit. Put that right and make it again: the new one takes the place of the old.
 4. **Name it where you tell of the work,** by its number, such as W12. Nobody hears of it otherwise.
 
 ```json
@@ -64,7 +64,7 @@ Each has a `kind`, a `name` of its own, and its content: `text` for a short one,
 
 **Versions.** When a thing differs between two states, give it `versions` in place of one content: a list, each with a `name` and its own content. The person switches between them in the same place. "Before" and "Now" are usual, and any names will do. Code needs none.
 
-**Letters.** To point at a place, write `(A)` at the start of the paragraph that speaks about it. Then name the place in the thing's `points`, or in those of the one version that has it. Use each letter once in a stop, and give each one a place.
+**Letters.** To point at a place, write `(A)` at the start of the paragraph that speaks about it. Then name the place in the thing's `points`, or in those of the one version that has it. Use each letter once in a stop, and give each one a place. Of versions the page shows "Now" first where the other is "Before", and else the first one. A letter without a place in that one is not seen there, so give it one in each version that has it, or say in its paragraph which version to look at.
 
 **A place is words that stand there,** and a few of them are enough. Where they stand more than once, the first place counts, so take more words or a number when you mean another. Line numbers of code are those of the file as it is now.
 

@@ -217,7 +217,7 @@ pub(crate) fn make(
     (ticket, payload, key): (TicketNumber, &Path, Option<&str>),
 ) -> Result<(Walkthrough, Vec<String>), ApiError> {
     let raw = read_beside(payload, "walkthrough.json", MAX_MADE)?.ok_or_else(|| {
-        Refusal::invalid("there is no such walkthrough.json: give the path of the one you wrote")
+        Refusal::invalid("there is no walkthrough.json in that folder: write it first, or give the folder that it is in")
     })?;
     let raw = String::from_utf8(raw)
         .map_err(|_| Refusal::invalid("walkthrough.json is not text in UTF-8: write it again"))?;
