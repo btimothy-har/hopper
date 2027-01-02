@@ -1,6 +1,6 @@
 //! Which change a walkthrough shows: the work of its maker, or commits that it names.
 
-use super::draft::{Words, line};
+use super::draft::{MAX_URL, Words, address, line};
 use crate::Refusal;
 
 const MAX_NAME: usize = 200;
@@ -29,6 +29,7 @@ impl CommitId {
 #[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(default))]
 pub struct DraftChange {
     pub name: Option<Words>,
+    pub link: Option<Words>,
     pub from: Option<Words>,
     pub to: Option<Words>,
 }
@@ -37,6 +38,8 @@ pub struct DraftChange {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedChange {
     pub name: String,
+    /// Where it is to be seen, such as the address of its pull request.
+    pub link: Option<String>,
     /// What it is compared with. Without it that is the commit before `to`.
     pub from: Option<CommitId>,
     pub to: CommitId,
@@ -58,6 +61,8 @@ pub enum Compared {
     Commits {
         /// What its maker calls it.
         name: String,
+        /// Where it is to be seen, if anywhere.
+        link: Option<String>,
         /// `None` when it begins with the first commit there is.
         from: Option<String>,
         /// The commit that it ends at, which all code is shown as of. The same as `from` when nothing changed.
@@ -82,8 +87,17 @@ impl DraftChange {
                  `change` out",
             )
         })?;
+        let link = |raw: &Words| {
+            address(raw).ok_or_else(|| {
+                Refusal::invalid(format!(
+                    "`link` in `change` has to begin with http:// or https://, with at most {MAX_URL} characters. \
+                     Leave it out when there is none"
+                ))
+            })
+        };
         Ok(NamedChange {
             name,
+            link: self.link.as_ref().map(link).transpose()?,
             from: self
                 .from
                 .as_ref()
@@ -114,11 +128,15 @@ impl Compared {
             Self::Work { from } => is_full(from),
             Self::Commits {
                 name: called,
+                link,
                 from,
                 to,
             } => {
                 let again = name(Some(&Words::One(called.clone())));
-                again.is_ok_and(|again| again == *called)
+                let is_address =
+                    |link: &String| address(&Words::One(link.clone())).as_ref() == Some(link);
+                link.as_ref().is_none_or(is_address)
+                    && again.is_ok_and(|again| again == *called)
                     && from.as_ref().is_none_or(is_full)
                     && is_full(to)
             }

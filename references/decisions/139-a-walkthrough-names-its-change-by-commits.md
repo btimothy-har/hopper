@@ -19,6 +19,9 @@ on main? so idk the diff could be a PR/series of commits from main".
 - **No change is the same commit twice.** It needs no word of its own, and says which state of the code is shown.
 - **Only ids of commits are taken,** in hex digits, before git sees them. A branch moves or is deleted, and a text that
   can be nothing but an id cannot be an option of git either. A branch that is called like an id is not taken for one.
+- **It may have a `link`,** an address that its maker gives, so that the person gets from the page to the pull request.
+  Hopper asks nothing of it. Without one the page shows the pull requests of the ticket, since a walkthrough is often
+  made before there is any.
 - **The full ids are kept,** and go along in an export. The diff itself is kept too, so a commit may vanish later.
 - **The answer says what was compared,** in files and commits. Of a series that was fast-forwarded, `to` alone gives the
   last commit, and nothing but the number shows that. An empty diff is told and not refused: the walkthrough may be

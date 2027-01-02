@@ -807,6 +807,7 @@ fn named(name: &str, from: Option<&str>, to: &str) -> Result<NamedChange, String
         name: words(name),
         from: from.and_then(words),
         to: words(to),
+        link: None,
     };
     change.check().map_err(|refusal| refusal.message)
 }
@@ -859,4 +860,35 @@ fn a_change_is_named_by_ids_and_by_nothing_else() {
             .message
             .contains("needs `to`")
     );
+}
+
+#[test]
+fn a_change_may_have_a_whole_address() {
+    let linked = |link: &str| {
+        let change = DraftChange {
+            name: words("x"),
+            link: words(link),
+            to: words("7113638"),
+            from: None,
+        };
+        change.check().map_err(|refusal| refusal.message)
+    };
+    let taken = linked(" https://git.example/pulls/12 ")
+        .expect("taken")
+        .link;
+    assert_eq!(taken.as_deref(), Some("https://git.example/pulls/12"));
+    for raw in [
+        "git.example/12",
+        "#12",
+        "javascript:alert(1)",
+        "https://a b",
+        "",
+    ] {
+        let why = linked(raw).expect_err(raw);
+        assert!(
+            why.contains("`link`") && why.contains("Leave it out"),
+            "{why}"
+        );
+        assert!(raw.len() < 4 || !why.contains(raw), "{why}");
+    }
 }

@@ -54,7 +54,7 @@ Say nothing, and it shows your work in progress: the files of your working copy 
 ```json
 {
   "title": "Thumbnails are made once",
-  "change": { "name": "Pull request 12", "to": "7113638" },
+  "change": { "name": "Pull request 12", "to": "7113638", "link": "https://git.example/pulls/12" },
   "stops": [
     { "title": "The second visit is fast", "words": "Each visit made every thumbnail again. Now a thumbnail is kept." }
   ]
@@ -64,8 +64,9 @@ Say nothing, and it shows your work in progress: the files of your working copy 
 - `name` is what the page calls it, in your words: "Pull request 12", "6 commits on main".
 - `to` is the commit where the change ends. All code is shown as it is there, wherever your working copy is.
 - `from` is the commit to compare with. Without it, that is the one before `to`, on the side of main.
+- `link` is the address where the person finds the change, such as that of the pull request. Look it up, and leave it out when there is none.
 
-Both are ids of commits, as `git rev-parse` prints them, and never the name of a branch. Fetch first when a commit is not here yet.
+`to` and `from` are ids of commits, as `git rev-parse` prints them, and never the name of a branch. Fetch first when a commit is not here yet.
 
 | What you show | What you write |
 | --- | --- |

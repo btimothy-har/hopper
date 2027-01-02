@@ -607,5 +607,14 @@ mod tests {
         assert_eq!(kept.1, None);
         // An import of it asks this.
         assert!(crate::walkthroughs::is_as_made(&db, kept.0).expect("read"));
+
+        // The first ones that said it had no link.
+        let then = format!(
+            r#"{{"kind":"commits","name":"Pull request 12","from":null,"to":"{}"}}"#,
+            "7".repeat(40)
+        );
+        db.execute("UPDATE walkthroughs SET shows = ?1", [then])
+            .expect("written");
+        assert!(crate::walkthroughs::is_as_made(&db, kept.0).expect("read"));
     }
 }

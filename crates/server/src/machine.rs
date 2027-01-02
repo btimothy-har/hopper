@@ -79,6 +79,7 @@ pub(crate) fn named_in(
         files: git::changes(folder, (&ends.base, &ends.to), shown, &SystemRunner)?,
         shows: Some(Compared::Commits {
             name: change.name.clone(),
+            link: change.link.clone(),
             from: ends.from,
             to: ends.to,
         }),

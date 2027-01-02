@@ -302,8 +302,8 @@ When the work changed, its agent makes another one, and `newer` names the newest
   `cut` says where that was too much: above 512 KiB a file has only what changed and a few lines around it, and so have
   the files that no stop shows once all of them have 4 MiB. What is still too large has no lines.
 - `shows` says which change that is (decision 139). `work` is the work of its maker as its files were then, compared with
-  the commit `from`. `commits` is a change that its maker named, by the full ids of its two ends, and `from` is `null`
-  when it began with the first commit there is. All code is that of `to`. `shows` is `null` for a plan, and for a
+  the commit `from`. `commits` is a change that its maker named, by the full ids of its two ends, with the `link`
+  to where it is to be seen, or `null`. `from` is `null` when it began with the first commit there is. All code is that of `to`. `shows` is `null` for a plan, and for a
   walkthrough from before this was kept. When every file in `changes` is `unchanged`, there is no diff.
 - A file without a `stop` in `changes` is one that no stop names. Show those, so that nothing is hidden.
 - A comment is the person's alone until it is sent: every browser of theirs shows it, and no agent sees it. Until then

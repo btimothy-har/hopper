@@ -967,6 +967,8 @@ export type Compared =
       kind: "commits";
       /** What its maker calls it. */
       name: string;
+      /** Where it is to be seen, such as the address of its pull request. */
+      link: string | null;
       /** `null` when it begins with the first commit there is. */
       from: string | null;
       /** The commit that it ends at. The same as `from` when nothing changed. */

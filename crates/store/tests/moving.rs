@@ -1036,6 +1036,11 @@ fn a_file_with_rows_that_hopper_would_not_write_is_refused() {
         (r#""table":"walkthroughs""#, "7777777", "--7777x"),
         (
             r#""table":"walkthroughs""#,
+            "https://git.example/pulls",
+            "javascript:alert(1)",
+        ),
+        (
+            r#""table":"walkthroughs""#,
             r#"\"kind\":\"commits\""#,
             r#"\"kind\":\"branch\""#,
         ),

@@ -202,10 +202,19 @@ fn overview(whole: &WalkthroughDetail) -> String {
     }
     match &whole.shows {
         Some(Compared::Work { .. }) => said.push_str("\nIt shows work in progress."),
-        Some(Compared::Commits { name, from, to }) => {
+        Some(Compared::Commits {
+            name,
+            link,
+            from,
+            to,
+        }) => {
+            let link = link
+                .iter()
+                .map(|link| format!(", {link}"))
+                .collect::<String>();
             let from = from.as_deref().map_or("the beginning", short);
             let between = format!("compared from {from} to {}", short(to));
-            said.push_str(&format!("\nIt shows: {name} ({between})."));
+            said.push_str(&format!("\nIt shows: {name}{link} ({between})."));
         }
         None => {}
     }

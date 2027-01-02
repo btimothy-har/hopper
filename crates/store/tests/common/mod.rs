@@ -252,6 +252,7 @@ pub fn diff() -> Vec<FileChange> {
 pub fn shows() -> Compared {
     Compared::Commits {
         name: "Pull request 12".into(),
+        link: Some("https://git.example/pulls/12".into()),
         from: Some("5".repeat(40)),
         to: "7".repeat(40),
     }
