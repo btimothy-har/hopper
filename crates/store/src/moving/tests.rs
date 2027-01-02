@@ -71,7 +71,11 @@ fn as_of_then(file: &[u8]) -> Vec<u8> {
         .iter()
         .rposition(|byte| *byte == b'\n');
     let mut kept = file[..=end.expect("lines before the end")].to_vec();
-    for gone in [&b",\"description\":\"\""[..], b",\"last_walkthrough\":0"] {
+    for gone in [
+        &b",\"description\":\"\""[..],
+        b",\"last_walkthrough\":0",
+        b",\"last_text\":0",
+    ] {
         while let Some(at) = kept.windows(gone.len()).position(|part| part == gone) {
             kept.drain(at..at + gone.len());
         }

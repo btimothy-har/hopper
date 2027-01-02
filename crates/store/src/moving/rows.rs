@@ -65,6 +65,7 @@ const OF_THE_FLOORS: &str = "t.floor_id IN (SELECT id FROM floors WHERE worksite
 const OF_THE_CONVERSATIONS: &str = "t.conversation_id IN (SELECT old FROM temp.own_conversations)";
 const OF_THE_TICKETS: &str = "t.ticket_id IN (SELECT old FROM temp.own_tickets)";
 const OF_THE_WALKTHROUGHS: &str = "t.walkthrough_id IN (SELECT old FROM temp.own_walkthroughs)";
+const OF_THE_TEXTS: &str = "t.text_id IN (SELECT old FROM temp.own_outbox_texts)";
 const SENDER: &str = "it keeps a sender from writing twice, and nobody sends again over there";
 
 /// In an order in which each row finds the ones that it names.
@@ -85,6 +86,7 @@ pub(super) const GOES: &[Table] = &[
             ("identity", Same),
             ("inactive_at", Stays("it arrives active")),
             ("last_walkthrough", Number),
+            ("last_text", Number),
         ],
     },
     Table {
@@ -445,6 +447,57 @@ pub(super) const GOES: &[Table] = &[
             ("author_agent", Agent),
             ("about", Same),
             ("answers", To("walkthrough_comments")),
+            ("text", Same),
+            ("at", Same),
+            ("post_id", To("posts")),
+            ("key", Stays(SENDER)),
+        ],
+    },
+    Table {
+        name: "outbox_texts",
+        called: "text",
+        numbered: Numbered::Own,
+        which: "t.worksite = ?1",
+        order: "t.id",
+        columns: &[
+            ("id", Own),
+            ("worksite", Worksite),
+            ("number", Number),
+            ("ticket_id", To("tickets")),
+            ("author_agent", Agent),
+            ("at", Same),
+            ("standing", Same),
+            ("last_comment", Number),
+        ],
+    },
+    Table {
+        name: "outbox_versions",
+        called: "version",
+        numbered: Numbered::Of("text_id", "outbox_texts"),
+        which: OF_THE_TEXTS,
+        order: "t.text_id, t.number",
+        columns: &[
+            ("text_id", To("outbox_texts")),
+            ("number", Number),
+            ("author_kind", Same),
+            ("author_agent", Agent),
+            ("at", Same),
+            ("content", Same),
+            ("key", Stays(SENDER)),
+        ],
+    },
+    Table {
+        name: "outbox_comments",
+        called: "comment",
+        numbered: Numbered::Of("text_id", "outbox_texts"),
+        which: OF_THE_TEXTS,
+        order: "t.id",
+        columns: &[
+            ("id", Own),
+            ("text_id", To("outbox_texts")),
+            ("number", Number),
+            ("version", Number),
+            ("about", Same),
             ("text", Same),
             ("at", Same),
             ("post_id", To("posts")),
