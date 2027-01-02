@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import { FOREMAN } from "./workspace";
 
@@ -75,4 +76,27 @@ test("a new channel may be described, or not", async ({ page, server }) => {
     await expect(page.getByRole("heading", { name: `#${name}` })).toBeVisible();
     await expect(page.locator(".channel-about")).toHaveText(description ? [description] : []);
   }
+});
+
+// Both stand in the side bar, whose own heading is small and set in.
+test("the side bar's dialogs have the title of any dialog", async ({ page, server }) => {
+  server.workspace.addWorksite(REPO);
+  await page.goto("/#/channels");
+  const left = async (what: Locator) => (await what.boundingBox())?.x;
+  const check = async () => {
+    const dialog = page.getByRole("dialog");
+    const title = dialog.getByRole("heading");
+    const label = dialog.getByText("Name", { exact: true });
+    await expect(title).toBeVisible();
+    const size = (what: Locator) =>
+      what.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(await size(title)).toBeGreaterThan(await size(label));
+    expect(await left(title)).toBe(await left(label));
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+  };
+  await page.getByRole("button", { name: "Open a channel in repo" }).click();
+  await check();
+  await more(page, "general");
+  await page.getByRole("button", { name: "Edit #general" }).click();
+  await check();
 });

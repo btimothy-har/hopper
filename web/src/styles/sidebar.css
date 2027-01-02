@@ -36,7 +36,7 @@
   justify-content: space-between;
 }
 
-.worksite-group h2 {
+.worksite-group > header h2 {
   overflow: hidden;
   margin: 0;
   padding: calc(0.25rem * var(--room)) calc(0.5rem * var(--room));
@@ -46,7 +46,7 @@
   white-space: nowrap;
 }
 
-.worksite-group h2:has(.category) {
+.worksite-group > header h2:has(.category) {
   flex: 1;
   min-width: 0;
   padding: 0;
