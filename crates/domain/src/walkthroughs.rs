@@ -13,7 +13,6 @@ mod shows;
 pub use changes::{
     AROUND, ChangeKind, Cut, FileChange, MAX_CHANGES, MAX_WHOLE, Part, Side, around, fit,
 };
-pub(crate) use draft::line;
 pub use draft::{
     Checked, Draft, DraftStep, DraftStop, DraftThing, DraftVersion, Words, check, told,
 };

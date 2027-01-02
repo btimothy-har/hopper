@@ -2,13 +2,14 @@
 //! refused, in words that say where it is and what to do.
 
 use super::going_out::without_last_line;
+use super::seen::{For, check_seen, with_unseen_shown, without_unseen};
 use super::{
     Answered, Content, MAX_ALL, MAX_CODE, MAX_COMMAND, MAX_CONTEXT, MAX_EVIDENCE, MAX_REMARK,
     MAX_REMARKS, MAX_TEXT, Remark, shortened,
 };
 use crate::attachments::size_words;
 use crate::text::{at_most, filled};
-use crate::walkthroughs::{DraftChange, NamedChange, Side, Words, file_name, line, numbers};
+use crate::walkthroughs::{DraftChange, NamedChange, Side, Words, file_name, numbers};
 use crate::{Refusal, walkthroughs::CommitId};
 use std::collections::BTreeSet;
 
@@ -91,18 +92,30 @@ fn plain_lines(raw: &str) -> String {
     raw.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-fn joined(raw: Option<&Words>) -> String {
+/// The words of a field, which `what` names in a refusal. Checked before anything is trimmed or joined, so that the
+/// place in the refusal is the one in what the agent wrote.
+fn joined(raw: Option<&Words>, what: &str) -> Result<String, Refusal> {
     let text = raw.map(|raw| raw.joined("\n\n")).unwrap_or_default();
-    plain_lines(&text)
+    let text = plain_lines(&text);
+    check_seen(&text, For::Reading, what)?;
+    Ok(text)
+}
+
+/// One line, whatever blanks there were between its words.
+fn one_line(raw: Option<&Words>, what: &str) -> Result<String, Refusal> {
+    let text = joined(raw, what)?;
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    at_most(&text, MAX_LINE, || {
+        format!("{what} is too long: it has at most {MAX_LINE} characters")
+    })
 }
 
 /// Words that will be read by others, without a last line of their own where Hopper adds one.
-fn to_be_sent(raw: &str, has_last_line: bool) -> String {
-    let text = plain_lines(raw);
+fn to_be_sent(text: &str, has_last_line: bool) -> String {
     if has_last_line {
-        without_last_line(&text).to_owned()
+        without_last_line(text).to_owned()
     } else {
-        text
+        text.to_owned()
     }
 }
 
@@ -128,6 +141,7 @@ impl Draft {
         }
         let wanted = |(n, raw): (u32, &DraftRemark)| {
             let at = format!("remark {n}");
+            joined(raw.path.as_ref(), &format!("{at}: its `path`"))?;
             let path = raw.path.as_ref().and_then(|raw| file_name(&raw.joined("")));
             let path = path.ok_or_else(|| {
                 Refusal::invalid(format!(
@@ -164,36 +178,22 @@ impl Draft {
     }
 }
 
-/// Characters that a person does not see, or that show the others in another order.
-fn is_hidden(c: char) -> bool {
-    match c {
-        '\n' | '\t' => false,
-        '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' => true,
-        '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}' => true,
-        c => c.is_control(),
-    }
-}
-
 /// What the person sees of a command has to be what runs.
 fn command(raw: Option<&Words>) -> Result<String, Refusal> {
     let raw = raw.map(|raw| raw.joined("\n")).unwrap_or_default();
-    let command = filled(&plain_lines(&raw), MAX_COMMAND, || {
+    let raw = plain_lines(&raw);
+    check_seen(&raw, For::Running, "the `command`")?;
+    filled(&raw, MAX_COMMAND, || {
         format!(
             "a text needs a `command` of 1 to {MAX_COMMAND} characters that sends it: it gets the text on its standard \
              input"
         )
-    })?;
-    if command.chars().any(is_hidden) {
-        return Err(Refusal::invalid(
-            "the `command` has a character that nobody can see, or that turns the others around: write it without",
-        ));
-    }
-    Ok(command)
+    })
 }
 
 fn answered(raw: &DraftAnswered, at: &str) -> Result<Answered, Refusal> {
     let short = |raw: Option<&Words>, field: &str, what: &str| {
-        let words = line(raw, MAX_LINE, &format!("{at}: `{field}` in `answers`"))?;
+        let words = one_line(raw, &format!("{at}: `{field}` in `answers`"))?;
         if words.is_empty() {
             return Err(Refusal::invalid(format!(
                 "{at}: `answers` needs `{field}`: {what}"
@@ -201,6 +201,7 @@ fn answered(raw: &DraftAnswered, at: &str) -> Result<Answered, Refusal> {
         }
         Ok(words)
     };
+    let text = joined(raw.text.as_ref(), &format!("{at}: `text` in `answers`"))?;
     Ok(Answered {
         id: short(
             raw.id.as_ref(),
@@ -208,7 +209,7 @@ fn answered(raw: &DraftAnswered, at: &str) -> Result<Answered, Refusal> {
             "what the command finds that comment by",
         )?,
         who: short(raw.who.as_ref(), "who", "who wrote that comment")?,
-        text: filled(&joined(raw.text.as_ref()), MAX_REMARK, || {
+        text: filled(&text, MAX_REMARK, || {
             format!(
                 "{at}: `answers` needs `text`: what they wrote, in 1 to {MAX_REMARK} characters"
             )
@@ -282,13 +283,14 @@ fn remark(
     if !is_code(&found.code, &wanted) {
         return Err(nothing_read(&Missing::Line { there: Vec::new() }, at));
     }
-    let text = to_be_sent(&joined(raw.text.as_ref()), has_last_line);
+    let text = joined(raw.text.as_ref(), &format!("{at}: its `text`"))?;
+    let text = to_be_sent(&text, has_last_line);
     Ok(Remark {
         commit: found.commit.clone(),
         code: found
             .code
             .iter()
-            .map(|line| shortened(line, MAX_CODE_LINE))
+            .map(|line| with_unseen_shown(&shortened(line, MAX_CODE_LINE)))
             .collect(),
         text: filled(&text, MAX_REMARK, || {
             format!(
@@ -360,7 +362,7 @@ pub(super) fn remarks_at(remarks: &[Remark]) -> impl Iterator<Item = &str> {
 /// [`Draft::wanted`], in the same order.
 pub fn check(draft: &Draft, found: &[Result<Found, Missing>]) -> Result<Content, Refusal> {
     let needed = |raw: Option<&Words>, field: &str, what: &str| {
-        let words = line(raw, MAX_LINE, &format!("the `{field}` of a text"))?;
+        let words = one_line(raw, &format!("the `{field}` of a text"))?;
         if words.is_empty() {
             return Err(Refusal::invalid(format!("a text needs `{field}`: {what}")));
         }
@@ -376,18 +378,20 @@ pub fn check(draft: &Draft, found: &[Result<Found, Missing>]) -> Result<Content,
         "to",
         "the person whom it is for, or else the place, such as \"GitHub, issue 57\"",
     )?;
-    let context = filled(&joined(draft.context.as_ref()), MAX_CONTEXT, || {
+    let context = joined(draft.context.as_ref(), "the `context`")?;
+    let context = filled(&context, MAX_CONTEXT, || {
         format!(
             "a text needs a `context` of 1 to {MAX_CONTEXT} characters: first a sentence on what the text is for, and \
              then what the person has to know to judge it"
         )
     })?;
     let last_line = draft.last_line.unwrap_or(true);
-    let text = to_be_sent(&joined(draft.text.as_ref()), last_line);
+    let text = to_be_sent(&joined(draft.text.as_ref(), "the `text`")?, last_line);
     let text = at_most(&text, MAX_TEXT, || {
         format!("the `text` has at most {MAX_TEXT} characters: make it shorter")
     })?;
-    let evidence = at_most(&joined(draft.evidence.as_ref()), MAX_EVIDENCE, || {
+    let evidence = joined(draft.evidence.as_ref(), "the `evidence`")?;
+    let evidence = at_most(&evidence, MAX_EVIDENCE, || {
         format!(
             "the `evidence` has at most {MAX_EVIDENCE} characters: a few lines with links are enough"
         )
@@ -466,15 +470,17 @@ pub fn is_sound(content: &Content) -> bool {
         && check(&draft, &found).is_ok_and(|again| again == *content)
 }
 
-/// The version that the person makes of one: their words for the text, and for the remarks that they name by number, from
-/// 1. A remark without words is left out. `None` when nothing is different.
+/// The version that the person makes of one: their words for the text, and for the remarks that they name by number, the
+/// first being 1. A remark without words is left out, and so is what they pasted without seeing it. `None` when nothing
+/// is different.
 pub fn edited(
     content: &Content,
     text: &str,
     remarks: &[(u32, String)],
 ) -> Result<Option<Content>, Refusal> {
+    let theirs = |raw: &str| to_be_sent(&without_unseen(&plain_lines(raw)), content.last_line);
     let mut next = content.clone();
-    next.text = at_most(&to_be_sent(text, content.last_line), MAX_TEXT, || {
+    next.text = at_most(&theirs(text), MAX_TEXT, || {
         format!("a text has at most {MAX_TEXT} characters: make it shorter")
     })?;
     for (number, words) in remarks {
@@ -484,7 +490,7 @@ pub fn edited(
         let one = at.and_then(|at| next.remarks.get_mut(at)).ok_or_else(|| {
             Refusal::invalid("there is no such remark in this version: read it again")
         })?;
-        one.text = at_most(&to_be_sent(words, content.last_line), MAX_REMARK, || {
+        one.text = at_most(&theirs(words), MAX_REMARK, || {
             format!("a remark has at most {MAX_REMARK} characters: make it shorter")
         })?;
     }

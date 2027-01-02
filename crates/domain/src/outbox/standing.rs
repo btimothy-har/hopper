@@ -1,9 +1,10 @@
 //! What may happen to a text. The person decides, the agent that filed it writes it anew, and Hopper sends it.
 
 use super::OutboxNumber;
+use super::seen::without_unseen;
 use crate::text::at_most;
 use crate::tickets::words;
-use crate::{AgentId, Caller, Refusal, hiding};
+use crate::{AgentId, Caller, Refusal, WorksiteKey, hiding};
 
 /// How long an approved text can still be stopped, in milliseconds.
 pub const STOP_FOR: i64 = 5000;
@@ -53,7 +54,7 @@ pub enum Stage {
         at: i64,
         told: Told,
     },
-    /// It could not be sent.
+    /// Its command failed, which is no proof that nothing was sent, or the person says that it was not.
     NotSent {
         at: i64,
         told: Told,
@@ -107,8 +108,8 @@ words!(
 /// What came of a command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// It ended by itself. 0 says that it has sent the text, [`NOT_KNOWN`] that it cannot say, and anything else that it
-    /// has not.
+    /// It ended by itself. 0 says that it has sent the text, [`NOT_KNOWN`] that it cannot say, and anything else that
+    /// it failed.
     Ended {
         code: i32,
         said: String,
@@ -127,7 +128,7 @@ pub enum Outcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum By {
     Person,
-    /// The agent that filed the text, or a foreman.
+    /// The agent that filed the text, or the foreman of its worksite.
     Maker,
     /// Hopper, which runs the command.
     Hopper,
@@ -190,10 +191,17 @@ impl Action {
     }
 }
 
-/// Who a caller is to a text that `author` filed.
-pub fn by(caller: &Caller, author: &AgentId) -> Result<By, Refusal> {
+/// Who a caller is to a text that `author` filed in a worksite. `own` is the one that an agent works in.
+pub fn by(
+    caller: &Caller,
+    own: Option<&WorksiteKey>,
+    (worksite, author): (&WorksiteKey, &AgentId),
+) -> Result<By, Refusal> {
     match caller {
         Caller::Human => Ok(By::Person),
+        _ if own != Some(worksite) => Err(Refusal::forbidden(
+            "that text is in another worksite, whose own agents change it: say in its ticket what should change",
+        )),
         Caller::Foreman { .. } => Ok(By::Maker),
         Caller::Operator { agent, .. } if agent == author => Ok(By::Maker),
         Caller::Operator { .. } => Err(Refusal::forbidden(
@@ -240,10 +248,16 @@ impl Stage {
             Self::NotSent {
                 told: Told::Command { .. },
                 ..
-            } => format!("{text} could not be sent. What its command printed is with the text."),
+            } => format!(
+                "The command of {text} failed, which is no proof that nothing was sent. Do not send it in another way: \
+                 file its next version if the command was wrong, or leave it to the person. What it printed is with the \
+                 text."
+            ),
             Self::NotSent {
                 told: Told::Person, ..
-            } => format!("{text} was not sent."),
+            } => {
+                format!("{text} was not sent, and can still be sent from the outbox.")
+            }
             Self::Unknown { .. } => format!(
                 "Nobody knows whether {text} was sent. Do not send it in another way: the person looks there first."
             ),
@@ -252,26 +266,54 @@ impl Stage {
         })
     }
 
-    /// For whoever wants to comment on it or change it.
-    pub fn check_open(&self) -> Result<(), Refusal> {
+    /// For whoever wants to comment on it or change it, in words for them.
+    pub fn check_open(&self, by: By) -> Result<(), Refusal> {
+        let is_person = by == By::Person;
         let why = match self {
             Self::Waiting | Self::Returned { .. } | Self::NotSent { .. } => return Ok(()),
+            Self::Approved { .. } if is_person => {
+                "you approved that text and it is about to be sent: stop it first"
+            }
             Self::Approved { .. } => {
                 "the person approved that text and it is about to be sent: only they can stop it"
             }
             Self::Sending { .. } => {
                 "that text is being sent: wait until it is known what came of it"
             }
+            Self::Sent { .. } if is_person => {
+                "that text was sent and stays as it is: say in its ticket what should follow"
+            }
             Self::Sent { .. } => "that text was sent and stays as it is: file another one",
+            Self::Unknown { .. } if is_person => {
+                "nobody knows whether that text was sent: look there first, and say whether it was"
+            }
             Self::Unknown { .. } => {
                 "nobody knows whether that text was sent: the person has to look there first, and say whether it was"
+            }
+            Self::Refused { .. } if is_person => {
+                "you said no to that text: say in its ticket if you want another one"
             }
             Self::Refused { .. } => {
                 "the person said no to that text: ask them in the ticket before you file another one"
             }
+            Self::TakenBack { .. } if is_person => {
+                "the agent took that text back: say in its ticket if you want another one"
+            }
             Self::TakenBack { .. } => "that text was taken back: file another one",
         };
         Err(Refusal::conflict(why))
+    }
+}
+
+/// What the post says that tells an agent what the Foreman did with its text, or nothing where it did nothing to it.
+pub fn told_maker(text: OutboxNumber, now: &Standing) -> Option<String> {
+    match now.stage {
+        Stage::Waiting => Some(format!(
+            "Version {} of {text} is from the Foreman.",
+            now.version
+        )),
+        Stage::TakenBack { .. } => Some(format!("{text} was taken back by the Foreman.")),
+        _ => None,
     }
 }
 
@@ -287,7 +329,8 @@ impl Standing {
 
     /// Whether [`decide`] can have made it, for one that comes from elsewhere.
     pub fn is_sound(&self) -> bool {
-        let said_fits = |said: &str| said.chars().count() <= MAX_SAID;
+        let said_fits =
+            |said: &str| said.chars().count() <= MAX_SAID && without_unseen(said) == said;
         let (at, was_approved, fits) = match &self.stage {
             Stage::Waiting => (0, false, true),
             Stage::Returned { at } | Stage::TakenBack { at } => (*at, false, true),
@@ -321,13 +364,17 @@ fn without_colours(raw: &str) -> String {
     said
 }
 
-/// What a command printed, as it is kept: its end, without keys.
+/// What a command printed, as it is kept: its end, without keys and without what nobody can see. That goes first, as it
+/// would keep a key from being known.
 fn said(raw: &str) -> String {
     let mut plain = without_colours(raw);
+    // Some of these would become the end of a line, and part a key in two.
     plain.retain(|c| !c.is_control() || matches!(c, '\n' | '\t'));
+    let plain = without_unseen(&plain);
     let text = hiding::hide(plain.trim(), &[]);
     let over = text.chars().count().saturating_sub(MAX_SAID);
-    text.chars().skip(over).collect()
+    // The cut may part an unseen character from the one that it belongs to.
+    without_unseen(&text.chars().skip(over).collect::<String>())
 }
 
 fn seen_before(approvals: u32, now: u32) -> Result<(), Refusal> {
@@ -374,7 +421,7 @@ pub fn decide(
     Ok(match action {
         Action::Approve { version, approvals } => {
             if !matches!(stage, Stage::Unknown { .. }) {
-                stage.check_open()?;
+                stage.check_open(by)?;
             }
             is_newest(version, text.version)?;
             seen_before(approvals, text.approvals)?;
@@ -402,7 +449,7 @@ pub fn decide(
             }
         },
         Action::SendBack => {
-            stage.check_open()?;
+            stage.check_open(by)?;
             if unsent == 0 {
                 return Err(Refusal::conflict(
                     "there is no comment to send back: write one first, so that the agent knows what to change",
@@ -411,7 +458,7 @@ pub fn decide(
             to(Stage::Returned { at: now })
         }
         Action::Refuse { why } => {
-            stage.check_open()?;
+            stage.check_open(by)?;
             let why = at_most(&why, MAX_WHY, || {
                 format!("why you say no has at most {MAX_WHY} characters")
             })?;
@@ -435,7 +482,7 @@ pub fn decide(
             })
         }
         Action::Change { on } => {
-            stage.check_open()?;
+            stage.check_open(by)?;
             is_newest(on, text.version)?;
             Standing {
                 version: text.version + 1,
@@ -443,7 +490,7 @@ pub fn decide(
             }
         }
         Action::TakeBack => {
-            stage.check_open()?;
+            stage.check_open(by)?;
             to(Stage::TakenBack { at: now })
         }
         Action::Start { approval } => {

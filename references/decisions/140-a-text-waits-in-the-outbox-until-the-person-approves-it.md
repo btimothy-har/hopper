@@ -14,8 +14,18 @@ So nothing makes an agent use it, and nothing checks.
 - **One shape for every text:** a title, where it goes, the context, the text, remarks at lines of code where there
   are any, supporting evidence and the command. A mock-up had a field for each kind of fact, and the owner found "a
   bit of overload we can strip back".
-- **The command is filed with the text,** and may be a whole script. So what runs is what the person saw. A character
-  that nobody can see, or that turns others around, is refused in it.
+- **The command is filed with the text,** and may be a whole script. So what runs is what the person saw.
+- **What the person approves holds nothing that they cannot see.** An agent is refused what shows nothing, in every
+  field, with its place. Unicode itself names these characters (`Default_Ignorable_Code_Point`), also for what it adds
+  later, and a few that are drawn empty come to them, in `crates/domain/src/outbox/seen.rs`. Everything else may stand.
+  A rule for what may stand was tried, and dropped: it took tables of emoji, marks and scripts, and each new Unicode
+  would have had honest text refused.
+- **Some of these stay possible where their neighbour shows that they are needed:** the joiners and colour selectors of
+  emoji and of other scripts, the letters of three flags, and marks of direction. In the command none of them is taken,
+  since a path with a joiner at its end looks like the plain one and names another. No blank is taken there but a space,
+  a tab and the end of a line, as a shell knows no other.
+- **Where nobody can put it right, nothing is refused.** What the person pastes loses such characters, since they never
+  saw them, and so does what a command printed. A line of code shows U+FFFD instead, since a review may be about it.
 - **The lines of code of a remark come from a commit,** and Hopper reads them. The person judges a remark by them, so
   the agent does not write them. Each remark can name its own change, since answers to two rounds of a review go out
   together. Remarks that answer nobody are at one commit: they are one review, and that is of one commit.
@@ -47,9 +57,13 @@ agents and the sending alike.
 - **Hopper never starts again what has started.** When the command was cut off, or took too long, the text is "not
   known", and only the person can go on: they say whether it was sent, or have it sent again. An agent cannot file a
   new version over that, or the warning would be gone.
-- **How the command ends says what came of it:** 0 is sent, 75 is not known, and anything else is not sent. 75 was
+- **How the command ends says what came of it:** 0 is sent, 75 is not known, and anything else has failed. 75 was
   added after a try on GitHub: `gh` ended with 1 and `unexpected EOF` for a review that was published, as the
-  connection broke before the answer came. Only the command can find that out.
+  connection broke before the answer came. Only the command can find that out. A failing is no proof that nothing
+  arrived, and the person can have the text sent again, so the agent is told not to send it in another way.
+- **A Foreman changes or takes back a text in its own worksite only,** as it goes on with what its Operators filed. That
+  Operator hears of it in the ticket, or it would go on with the old version. It need not answer that. In another
+  worksite it can say in the ticket what should change.
 - **One state for the whole text.** Several answers to review comments go out in one call, through a draft that the
   last call submits. When it breaks off before that, nobody else sees any of them.
 - **A yes waits for the comments that were not sent,** or nobody would ever read them. A no takes them along, as they
@@ -94,4 +108,10 @@ agent can say that there is none.
 - **That a text was not sent is the word of its command,** and no proof.
 - **A command can do anything that the person can.** It gives agents no new power, since they can run any command
   today. The person has to read it.
+- **Some unseen characters can stand where they change nothing,** such as a colour selector behind an arrow, or a mark
+  of direction in a line with letters that are written from right to left. Hopper looks at the neighbour only. To know
+  more, it would have to lay out the line.
+- **A few honest texts are refused,** such as a Japanese name with a selector for the form of a character (U+E0100 and
+  on), and Mongolian with its own selectors. Most of these selectors change nothing that anybody sees, and could spell a
+  message. The name can be written without one.
 - **An agent that finds a mistake in the five seconds can do nothing.** Only the person can stop a text then.

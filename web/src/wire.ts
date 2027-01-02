@@ -1206,7 +1206,7 @@ export type OutboxStage =
   | { state: "approved"; at: Millis }
   | { state: "sending"; at: Millis }
   | { state: "sent"; at: Millis; told: Told }
-  /** It could not be sent. */
+  /** Its command failed, which is no proof that nothing was sent, or the person says that it was not. */
   | { state: "not_sent"; at: Millis; told: Told }
   /** Nobody knows whether it was sent. `said` is what the command had printed until then. */
   | { state: "unknown"; at: Millis; because: Unsure; said: string }

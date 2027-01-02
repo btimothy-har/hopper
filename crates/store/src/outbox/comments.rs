@@ -6,7 +6,7 @@ use super::{Found, find, json};
 use crate::conversations::key_taken;
 use crate::{Result, Store, unreadable};
 use hopper_domain::conversations::key;
-use hopper_domain::outbox::{Content, OutboxNumber, check_place, label};
+use hopper_domain::outbox::{By, Content, OutboxNumber, check_place, label};
 use hopper_domain::walkthroughs::{check_not_sent, check_unsent, comment, may_keep};
 use hopper_domain::{Caller, Refusal, WorksiteKey};
 use hopper_protocol::{KeepTextComment, SentTextComments, TextComment};
@@ -180,7 +180,7 @@ impl Store {
             {
                 return one(tx, found.id, number);
             }
-            found.standing.stage.check_open()?;
+            found.standing.stage.check_open(By::Person)?;
             check_unsent(unsent(tx, found.id)?.len())?;
             let version = wanted.version;
             check_place(wanted.place, &find_content(tx, found.id, version)?)?;

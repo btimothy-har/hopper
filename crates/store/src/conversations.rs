@@ -5,7 +5,7 @@ mod read;
 mod say;
 
 pub(crate) use read::{by_id, find, holder, posts as posts_before, update_kind};
-pub(crate) use say::{Audience, NewPost, find_key, key_taken, say, say_to_maker};
+pub(crate) use say::{Audience, NewPost, TOLD, find_key, key_taken, say, say_to_maker};
 
 use crate::worksites::INACTIVE;
 use crate::{Result, Store, attachments, changes, deliveries, fleet, news, worksites};

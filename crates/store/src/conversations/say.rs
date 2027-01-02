@@ -70,7 +70,9 @@ pub(crate) fn say(
         let way = way(said, &agent, fleet::is_foreman(tx, &agent)?);
         news::deliver(tx, post_id, &agent, way)?;
     }
+    // What only tells of something that the agent did answers nobody.
     if let Actor::Agent(agent) = author
+        && post.origin == Origin::Written
         && !post.text.is_empty()
     {
         answer_what_was_read(tx, conversation, agent, post_id, now)?;
@@ -145,6 +147,10 @@ fn answer_what_was_read(
         .try_for_each(|post| deliveries::announce(tx, post, now))
 }
 
+/// How the key of a post begins that only tells of something that an agent did. Nobody waits for an answer to it. No
+/// caller's key has a colon.
+pub(crate) const TOLD: &str = "told:";
+
 fn insert_post(
     tx: &Transaction<'_>,
     conversation: i64,
@@ -153,12 +159,14 @@ fn insert_post(
     now: i64,
 ) -> Result<i64> {
     let (kind, agent) = people::columns(author);
+    let only_tells = matches!((author, post.origin), (Actor::Agent(_), Origin::Told(_)));
     let number: i64 = tx
         .prepare_cached(
             "UPDATE worksites SET last_post = last_post + 1
              WHERE key = (SELECT worksite FROM conversations WHERE id = ?1) RETURNING last_post",
         )?
         .query_row([conversation], |r| r.get(0))?;
+    let told = only_tells.then(|| format!("{TOLD}{conversation}:{number}"));
     tx.prepare_cached(
         "INSERT INTO posts (conversation_id, author_kind, author_agent, at, text, change, key, number)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -170,7 +178,7 @@ fn insert_post(
         now,
         post.text,
         post.change.map(UpdateKind::as_str),
-        post.key,
+        post.key.or(told.as_deref()),
         number
     ])?;
     Ok(tx.last_insert_rowid())

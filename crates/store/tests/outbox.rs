@@ -12,12 +12,13 @@ use hopper_domain::walkthroughs::MAX_UNSENT;
 use hopper_domain::{AgentId, RefusalKind, SessionId, TokenId, tickets::TicketNumber};
 use hopper_protocol::{
     ActOnText, ChangeBody, FileTicket, KeepTextComment, OutboxText, Person, RemarkWords,
-    TextComment, TicketAction,
+    TextComment, TicketAction, WritePost,
 };
 use hopper_store::{
     Ended, Handed, NewText, NewToken, NewVersion, Next, OutboxFilter, Store, StoreError, ToSend,
 };
 use rusqlite::types::Value;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const O1: OutboxNumber = OutboxNumber(1);
 const YES: ActOnText = ActOnText::Approve {
@@ -106,9 +107,10 @@ fn run(store: &Store, agent: &AgentId, n: u64) -> SessionId {
 
 /// Everything that is pushed to an agent, each once.
 fn pushed(store: &Store, session: &SessionId) -> Vec<Handed> {
+    static MARKS: AtomicUsize = AtomicUsize::new(0);
     let mut found = Vec::new();
     loop {
-        let mark = format!("mark-{}-{}", session.as_str(), found.len());
+        let mark = format!("mark-{}", MARKS.fetch_add(1, Ordering::Relaxed));
         let Next::Post(post) = store.next_post(session, &[], &mark, 50).expect("next") else {
             return found;
         };
@@ -438,7 +440,8 @@ fn ways() -> Vec<Way> {
     vec![
         ("O1 was sent.", |s| sends(s, ended(0))),
         (
-            "O1 could not be sent. What its command printed is with the text.",
+            "The command of O1 failed, which is no proof that nothing was sent. Do not send it in another way: file its next \
+             version if the command was wrong, or leave it to the person. What it printed is with the text.",
             |s| sends(s, ended(1)),
         ),
         (
@@ -496,7 +499,13 @@ fn once_its_job_is_closed_the_foreman_alone_hears_what_came_of_it() {
 
 #[test]
 fn the_persons_word_settles_what_nobody_knew() {
-    for (was_sent, words) in [(true, "O1 was sent."), (false, "O1 was not sent.")] {
+    for (was_sent, words) in [
+        (true, "O1 was sent."),
+        (
+            false,
+            "O1 was not sent, and can still be sent from the outbox.",
+        ),
+    ] {
         let (folder, store, _) = waiting();
         decided(&store, O1, &YES, 100).expect("approved");
         let (text, approval, _) = start(&store, 100 + STOP_FOR);
@@ -562,6 +571,121 @@ fn each_does_only_what_is_theirs() {
         .take_back_text(&operator(1), &repo(), O1, 42)
         .expect("taken back");
     assert_eq!(back.standing.stage, Stage::TakenBack { at: 42 });
+}
+
+#[test]
+fn a_foreman_of_another_worksite_changes_nothing() {
+    let (folder, store, _) = waiting();
+    let all = || {
+        ["outbox_texts", "outbox_versions", "posts", "changes"]
+            .map(|table| rows(&folder, &format!("SELECT * FROM {table}")))
+    };
+    let before = all();
+    let filed = next(&store, &foreman(3), 1, "Another command.", None);
+    assert_eq!(refused(filed), RefusalKind::Forbidden);
+    let back = store.take_back_text(&foreman(3), &repo(), O1, 41);
+    assert_eq!(refused(back), RefusalKind::Forbidden);
+    assert_eq!(all(), before);
+}
+
+#[test]
+fn an_operator_hears_once_what_its_foreman_did_with_its_text() {
+    let (folder, store, _) = waiting();
+    let maker = run(&store, &AgentId::mint(1), 1);
+    let other = run(&store, &AgentId::mint(2), 2);
+    pushed(&store, &maker);
+    pushed(&store, &other);
+    let heard = || {
+        let posts = pushed(&store, &maker).into_iter();
+        posts.map(|post| post.text).collect::<Vec<_>>()
+    };
+    let posts = count(&folder, "posts");
+    next(&store, &operator(1), 1, "Second.", None).expect("filed");
+    assert_eq!(heard(), [""; 0]);
+    assert_eq!(count(&folder, "posts"), posts, "it did so itself");
+
+    // The second is the same call once more.
+    for _ in 0..2 {
+        next(&store, &foreman(1), 2, "Third.", Some("k-3")).expect("filed");
+    }
+    assert_eq!(heard(), ["Version 3 of O1 is from the Foreman."]);
+    store
+        .take_back_text(&foreman(1), &repo(), O1, 42)
+        .expect("taken back");
+    assert_eq!(heard(), ["O1 was taken back by the Foreman."]);
+    assert_eq!(count(&folder, "posts"), posts + 2);
+    assert!(pushed(&store, &other).is_empty());
+
+    let (folder, store, _) = waiting();
+    let posts = count(&folder, "posts");
+    store
+        .take_back_text(&operator(1), &repo(), O1, 42)
+        .expect("taken back");
+    assert_eq!(count(&folder, "posts"), posts);
+}
+
+/// The post that tells the Operator is no answer to what the Foreman was asked there.
+#[test]
+fn a_foreman_that_changes_a_text_has_answered_nobody() {
+    type Act = fn(&Store);
+    let acts: [Act; 2] = [
+        |store| {
+            next(store, &foreman(1), 1, "Second.", None).expect("filed");
+        },
+        |store| {
+            let back = store.take_back_text(&foreman(1), &repo(), O1, 42);
+            back.expect("taken back");
+        },
+    ];
+    for act in acts {
+        let (folder, store, ticket) = waiting();
+        let boss = run(&store, &floor_agent(1), 1);
+        pushed(&store, &boss);
+        let asked = WritePost {
+            text: "Which region do we serve first?".into(),
+            key: None,
+            mentions: vec![floor_agent(1)],
+            attachments: vec![],
+        };
+        let conversation = store.ticket(&Human, &repo(), ticket).expect("reads");
+        let conversation = conversation.ticket.conversation_id;
+        let post = store.write_post(&Human, conversation, &asked, 41);
+        post.expect("asked");
+        let heard = pushed(&store, &boss);
+        act(&store);
+        let ended = Ended {
+            posts: &[&heard[0].mark],
+            how: Ending::Finished,
+        };
+        store.end_turn(&boss, &ended, 60).expect("ends");
+        let told = count(&folder, "posts WHERE text LIKE '%without a word%'");
+        assert_eq!(told, 1);
+    }
+}
+
+/// It only tells, and nobody waits for a word.
+#[test]
+fn an_operator_need_not_answer_what_only_tells_of_its_foremans_change() {
+    let (folder, store, _) = waiting();
+    let maker = run(&store, &AgentId::mint(1), 1);
+    pushed(&store, &maker);
+    next(&store, &foreman(1), 1, "Second.", None).expect("filed");
+    store
+        .take_back_text(&foreman(1), &repo(), O1, 42)
+        .expect("taken back");
+    let heard = pushed(&store, &maker);
+    assert_eq!(heard.len(), 2);
+    for post in &heard {
+        let ended = Ended {
+            posts: &[&post.mark],
+            how: Ending::Finished,
+        };
+        store.end_turn(&maker, &ended, 60).expect("ends");
+    }
+    assert_eq!(
+        count(&folder, "posts WHERE text LIKE '%without a word%'"),
+        0
+    );
 }
 
 #[test]
@@ -821,6 +945,17 @@ fn no_agent_hears_of_a_comment_before_it_is_sent_and_then_the_one_that_filed_it_
     let named = named.expect("names them");
     assert_eq!((named.text, named.comments), (O1, vec![1, 2]));
     assert_eq!(count(&folder, "posts WHERE text LIKE '%Say what%'"), 0);
+}
+
+/// The person saw exactly those words, and may change their mind.
+#[test]
+fn a_text_that_was_sent_back_can_be_approved_as_it_is() {
+    let (_folder, store, _) = waiting();
+    keep(&store, line(1), "Too short?");
+    decided(&store, O1, &ActOnText::SendBack, 41).expect("sent back");
+    let one = decided(&store, O1, &YES, 42).expect("approved");
+    assert_eq!(one.text.standing.stage, Stage::Approved { at: 42 });
+    assert_eq!(one.versions.len(), 1);
 }
 
 #[test]
