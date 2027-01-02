@@ -85,14 +85,19 @@ pub enum Missing {
     Unread,
 }
 
+/// Every end of a line as `\n`, so that none is left that could be read as another one later.
+fn plain_lines(raw: &str) -> String {
+    raw.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 fn joined(raw: Option<&Words>) -> String {
     let text = raw.map(|raw| raw.joined("\n\n")).unwrap_or_default();
-    text.replace("\r\n", "\n")
+    plain_lines(&text)
 }
 
 /// Words that will be read by others, without a last line of their own where Hopper adds one.
 fn to_be_sent(raw: &str, has_last_line: bool) -> String {
-    let text = raw.replace("\r\n", "\n");
+    let text = plain_lines(raw);
     if has_last_line {
         without_last_line(&text).to_owned()
     } else {
@@ -137,7 +142,7 @@ impl Draft {
                 ))
             })?;
             let change = raw.change.as_ref().or(self.change.as_ref());
-            let change = change.ok_or_else(|| {
+            let change = change.filter(|one| one.to.is_some()).ok_or_else(|| {
                 Refusal::invalid(format!(
                     "{at} needs a `change`, its own or that of the text, with the id of a commit in `to`: Hopper reads \
                      the lines from there"
@@ -171,7 +176,7 @@ fn is_hidden(c: char) -> bool {
 /// What the person sees of a command has to be what runs.
 fn command(raw: Option<&Words>) -> Result<String, Refusal> {
     let raw = raw.map(|raw| raw.joined("\n")).unwrap_or_default();
-    let command = filled(&raw.replace("\r\n", "\n"), MAX_COMMAND, || {
+    let command = filled(&plain_lines(&raw), MAX_COMMAND, || {
         format!(
             "a text needs a `command` of 1 to {MAX_COMMAND} characters that sends it: it gets the text on its standard \
              input"

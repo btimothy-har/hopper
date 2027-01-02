@@ -120,6 +120,8 @@ fn whatever_is_taken_is_taken_again_as_it_is() {
         "./ a",
         "a\r\nb",
         "a\r",
+        "a\r\r\nb",
+        "a\r\r\r\nb",
         "1",
         "a\n[posted by an AI agent, x]",
         "a\n[posted by an AI agent, x]\n[posted by an AI agent, y]",
@@ -272,6 +274,28 @@ fn remarks_that_answer_nobody_are_at_one_commit() {
     draft.remarks.as_mut().expect("remarks").clear();
     let made = check(&draft, &[]).expect("is taken");
     assert_eq!(going_out(&made, false).commit, None);
+}
+
+#[test]
+fn a_change_without_its_end_is_told_what_a_text_needs() {
+    let (mut draft, found) = with_remarks();
+    draft.change = Some(DraftChange::default());
+    let refusal = refused(check(&draft, &found));
+    assert!(
+        refusal.starts_with("remark 1 needs a `change`"),
+        "{refusal}"
+    );
+    assert!(!refusal.contains("leave"), "{refusal}");
+}
+
+#[test]
+fn whatever_ends_its_lines_the_persons_version_is_sound() {
+    for text in ["x\ry", "x\r\ny", "x\r\r\ny", "x\r\r\r\ny"] {
+        let new = edited(&content(), text, &[(1, text.into())]);
+        let new = new.expect("is taken").expect("is new");
+        assert!(is_sound(&new), "{text:?}");
+        assert!(!new.text.contains('\r'), "{text:?}");
+    }
 }
 
 #[test]
