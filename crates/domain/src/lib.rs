@@ -8,6 +8,7 @@ pub mod asked;
 pub mod attachments;
 pub mod blueprints;
 pub mod channel_summaries;
+pub mod comeback;
 pub mod conversations;
 pub mod deliveries;
 pub mod fleet;

@@ -619,6 +619,14 @@ export interface MarkRead {
 
 export type WaitsFor = "permission" | "question" | "sign_in" | "unsaid";
 
+/** Hopper's next try to start a Foreman whose program ended. */
+export interface TryAgain {
+  /** How many tries there were since it last stayed up. */
+  tries: number;
+  /** When the next one is due. */
+  at: Millis;
+}
+
 /** `done` is the end of a turn and not of the work, and no state says that a post was read. */
 export type AgentState =
   /** Its working copy is being made, or its engine has not called yet. `line` says what the start waits for, when
@@ -633,8 +641,8 @@ export type AgentState =
   | { state: "failed"; line: string }
   /** Nobody can tell right now. */
   | { state: "unknown" }
-  /** It does not run. Restarting it goes on with the same conversation. */
-  | { state: "ended"; why: string }
+  /** It does not run. Restarting it goes on with the same conversation. With `again`, Hopper does that by itself. */
+  | { state: "ended"; why: string; again: TryAgain | null }
   /** The person stopped it. Restarting it goes on with the same conversation, and nothing else starts it. */
   | { state: "stopped" }
   /** It cannot be restarted. `note` says what became of its working copy. */

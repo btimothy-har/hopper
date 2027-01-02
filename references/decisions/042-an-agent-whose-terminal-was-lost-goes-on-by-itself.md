@@ -1,6 +1,7 @@
 ---
 status: active
 areas: [crates/server]
+amended_by: [141]
 ---
 
 ## 42. An agent whose terminal was lost goes on by itself

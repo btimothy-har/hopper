@@ -119,7 +119,7 @@ pub fn view(id: &str) -> Result<(), String> {
 /// Why an agent's program does not run, while it can be started again.
 fn why_ended(state: &AgentState) -> Option<String> {
     match state {
-        AgentState::Ended { why } => Some(why.clone()),
+        AgentState::Ended { why, .. } => Some(why.clone()),
         AgentState::Stopped => Some("You stopped it".to_owned()),
         _ => None,
     }
@@ -225,7 +225,8 @@ fn row(job: &Agent) -> [String; 5] {
         AgentState::Blocked { .. } => "waits for you at its terminal".to_owned(),
         AgentState::Failed { line } => format!("failed: {line}"),
         AgentState::Unknown => "unknown".to_owned(),
-        AgentState::Ended { why } => format!("ended: {why}"),
+        AgentState::Ended { why, again: None } => format!("ended: {why}"),
+        AgentState::Ended { why, .. } => format!("ended, and Hopper starts it again: {why}"),
         AgentState::Stopped => "stopped by you".to_owned(),
         AgentState::Closed { .. } => "closed".to_owned(),
     };
@@ -478,7 +479,10 @@ impl Hopper {
                 Err(why) => return Err(why),
             };
             let waits = waits_line(&who, &now.agent.state);
-            if let Some(why) = why_ended(&now.agent.state) {
+            // Whoever sits at it waits for its next terminal. Whoever comes now has it started at once.
+            let comes_back = matches!(now.agent.state, AgentState::Ended { again: Some(_), .. });
+            let why = why_ended(&now.agent.state);
+            if let Some(why) = why.filter(|_| !(comes_back && left_behind.is_some())) {
                 if has_restarted && left_behind.is_none() {
                     return Err(format!("{who} does not start. {why}"));
                 }
@@ -535,6 +539,7 @@ impl Hopper {
 fn waits_line(who: &str, state: &AgentState) -> String {
     match state {
         AgentState::Starting { line: Some(line) } => line.clone(),
+        AgentState::Ended { why, .. } => format!("{who} has ended. {why}. Hopper starts it again."),
         _ => format!("{who} is starting."),
     }
 }
