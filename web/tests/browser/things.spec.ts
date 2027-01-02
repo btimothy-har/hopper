@@ -184,14 +184,16 @@ test.describe("a diagram", () => {
   }) => {
     const loaded = scripts(page);
     await draw(page, server, stopOf([{ kind: "text", name: "Words", text: "no diagram" }]));
-    const before = loaded.length;
+    await expect(thing(page, "Words")).toContainText("no diagram");
+    // The app itself is one script.
+    expect(loaded).toEqual([expect.stringMatching(/\/assets\/index-[^/]+\.js$/)]);
     const text = "flowchart TD\n  load[Load] -->|each night| sales[(Sales)]";
     await draw(page, server, {
       ...stopOf([{ kind: "diagram", name: "Flow", text, points: { A: "each night" } }]),
       title: "Another",
     });
     await expect(letter(page, "Flow")).toBeVisible();
-    expect(loaded.length).toBeGreaterThan(before);
+    expect(loaded.length).toBeGreaterThan(1);
     const box = page.locator('.diagram [data-key="d2"] rect');
     const raised = await page.evaluate(() => {
       const probe = document.createElement("i");
@@ -232,6 +234,32 @@ test.describe("a diagram", () => {
     await expect(page.locator(".diagram :is(a, script, style, image, img)")).toHaveCount(0);
     expect(await page.evaluate(() => "harmed" in window)).toBe(false);
     expect(asked).toEqual([]);
+  });
+
+  test("keeps only what draws, should Mermaid ever let more through", async ({ page, server }) => {
+    await page.addInitScript(() => {
+      const more = [
+        '<a href="//elsewhere.test/a"><text>Linked</text></a>',
+        '<image href="//elsewhere.test/b"/><script>window.harmed = true</script>',
+        "<style>* { fill: red }</style><foreignObject/>",
+        '<rect id="marked" onclick="window.harmed = true" fill="url(//elsewhere.test/c)"/>',
+      ];
+      const read = DOMParser.prototype.parseFromString;
+      DOMParser.prototype.parseFromString = function (text, type) {
+        const isDrawing = type === "image/svg+xml";
+        const given = isDrawing ? `${text}`.replace(/<\/svg>\s*$/, `${more.join("")}</svg>`) : text;
+        return read.call(this, given, type);
+      };
+    });
+    const text = "flowchart TD\n  a[Load]";
+    await draw(page, server, stopOf([{ kind: "diagram", name: "Flow", text }]));
+    const drawing = page.locator(".diagram svg");
+    await expect(drawing.getByText("Linked")).toBeAttached();
+    const names = await drawing
+      .locator("#marked")
+      .evaluate((one) => one.getAttributeNames().join(" "));
+    expect(names).toBe("id");
+    await expect(drawing.locator("a, image, script, style, foreignObject")).toHaveCount(0);
   });
 });
 
