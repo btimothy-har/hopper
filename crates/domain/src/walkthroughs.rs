@@ -179,6 +179,10 @@ words!(Draw {
 });
 
 impl Shown {
+    pub const KINDS: [&str; 8] = [
+        "code", "text", "table", "chart", "diagram", "pictures", "link", "page",
+    ];
+
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Code { .. } => "code",

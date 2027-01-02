@@ -27,7 +27,9 @@ images: { questionRouting: active, describeForTextModels: false }
 worktree: { onStart: "off" }
 # A plugin's skill with the name of one of Hopper's is offered as `plugin/name` beside it. An agent gets one of the two.
 # The person's own list of skills to leave out does not count here: omp takes the last list alone.
-skills: { ignoredSkills: ["*/writing-tests", "*/pull-request", "*/browser-checks", "*/publishing", "*/merging"] }
+skills:
+  ignoredSkills:
+    ["*/writing-tests", "*/pull-request", "*/browser-checks", "*/publishing", "*/merging", "*/walkthrough"]
 # How the host learns what the agent is doing.
 terminal: { programStatus: true }
 # Guesses the person's next message after every turn, with a request over the whole conversation.
