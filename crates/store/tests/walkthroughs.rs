@@ -410,6 +410,11 @@ fn once_the_job_is_closed_the_foreman_alone_hears() {
     store
         .close_agent(&Human, &AgentId::mint(1), Some("done"), 35)
         .expect("closed");
+    // Somebody else has the ticket by now, and did not make what the comment is about.
+    let claim = act(hopper_protocol::TicketAction::Claim, "");
+    store
+        .act_on_ticket(&operator(2), &repo(), ticket, &claim, 36)
+        .expect("claimed");
     keep(&store, stop(1), "Still there?");
     store.send_comments(&Human, &repo(), W1, 41).expect("sent");
     let to = |agent: &AgentId| {
@@ -422,7 +427,8 @@ fn once_the_job_is_closed_the_foreman_alone_hears() {
             ),
         )
     };
-    assert_eq!((to(&AgentId::mint(1)), to(&floor_agent(1))), (0, 1));
+    let heard = [&AgentId::mint(1), &AgentId::mint(2), &floor_agent(1)].map(to);
+    assert_eq!(heard, [0, 0, 1]);
 }
 
 #[test]
