@@ -26,6 +26,9 @@ owner says yes to: the file, as it is, is the notes of the draft. They open with
 anything has to be done after upgrading, then list changes by part of the product, each marked `[new]`, `[changed]`,
 `[removed]` or `[fixed]` with its pull request, and end with how to install and check it.
 
+When a release changes the Foreman's prompt, "After upgrading" also says that a Foreman on Claude Code takes it up when
+its conversation is next summed up after the Restart, and at once with `/compact` in its terminal (decision 94).
+
 What went wrong, or still does, is one of three:
 
 - **An incident** is harm that got out of the person's hands, in one of four ways. The owner is told at once, before any
