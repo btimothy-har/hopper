@@ -12,6 +12,7 @@ import { TicksIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
 import type { PostsResponse, Receipt, WorksiteKey } from "../wire";
 import { changeWords, clock, dayName, personName } from "../words";
+import { WalkthroughCard } from "./Walkthrough";
 
 /**
  * Whether an element is on the screen of a page that is being looked at. `null` until that is known, which is never
@@ -148,6 +149,8 @@ function PostList({
 
 function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
   const { post, startsDay, startsNew, joins } = line;
+  // A mock-up: a post that leads to a walkthrough says so at its end.
+  const [said = "", walk] = post.text.split(/\n*\[\[walkthrough ([\w-]+)\]\]$/);
   const name = personName(post.author);
   const time = <Time at={post.at}>{clock(post.at)}</Time>;
   const looks = joins ? "post joins" : "post";
@@ -173,7 +176,8 @@ function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
               <strong>{name}</strong> {!joins && time}
             </p>
           )}
-          {post.text && <Markdown text={post.text} worksite={worksite} />}
+          {said && <Markdown text={said} worksite={worksite} />}
+          {walk && <WalkthroughCard id={walk} />}
           <Attachments files={post.attachments} />
         </div>
         {post.author.kind === "human" && !post.change && <Ticks receipts={post.receipts} />}

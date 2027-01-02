@@ -1,0 +1,824 @@
+/* A mock-up, never merged. */
+.walk-page {
+  --plus: light-dark(#e3f4e6, #1d3a26);
+  --minus: light-dark(#fbe6e8, #43242a);
+  --plus-ink: light-dark(#1f6b35, #86d79b);
+  --minus-ink: light-dark(#a3243b, #ff9aa8);
+  --mark: #f4b860;
+  --on-mark: #2b1d00;
+  height: 100%;
+}
+
+.walk-page .page-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(2rem * var(--text-scale));
+  height: calc(2rem * var(--text-scale));
+  margin-left: calc(-0.5rem * var(--room));
+  border-radius: 0.375rem;
+  color: var(--text);
+}
+
+.walk-count {
+  margin-left: calc(0.375rem * var(--room));
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* The story on the left with its foot, and what it speaks of on the right. */
+.walk {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / var(--story-width) minmax(0, 1fr);
+  height: 100%;
+}
+
+.walk-scroll {
+  display: contents;
+}
+
+.walk-story {
+  overflow-y: auto;
+  padding: calc(1rem * var(--room)) calc(1rem * var(--room));
+  border-right: 1px solid var(--border);
+}
+
+.walk-story ol,
+.walk-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.walk-about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(0.625rem * var(--room));
+  margin: 0 calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.walk-size {
+  flex: none;
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.plus {
+  color: var(--plus-ink);
+}
+
+.minus {
+  color: var(--minus-ink);
+}
+
+.walk-title {
+  display: flex;
+  align-items: center;
+  gap: calc(0.625rem * var(--room));
+  min-height: calc(2.5rem * var(--control-room));
+  padding: calc(0.25rem * var(--room)) calc(0.5rem * var(--room));
+  border-radius: 0.5rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.walk-title:not([aria-current]):hover {
+  background: var(--hover);
+}
+
+.walk-title h2 {
+  margin: 0;
+  font-size: var(--text-lead);
+  line-height: 1.3;
+}
+
+.walk-title .quiet {
+  margin-left: auto;
+  font-size: var(--text-detail);
+}
+
+.walk-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(1.625rem * var(--text-scale));
+  height: calc(1.625rem * var(--text-scale));
+  border: 1px solid var(--control);
+  border-radius: 50%;
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+
+.walk-number.seen {
+  border-color: transparent;
+  background: var(--selected);
+}
+
+.walk-title[aria-current] .walk-number {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.walk-words {
+  margin: 0 0 calc(0.75rem * var(--room));
+  padding: 0 calc(0.5rem * var(--room)) 0
+    calc(1.625rem * var(--text-scale) + 1.125rem * var(--room));
+}
+
+.walk-word {
+  margin: calc(0.5rem * var(--room)) 0;
+}
+
+.walk-word.marked {
+  position: relative;
+}
+
+.walk-mark {
+  display: grid;
+  place-items: center;
+  width: calc(1.375rem * var(--text-scale));
+  height: calc(1.375rem * var(--text-scale));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mark);
+  color: var(--on-mark);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+.walk-word .walk-mark {
+  position: absolute;
+  top: calc(0.0625rem * var(--text-scale));
+  right: calc(100% + 0.5rem * var(--room));
+  cursor: pointer;
+}
+
+/* A finger needs more than the letter. */
+.walk-word .walk-mark::after {
+  position: absolute;
+  inset: calc(-0.625rem * var(--text-scale));
+  content: "";
+}
+
+.walk-thing {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  overflow-y: auto;
+  padding: calc(1rem * var(--room)) calc(1.25rem * var(--room)) calc(2rem * var(--room));
+  background: var(--list);
+}
+
+.walk-thing > * + *,
+.walk-group-files > * + * {
+  margin-top: calc(0.875rem * var(--room));
+}
+
+.walk-group-files + .walk-group-files {
+  margin-top: calc(1.5rem * var(--room));
+}
+
+.walk-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(0.5rem * var(--room));
+  padding: calc(0.625rem * var(--room)) calc(1rem * var(--room));
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+
+.walk-foot > :first-child,
+.walk-foot > :last-child {
+  min-width: calc(5rem * var(--text-scale));
+  justify-content: center;
+}
+
+.walk-where {
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.walk-where .icon {
+  display: none;
+}
+
+/* Pictures and diagrams. */
+.walk-panels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(1rem * var(--room));
+}
+
+.walk-panels figure {
+  flex: 1 1 calc(17rem * var(--text-scale));
+  max-width: calc(27rem * var(--text-scale));
+  margin: 0;
+  padding: calc(0.875rem * var(--room));
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+}
+
+.walk-panels.pictures figure {
+  max-width: calc(21rem * var(--text-scale));
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.walk-panels.pictures svg {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.walk-panels svg {
+  display: block;
+  width: 100%;
+}
+
+.walk-panels figcaption {
+  margin-bottom: calc(0.5rem * var(--room));
+  font-weight: 600;
+}
+
+.walk-lines {
+  fill: var(--text);
+}
+
+.walk-lines .thin {
+  stroke: var(--control);
+  stroke-dasharray: 2 4;
+}
+
+.walk-lines .soft {
+  fill: var(--muted);
+}
+
+.walk-lines .dot {
+  fill: var(--control);
+}
+
+.walk-lines .good {
+  fill: var(--plus-ink);
+}
+
+.walk-lines .bad {
+  fill: var(--minus-ink);
+}
+
+.walk-lines .held {
+  fill: var(--plus);
+  stroke: var(--plus-ink);
+}
+
+.walk-lines .box {
+  fill: var(--raised);
+  stroke: var(--control);
+}
+
+.walk-lines .box.off {
+  fill: none;
+  stroke: var(--border);
+}
+
+.walk-lines .box.good {
+  fill: var(--plus);
+  stroke: var(--plus-ink);
+}
+
+.walk-lines .box.bad {
+  fill: var(--minus);
+  stroke: var(--minus-ink);
+}
+
+.walk-lines .arrow {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.walk-lines .arrow.bad {
+  stroke: var(--minus-ink);
+}
+
+/* What an agent made itself. Its height is its own, so that it never scrolls inside the page. */
+.walk-own {
+  display: block;
+  box-sizing: content-box;
+  width: 100%;
+  max-width: calc(36rem * var(--text-scale));
+  margin-inline: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+}
+
+/* Lists: what was decided, where it changes, what has to hold. */
+.walk-rows {
+  max-width: calc(44rem * var(--text-scale));
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  list-style: none;
+}
+
+.walk-rows > li {
+  padding: calc(0.625rem * var(--room)) calc(0.875rem * var(--room));
+}
+
+.walk-rows > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.walk-row {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.walk-rows.files strong {
+  font:
+    600 var(--text-detail) ui-monospace,
+    monospace;
+}
+
+/* Changed lines. */
+.walk-file {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  scroll-margin: calc(0.75rem * var(--room));
+}
+
+.walk-file > header {
+  display: flex;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
+  padding: calc(0.25rem * var(--room)) calc(0.5rem * var(--room)) calc(0.25rem * var(--room)) 0;
+}
+
+.walk-fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: calc(0.5rem * var(--room));
+  min-width: 0;
+  min-height: calc(2rem * var(--control-room));
+  padding: 0 calc(0.5rem * var(--room));
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.walk-fold[aria-expanded="false"] .icon {
+  transform: rotate(-90deg);
+}
+
+.walk-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-detail);
+}
+
+.walk-code {
+  padding-bottom: calc(0.25rem * var(--room));
+  border-top: 1px solid var(--border);
+}
+
+.walk-hunk.gap {
+  margin-top: calc(0.375rem * var(--room));
+  border-top: 3px double var(--border);
+  padding-top: calc(0.375rem * var(--room));
+}
+
+.walk-line {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+  font:
+    var(--text-detail) ui-monospace,
+    monospace;
+  line-height: var(--line);
+}
+
+.walk-line.added {
+  background: var(--plus);
+}
+
+.walk-line.removed {
+  background: var(--minus);
+}
+
+.walk-line code {
+  flex: 1;
+  min-width: 0;
+  padding-right: calc(2rem * var(--text-scale));
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.walk-line-number {
+  flex: none;
+  align-self: flex-start;
+  line-height: calc(var(--line) * var(--text-detail));
+  width: calc(2.75rem * var(--text-scale));
+  padding: 0 calc(0.375rem * var(--text-scale)) 0 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-small);
+  text-align: right;
+  cursor: pointer;
+}
+
+.walk-sign {
+  flex: none;
+  width: calc(1.25rem * var(--text-scale));
+  color: var(--muted);
+  text-align: center;
+  user-select: none;
+}
+
+.walk-line:hover,
+.walk-line.chosen {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.walk-line.marked::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(0.25rem * var(--text-scale));
+  background: var(--mark);
+  content: "";
+}
+
+.walk-line > .walk-mark {
+  position: absolute;
+  z-index: 1;
+  top: calc(0.0625rem * var(--text-scale));
+  right: calc(0.375rem * var(--room));
+  width: calc(1.125rem * var(--text-scale));
+  height: calc(1.125rem * var(--text-scale));
+  font-family: system-ui, sans-serif;
+}
+
+.flash {
+  animation: walk-flash 1.2s;
+}
+
+@keyframes walk-flash {
+  from {
+    background-color: var(--mark);
+  }
+}
+
+.code-comment {
+  color: var(--muted);
+}
+
+.code-text {
+  color: light-dark(#8a4b12, #f0bd86);
+}
+
+.code-word {
+  color: light-dark(#6b3fa0, #c9a8f0);
+}
+
+/* Notes. */
+.walk-note,
+.walk-editor {
+  margin: calc(0.5rem * var(--room)) 0;
+  padding: calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.walk-note .walk-editor {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.walk-note.suggested {
+  border-style: dashed;
+}
+
+.walk-file :is(.walk-note, .walk-editor) {
+  margin-inline: calc(0.75rem * var(--room));
+}
+
+.walk-file .walk-note .walk-editor {
+  margin-inline: 0;
+}
+
+.walk-by {
+  font-size: var(--text-detail);
+}
+
+.walk-note-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 calc(1rem * var(--room));
+  font-size: var(--text-detail);
+}
+
+.walk-editor textarea {
+  display: block;
+  width: 100%;
+  max-height: 40dvh;
+  margin-bottom: calc(0.5rem * var(--room));
+  padding: calc(0.375rem * var(--room)) calc(0.625rem * var(--room));
+  border: 1px solid var(--control);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  resize: none;
+  field-sizing: content;
+}
+
+.walk-annotated .link {
+  font-size: var(--text-detail);
+}
+
+/* All files. */
+.walk-group {
+  margin: 0 calc(0.5rem * var(--room)) calc(0.25rem * var(--room));
+  font-size: var(--text-heading);
+}
+
+.walk-tree {
+  margin-bottom: calc(1rem * var(--room));
+}
+
+.walk-tree button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(0.5rem * var(--room));
+  width: 100%;
+  min-height: calc(2rem * var(--control-room));
+  padding: calc(0.125rem * var(--room)) calc(0.5rem * var(--room));
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.walk-tree button:hover {
+  background: var(--hover);
+}
+
+/* The notes together. */
+.walk-notes {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.walk-notes-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: calc(0.75rem * var(--room)) max(1.25rem * var(--room), (100% - var(--reading-width)) / 2);
+}
+
+.walk-notes .walk-note {
+  border-color: var(--border);
+}
+
+.walk-notes .walk-group {
+  margin: calc(1.25rem * var(--room)) 0 0;
+}
+
+.walk-place {
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+
+.walk-line.alone {
+  margin: calc(0.25rem * var(--room)) 0 calc(0.5rem * var(--room));
+  padding: calc(0.125rem * var(--room)) calc(0.5rem * var(--room));
+  border-radius: 0.25rem;
+  cursor: auto;
+}
+
+.walk-line.alone.same {
+  background: var(--raised);
+}
+
+.walk-send {
+  flex: none;
+  padding: calc(0.625rem * var(--room))
+    max(1.25rem * var(--room), (100% - var(--reading-width)) / 2);
+  border-top: 1px solid var(--border);
+}
+
+.walk-send:not(:has(button, a, .state)) {
+  display: none;
+}
+
+.walk-send .tabs {
+  margin: 0 0 calc(0.5rem * var(--room));
+  padding: 0;
+  border: 0;
+}
+
+.walk-send .buttons {
+  align-items: center;
+}
+
+/* The way in, under the words of a post. */
+.walk-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  max-width: calc(34rem * var(--text-scale));
+  margin: calc(0.5rem * var(--room)) 0;
+  padding: calc(0.75rem * var(--room)) calc(0.875rem * var(--room));
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.walk-card:hover {
+  border-color: var(--accent);
+}
+
+.walk-card .button {
+  display: inline-flex;
+  align-items: center;
+}
+
+.walk-card-words {
+  display: grid;
+  flex: 1 1 calc(12rem * var(--text-scale));
+}
+
+.walk-card-kind,
+.walk-card .quiet {
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+@media (max-width: 47.99rem) {
+  /* A page to read: the arrow leads out of it, and the sections give their room to it. */
+  .shell:has(.walk-page) .sections {
+    display: none;
+  }
+
+  .walk-page .page-head {
+    padding-block: 0;
+    row-gap: 0;
+  }
+
+  .walk-page .page-back {
+    width: calc(2.75rem * var(--text-scale));
+    height: calc(2.75rem * var(--text-scale));
+    margin-left: calc(-0.75rem * var(--room));
+  }
+
+  .walk-page .page-tools {
+    width: 100%;
+    margin-left: calc(-0.5rem * var(--room));
+  }
+
+  .walk-page .page-head .tabs button {
+    min-height: calc(2.5rem * var(--text-scale));
+  }
+
+  .walk {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .walk-scroll {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--list);
+  }
+
+  .walk-story {
+    overflow: visible;
+    padding: calc(0.75rem * var(--room)) calc(0.5rem * var(--room)) calc(0.25rem * var(--room));
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .walk-thing {
+    overflow: visible;
+    padding: calc(0.75rem * var(--room)) calc(0.5rem * var(--room)) calc(1.5rem * var(--room));
+  }
+
+  /* One stop at a time, until the list is asked for. */
+  .walk:not(.listing) .walk-story li:not(.open) {
+    display: none;
+  }
+
+  .walk-story:has(li.open):not(:has(li:first-child.open)) .walk-about {
+    display: none;
+  }
+
+  .listing :is(.walk-words, .walk-thing) {
+    display: none;
+  }
+
+  .walk-title {
+    min-height: calc(2.75rem * var(--control-room));
+  }
+
+  .walk-foot {
+    padding-bottom: calc(0.625rem * var(--room) + var(--safe-bottom));
+    border-right: 0;
+  }
+
+  .walk-send {
+    padding-bottom: calc(0.625rem * var(--room) + var(--safe-bottom));
+  }
+
+  .walk-where {
+    min-height: calc(2.75rem * var(--control-room));
+    pointer-events: auto;
+  }
+
+  .walk-where .icon {
+    display: block;
+    transform: rotate(180deg);
+  }
+
+  /* On a phone the files themselves are the list. */
+  .files .walk-story {
+    display: none;
+  }
+
+  .walk-line-number {
+    width: calc(2rem * var(--text-scale));
+  }
+
+  /* The path gets the whole line, and the buttons come once the file is open. */
+  .walk-file > header {
+    flex-wrap: wrap;
+    padding-right: 0;
+  }
+
+  .walk-file .walk-fold {
+    flex-basis: 100%;
+    min-height: calc(2.75rem * var(--control-room));
+  }
+
+  .walk-fold .walk-path {
+    flex: 1;
+  }
+
+  .walk-file:not(.open) > header .button {
+    display: none;
+  }
+
+  .walk-file > header .button {
+    margin: 0 0 calc(0.375rem * var(--room)) calc(0.5rem * var(--room));
+  }
+
+  .walk-send .tabs button {
+    flex: 1 0 auto;
+    padding: 0 calc(0.375rem * var(--room));
+    font-size: var(--text-detail);
+  }
+
+  .walk-line {
+    padding-block: calc(0.125rem * var(--text-scale));
+  }
+
+  .walk-annotated .link,
+  .walk-note-tools :is(.link, label) {
+    min-height: calc(2.75rem * var(--control-room));
+  }
+
+  .walk-note-tools label {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(0.25rem * var(--room));
+  }
+}

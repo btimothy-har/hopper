@@ -49,6 +49,8 @@
   --beside-docked: minmax(20rem, 45%);
   /* The column of a ticket on a page of its own: lines of about eighty letters. */
   --reading-width: calc(46rem * var(--text-scale));
+  /* The stops of a walkthrough, beside what the open one shows. */
+  --story-width: clamp(19rem, 32%, 30rem);
   /* A panel whose width was chosen: the narrowest it gets, and what it leaves of the conversation or the Board. */
   --panel-least: 20rem;
   --main-least: 20rem;

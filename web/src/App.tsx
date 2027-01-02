@@ -20,6 +20,7 @@ import { FileTicketView } from "./views/FileTicket";
 import { OrInactive } from "./views/Inactive";
 import { SettingsView } from "./views/Settings";
 import { TicketAlone } from "./views/Ticket";
+import { WalkthroughView } from "./views/Walkthrough";
 import { isStuck } from "./words";
 
 export function App() {
@@ -104,6 +105,8 @@ function View({ route, now }: { route: Route; now: (route: Route) => Route }) {
           agents={route.agents}
         />
       );
+    case "walkthrough":
+      return <WalkthroughView {...route} />;
     case "file":
       return <FileTicketView worksite={route.worksite} />;
     case "ticket":

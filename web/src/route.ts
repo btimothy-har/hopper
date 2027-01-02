@@ -38,6 +38,8 @@ export type Route =
     }
   /** Beside the board, or on a page of its own with `alone`. */
   | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber; alone?: true }
+  /** A mock-up. `at` is the number of a stop, `files` or `notes`, and `focus` what to scroll to there. */
+  | { view: "walkthrough"; id: string; at: string; focus?: string }
   | { view: "file"; worksite: WorksiteKey | null }
   | { view: "agents"; agent: AgentId | null }
   /** Without a tab it is the first one. */
@@ -67,8 +69,13 @@ const count = (text: string | undefined) =>
 export function parseRoute(hash: string): Route {
   const [path = "", search = ""] = hash.replace(/^#?\/?/, "").split(/\?(.*)/s);
   const [first = "", second, ...rest] = path.split("/");
-  if (rest.length > 0) return UNKNOWN;
   const query = new URLSearchParams(search);
+  if (first === "walkthroughs" && second && rest.length < 2) {
+    const focus = query.get("focus");
+    const at = rest[0] || "1";
+    return { view: "walkthrough", id: second, at, ...(focus ? { focus } : {}) };
+  }
+  if (rest.length > 0) return UNKNOWN;
   const worksite = query.get("worksite") || null;
   const panel = query.get("agents");
   const shown = panel === "list" ? panel : agentIn(panel);
@@ -132,6 +139,10 @@ export function hrefTo(route: KnownRoute): string {
   }
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
   if (route.view === "settings" && route.tab) path = `settings/${route.tab}`;
+  if (route.view === "walkthrough") {
+    path = `walkthroughs/${route.id}/${route.at}`;
+    if (route.focus) query.set("focus", route.focus);
+  }
   if (route.view === "ticket") {
     path = `tickets/${route.number}`;
     if (route.alone) query.set("alone", "1");
@@ -187,6 +198,8 @@ export function sectionOf(route: Route): Section | null {
     case "ticket":
     case "file":
       return "board";
+    case "walkthrough":
+      return "channels";
     case "unknown":
       return null;
     default:

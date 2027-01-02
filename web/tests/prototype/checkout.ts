@@ -145,6 +145,36 @@ const STORY: Said[] = [
   ],
 ];
 
+/** What came after the summary's story: three ways in to a walkthrough. */
+const WALKS: Said[] = [
+  [
+    0,
+    "14:20",
+    "you",
+    "Receipts come from orders@. Show me the plan for #16 before anything is built.",
+  ],
+  [
+    0,
+    "14:31",
+    "foreman",
+    "swift has the plan for #16. Nothing is built yet.\n\n[[walkthrough mail-receipts]]",
+  ],
+  [0, "14:33", "you", "Robin has pull request 52 open. Walk me through it."],
+  [
+    0,
+    "14:41",
+    "foreman",
+    "lark has read it and would say two things to Robin.\n\n[[walkthrough delivery-day]]",
+  ],
+  [0, "14:44", "you", "And #18, once plover is done. I want to see that one myself."],
+  [
+    0,
+    "14:52",
+    "foreman",
+    "#18 is done and passed its check. plover walks you through it.\n\n[[walkthrough hold-stock]]",
+  ],
+];
+
 const SUMMARY = `Guests can now fill in a short address form, and ordering without an account is ready in pull request 41. A fault that could charge a card twice is fixed.
 
 The Foreman would like to merge the guest order while you can watch the first orders. It also needs the amount for free shipping and suggests 40, and a sender address for the receipts (#16).`;
@@ -156,13 +186,14 @@ export const CHECKOUT_TICKETS = [
   "Address form that works on a phone",
   "Receipts by email",
   "Order confirmation page",
+  "Hold the stock while somebody pays",
 ];
 
 /** The one channel with a summary. The newest post came after it. */
 export function tellOfCheckout(workspace: Workspace, worksite: string, foreman: Person): void {
   const channel = workspace.addChannel(worksite, "checkout");
   const newest = new Date();
-  // The last word was said at 14:12, which must not lie ahead.
+  // The last word was said at 14:52, which must not lie ahead.
   if (newest.getHours() < 15) newest.setDate(newest.getDate() - 1);
   const said: Post[] = [];
   const say = ([ago, time, who, text]: Said) => {
@@ -178,6 +209,7 @@ export function tellOfCheckout(workspace: Workspace, worksite: string, foreman: 
   STORY.slice(0, -1).forEach(say);
   workspace.summarise(channel, SUMMARY, (said.at(-1)?.at ?? 0) + 3 * 60_000);
   STORY.slice(-1).forEach(say);
+  WALKS.forEach(say);
   // The person has read up to the evening before.
   const conversation = workspace.conversations.find(({ id }) => id === channel);
   const evening = said.findLast((post) => post.author.kind === "human");
