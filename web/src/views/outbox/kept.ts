@@ -1,6 +1,7 @@
 import type { RefObject } from "preact";
 import { useLayoutEffect, useState } from "preact/hooks";
 import type { OpenText } from "../../route";
+import type { TextVersion } from "../../wire";
 
 // A text moves between the panel and its page, and what is open and where the person is moves along.
 
@@ -28,6 +29,8 @@ const STOPS =
 /** Where the person is in a text, by what stands at the top: the page is wider than the panel, so its lines differ. */
 interface Spot {
   text: string;
+  /** The version that they read. */
+  version: number;
   /** Nothing where they are at its very beginning. */
   at: {
     index: number;
@@ -37,10 +40,34 @@ interface Spot {
 }
 let left: Spot | null = null;
 
+/** Which version of each text is on the screen. */
+const reading = new Map<string, number>();
+
+/**
+ * The version that the person reads. A newer one does not come up by itself, since they would say yes to something else
+ * than they read. Opening a text anew shows the newest.
+ */
+export function useReading(
+  text: string,
+  versions: TextVersion[],
+): [TextVersion | undefined, (version: number) => void] {
+  const [chosen, choose] = useState(() => (left?.text === text ? left.version : null));
+  const newest = versions.at(-1);
+  const read = versions.find(({ number }) => number === chosen) ?? newest;
+  const number = read?.number;
+  useLayoutEffect(() => {
+    if (number === undefined) return;
+    reading.set(text, number);
+    choose(number);
+  }, [text, number]);
+  return [read, choose];
+}
+
 /** Called right before a text is opened up, or put back to the side. */
 export function leave(text: OpenText): void {
   const name = keyOf(text);
-  left = { text: name, at: null };
+  const version = reading.get(name) ?? 0;
+  left = { text: name, version, at: null };
   const scroller = document.querySelector(".outbox .page-body");
   if (!scroller || scroller.scrollTop === 0) return;
   const top = scroller.getBoundingClientRect().top;
@@ -54,7 +81,7 @@ export function leave(text: OpenText): void {
     across < 0 ? stops.findIndex((stop) => stop.getBoundingClientRect().top > top) : across;
   const box = stops[index]?.getBoundingClientRect();
   if (!box) return;
-  left = { text: name, at: { index, above: Math.max(0, (top - box.top) / box.height) } };
+  left = { text: name, version, at: { index, above: Math.max(0, (top - box.top) / box.height) } };
 }
 
 /** Goes on where the person was when the text was opened up, or put back to the side. */

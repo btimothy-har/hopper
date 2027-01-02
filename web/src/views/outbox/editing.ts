@@ -78,31 +78,39 @@ const cameOf = ({ author, content }: TextVersion, words: Words) =>
       .filter(Boolean)
       .join("\n\n");
 
-/** Editing the newest version. What is half written is a draft, which outlives the page. */
-export function useEditing({ text, versions }: OutboxDetail, newest: TextVersion): Editing {
+/** Editing the version that is read. What is half written is a draft, which outlives the page. */
+export function useEditing(
+  { text, versions }: OutboxDetail,
+  read: TextVersion,
+  onRead: (version: number) => void,
+): Editing {
   const { worksite, number } = text;
   const [draft, keep] = useDraft(`outbox:${worksite}:${number}:edit`);
   const stored = useMemo(() => readWords(draft.text), [draft.text]);
   const on = versions.find((one) => one.number === stored?.on);
-  const isSaved = stored !== null && newest.number > stored.on && cameOf(newest, stored);
+  const newest = versions.at(-1)?.number ?? read.number;
+  const next = stored && versions.find((one) => one.number === stored.on + 1);
+  const isSaved = stored !== null && !!next && cameOf(next, stored);
   const words = on && !isSaved ? stored : null;
   const put = (next: Words | null) => keep({ text: next ? JSON.stringify(next) : "" });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `put` is new on each draw
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when it is seen
   useEffect(() => {
-    if (isSaved) put(null);
+    if (!isSaved) return;
+    put(null);
+    onRead(stored.on + 1);
   }, [isSaved]);
 
   const isShown = words !== null && !words.isAside && isOpen(text.standing.stage);
   return {
     words: isShown ? words : null,
-    version: (isShown && on) || newest,
-    isLate: isShown && words.on !== newest.number,
+    version: (isShown && on) || read,
+    isLate: isShown && words.on !== newest,
     hasAside: words?.isAside === true,
     begin: () => {
-      if (!words || !on) return put(wordsOf(newest));
+      if (!words || !on) return put(wordsOf(read));
       // What the person worded goes on, on the version that they have read by now. The rest is as that one has it.
       const { content } = on;
-      const same = goingOnFrom(newest.content.remarks, content.remarks);
+      const same = goingOnFrom(read.content.remarks, content.remarks);
       const own = new Map(
         reworded(content, words).map(({ number, text }) => [content.remarks[number - 1], text]),
       );
@@ -112,14 +120,17 @@ export function useEditing({ text, versions }: OutboxDetail, newest: TextVersion
           : [{ where: `${remark.path}, line ${remark.first}`, text }],
       );
       put({
-        on: newest.number,
-        text: words.text.trim() === content.text ? newest.content.text : words.text,
-        remarks: newest.content.remarks.map(({ text }, index) => own.get(same[index]) ?? text),
+        on: read.number,
+        text: words.text.trim() === content.text ? read.content.text : words.text,
+        remarks: read.content.remarks.map(({ text }, index) => own.get(same[index]) ?? text),
         homeless: [...(words.homeless ?? []), ...homeless],
       });
     },
     write: (next) => words && put({ ...words, ...next }),
-    putAside: () => words && put({ ...words, isAside: true }),
+    putAside: () => {
+      if (words) put({ ...words, isAside: true });
+      onRead(newest);
+    },
     drop: () => put(null),
     save: async () => {
       if (!words || !on) return;
@@ -130,6 +141,7 @@ export function useEditing({ text, versions }: OutboxDetail, newest: TextVersion
           text: words.text,
           remarks: reworded(on.content, words),
         });
+        onRead(words.on + 1);
       }
       put(null);
     },

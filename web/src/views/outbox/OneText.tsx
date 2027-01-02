@@ -13,8 +13,9 @@ import { CommentingContext } from "../walkthrough/commenting";
 import { useCommentingOnText } from "./commenting";
 import { useEditing } from "./editing";
 import { EditFoot, Foot } from "./Foot";
-import { keyOf, useArrival, useKept } from "./kept";
+import { keyOf, useArrival, useKept, useReading } from "./kept";
 import { Changes, EditedPaper, Paper } from "./Paper";
+import { usePause } from "./pause";
 
 /** One text: where it goes, how its readers will see it, and what the person says to it. */
 export function OneText({
@@ -30,7 +31,8 @@ export function OneText({
   titled?: boolean;
 }) {
   const answer = useQuery(queries.outboxText(worksite, number));
-  const version = answer.data?.versions.at(-1);
+  const name = keyOf({ worksite, number });
+  const [version, read] = useReading(name, answer.data?.versions ?? []);
   const page = { title: version?.content.title ?? `O${number}`, titled, back, tools };
   if (!answer.data || !version) {
     return (
@@ -43,6 +45,7 @@ export function OneText({
     <Judged
       detail={answer.data}
       version={version}
+      onRead={read}
       page={page}
       trouble={<Loaded answer={answer}>{() => null}</Loaded>}
     />
@@ -53,11 +56,14 @@ export function OneText({
 function Judged({
   detail,
   version,
+  onRead,
   page,
   trouble,
 }: {
   detail: OutboxDetail;
+  /** The one that is read. A newer one may be there. */
   version: TextVersion;
+  onRead: (version: number) => void;
   page: { title: string; titled: boolean; back: string; tools?: ComponentChildren };
   /** Why it could not be read again. */
   trouble: ComponentChildren;
@@ -67,15 +73,17 @@ function Judged({
   const { to, context, evidence, command } = version.content;
   const open = isOpen(text.standing.stage);
   const commenting = useCommentingOnText(detail);
-  const editing = useEditing(detail, version);
+  const editing = useEditing(detail, version, onRead);
   const name = keyOf(text);
   const [compares, setCompares] = useKept(`${name} compares ${version.number}`, true);
   // What was sent is shown as it was sent.
-  const before = open ? comparedWith(detail.versions, detail.comments) : undefined;
+  const until = detail.versions.filter((one) => one.number <= version.number);
+  const before = open ? comparedWith(until, detail.comments) : undefined;
   const root = useRef<HTMLDivElement>(null);
   useArrival(name, root);
-  // What waits on a version before this one goes along when it is sent back, so it is in sight.
-  const earlier = commenting.comments.filter(
+  const isPaused = usePause(text, `${version.number} ${editing.words !== null}`);
+  // What waits on another version than this one goes along when it is sent back, so it is in sight.
+  const others = commenting.comments.filter(
     ({ place, sent_at }) =>
       sent_at === null && "version" in place && place.version !== version.number,
   );
@@ -86,9 +94,17 @@ function Judged({
         // A comment that is being written has its own buttons, and a phone has no room for both.
         foot={
           editing.words ? (
-            <EditFoot editing={editing} newest={version.number} />
+            <EditFoot editing={editing} newest={text.standing.version} isPaused={isPaused} />
           ) : (
-            !commenting.writing && <Foot text={text} version={version.number} editing={editing} />
+            !commenting.writing && (
+              <Foot
+                text={text}
+                version={version.number}
+                editing={editing}
+                isPaused={isPaused}
+                onRead={onRead}
+              />
+            )
           )
         }
       >
@@ -96,11 +112,11 @@ function Judged({
         <div class="out" ref={root}>
           <p class="out-to">To {to}</p>
           <div class="out-context">
-            <Markdown text={context} worksite={worksite} />
+            <Markdown text={context} worksite={worksite} hasAddresses />
           </div>
-          {earlier.length > 0 && (
-            <section class="out-earlier" aria-label="Not sent, on an earlier version">
-              {earlier.map((comment) => (
+          {others.length > 0 && (
+            <section class="out-earlier" aria-label="Not sent, on another version">
+              {others.map((comment) => (
                 <CommentCard key={comment.number} comment={comment} where={comment.label} />
               ))}
             </section>
@@ -124,7 +140,7 @@ function Judged({
           )}
           {evidence && (
             <Folded name={`${name} evidence`} title="Supporting evidence">
-              <Markdown text={evidence} worksite={worksite} />
+              <Markdown text={evidence} worksite={worksite} hasAddresses />
             </Folded>
           )}
           <Folded name={`${name} command`} title="The command that sends it">

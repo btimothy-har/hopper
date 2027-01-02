@@ -57,55 +57,8 @@ function Anchor({
   );
 }
 
-/** Where a link really leads, beside words that say something else. */
-const RealAddress = ({ href }: { href: string }) => <> ({href})</>;
-
-/** Endings of files that are no endings of addresses. Those that are both, such as `.sh` and `.md`, are not here. */
-const FILE = /\.(?:[jt]sx?|mjs|css|html|json|toml|ya?ml|txt|lock|log|rb|go)$/i;
-const HOST = /^(?:[\p{L}\p{N}_-]+\.)+(?:\p{L}{2,}|xn--[a-z\d-]+)$|^\d+(?:\.\d+){3}$|^localhost$/iu;
-const SCHEME = /^(?:[a-z][a-z\d+.-]*:\/\/|mailto:)/i;
-/** What may stand around an address in a sentence. */
-const BEFORE = /^["'“”„‘’«»()[\]<>*_`]+/;
-const BEHIND = /["'“”‘’«»()[\]<>*_`.,;:!?…]$/;
-
-/** Whether somebody could read a word as an address: of a page, of a machine or of a person. */
-function isLikeAddress(said: string): boolean {
-  if (SCHEME.test(said) || /^www\./i.test(said)) return true;
-  const [host = ""] = said.replace(/^\/\//, "").split(/[/?#:]/);
-  const [name, at, ...more] = host.split("@");
-  if (name && at && more.length === 0) return HOST.test(at);
-  return HOST.test(host) && !FILE.test(host);
-}
-
-/** An address as the browser writes it, without what says nothing of where it leads. */
-function bare(address: string): string {
-  const full = SCHEME.test(address)
-    ? address
-    : `${/^[^/]+@[^/]+$/.test(address) ? "mailto:" : "https://"}${address.replace(/^\/\//, "")}`;
-  let written = full;
-  try {
-    written = new URL(full).href;
-  } catch {
-    // It leads nowhere, and so not to the same place.
-  }
-  return written.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/\/$/, "");
-}
-
-/** Whether the words of a link name another address than the one that it leads to. */
-function isMisleading(words: string, href: string): boolean {
-  return words.split(/\s+/).some((word) => {
-    // These stand for a dot in an address.
-    let said = word.replace(/[。．｡]/g, ".").replace(BEFORE, "");
-    // What is called is no address.
-    const isCall = /\(\)/.test(said);
-    // A sign at the end can be one of the address or of the sentence.
-    while (bare(said) !== bare(href)) {
-      if (!BEHIND.test(said)) return !(isCall && !SCHEME.test(said)) && isLikeAddress(said);
-      said = said.slice(0, -1);
-    }
-    return false;
-  });
-}
+/** Where a link leads, behind its words. */
+const Address = ({ href }: { href: string }) => <span class="link-address"> ({href})</span>;
 
 /**
  * Where a text stands: how deep in other elements, and in which worksite, so that `#12` can lead to its ticket, `W12`
@@ -117,6 +70,8 @@ interface At {
   inLink?: boolean;
   /** Draws a letter in brackets, such as `(A)`, or leaves it as it is with nothing. */
   letter?: DrawLetter | undefined;
+  /** Links have their addresses behind them. */
+  hasAddresses?: boolean;
   /** All that the source says has to be seen. */
   isWhole?: boolean;
 }
@@ -206,9 +161,7 @@ function renderToken(token: Token, at: At): ComponentChildren {
           <Anchor href={href} source={besideWords(token as Tokens.Link)}>
             {words}
           </Anchor>
-          {token.raw.startsWith("[") && isMisleading(wordsOf(words), href) && (
-            <RealAddress href={href} />
-          )}
+          {at.hasAddresses && !isAddress(token as Tokens.Link, href) && <Address href={href} />}
         </>
       );
     }
@@ -222,6 +175,10 @@ function renderToken(token: Token, at: At): ComponentChildren {
       return token.raw;
   }
 }
+
+/** Whether the words of a link are the very address that it leads to. */
+const isAddress = ({ raw, text, href }: Tokens.Link, full: string) =>
+  !raw.startsWith("[") || text === href || text === full;
 
 /** An address that stands there by itself has nothing beside it, and one that is named by a word stands elsewhere. */
 function besideWords({ raw, href }: Tokens.Link): string {
@@ -321,6 +278,7 @@ export function Markdown({
   letter,
   from,
   whole,
+  hasAddresses = whole !== undefined,
 }: {
   text: string;
   worksite?: WorksiteKey | null;
@@ -332,11 +290,13 @@ export function Markdown({
    * as the title of a link, has all of it shown as it is written.
    */
   whole?: string;
+  /** Shows where each link leads, for somebody who cannot know who wrote it. */
+  hasAddresses?: boolean;
 }) {
   const content = useMemo(() => {
     const isWhole = whole !== undefined;
-    const drawn = renderText(text, { worksite, letter, isWhole }, from);
+    const drawn = renderText(text, { worksite, letter, isWhole, hasAddresses }, from);
     return isWhole && !isAllDrawn(whole, drawn) ? <AsWritten text={whole} /> : drawn;
-  }, [text, worksite, letter, from, whole]);
+  }, [text, worksite, letter, from, whole, hasAddresses]);
   return <div class="markdown">{content}</div>;
 }

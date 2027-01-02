@@ -169,53 +169,34 @@ test("the kind of a block of code and the address of a picture are to be seen", 
   );
 });
 
+const address = (href: string) => `</a><span class="link-address"> (${href})</span>`;
+
 test.each([
-  ["another host", "[https://good.example/a](https://bad.example/a)", "https://bad.example/a"],
-  ["a bare name", "[good.example](https://bad.example)", "https://bad.example/"],
-  ["another path", "[www.good.example/a](https://good.example/b)", "https://good.example/b"],
-  ["marks around it", "[**good.example**](https://bad.example)", "https://bad.example/"],
-  ["another scheme", "[ftp://good.example](https://good.example)", "https://good.example/"],
-  ["no scheme", "[//good.example](https://bad.example)", "https://bad.example/"],
-  ["this machine", "[localhost:3000](https://bad.example)", "https://bad.example/"],
-  ["an ending that files have too", "[bun.sh](https://bad.example)", "https://bad.example/"],
-  ["signs around it", "[(“https://good.example”),](https://bad.example)", "https://bad.example/"],
-  ["words around it", "[go to good.example now](https://bad.example)", "https://bad.example/"],
-  [
-    "a name with a low line",
-    "[www.good_shop.example](https://bad.example)",
-    "https://bad.example/",
-  ],
-  ["dots behind it", "[www.good.example…](https://bad.example)", "https://bad.example/"],
-  ["a word behind it", "[good.example:login](https://bad.example)", "https://bad.example/"],
-  ["a dot of another script", "[good。example](https://bad.example)", "https://bad.example/"],
-  ["another person", "[a@good.example](mailto:b@bad.example)", "mailto:b@bad.example"],
-])("a link that names an address and leads to %s shows the real one", (_case, text, real) => {
-  expect(html(text)).toContain(`</a> (${real})`);
+  ["[the issue](https://a.example/1)", "https://a.example/1"],
+  ["[good.example](https://bad.example)", "https://bad.example/"],
+  ["[**it**](http://a.example/ü)", "http://a.example/%C3%BC"],
+  ["[a@b.example](mailto:c@d.example)", "mailto:c@d.example"],
+  ["[it][1]\n\n[1]: https://a.example/1", "https://a.example/1"],
+])("%s has its address behind it in the outbox, and nowhere else", (text, href) => {
+  const shown = renderToString(<Markdown text={text} hasAddresses />);
+  expect(shown).toContain(address(href));
+  expect(html(text)).not.toContain("link-address");
+  expect(html(text)).toContain(`href="${href}"`);
+});
+
+test("a text that nothing may be hidden of has the addresses too", () => {
+  expect(whole("[it](https://a.example/1)")).toContain(address("https://a.example/1"));
 });
 
 test.each([
-  "[the issue](https://a.example/1)",
-  "[https://a.example](https://a.example/)",
-  "[www.a.example/b](https://a.example/b)",
-  "[a.example/b/](http://a.example/b)",
-  "https://a.example/b?c=d",
-  "[a@b.example](mailto:a@b.example)",
-  "[stock.ts](https://a.example/src/stock.ts)",
-  "[v1.2.3](https://a.example/r/v1.2.3)",
-  "[3.5](https://a.example/x)",
-  "[src/main.rs, line 4](https://a.example/src/main.rs#L4)",
-  "[It is done. Look.](https://a.example/x)",
-  "https://a.example/Foo_(bar)",
-  "www.a.example/Foo_(bar)",
+  "https://a.example/b_(c)",
+  "www.a.example/b",
   "<https://a.example/x?>",
-  "[https://a.example/Foo_(bar)](https://a.example/Foo_(bar))",
-  "[(see a.example/b).](https://a.example/b)",
-  "[Bump react@19.2.1 to 20](https://a.example/x)",
-  "[//TODO](https://a.example/x)",
-  "[// a comment](https://a.example/x)",
-  "[Call foo.bar() first](https://a.example/x)",
-])("a link that misleads nobody stands alone: %s", (text) => {
-  expect(html(text)).toMatch(/<\/a><\/p>/);
+  "a@b.example",
+  "[https://a.example](https://a.example)",
+  "[https://a.example/](https://a.example)",
+])("words that are the very address have none behind them: %s", (text) => {
+  expect(whole(text)).not.toContain("link-address");
 });
 
 test("whatever stands together, all is drawn where nothing of it is hidden", () => {

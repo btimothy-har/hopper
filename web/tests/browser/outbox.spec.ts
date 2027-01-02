@@ -248,6 +248,53 @@ test("the countdown goes by the server's clock, and not by the one of this devic
   await expect(news(page)).toHaveText(/^Goes out in [1-5]…$/);
 });
 
+/** Says for how many milliseconds the next buttons under a text take no press, counted in the page. */
+const nextPause = (page: Page) =>
+  page.evaluateHandle(() => {
+    const isOff = () => document.querySelector(".out-foot fieldset:disabled") !== null;
+    const lasted = new Promise<number>((resolve) => {
+      let since: number | null = null;
+      const look = () => {
+        if (since === null && isOff()) since = performance.now();
+        if (since === null || isOff()) return;
+        watch.disconnect();
+        resolve(performance.now() - since);
+      };
+      const watch = new MutationObserver(look);
+      watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
+    return { lasted };
+  });
+
+test("buttons that came without a press of the person take none for a second", async ({
+  page,
+  server,
+}) => {
+  const { outbox } = server.workspace;
+  const number = put(server);
+  await page.goto(beside(number));
+  await button(page, "Approve and send").click();
+  await expect(button(page, "Stop, not yet")).toBeEnabled();
+  // Another browser stopped it, just when somebody here wants to.
+  let pause = await nextPause(page);
+  outbox.set(REPO, number, { state: "waiting" });
+  await expect(button(page, "Approve and send")).toBeDisabled();
+  expect(await pause.evaluate(({ lasted }) => lasted)).toBeGreaterThan(900);
+
+  // A comment from elsewhere puts another button there as well.
+  pause = await nextPause(page);
+  const place = { on: "text", first: 1, last: 1 } as const;
+  outbox.comment(REPO, number, { version: 1, place, text: "No." });
+  await expect(button(page, "Send back")).toBeDisabled();
+  expect(await pause.evaluate(({ lasted }) => lasted)).toBeGreaterThan(900);
+
+  pause = await nextPause(page);
+  outbox.rewrite(REPO, number, { text: "Another." });
+  await expect(button(page, "Read it")).toBeDisabled();
+  expect(await pause.evaluate(({ lasted }) => lasted)).toBeGreaterThan(900);
+  expect(outbox.detail(REPO, number).text.standing.approvals).toBe(1);
+});
+
 test("the second press of a double click does not send what the first one stopped", async ({
   page,
   server,
@@ -255,25 +302,29 @@ test("the second press of a double click does not send what the first one stoppe
   const number = put(server);
   await page.goto(beside(number));
   await button(page, "Approve and send").click();
-  const box = await button(page, "Stop, not yet").boundingBox();
-  await page.mouse.click((box?.x ?? 0) + 12, (box?.y ?? 0) + 12);
-  await expect(button(page, "Approve and send")).toBeVisible();
-  // The browser counts it as the second of two, and by now another button is there.
-  await page.mouse.down({ clickCount: 2 });
-  await page.mouse.up({ clickCount: 2 });
+  await expect(button(page, "Stop, not yet")).toBeEnabled();
+  const pause = await nextPause(page);
+  await button(page, "Stop, not yet").click();
+  // As long as a double click takes, also on a phone, which does not count presses.
+  const lasted = await pause.evaluate(({ lasted }) => lasted);
+  expect(lasted).toBeGreaterThan(300);
+  expect(lasted).toBeLessThan(900);
+  const approve = button(page, "Approve and send");
+  await expect(approve).toBeEnabled();
+  await approve.dispatchEvent("click", { detail: 2 });
   await button(page, "Don’t send").click();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await expect(news(page)).toHaveText("");
-  expect(server.workspace.outbox.detail(REPO, number).text.standing).toMatchObject({
-    approvals: 1,
-    stage: { state: "waiting" },
-  });
+  expect(server.workspace.outbox.detail(REPO, number).text.standing.approvals).toBe(1);
+  await approve.click();
+  await expect(news(page)).toHaveText(/^Goes out/);
 });
 
 test("the keyboard goes on to stop what it approved", async ({ page, server }) => {
   await page.goto(beside(put(server)));
+  await expect(button(page, "Approve and send")).toBeEnabled();
   await button(page, "Approve and send").press("Enter");
-  await expect(button(page, "Stop, not yet")).toBeVisible();
+  await expect(button(page, "Stop, not yet")).toBeEnabled();
   await page.keyboard.press("Tab");
   await expect(button(page, "Stop, not yet")).toBeFocused();
 });
@@ -403,11 +454,39 @@ test("a yes to a version that is not the newest any more sends nothing", async (
   for (const feed of server.feeds) feed.destroy();
   server.workspace.outbox.rewrite(REPO, number, { text: "The second." });
   await button(page, "Approve and send").click();
-  await expect(panel(page).getByRole("alert")).toHaveText(
-    "version 2 is the newest now: read that one first",
-  );
-  await expect(paper(page).locator("ins")).toHaveText("second.");
+  await expect(news(page)).toContainText("Version 2 is here. You read version 1.");
+  await expect(paper(page)).toContainText("The first.");
   expect(server.workspace.outbox.detail(REPO, number).text.standing.approvals).toBe(0);
+});
+
+test("a newer version does not come up under somebody who reads, and only what they read goes out", async ({
+  page,
+  server,
+}, { project }) => {
+  const { outbox } = server.workspace;
+  const number = put(server, { text: "The first.", to: "Mika Sund", command: "send 1" });
+  await page.goto(beside(number));
+  await expect(button(page, "Approve and send")).toBeVisible();
+  outbox.rewrite(REPO, number, { text: "The second.", to: "Somebody else", command: "send 2" });
+  await expect(news(page)).toHaveText("Version 2 is here. You read version 1.");
+  const offered = panel(page).locator(".out-foot").getByRole("button");
+  await expect(offered).toHaveText(["Read it"]);
+  await expect(paper(page)).toContainText("The first.");
+  await expect(panel(page)).toContainText("To Mika Sund");
+  if (project.name !== "phone") {
+    await panel(page).getByRole("link", { name: "Open up" }).click();
+    await expect(panel(page).getByRole("link", { name: "Back to the side" })).toBeVisible();
+    await expect(paper(page)).toContainText("The first.");
+    await expect(offered).toHaveText(["Read it"]);
+  }
+
+  outbox.rewrite(REPO, number, { text: "The third." });
+  await expect(news(page)).toHaveText("Version 3 is here. You read version 1.");
+  await button(page, "Read it").click();
+  await expect(paper(page).locator("ins")).toHaveText("third.");
+  await button(page, "Approve and send").click();
+  await expect(news(page)).toHaveText(/^Goes out/);
+  expect(outbox.detail(REPO, number).text.standing).toMatchObject({ version: 3, approvals: 1 });
 });
 
 test("a yes whose answer got lost is not given twice", async ({ page, server }) => {
@@ -452,6 +531,7 @@ const write = async (page: Page, words: string, text: string) => {
   await paper(page).getByText(words).click();
   await comment(page).fill(text);
 };
+const field = (page: Page, name: string | RegExp) => panel(page).getByRole("textbox", { name });
 const save = (page: Page) => button(page, "Save").click();
 
 test("a press on a part comments on its lines, and then the text goes back instead of out", async ({
@@ -492,6 +572,7 @@ test("a press on a part comments on its lines, and then the text goes back inste
   // The next version is the answer.
   await expect(first.getByRole("button")).toHaveCount(0);
   outbox.rewrite(REPO, number, { text: "Hello Mika. Green tea." });
+  await button(page, "Read it").click();
   await expect(paper(page)).toContainText("Hello Mika. Green tea.");
   await expect(first).toHaveCount(0);
   await expect(button(page, "Approve and send")).toBeVisible();
@@ -516,7 +597,8 @@ test("a comment that waits on an earlier version is in sight, and goes back with
   await save(page);
   await expect(button(page, "Send back")).toBeVisible();
   server.workspace.outbox.rewrite(REPO, number, { text: "Hi Mika." });
-  const earlier = panel(page).getByRole("region", { name: "Not sent, on an earlier version" });
+  await button(page, "Read it").click();
+  const earlier = panel(page).getByRole("region", { name: "Not sent, on another version" });
   await expect(earlier).toContainText('Version 1, line 1 "Hello Mika."');
   await expect(earlier).toContainText("Add her surname.");
   await button(page, "Send back").click();
@@ -571,9 +653,9 @@ test("a comment that is being written outlives a new version, and is about the o
   await page.goto(beside(number));
   await write(page, "Hello Mika.", "Add her surname.");
   server.workspace.outbox.rewrite(REPO, number, { text: "Hi Mika." });
-  await expect(paper(page)).toContainText("Hi Mika.");
   await expect(comment(page)).toHaveValue("Add her surname.");
   await save(page);
+  await button(page, "Read it").click();
   await expect(button(page, "Send back")).toBeVisible();
   expect(server.workspace.outbox.detail(REPO, number).comments).toMatchObject([{ version: 1 }]);
 });
@@ -637,6 +719,86 @@ for (const from of ["the board", "a channel"]) {
     await expect(comment(page)).toHaveValue("Half a sentence");
   });
 }
+
+for (const [how, spoil] of [
+  [
+    "is full",
+    () => {
+      Storage.prototype.setItem = () => {
+        throw new Error("full");
+      };
+    },
+  ],
+  [
+    "is blocked",
+    () => {
+      Object.defineProperty(window, "localStorage", {
+        get() {
+          throw new Error("blocked");
+        },
+      });
+    },
+  ],
+] as const) {
+  test(`in a browser whose storage ${how}, nothing that was begun is lost`, async ({
+    page,
+    server,
+  }, { project }) => {
+    test.skip(project.name === "phone", "there a text fills the screen already");
+    await page.addInitScript(spoil);
+    const first = put(server);
+    const second = put(server, { title: "Order paper" });
+    const openUp = async () => {
+      await panel(page).getByRole("link", { name: "Open up" }).click();
+      await expect(panel(page).getByRole("link", { name: "Back to the side" })).toBeVisible();
+    };
+    await page.goto(beside(first));
+    await button(page, "Don’t send").click();
+    const why = page.getByRole("dialog").getByLabel("Why not?");
+    await why.fill("Half a rea");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await write(page, "Hello Mika.", "Half a sen");
+    await openUp();
+    await expect(comment(page)).toHaveValue("Half a sen");
+    await button(page, "Cancel").click();
+    await button(page, "Don’t send").click();
+    await expect(why).toHaveValue("Half a rea");
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+
+    await page.evaluate((hash) => {
+      location.hash = hash;
+    }, beside(second).slice(1));
+    await expect(panel(page)).toContainText("Order paper");
+    await button(page, "Edit").click();
+    await field(page, "The text").fill("Half an edit");
+    await openUp();
+    await expect(field(page, "The text")).toHaveValue("Half an edit");
+    await panel(page).getByRole("link", { name: "Back to the side" }).click();
+    await expect(field(page, "The text")).toHaveValue("Half an edit");
+  });
+}
+
+test("the reason for a no is kept until the text is refused", async ({ page, server }) => {
+  const number = put(server);
+  await page.goto(beside(number));
+  const why = page.getByRole("dialog").getByLabel("Why not?");
+  await button(page, "Don’t send").click();
+  await why.fill("We have one.");
+  await page.keyboard.press("Escape");
+  await expect(why).toHaveCount(0);
+  await page.reload();
+  await button(page, "Don’t send").click();
+  await expect(why).toHaveValue("We have one.");
+  await page.getByRole("dialog").getByRole("button", { name: "Don’t send" }).click();
+  await expect(news(page)).toContainText("You said no");
+  expect(server.workspace.outbox.detail(REPO, number).text.standing.stage).toMatchObject({
+    why: "We have one.",
+  });
+  const kept = await page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => /:why$/.test(key)),
+  );
+  expect(kept).toEqual([]);
+});
 
 test("the line at the top stays there when a text is opened up and put back", async ({
   page,
@@ -718,8 +880,6 @@ test("a numbered list counts on, as it will where it goes", async ({ page, serve
     .evaluateAll((all) => all.map((one) => (one as HTMLOListElement).start));
   expect(starts).toEqual([1, 2, 3]);
 });
-
-const field = (page: Page, name: string | RegExp) => panel(page).getByRole("textbox", { name });
 
 test("an edit makes the next version, and a remark that was emptied is left out", async ({
   page,
@@ -883,6 +1043,7 @@ test("letters that run from right to left turn nothing around in a command and i
   expect(await isInOrder(".remark .line code")).toBe(true);
 
   server.workspace.outbox.rewrite(REPO, number, { command: `${line} now` });
+  await button(page, "Read it").click();
   await expect(panel(page).locator(".out-command ins")).toHaveText("now");
   expect(await isInOrder(".out-command")).toBe(true);
 });
@@ -1051,6 +1212,7 @@ test("a version is compared with the one that the person read, and hiding that h
   await expect(news(page)).toContainText("Back with kestrel");
 
   outbox.rewrite(REPO, number, { text: "It costs 40 euros. Bye." });
+  await button(page, "Read it").click();
   await expect(panel(page)).toContainText("New version, compared with version 3");
   await expect(paper(page).locator("del")).toHaveText("50");
   await expect(button(page, "Hide what changed")).toBeVisible();
@@ -1088,6 +1250,9 @@ test("everything fits with the largest text in a wide font", async ({ page, serv
 
   server.workspace.outbox.set(REPO, number, { state: "waiting" });
   server.workspace.outbox.rewrite(REPO, number, { text: `Hi ${long}`, command: "other" });
+  await expect(button(page, "Read it")).toBeVisible();
+  await expectToFit(page, "that another version is here, with large text");
+  await button(page, "Read it").click();
   await expect(panel(page)).toContainText("New version");
   await expectToFit(page, "what changed with large text");
   await button(page, "Edit").click();

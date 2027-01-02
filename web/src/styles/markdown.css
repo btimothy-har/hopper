@@ -35,6 +35,12 @@
   list-style: none;
 }
 
+/* Where a link leads. */
+.link-address {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
 .markdown .plain {
   white-space: pre-wrap;
 }
