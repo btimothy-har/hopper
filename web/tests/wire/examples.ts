@@ -16,14 +16,20 @@ import type {
   BlueprintsResponse,
   Change,
   ChangeFolder,
+  ChangeKind,
   ChannelSummary,
   ChannelSummaryResponse,
   CheckAccount,
   CloseReason,
   CodeResponse,
+  CommentsResponse,
   Conversation,
   ConversationsResponse,
+  Cut,
+  DiffResponse,
+  Draw,
   EditChannel,
+  EditComment,
   EditRoutine,
   EditSettings,
   EditTicket,
@@ -35,10 +41,12 @@ import type {
   ExportWorksite,
   FeedPosition,
   FileTicket,
+  FileType,
   FolderLook,
   FolderResponse,
   Import,
   Judge,
+  KeepComment,
   LabelColour,
   LabelsResponse,
   LinkKind,
@@ -49,19 +57,23 @@ import type {
   OpenChannel,
   OpenJob,
   Person,
+  Place,
   PostsResponse,
   PressKey,
+  ReadComments,
   RenameWorksite,
   RoutinesResponse,
   Screen,
   SeenHolder,
   SettingsResponse,
+  Side,
   SignIn,
   SignInByLink,
   StartForeman,
   StepKind,
   TakeIn,
   TerminalKey,
+  Thing,
   TicketDetail,
   TicketState,
   TicketsResponse,
@@ -70,6 +82,8 @@ import type {
   UpdateKind,
   WaitingResponse,
   WaitsFor,
+  WalkthroughDetail,
+  WalkthroughsResponse,
   WorksitesResponse,
   WritePost,
 } from "../../src/wire";
@@ -1220,6 +1234,25 @@ export const posts = {
           "removed_at": 1800000030000
         }
       ]
+    },
+    {
+      "id": 22,
+      "number": 15,
+      "author": {
+        "kind": "human"
+      },
+      "at": 1800000040000,
+      "text": "Comments 1 and 2 on W12.",
+      "change": null,
+      "receipts": [],
+      "attachments": [],
+      "comments": {
+        "walkthrough": 12,
+        "comments": [
+          1,
+          2
+        ]
+      }
     }
   ],
   "older": false
@@ -5240,6 +5273,14 @@ export const changes = [
     "at": 1800000000000,
     "worksite": "/work/repo",
     "type": "routines_changed"
+  },
+  {
+    "id": 58,
+    "at": 1800000000000,
+    "worksite": "/work/repo",
+    "type": "walkthrough_changed",
+    "number": 12,
+    "ticket": 4
   }
 ] satisfies Change[];
 
@@ -5257,6 +5298,7 @@ export const changesForms = {
   ticket_edited: true,
   ticket_filed: true,
   ticket_moved: true,
+  walkthrough_changed: true,
   worksite_added: true,
   worksite_changed: true,
 } satisfies Record<Change["type"], true>;
@@ -5289,3 +5331,652 @@ export const entries = {
   ],
   "more": 0
 } satisfies EntriesResponse;
+
+export const changeKinds = {
+  changed: true,
+  new: true,
+  removed: true,
+  unchanged: true,
+} satisfies Record<ChangeKind, true>;
+
+export const cuts = {
+  binary: true,
+  parts: true,
+  too_large: true,
+} satisfies Record<Cut, true>;
+
+export const sides = {
+  before: true,
+  now: true,
+} satisfies Record<Side, true>;
+
+export const draws = {
+  bars: true,
+  lines: true,
+} satisfies Record<Draw, true>;
+
+export const fileTypes = {
+  "image/gif": true,
+  "image/jpeg": true,
+  "image/png": true,
+  "image/svg+xml": true,
+  "image/webp": true,
+  "text/plain": true,
+} satisfies Record<FileType, true>;
+
+export const things = [
+  {
+    "name": "Time for one page",
+    "from": "Run at 14:47",
+    "kind": "code",
+    "versions": [
+      {
+        "name": "Now",
+        "file": "src/thumbs.py",
+        "lines": "10-32",
+        "points": {
+          "A": "second"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Time for one page",
+    "from": "Run at 14:47",
+    "kind": "text",
+    "versions": [
+      {
+        "name": "Now",
+        "file": "log.txt",
+        "points": {
+          "A": "second"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Time for one page",
+    "from": "Run at 14:47",
+    "kind": "table",
+    "versions": [
+      {
+        "name": "Now",
+        "text": "visit,ms\nfirst,820\nsecond,31",
+        "points": {
+          "A": "second"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Time for one page",
+    "from": "Run at 14:47",
+    "kind": "chart",
+    "draw": "bars",
+    "versions": [
+      {
+        "name": "Now",
+        "text": "visit,ms\nfirst,820\nsecond,31",
+        "points": {
+          "A": "second"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Time for one page",
+    "from": "Run at 14:47",
+    "kind": "diagram",
+    "versions": [
+      {
+        "name": "Now",
+        "text": "visit,ms\nfirst,820\nsecond,31",
+        "points": {
+          "A": "second"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Time for one page",
+    "from": "Run at 14:47",
+    "kind": "pictures",
+    "versions": [
+      {
+        "name": "Now",
+        "steps": [
+          {
+            "file": "now.png",
+            "text": "The second visit"
+          }
+        ],
+        "points": {
+          "A": "second"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Time for one page",
+    "from": "Run at 14:47",
+    "kind": "link",
+    "versions": [
+      {
+        "name": "Now",
+        "url": "http://localhost:3000/",
+        "points": {
+          "A": "second"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Time for one page",
+    "from": "Run at 14:47",
+    "kind": "page",
+    "versions": [
+      {
+        "name": "Now",
+        "file": "try.html",
+        "points": {
+          "A": "second"
+        }
+      }
+    ]
+  }
+] satisfies Thing[];
+
+export const thingsForms = {
+  chart: true,
+  code: true,
+  diagram: true,
+  link: true,
+  page: true,
+  pictures: true,
+  table: true,
+  text: true,
+} satisfies Record<Thing["kind"], true>;
+
+export const places = [
+  {
+    "on": "stop",
+    "stop": 1
+  },
+  {
+    "on": "thing",
+    "stop": 1,
+    "thing": 3,
+    "version": 1,
+    "at": {
+      "first": {
+        "words": "second",
+        "number": 2
+      },
+      "last": {
+        "words": "second",
+        "number": 2
+      }
+    }
+  },
+  {
+    "on": "file",
+    "path": "src/thumbs.py",
+    "stop": null,
+    "at": {
+      "first": {
+        "side": "before",
+        "number": 11
+      },
+      "last": {
+        "side": "now",
+        "number": 11
+      }
+    }
+  },
+  {
+    "on": "comment",
+    "number": 1
+  }
+] satisfies Place[];
+
+export const placesForms = {
+  comment: true,
+  file: true,
+  stop: true,
+  thing: true,
+} satisfies Record<Place["on"], true>;
+
+export const walkthroughs = {
+  "walkthroughs": [
+    {
+      "worksite": "/work/repo",
+      "number": 12,
+      "ticket": {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      },
+      "title": "Thumbnails are made once",
+      "author": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "at": 1800000000000,
+      "newer": 14,
+      "stop_count": 1,
+      "sent": 3,
+      "unsent": 1,
+      "unread": 1,
+      "read_through": 3
+    }
+  ],
+  "more": false
+} satisfies WalkthroughsResponse;
+
+export const walkthrough = {
+  "walkthrough": {
+    "worksite": "/work/repo",
+    "number": 12,
+    "ticket": {
+      "number": 5,
+      "title": "Store the queue",
+      "state": "closed",
+      "closed_as": "merged"
+    },
+    "title": "Thumbnails are made once",
+    "author": {
+      "kind": "operator",
+      "agent_id": "ag_0000000000000002",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "at": 1800000000000,
+    "newer": 14,
+    "stop_count": 1,
+    "sent": 3,
+    "unsent": 1,
+    "unread": 1,
+    "read_through": 3
+  },
+  "stops": [
+    {
+      "title": "The second visit is fast",
+      "words": "(A) Now a thumbnail is kept.",
+      "show": [
+        {
+          "name": "Time for one page",
+          "from": "Run at 14:47",
+          "kind": "code",
+          "versions": [
+            {
+              "name": "Now",
+              "file": "src/thumbs.py",
+              "lines": "10-32",
+              "points": {
+                "A": "second"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Time for one page",
+          "from": "Run at 14:47",
+          "kind": "text",
+          "versions": [
+            {
+              "name": "Now",
+              "file": "log.txt",
+              "points": {
+                "A": "second"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Time for one page",
+          "from": "Run at 14:47",
+          "kind": "table",
+          "versions": [
+            {
+              "name": "Now",
+              "text": "visit,ms\nfirst,820\nsecond,31",
+              "points": {
+                "A": "second"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Time for one page",
+          "from": "Run at 14:47",
+          "kind": "chart",
+          "draw": "bars",
+          "versions": [
+            {
+              "name": "Now",
+              "text": "visit,ms\nfirst,820\nsecond,31",
+              "points": {
+                "A": "second"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Time for one page",
+          "from": "Run at 14:47",
+          "kind": "diagram",
+          "versions": [
+            {
+              "name": "Now",
+              "text": "visit,ms\nfirst,820\nsecond,31",
+              "points": {
+                "A": "second"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Time for one page",
+          "from": "Run at 14:47",
+          "kind": "pictures",
+          "versions": [
+            {
+              "name": "Now",
+              "steps": [
+                {
+                  "file": "now.png",
+                  "text": "The second visit"
+                }
+              ],
+              "points": {
+                "A": "second"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Time for one page",
+          "from": "Run at 14:47",
+          "kind": "link",
+          "versions": [
+            {
+              "name": "Now",
+              "url": "http://localhost:3000/",
+              "points": {
+                "A": "second"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Time for one page",
+          "from": "Run at 14:47",
+          "kind": "page",
+          "versions": [
+            {
+              "name": "Now",
+              "file": "try.html",
+              "points": {
+                "A": "second"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "now.png",
+      "type": "image/png",
+      "size": 34512
+    }
+  ],
+  "changes": [
+    {
+      "path": "src/thumbs.py",
+      "was": null,
+      "kind": "changed",
+      "added": 1,
+      "removed": 1,
+      "cut": null,
+      "stop": 1
+    },
+    {
+      "path": "logo.png",
+      "was": null,
+      "kind": "new",
+      "added": 1,
+      "removed": 1,
+      "cut": "binary",
+      "stop": null
+    }
+  ],
+  "comments": [
+    {
+      "number": 1,
+      "author": {
+        "kind": "human"
+      },
+      "place": {
+        "on": "stop",
+        "stop": 1
+      },
+      "label": "Stop 1",
+      "text": "Is that with an empty disk cache?",
+      "at": 1800000000000,
+      "sent_at": 1800000040000
+    },
+    {
+      "number": 2,
+      "author": {
+        "kind": "human"
+      },
+      "place": {
+        "on": "thing",
+        "stop": 1,
+        "thing": 3,
+        "version": 1,
+        "at": {
+          "first": {
+            "words": "second",
+            "number": 2
+          },
+          "last": {
+            "words": "second",
+            "number": 2
+          }
+        }
+      },
+      "label": "Stop 1, \"Time for one page\", Now, row 2 \"second\"",
+      "text": "Is that with an empty disk cache?",
+      "at": 1800000000000,
+      "sent_at": 1800000040000
+    },
+    {
+      "number": 3,
+      "author": {
+        "kind": "human"
+      },
+      "place": {
+        "on": "file",
+        "path": "src/thumbs.py",
+        "stop": null,
+        "at": {
+          "first": {
+            "side": "before",
+            "number": 11
+          },
+          "last": {
+            "side": "now",
+            "number": 11
+          }
+        }
+      },
+      "label": "src/thumbs.py, removed line 11 to line 11",
+      "text": "Is that with an empty disk cache?",
+      "at": 1800000000000,
+      "sent_at": null
+    },
+    {
+      "number": 4,
+      "author": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": {
+        "on": "comment",
+        "number": 1
+      },
+      "label": "Answer to comment 1",
+      "text": "Is that with an empty disk cache?",
+      "at": 1800000000000,
+      "sent_at": 1800000040000
+    }
+  ]
+} satisfies WalkthroughDetail;
+
+export const diff = {
+  "files": [
+    {
+      "path": "src/thumbs.py",
+      "was": "src/pictures.py",
+      "kind": "changed",
+      "added": 1,
+      "removed": 1,
+      "cut": "parts",
+      "parts": [
+        {
+          "now": 10,
+          "before": 10,
+          "lines": [
+            " def key(picture):",
+            "-    return name",
+            "+    return sha256(picture)"
+          ]
+        }
+      ]
+    }
+  ]
+} satisfies DiffResponse;
+
+export const comments = {
+  "comments": [
+    {
+      "number": 1,
+      "author": {
+        "kind": "human"
+      },
+      "place": {
+        "on": "stop",
+        "stop": 1
+      },
+      "label": "Stop 1",
+      "text": "Is that with an empty disk cache?",
+      "at": 1800000000000,
+      "sent_at": 1800000040000
+    },
+    {
+      "number": 2,
+      "author": {
+        "kind": "human"
+      },
+      "place": {
+        "on": "thing",
+        "stop": 1,
+        "thing": 3,
+        "version": 1,
+        "at": {
+          "first": {
+            "words": "second",
+            "number": 2
+          },
+          "last": {
+            "words": "second",
+            "number": 2
+          }
+        }
+      },
+      "label": "Stop 1, \"Time for one page\", Now, row 2 \"second\"",
+      "text": "Is that with an empty disk cache?",
+      "at": 1800000000000,
+      "sent_at": 1800000040000
+    },
+    {
+      "number": 3,
+      "author": {
+        "kind": "human"
+      },
+      "place": {
+        "on": "file",
+        "path": "src/thumbs.py",
+        "stop": null,
+        "at": {
+          "first": {
+            "side": "before",
+            "number": 11
+          },
+          "last": {
+            "side": "now",
+            "number": 11
+          }
+        }
+      },
+      "label": "src/thumbs.py, removed line 11 to line 11",
+      "text": "Is that with an empty disk cache?",
+      "at": 1800000000000,
+      "sent_at": null
+    },
+    {
+      "number": 4,
+      "author": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": {
+        "on": "comment",
+        "number": 1
+      },
+      "label": "Answer to comment 1",
+      "text": "Is that with an empty disk cache?",
+      "at": 1800000000000,
+      "sent_at": 1800000040000
+    }
+  ]
+} satisfies CommentsResponse;
+
+export const keepComment = {
+  "place": {
+    "on": "stop",
+    "stop": 1
+  },
+  "text": "Why not before?",
+  "key": "k-1"
+} satisfies KeepComment;
+
+export const editComment = {
+  "text": "Why not before the first visit?"
+} satisfies EditComment;
+
+export const readComments = {
+  "through": 4
+} satisfies ReadComments;

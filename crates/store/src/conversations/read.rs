@@ -145,6 +145,7 @@ pub(crate) fn posts(
                 change: change.as_deref().map(update_kind).transpose()?,
                 receipts: receipts.remove(&id).unwrap_or_default(),
                 attachments: files.remove(&id).unwrap_or_default(),
+                comments: None,
             })
         })
         .collect()
