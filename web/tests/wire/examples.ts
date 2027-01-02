@@ -1261,6 +1261,24 @@ export const posts = {
           2
         ]
       }
+    },
+    {
+      "id": 23,
+      "number": 16,
+      "author": {
+        "kind": "human"
+      },
+      "at": 1800000050000,
+      "text": "Comment 3 on O7.",
+      "change": null,
+      "receipts": [],
+      "attachments": [],
+      "text_comments": {
+        "text": 7,
+        "comments": [
+          3
+        ]
+      }
     }
   ],
   "older": false

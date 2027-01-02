@@ -40,7 +40,7 @@ pub use deliveries::{Ended, Handed, Next};
 pub use history::{PastForeman, PastJob, Work, WorkedOn};
 pub use leftovers::Leftover;
 pub use moving::{Contents, Head, MAX_MOVED, Unpacked};
-pub use outbox::{DueText, NewText, NewVersion, OutboxFilter, ToSend};
+pub use outbox::{BroughtText, DueText, NewText, NewVersion, OutboxFilter, ToSend};
 pub use routines::{DueRoutine, SetRoutine};
 pub use scratchpad::{EntrySearch, WriteEntry};
 pub use sessions::Talk;

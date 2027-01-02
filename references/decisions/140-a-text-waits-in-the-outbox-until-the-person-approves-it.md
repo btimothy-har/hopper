@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [crates/domain, crates/host, crates/protocol, crates/server]
+areas: [crates/domain, crates/host, crates/protocol, crates/server, crates/store]
 ---
 
 ## 140. A text that needs the person's review waits in the outbox, and is never sent twice by itself
@@ -54,6 +54,25 @@ agents and the sending alike.
   last call submits. When it breaks off before that, nobody else sees any of them.
 - **A yes waits for the comments that were not sent,** or nobody would ever read them. A no takes them along, as they
   are the reason for it. An agent is not refused anything because of them: it would learn that there are some.
+
+### How it is kept
+
+- **All of a text is in the store,** with the lines of code of its remarks, so it can be read when the branch is long
+  gone. Each version is a row with its content in JSON, and nothing writes to that row again.
+- **How a text stands is one value,** written as `decide` gave it back. Columns for the state, its time and its reason
+  would allow mixtures that mean nothing.
+- **That a command starts is committed before the command is handed out.** So a server that ends in between leaves a
+  text that says "not known" and was never sent. The other order could send it twice.
+- **Sending names a text by its row.** The folder of a worksite can change while the command runs, and with it the name
+  of the text.
+- **One post in the ticket says what came of it,** and one brings comments, in the transaction that changes the text.
+  The agent that filed the text hears of it, and once its Job is closed the Foreman alone, as with walkthroughs
+  (decision 136). What the command printed stays with the text.
+- **An agent that files the next version has answered the comments.** It is not reminded to write in the ticket.
+- **Nothing is approved or sent in an inactive worksite.** What was approved before can still be stopped.
+- **On another machine nothing goes on.** What was being sent when the worksite was exported is "not known" there, and
+  what was only approved waits for a new yes. Otherwise both machines could send it. An import holds each text against
+  the rules, as it does with walkthroughs.
 
 ### What the command gets
 

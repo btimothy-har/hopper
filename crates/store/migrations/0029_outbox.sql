@@ -14,6 +14,7 @@ CREATE TABLE outbox_texts (
     last_comment INTEGER NOT NULL DEFAULT 0,
     UNIQUE (worksite, number)
 ) STRICT;
+CREATE INDEX outbox_texts_by_ticket ON outbox_texts (ticket_id, number);
 
 -- A row here never changes.
 CREATE TABLE outbox_versions (
@@ -46,6 +47,7 @@ CREATE TABLE outbox_comments (
     -- The post in the ticket that it was sent with. Until then only the person sees it.
     post_id INTEGER REFERENCES posts (id),
     key TEXT UNIQUE,
-    UNIQUE (text_id, number)
+    UNIQUE (text_id, number),
+    FOREIGN KEY (text_id, version) REFERENCES outbox_versions (text_id, number)
 ) STRICT;
 CREATE INDEX outbox_comments_by_post ON outbox_comments (post_id) WHERE post_id IS NOT NULL;
