@@ -154,6 +154,8 @@ pub(crate) struct Crew {
     /// The agents with something asked for that nobody is at, since the last server died over it or the last try failed,
     /// with why it did.
     unfinished: Mutex<HashMap<AgentId, Option<String>>>,
+    /// What ran of each foreman while its terminal was there. Once that is gone, nothing leads to it any more.
+    runs_of: Mutex<HashMap<SessionId, String>>,
     /// What each session was started with, as far as it was asked.
     carries: Mutex<HashMap<SessionId, Carries>>,
     /// What this program would start a Foreman with, and an Operator.
@@ -240,6 +242,7 @@ impl Crew {
             reminders: Mutex::new(HashMap::new()),
             waits,
             unfinished: Mutex::new(HashMap::new()),
+            runs_of: Mutex::default(),
             carries: Mutex::default(),
             handed_out: OnceLock::new(),
             placing: Mutex::default(),

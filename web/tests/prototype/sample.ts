@@ -326,7 +326,7 @@ function sessions(workspace: Workspace): void {
     on: "permission",
     line: "Allow this command? curl https://mail.example.com",
   });
-  workspace.setState("ag_5", { state: "ended", why: "its program was stopped" });
+  workspace.setState("ag_5", { state: "ended", why: "its program was stopped", again: null });
 }
 
 /** Everything was made just now. This puts it over the last hours, in the order it happened. */
