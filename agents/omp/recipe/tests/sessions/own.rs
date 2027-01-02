@@ -852,6 +852,7 @@ fn an_agent_has_one_skill_of_each_name() {
     let steps = [
         read("skill://writing-tests"),
         read("skill://browser-checks/driving.md"),
+        read("skill://outbox/github-review.sh"),
     ];
     let (_run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
     let turns = turns(&model);
@@ -880,6 +881,7 @@ fn an_agent_has_one_skill_of_each_name() {
     let read = returned(&entries);
     assert!(read[0].0.contains("# Writing tests"), "{read:?}");
     assert!(read[1].0.contains("# Working the browser"), "{read:?}");
+    assert!(read[2].0.contains("# Sends a review"), "{read:?}");
 }
 
 #[test]

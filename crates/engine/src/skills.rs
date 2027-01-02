@@ -9,21 +9,16 @@ pub const WALKTHROUGH: &[u8] = include_bytes!("../skills/walkthrough/SKILL.md");
 pub const OUTBOX: &[u8] = include_bytes!("../skills/outbox/SKILL.md");
 pub const MERGING: &[u8] = include_bytes!("../skills/merging/SKILL.md");
 pub const BROWSER_CHECKS: &[u8] = include_bytes!("../skills/browser-checks/SKILL.md");
-/// What sends a text of the outbox, by the names that the skill has for them. A server reads them here, since an agent does
-/// not always learn where its skills are.
+/// What sends a text of the outbox. They lie beside its skill.
+pub const GITHUB_REVIEW: &str = include_str!("../skills/outbox/github-review.sh");
+pub const GITHUB_COMMENT: &str = include_str!("../skills/outbox/github-comment.sh");
+pub const GITHUB_RELEASE: &str = include_str!("../skills/outbox/github-release.sh");
+/// The same by the names that the skill has for them. The server finds them here, since an agent does not always learn
+/// where its skills are.
 pub const OUTBOX_SCRIPTS: [(&str, &str); 3] = [
-    (
-        "github-review.sh",
-        include_str!("../skills/outbox/github-review.sh"),
-    ),
-    (
-        "github-comment.sh",
-        include_str!("../skills/outbox/github-comment.sh"),
-    ),
-    (
-        "github-release.sh",
-        include_str!("../skills/outbox/github-release.sh"),
-    ),
+    ("github-review.sh", GITHUB_REVIEW),
+    ("github-comment.sh", GITHUB_COMMENT),
+    ("github-release.sh", GITHUB_RELEASE),
 ];
 /// What the subagent is told. The recipe puts its engine's head before it.
 pub const DEVILS_ADVOCATE: &str = include_str!("../subagents/devils-advocate.md");
@@ -53,6 +48,18 @@ macro_rules! skill_files {
             $crate::File {
                 path: concat!($every, "/skills/outbox/SKILL.md"),
                 contents: $crate::skills::OUTBOX,
+            },
+            $crate::File {
+                path: concat!($every, "/skills/outbox/github-review.sh"),
+                contents: $crate::skills::GITHUB_REVIEW.as_bytes(),
+            },
+            $crate::File {
+                path: concat!($every, "/skills/outbox/github-comment.sh"),
+                contents: $crate::skills::GITHUB_COMMENT.as_bytes(),
+            },
+            $crate::File {
+                path: concat!($every, "/skills/outbox/github-release.sh"),
+                contents: $crate::skills::GITHUB_RELEASE.as_bytes(),
             },
             $crate::File {
                 path: concat!($every, "/skills/browser-checks/SKILL.md"),

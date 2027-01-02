@@ -1401,6 +1401,9 @@ fn an_agent_looks_up_the_skills() {
     let driving = rig
         .folder
         .join("files/claude-code/adapter/skills/browser-checks/driving.md");
+    let script = rig
+        .folder
+        .join("files/claude-code/adapter/skills/outbox/github-review.sh");
     let load = |name: &str| call("Skill", json!({"skill": format!("hopper:{name}")}));
     let steps = [
         load("writing-tests"),
@@ -1409,6 +1412,7 @@ fn an_agent_looks_up_the_skills() {
         load("outbox"),
         load("browser-checks"),
         call("Read", json!({"file_path": driving})),
+        call("Read", json!({"file_path": script})),
     ];
     let (_run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
     let returned = returned(&entries);
@@ -1420,6 +1424,7 @@ fn an_agent_looks_up_the_skills() {
         "Pull requests",
         "Walkthroughs",
         "The outbox",
+        "Sends a review of a pull request",
         "Working the browser",
     ] {
         assert!(last.contains(&format!("# {title}")), "{title}: {last}");
