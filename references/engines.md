@@ -80,8 +80,8 @@ agent works on meanwhile, and gets its rules and tools once the server has answe
 - **A Foreman also gets a line that counts the updates that wait,** as a delivery like any other. It has a mark, and
   `taken` says that the line was seen. It belongs to no conversation, so nothing answers it.
 - **Where an agent stands is put before it without starting a turn:** straight after its conversation was shortened, and
-  when a session goes on from an earlier one. The server writes it from its records (decision 64). A Foreman gets the
-  summaries of its channels with it (decision 91).
+  when a session goes on from an earlier one. The server writes it from its records (decision 64). A Foreman gets a line
+  for each of its open channels with it (decision 91).
   In the middle of a turn omp would take it one step late, or start a turn for it. So its adapter keeps it out of the
   conversation then, and at one place in what the model reads. It waits for the server for two seconds at most.
 - **`turn-ended` names every post that the agent read in the turn,** also in one that a person started by typing. An
