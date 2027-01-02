@@ -272,10 +272,14 @@ pub const SILENCES_AMONG_OPERATORS: u32 = 3;
 
 /// What an agent is told that was written to in a ticket and finished its turn without a word there. Nobody reads what it
 /// said in its own chat, and it may think that somebody does.
-pub fn left_unanswered(ticket: TicketNumber) -> String {
+pub fn left_unanswered(ticket: TicketNumber, has_comments: bool) -> String {
+    let how = match has_comments {
+        true => "answer each comment with comment_on_walkthrough",
+        false => "answer there with post",
+    };
     format!(
         "You ended your turn without a word in ticket {ticket}, where you were written to. If you were asked something, \
-         answer there with post, also when you said it here. If not, do nothing."
+         {how}, also when you said it here. If not, do nothing."
     )
 }
 
@@ -461,11 +465,16 @@ mod tests {
 
     #[test]
     fn silence_in_a_ticket_is_told_with_its_number() {
-        let told = left_unanswered(TicketNumber(7));
+        let told = left_unanswered(TicketNumber(7), false);
         assert_eq!(
             told,
             "You ended your turn without a word in ticket #7, where you were written to. If you were asked something, \
              answer there with post, also when you said it here. If not, do nothing."
+        );
+        let told = left_unanswered(TicketNumber(7), true);
+        assert!(
+            told.contains("asked something, answer each comment with comment_on_walkthrough, also"),
+            "{told}"
         );
     }
 

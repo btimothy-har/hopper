@@ -456,6 +456,108 @@ fn the_foreman_hears_of_comments_once_the_job_is_closed() {
     assert!(new.contains("1. README.md: Say more."), "{new}");
 }
 
+/// The person reads at the comment, and sees nothing of an answer in the ticket.
+#[test]
+fn an_agent_is_told_to_answer_comments_at_the_comment() {
+    let mut crew = Crew::new();
+    walk(&crew, &operator());
+    crew.enlist(&operator());
+    let server = crew.home.serve();
+    let browser = Browser::new(&server, &crew);
+    let comment = |words: &str| {
+        browser.good("POST", &w1(&server, "/comments"), Some(&on_the_diff(words)));
+        browser.good("POST", &w1(&server, "/send"), None);
+    };
+    let ticket = server.get("/api/v1/conversations");
+    let ticket = ticket["conversations"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .find(|one| one["kind"] == "ticket")
+        .expect("the ticket's")["id"]
+        .clone();
+    let post = |words: &str| {
+        let path = format!("/api/v1/conversations/{ticket}/posts");
+        let post = json!({"text": words, "mentions": [operator().as_str()]});
+        browser.good("POST", &path, Some(&post));
+    };
+    let handed = |crew: &Crew| {
+        let next = crew.ask(&server, "/agent/v1/next", &json!({"holding": []}));
+        let next = next.json();
+        let taken = json!({"mark": next["mark"]});
+        assert_eq!(crew.ask(&server, "/agent/v1/taken", &taken).status, 200);
+        let words = next["text"].as_str().expect("a post").to_owned();
+        (words, next["mark"].clone())
+    };
+    let silent = |crew: &Crew, mark: Value| {
+        let ended = json!({"turn": "t", "posts": [mark], "how": "finished", "answer": null});
+        let answer = crew.ask(&server, "/agent/v1/turn-ended", &ended);
+        assert_eq!(answer.status, 200);
+    };
+    let at_comment =
+        "(Answer each comment with comment_on_walkthrough, and not with post or in this chat.)";
+    let with_post = "(Answer it there with post, and not in this chat.)";
+
+    comment("Say more.");
+    let (told, mark) = handed(&crew);
+    assert!(told.contains(at_comment), "{told}");
+    silent(&crew, mark);
+    let (told, _) = handed(&crew);
+    assert!(
+        told.contains("answer each comment with comment_on_walkthrough"),
+        "{told}"
+    );
+
+    post("And the ticket?");
+    let (told, mark) = handed(&crew);
+    assert!(
+        !told.contains(at_comment) && !told.contains(with_post),
+        "{told}"
+    );
+    silent(&crew, mark);
+    let (told, _) = handed(&crew);
+    assert!(told.contains("answer there with post"), "{told}");
+
+    // An answer at the comment is an answer to the post that brought it, so nothing follows.
+    comment("Why?");
+    let (_, mark) = handed(&crew);
+    let answer = json!({"number": 1, "answers": 2, "text": "It is kept."});
+    assert!(crew.tool(&server, "a", "comment_on_walkthrough", answer).0);
+    silent(&crew, mark);
+    let (_, new) = crew.tool(&server, "after", "read_posts", json!({}));
+    assert!(!new.contains("without a word"), "{new}");
+
+    // The Job is open and holds nothing, as after it finished its ticket. Only it answers.
+    crew.enlist(&foreman());
+    let (_, new) = crew.tool(&server, "new", "read_posts", json!({}));
+    assert!(
+        new.contains("has the comments too") && !new.contains(at_comment),
+        "{new}"
+    );
+    assert!(
+        new.contains(with_post),
+        "the plain post keeps its line: {new}"
+    );
+}
+
+#[test]
+fn a_foreman_answers_comments_on_its_own_walkthrough_at_the_comment() {
+    let mut crew = Crew::new();
+    walk(&crew, &foreman());
+    crew.enlist(&foreman());
+    let server = crew.home.serve();
+    let browser = Browser::new(&server, &crew);
+    let wanted = on_the_diff("Say more.");
+    browser.good("POST", &w1(&server, "/comments"), Some(&wanted));
+    browser.good("POST", &w1(&server, "/send"), None);
+    let line =
+        "(Answer each comment with comment_on_walkthrough, and not with post or in this chat.)";
+    let (_, new) = crew.tool(&server, "new", "read_posts", json!({}));
+    assert!(new.contains(line), "{new}");
+    let (_, page) = crew.tool(&server, "page", "read_posts", json!({"ticket": 1}));
+    assert!(!page.contains("post, and not in this chat"), "{page}");
+}
+
 fn git(folder: &Path, args: &[&str]) {
     let who = [
         "-c",

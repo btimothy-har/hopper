@@ -30,7 +30,8 @@ pub struct Handed {
     pub attachments: Vec<Attachment>,
     /// The comments on a walkthrough that it brought. The text only says their numbers.
     pub comments: Option<Brought>,
-    /// Whether a running operator that holds the ticket got it as well.
+    /// Whether a running operator got it as well that is to answer it: the one that holds the ticket, or with comments
+    /// the one that made their walkthrough.
     pub operator_answers: bool,
 }
 
@@ -189,7 +190,7 @@ impl Store {
         })
     }
 
-    /// Whether a running operator that holds the post's ticket got the post.
+    /// Whether a running operator that is to answer the post got it. See `Handed::operator_answers`.
     pub fn operator_answers(&self, post: i64) -> Result<bool> {
         self.read(|db| operator_answers(db, post))
     }
@@ -228,14 +229,17 @@ impl Store {
             let mut left = BTreeMap::new();
             for mark in ended.posts {
                 if let Some((post, ticket)) = left_in_ticket(tx, &agent, mark)? {
-                    left.insert(ticket, post);
+                    let brought = walkthroughs::of_post(tx, post)?.is_some();
+                    let (last, has_comments) = left.entry(ticket).or_insert((post, false));
+                    *last = post;
+                    *has_comments |= brought;
                 }
             }
-            for (ticket, post) in left {
+            for (ticket, (post, has_comments)) in left {
                 // A report can come twice.
                 let key = told_of_silence(post, &agent);
                 if conversations::find_key(tx, &key)?.is_none() {
-                    let text = left_unanswered(TicketNumber(ticket));
+                    let text = left_unanswered(TicketNumber(ticket), has_comments);
                     news::tell_once(tx, &agent, News::Message, &text, &key, now)?;
                 }
             }
@@ -325,15 +329,18 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
     })
 }
 
-/// Whether an operator got a post that runs and holds the post's ticket. One that finished the ticket gets it too, and
-/// may be gone for good.
+/// Whether a running operator got a post that holds its ticket, or that made the walkthrough of its comments. One that
+/// finished the ticket gets other posts too, and may be gone for good.
 fn operator_answers(db: &Connection, post: i64) -> Result<bool> {
     Ok(db
         .prepare_cached(
             "SELECT EXISTS (
                  SELECT 1 FROM posts p JOIN conversations c ON c.id = p.conversation_id
                  JOIN tickets t ON t.id = c.ticket_id
-                 JOIN agents a ON a.id = t.holder_agent AND a.kind = 'operator'
+                 LEFT JOIN walkthrough_comments m ON m.post_id = p.id
+                 LEFT JOIN walkthroughs w ON w.id = m.walkthrough_id
+                 JOIN agents a ON a.id = CASE WHEN w.id IS NULL THEN t.holder_agent ELSE w.author_agent END
+                     AND a.kind = 'operator'
                  JOIN deliveries d ON d.post_id = p.id AND d.agent_id = a.id
                  JOIN sessions s ON s.agent_id = a.id AND s.ended_at IS NULL
                  WHERE p.id = ?1)",
