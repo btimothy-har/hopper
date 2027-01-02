@@ -41,10 +41,11 @@ export class Cache {
       this.entries.set(query.path, entry);
     }
     const watched = entry;
+    const { held, reading } = watched;
+    // An answer that is on its way may be from before it was opened.
+    const isOld = query.readWhenOpened && watched.listeners.size === 0;
     watched.listeners.add(listener);
-    if (!watched.reading && (watched.held.data === undefined || watched.held.error)) {
-      this.refresh(watched);
-    }
+    if (isOld || (!reading && (held.data === undefined || held.error))) this.refresh(watched);
     return () => watched.listeners.delete(listener);
   }
 
