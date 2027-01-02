@@ -12,7 +12,7 @@ use hopper_domain::walkthroughs::MAX_UNSENT;
 use hopper_domain::{AgentId, RefusalKind, SessionId, TokenId, tickets::TicketNumber};
 use hopper_protocol::{
     ActOnText, ChangeBody, FileTicket, KeepTextComment, OutboxText, Person, RemarkWords,
-    TextComment, TicketAction,
+    TextComment, TicketAction, WritePost,
 };
 use hopper_store::{
     Ended, Handed, NewText, NewToken, NewVersion, Next, OutboxFilter, Store, StoreError, ToSend,
@@ -625,6 +625,45 @@ fn an_operator_hears_once_what_its_foreman_did_with_its_text() {
         .take_back_text(&operator(1), &repo(), O1, 42)
         .expect("taken back");
     assert_eq!(count(&folder, "posts"), posts);
+}
+
+/// The post that tells the Operator is no answer to what the Foreman was asked there.
+#[test]
+fn a_foreman_that_changes_a_text_has_answered_nobody() {
+    type Act = fn(&Store);
+    let acts: [Act; 2] = [
+        |store| {
+            next(store, &foreman(1), 1, "Second.", None).expect("filed");
+        },
+        |store| {
+            let back = store.take_back_text(&foreman(1), &repo(), O1, 42);
+            back.expect("taken back");
+        },
+    ];
+    for act in acts {
+        let (folder, store, ticket) = waiting();
+        let boss = run(&store, &floor_agent(1), 1);
+        pushed(&store, &boss);
+        let asked = WritePost {
+            text: "Which region do we serve first?".into(),
+            key: None,
+            mentions: vec![floor_agent(1)],
+            attachments: vec![],
+        };
+        let conversation = store.ticket(&Human, &repo(), ticket).expect("reads");
+        let conversation = conversation.ticket.conversation_id;
+        let post = store.write_post(&Human, conversation, &asked, 41);
+        post.expect("asked");
+        let heard = pushed(&store, &boss);
+        act(&store);
+        let ended = Ended {
+            posts: &[&heard[0].mark],
+            how: Ending::Finished,
+        };
+        store.end_turn(&boss, &ended, 60).expect("ends");
+        let told = count(&folder, "posts WHERE text LIKE '%without a word%'");
+        assert_eq!(told, 1);
+    }
 }
 
 #[test]

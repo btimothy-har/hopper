@@ -70,7 +70,9 @@ pub(crate) fn say(
         let way = way(said, &agent, fleet::is_foreman(tx, &agent)?);
         news::deliver(tx, post_id, &agent, way)?;
     }
+    // What only tells of something that the agent did answers nobody.
     if let Actor::Agent(agent) = author
+        && post.origin == Origin::Written
         && !post.text.is_empty()
     {
         answer_what_was_read(tx, conversation, agent, post_id, now)?;

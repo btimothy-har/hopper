@@ -188,7 +188,7 @@ impl Found {
         let Some(words) = told_maker(self.number, &self.standing) else {
             return Ok(());
         };
-        let said = (&author, Origin::Written, words.as_str());
+        let said = (&author, Origin::Told(News::Message), words.as_str());
         conversations::say_to_maker(tx, self.conversation, &self.author, said, now)?;
         Ok(())
     }

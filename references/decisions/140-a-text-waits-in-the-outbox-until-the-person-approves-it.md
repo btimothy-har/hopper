@@ -106,4 +106,7 @@ agent can say that there is none.
   today. The person has to read it.
 - **A mark of direction can stand where it changes nothing,** in a line with letters that are written from right to
   left. Honest text needs such marks, and to know whether one does something, Hopper would have to lay out the line.
+- **A few honest texts are refused,** such as a Japanese name with a selector for the form of a character (U+E0100 and
+  on), and Mongolian with its own selectors. Most of these selectors change nothing that anybody sees, and could spell a
+  message. The name can be written without one.
 - **An agent that finds a mistake in the five seconds can do nothing.** Only the person can stop a text then.
