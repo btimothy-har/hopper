@@ -2,9 +2,10 @@
 
 use crate::support;
 use crate::support::model::{Model, words};
+use hopper_domain::comeback::ProgramEnd;
 use hopper_engine::wire::Ending;
 use hopper_engine::{EntryKind, ModelChoice, Models, Once, Position, Role};
-use hopper_fake_engine::contract::{self, Rig, Run};
+use hopper_fake_engine::contract::{self, Quit, Rig, Run};
 use hopper_fake_engine::real::{git, play, returned};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
@@ -990,4 +991,19 @@ fn an_operator_rewrites_and_renames_files_in_its_copy() {
         (None, Some("foo(1);\n")),
         "{results:#?}"
     );
+}
+
+/// Hopper would start a foreman again otherwise (decision 141).
+#[test]
+fn whoever_quits_it_at_its_terminal_has_quit_it_for_hopper_too() {
+    for in_a_turn in [false, true] {
+        for how in [Quit::Exit, Quit::CtrlC, Quit::CtrlCInHaste, Quit::CtrlD] {
+            let Some((rig, _model)) = support::set_up("") else {
+                return;
+            };
+            let code = rig.start().quit(how, in_a_turn);
+            let is_quit = code.is_some_and(|code| ProgramEnd::Exited(code).is_quit());
+            assert!(is_quit, "{how:?}, in a turn: {in_a_turn}: {code:?}");
+        }
+    }
 }

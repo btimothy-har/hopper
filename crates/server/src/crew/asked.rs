@@ -69,6 +69,11 @@ impl Crew {
             return Ok(before);
         }
         self.store.check_may_ask(who, agent, wish)?;
+        // It waits for Hopper's next try, and nothing of it runs. What holds the terminals may be why it does not start.
+        if wish == Wish::Stop && before.asked.is_none() && matches!(before.run, Run::Ended { .. }) {
+            self.store.stop_agent(who, agent, now())?;
+            return Ok(self.store.agent(agent)?);
+        }
         let last = self.store.last_session(agent)?;
         // What an earlier wish noted is what has to end, also when nothing leads to it any more.
         let is_new = before.asked.is_none();

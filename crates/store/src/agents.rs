@@ -3,9 +3,12 @@
 
 use crate::asked::Asked;
 use crate::tickets::{refs, release_held, withdraw_all};
-use crate::{Result, Store, asked, changes, fleet, news, sessions, stored, unreadable, worksites};
+use crate::{
+    Result, Store, asked, changes, comebacks, fleet, news, sessions, stored, unreadable, worksites,
+};
 use crate::{blueprints, people};
 use hopper_domain::asked::Door;
+use hopper_domain::comeback::{Comeback, ProgramEnd};
 use hopper_domain::deliveries::News;
 use hopper_domain::fleet::{
     FOREMAN, Finding, JobLevel, Post, Trouble, check_floor_may_close, check_runs, job_name,
@@ -58,6 +61,8 @@ pub struct AgentRecord {
     pub run: Run,
     /// What somebody asked to be done with it, while that is under way. Never of a closed one.
     pub asked: Option<Asked>,
+    /// Of a foreman whose program ended although nobody asked for that.
+    pub comeback: Option<Comeback>,
     pub holds: Vec<TicketRef>,
     pub copy: Option<CopyRecord>,
     /// Of an operator's job.
@@ -71,12 +76,14 @@ SELECT a.id, d.worksite, c.id,
     b.copy_path, b.copy_branch, b.copy_base, b.copy_subfolder,
     COALESCE(b.closed_at, d.ended_at), a.closed_note,
     s.id, s.started_at, s.opened_at IS NOT NULL,
-    a.ended_why, a.ended_at, b.level, a.stopped_at
+    a.ended_why, a.ended_at, b.level, a.stopped_at,
+    k.tries, k.away_since IS NOT NULL, k.due_at
 FROM agents a
 JOIN floors d ON d.id = a.floor_id
 JOIN conversations c ON c.agent_id = a.id
 LEFT JOIN jobs b ON b.id = a.job_id
 LEFT JOIN sessions s ON s.agent_id = a.id AND s.ended_at IS NULL
+LEFT JOIN comebacks k ON k.agent_id = a.id
 ";
 
 fn copy(r: &Row<'_>) -> rusqlite::Result<Option<CopyRecord>> {
@@ -139,6 +146,7 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Agent
             copy: copy(r)?,
             run: run(r)?,
             asked: asked::of(db, &id)?,
+            comeback: comebacks::read(r, 16)?,
             level: level.as_deref().map(stored::job_level).transpose()?,
             holds: refs(db, "WHERE t.holder_agent = ?1", [id.as_str()])?,
             id,
@@ -318,8 +326,15 @@ impl Store {
 
     /// Notes that an agent does not run any more, or could not be started, and ends its session and credential. A
     /// closed agent stays closed, and one that the person stopped stays stopped. While something else is under way with
-    /// it, that is why it does not run, and that has the last word.
-    pub fn agent_ended(&self, agent: &AgentId, why: &str, now: i64) -> Result<()> {
+    /// it, that is why it does not run, and that has the last word. Whether a foreman is to be started again is decided
+    /// here, from how and when its program ended.
+    pub fn agent_ended(
+        &self,
+        agent: &AgentId,
+        why: &str,
+        (ending, at): (ProgramEnd, i64),
+        now: i64,
+    ) -> Result<()> {
         self.write(|tx| {
             let record = one(tx, agent)?;
             if record.asked.is_some()
@@ -340,6 +355,9 @@ impl Store {
                 "UPDATE agents SET ended_why = ?2, ended_at = ?3 WHERE id = ?1",
                 params![agent.as_str(), why, now],
             )?;
+            if matches!(record.person, Person::Foreman { .. }) {
+                comebacks::ended(tx, &record, (ending, at), now)?;
+            }
             tell_trouble(tx, &record, Trouble::Ended, why, now)?;
             announce(tx, &record.worksite, agent, now)
         })
@@ -352,7 +370,7 @@ impl Store {
             asked::done(tx, agent)?;
             sessions::end_of(tx, agent, now)?;
             tx.execute(
-                "UPDATE agents SET stopped_at = ?2 WHERE id = ?1",
+                "UPDATE agents SET stopped_at = ?2, ended_why = NULL, ended_at = NULL WHERE id = ?1",
                 params![agent.as_str(), now],
             )?;
             tell_trouble(tx, &record, Trouble::Stopped, "", now)?;
@@ -371,11 +389,8 @@ impl Store {
             worksites::check_active(tx, record.worksite.as_str())?;
             asked::done(tx, agent)?;
             sessions::end_of(tx, agent, now)?;
-            tx.execute(
-                "UPDATE agents SET ended_why = NULL, ended_at = NULL, stopped_at = NULL, told_of = NULL
-                 WHERE id = ?1",
-                [agent.as_str()],
-            )?;
+            comebacks::begin_anew(tx, agent)?;
+            is_to_start(tx, agent)?;
             announce(tx, &record.worksite, agent, now)?;
             one(tx, agent)
         })
@@ -490,14 +505,31 @@ pub(crate) fn post(record: &AgentRecord) -> Result<Post<'_>> {
     }
 }
 
+/// One that Hopper is about to start again can be stopped too, or nobody could keep it down.
+pub(crate) fn check_stops(record: &AgentRecord) -> Result<()> {
+    let comes_back = record.comeback.is_some_and(|it| it.due_at.is_some());
+    if matches!(record.run, Run::Running { .. }) || comes_back {
+        return Ok(());
+    }
+    Err(Refusal::conflict("that agent does not run").into())
+}
+
+/// Nothing says any more why it does not run, so it is being started.
+pub(crate) fn is_to_start(tx: &Transaction<'_>, agent: &AgentId) -> Result<()> {
+    tx.execute(
+        "UPDATE agents SET ended_why = NULL, ended_at = NULL, stopped_at = NULL, told_of = NULL
+         WHERE id = ?1",
+        [agent.as_str()],
+    )?;
+    Ok(())
+}
+
 fn may_stop(db: &Connection, caller: &Caller, agent: &AgentId) -> Result<AgentRecord> {
     if !matches!(caller, Caller::Human) {
         return Err(Refusal::forbidden("only the person stops an agent").into());
     }
     let record = one(db, agent)?;
-    if !matches!(record.run, Run::Running { .. }) {
-        return Err(Refusal::conflict("that agent does not run").into());
-    }
+    check_stops(&record)?;
     Ok(record)
 }
 

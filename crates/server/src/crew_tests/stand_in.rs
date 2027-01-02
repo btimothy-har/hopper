@@ -888,7 +888,7 @@ impl World {
 
     pub(super) fn ended(&self, agent: &AgentId) -> String {
         until("the end", || match self.state(agent) {
-            AgentState::Ended { why } => Some(why),
+            AgentState::Ended { why, .. } => Some(why),
             _ => None,
         })
     }

@@ -37,6 +37,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0027_walkthroughs.sql"),
     include_str!("../migrations/0028_what_a_walkthrough_shows.sql"),
     include_str!("../migrations/0029_outbox.sql"),
+    include_str!("../migrations/0030_comebacks.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {

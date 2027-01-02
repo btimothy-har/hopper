@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentId,
+  AgentState,
   Blueprint,
   CloseReason,
   Conversation,
@@ -10,6 +11,7 @@ import type {
   Ticket,
   TicketAction,
   TicketState,
+  TryAgain,
   UpdateKind,
   WaitsFor,
   Weekday,
@@ -175,6 +177,12 @@ const waits: Record<WaitsFor, string> = {
   unsaid: "It waits for a person at its terminal.",
 };
 
+/** What is said of a Foreman that Hopper starts again by itself. */
+function comesBack(why: string, { tries, at }: TryAgain): string {
+  const next = `${why.replace(/\.$/, "")}. Hopper starts it again by itself, next at ${clock(at)}.`;
+  return tries > 0 ? `${next} It has tried ${counted(tries, "time")} so far.` : next;
+}
+
 /** What there is to say about its state, or `null`. */
 export function agentLine(agent: Agent): string | null {
   switch (agent.state) {
@@ -187,7 +195,7 @@ export function agentLine(agent: Agent): string | null {
     case "unknown":
       return "Nobody can tell what it is doing right now.";
     case "ended":
-      return agent.why;
+      return agent.again ? comesBack(agent.why, agent.again) : agent.why;
     case "stopped":
       return "You stopped it. Restart goes on in the same conversation.";
     case "closed":
@@ -267,11 +275,13 @@ export function worksiteHead(agents: readonly Agent[]): WorksiteHead {
 export type AgentOffer = "stop" | "restart" | "close";
 
 /** Which buttons there are for an agent. The server decides whether one goes through. */
-export function agentOffers({ state }: Pick<Agent, "state">): AgentOffer[] {
-  switch (state) {
+export function agentOffers(agent: AgentState): AgentOffer[] {
+  switch (agent.state) {
     case "closed":
       return [];
     case "ended":
+      // Stop keeps one down that Hopper would start again.
+      return agent.again ? ["stop", "restart", "close"] : ["restart", "close"];
     case "stopped":
       return ["restart", "close"];
     default:

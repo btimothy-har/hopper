@@ -6,6 +6,7 @@ use super::{Crew, Sight, lock, session_of, since, why_it_ended};
 use crate::machine::Watching;
 use crate::now;
 use hopper_domain::blueprints::Stage;
+use hopper_domain::comeback::ProgramEnd;
 use hopper_domain::fleet::{Looked, Standing, Trouble, has_lasted, look_due, waits_for_person};
 use hopper_domain::reminders::Waiting;
 use hopper_domain::tickets::TicketState;
@@ -55,6 +56,8 @@ impl Crew {
                 checked = Instant::now();
                 self.finish_asked();
                 self.stop_inactive();
+                let _ = self.note_foremen();
+                let _ = self.bring_back(now());
                 let _ = self.tell_of_stopped(now());
                 let _ = self.remind_foremen(now());
                 let _ = self.refresh_floors(now());
@@ -96,8 +99,14 @@ impl Crew {
     pub(super) fn settle_starts(&self) -> Result<(), StoreError> {
         for record in self.store.agents(None, false)? {
             if record.run == Run::Preparing && record.asked.is_none() {
-                let why = "The server stopped while it was being started. Restart it";
-                self.store.agent_ended(&record.id, why, now())?;
+                let comes_back = record.comeback.is_some_and(|it| it.is_away);
+                let why = match comes_back {
+                    true => "The server stopped while it was being started",
+                    false => "The server stopped while it was being started. Restart it",
+                };
+                let at = now();
+                self.store
+                    .agent_ended(&record.id, why, (ProgramEnd::NotStarted, at), at)?;
             }
         }
         Ok(())
@@ -202,30 +211,90 @@ impl Crew {
         let Ok(there) = self.machine.list() else {
             return;
         };
-        match there
-            .into_iter()
-            .find(|s| s.id == *session)
-            .map(|s| s.state)
-        {
-            Some(State::Gone(end @ (End::Exited(_) | End::Killed))) => {
-                // An engine that gives up says why there and nowhere else.
-                let last = match end {
-                    End::Exited(0) => String::new(),
-                    _ => self.last_line(session),
-                };
-                let why = printable_line(&format!("{}{last}", why_it_ended(end)));
-                // Also when the store fails now: the next news of all sessions has it looked after again.
-                let _ = self.store.agent_ended(agent, &why, now());
-            }
-            // The machine or what holds the terminals was restarted. The agent did nothing wrong, so it goes on.
-            None | Some(State::Gone(End::Lost)) => {
-                let _ = self.machine.end(session);
+        let seen = there.into_iter().find(|s| s.id == *session);
+        let end = match seen.as_ref().map(|seen| &seen.state) {
+            Some(State::Gone(end)) => *end,
+            None => End::Lost,
+            Some(_) => return,
+        };
+        let ending = match end {
+            End::Exited(code) => ProgramEnd::Exited(code),
+            End::Killed => ProgramEnd::Killed,
+            End::Lost => ProgramEnd::Lost,
+        };
+        if end == End::Lost {
+            // An engine can outlive what started it for a while, and two would go on in one conversation.
+            let noted = lock(&self.runs_of).remove(session);
+            let _ = match noted {
+                Some(noted) => self.machine.end_noted(session, &noted),
+                None => self.machine.end(session),
+            };
+            // The machine or what holds the terminals was restarted. The agent did nothing wrong, so it goes on. So does
+            // a foreman, below: a signal can have hit what started its engine, and it is told.
+            if matches!(record.person, Person::Operator { .. }) {
                 if self.store.run_again(&Caller::Human, agent, now()).is_ok() {
                     self.launch_soon(agent);
                 }
+                return;
             }
-            Some(_) => {}
         }
+        // An engine that gives up says why there and nowhere else.
+        let last = match end {
+            End::Exited(0) | End::Lost => String::new(),
+            End::Exited(_) | End::Killed => self.last_line(session),
+        };
+        let why = printable_line(&format!("{}{last}", why_it_ended(end)));
+        let at = seen.as_ref().and_then(since).unwrap_or_else(now);
+        // Also when the store fails now: the next news of all sessions has it looked after again.
+        let _ = self.store.agent_ended(agent, &why, (ending, at), now());
+        // The first try is due at once.
+        let _ = self.try_again(agent, now());
+    }
+
+    /// Notes once what runs of each foreman, for when its terminal is lost.
+    pub(super) fn note_foremen(&self) -> Result<(), StoreError> {
+        let mut running = Vec::new();
+        for record in self.store.agents(None, false)? {
+            // Its engine is there once it has called.
+            if let (
+                Person::Foreman { .. },
+                Run::Running {
+                    session,
+                    opened: true,
+                    ..
+                },
+            ) = (&record.person, record.run)
+            {
+                running.push(session);
+            }
+        }
+        lock(&self.runs_of).retain(|session, _| running.contains(session));
+        for session in running {
+            let is_new = !lock(&self.runs_of).contains_key(&session);
+            // One that cannot be looked at now is looked at the next time.
+            if is_new && let Ok(noted) = self.machine.note(&session) {
+                lock(&self.runs_of).insert(session, noted);
+            }
+        }
+        Ok(())
+    }
+
+    /// Starts each foreman again whose next try is due.
+    pub(super) fn bring_back(self: &Arc<Self>, at: i64) -> Result<(), StoreError> {
+        for record in self.store.agents(None, false)? {
+            let due = record.comeback.and_then(|it| it.due_at);
+            if due.is_some_and(|due| due <= at) {
+                self.try_again(&record.id, at)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn try_again(self: &Arc<Self>, agent: &AgentId, at: i64) -> Result<(), StoreError> {
+        if self.store.try_again(agent, at)? {
+            self.launch_soon(agent);
+        }
+        Ok(())
     }
 
     /// Tells each foreman of its operators that do not go on. One that ended was told of when it did.
