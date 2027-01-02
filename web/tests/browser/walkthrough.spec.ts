@@ -1,6 +1,7 @@
 import { readSample } from "../prototype/walkthroughs";
 import { make, REPO } from "./make-walkthrough";
 import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { OPERATOR } from "./workspace";
 
 const SAMPLE = readSample("hold-stock");
 const TITLES = SAMPLE.stops.map(({ title }) => title);
@@ -152,8 +153,12 @@ test("the entry of the section is marked and has the number of unread comments",
   page.on("request", (request) => {
     if (/\/walkthroughs\?/.test(request.url())) lists.push(new URL(request.url()).search);
   });
-  make(server, { ...SAMPLE, unread: 2 });
-  make(server, { ...SAMPLE, unread: 1 }, "Another", "/work/other");
+  make(server, SAMPLE);
+  make(server, SAMPLE, "Another", "/work/other");
+  for (const worksite of [REPO, REPO, "/work/other"]) {
+    const place = { on: "stop", stop: 1 } as const;
+    server.workspace.walkthroughs.say(worksite, 1, OPERATOR, place, "See here.");
+  }
   await page.goto("/");
   const entry = page
     .getByRole("navigation", { name: "Sections" })

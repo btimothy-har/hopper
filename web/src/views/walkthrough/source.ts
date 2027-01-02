@@ -1,5 +1,6 @@
 import { createContext } from "preact";
 import { useContext } from "preact/hooks";
+import type { Where } from "../../walkthrough/comments";
 import type { WalkthroughNumber, WorksiteKey } from "../../wire";
 
 /** The walkthrough that a thing is in, which has its files and the code. */
@@ -14,4 +15,13 @@ export function useFrom(): From {
   const from = useContext(FromContext);
   if (!from) throw new Error("A thing is drawn outside of a walkthrough.");
   return from;
+}
+
+/** Where the thing stands that is being drawn. */
+export const WhereContext = createContext<Where | null>(null);
+
+export function useWhere(): Where {
+  const where = useContext(WhereContext);
+  if (!where) throw new Error("A thing is drawn outside of a stop.");
+  return where;
 }

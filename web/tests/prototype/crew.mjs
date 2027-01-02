@@ -20,8 +20,20 @@ export function playForemen(workspace) {
       })
       .filter((one) => one.posts.length > 0);
 
+  /** The Operators answer the comments on their walkthroughs. */
+  const answerComments = (now) => {
+    const { walkthroughs } = workspace;
+    for (const { worksite, number, comment, author } of walkthroughs.unanswered()) {
+      if (now - comment.sent_at < TURN) continue;
+      const { place } = comment;
+      const about = place.on === "comment" ? place : { on: "comment", number: comment.number };
+      walkthroughs.say(worksite, number, author, about, ANSWER);
+    }
+  };
+
   const step = () => {
     const now = Date.now();
+    answerComments(now);
     for (const { agent } of workspace.agents) {
       const { person, state, since } = agent;
       if (person.kind !== "foreman") continue;

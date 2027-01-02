@@ -1,6 +1,8 @@
+import { Fragment } from "preact";
 import type { Marks, Place } from "../../walkthrough/places";
 import { numberIn, type TableData } from "../../walkthrough/table";
 import { Letters } from "./letters";
+import { useChoosing } from "./Places";
 
 /** Which cells are not as in the other version. A row is known by what it is called. */
 function differences({ rows }: TableData, other: TableData | undefined) {
@@ -26,6 +28,7 @@ export function TableThing({
   other?: TableData | undefined;
 }) {
   const { head, rows } = table;
+  const { lookOf, under } = useChoosing();
   const width = Math.max(head.length, ...rows.map((row) => row.length));
   const columns = Array.from({ length: width }, (_, column) => column);
   const isNumeric = columns.map(
@@ -50,17 +53,35 @@ export function TableThing({
           {rows.map((row, index) => {
             const key = places[index]?.key ?? "";
             const letters = marks.get(key);
+            const looks = [lookOf(key), letters && "lettered"].filter(Boolean).join(" ");
+            const comments = under(key);
             return (
-              <tr key={key} data-place={key} class={letters && "lettered"}>
-                <th scope="row">
-                  {row[0] || "–"} <Letters of={letters} />
-                </th>
-                {columns.slice(1).map((column) => (
-                  <td key={column} class={look(row, column)}>
-                    {row[column]}
-                  </td>
-                ))}
-              </tr>
+              <Fragment key={key}>
+                <tr data-place={key} class={looks || undefined}>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      class="place-button row-button"
+                      aria-label={`Comment on row ${index + 1}`}
+                      aria-keyshortcuts="ArrowUp ArrowDown"
+                      tabIndex={index === 0 ? 0 : -1}
+                    />
+                    {row[0] || "–"} <Letters of={letters} />
+                  </th>
+                  {columns.slice(1).map((column) => (
+                    <td key={column} class={look(row, column)}>
+                      {row[column]}
+                    </td>
+                  ))}
+                </tr>
+                {comments && (
+                  <tr class="row-comments">
+                    <td colSpan={width}>
+                      <div>{comments}</div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             );
           })}
         </tbody>

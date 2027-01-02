@@ -15,6 +15,8 @@ const TYPES: Record<string, FileType> = { ".svg": "image/svg+xml", ".png": "imag
 export const sampleNames = (): string[] =>
   readdirSync(SAMPLES).filter((name) => existsSync(join(SAMPLES, name, PAYLOAD)));
 
+export const sampleFolder = (name: string) => join(SAMPLES, name);
+
 const isFile = (path: string) => statSync(path).isFile();
 
 /** One file of `git diff`, which is there as a whole. */
@@ -67,7 +69,7 @@ export function tidy({ kind, name, from = "", versions, draw, points, ...only }:
 }
 
 export function readSample(name: string): MadeWalkthrough {
-  const folder = join(SAMPLES, name);
+  const folder = sampleFolder(name);
   const { title, stops }: Written = JSON.parse(readFileSync(join(folder, PAYLOAD), "utf8"));
   const show: Thing[][] = stops.map((stop: Written) => stop.show.map(tidy));
   const changes = readDiff(readFileSync(join(folder, CHANGE), "utf8"));

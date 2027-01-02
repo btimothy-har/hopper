@@ -38,7 +38,7 @@ export const Letters = ({ of = [] }: { of?: string[] | undefined }) =>
   ) : null;
 
 /** Lights a place up, which a second press does again. */
-function light(place: Element): void {
+export function light(place: Element): void {
   place.classList.remove("lit");
   // Reading it makes the browser start the same animation anew.
   place.getBoundingClientRect();

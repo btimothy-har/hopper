@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { findPlace, type Place } from "../../walkthrough/places";
 import { useLettering } from "./letters";
+import { useChoosing } from "./Places";
 import { type Of, Shown } from "./Shown";
 
 /** An empty page that the server sends with a policy of its own: `web/public/closed-page.html`. */
@@ -36,13 +37,15 @@ input, select { accent-color: var(--accent); font: inherit; max-width: 100%; }
 .hopper-letter { position: absolute; z-index: 9; display: grid; place-items: center; width: 1.6em; height: 1.6em;
   border-radius: 50%; background: #f4b860; color: #2b1d00; font: 700 .8em/1 system-ui; pointer-events: none; }
 .hopper-letter[hidden] { display: none; }
+.hopper-chosen { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>`;
 }
 
 /** What comes out of the page. An agent wrote it, so nothing in it is taken as it is. */
-function readMessage(data: unknown): { height?: number; places?: Place[] } {
-  const { height, places } = (data ?? {}) as Record<string, unknown>;
+function readMessage(data: unknown): { height?: number; places?: Place[]; chosen?: string } {
+  const { height, places, chosen } = (data ?? {}) as Record<string, unknown>;
   return {
+    ...(typeof chosen === "string" && { chosen }),
     ...(typeof height === "number" && height > 0 && { height: Math.min(height, MOST_HEIGHT) }),
     ...(Array.isArray(places) && {
       places: places
@@ -55,8 +58,8 @@ function readMessage(data: unknown): { height?: number; places?: Place[] } {
 
 /**
  * A page that an agent made itself. It runs in a frame with an origin of its own and a policy that loads nothing, so it
- * reaches neither the app, nor the sign-in, nor the network. Two things come out: its height, and what its parts are
- * called.
+ * reaches neither the app, nor the sign-in, nor the network. Three things come out: its height, what its parts are
+ * called, and which one the person pressed.
  */
 function OwnPage({
   name,
@@ -76,6 +79,12 @@ function OwnPage({
   const port = useRef<MessagePort | null>(null);
   const [height, setHeight] = useState(0);
   const { pointed } = useLettering();
+  const choosing = useChoosing();
+  const choose = useRef(choosing.choose);
+  choose.current = choosing.choose;
+  const [parts, setParts] = useState<Place[]>([]);
+  const chosen = hidden ? undefined : parts.find(({ key }) => choosing.lookOf(key) === "chosen");
+  useEffect(() => port.current?.postMessage({ chosen: chosen?.key ?? null }), [chosen]);
 
   const open = () => {
     const window = frame.current?.contentWindow;
@@ -86,7 +95,9 @@ function OwnPage({
     port1.onmessage = ({ data }) => {
       const told = readMessage(data);
       if (told.height) setHeight(told.height);
+      if (told.chosen !== undefined) choose.current(told.chosen);
       if (!told.places) return;
+      setParts(told.places);
       onPlaces(told.places);
       const letters = Object.entries(points).flatMap(([letter, words]) => {
         const place = findPlace(told.places ?? [], words).places[0];
