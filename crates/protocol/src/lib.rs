@@ -11,6 +11,7 @@ mod scratchpad;
 mod settings;
 mod sign_in;
 mod tickets;
+mod walkthroughs;
 mod worksites;
 
 pub use agents::{
@@ -35,6 +36,11 @@ pub use sign_in::{CodeResponse, LinkResponse, Me, SignIn, SignInByLink};
 pub use tickets::{
     ActOnTicket, AssignResponse, AssignTicket, ChildCount, EditTicket, FileTicket, LabelsResponse,
     Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel, TicketRef, TicketsResponse,
+};
+pub use walkthroughs::{
+    ChangedFile, Comment, CommentsResponse, DiffResponse, EditComment, KeepComment, ReadComments,
+    SentComments, Walkthrough, WalkthroughDetail, WalkthroughFile, WalkthroughsResponse,
+    read_draft,
 };
 pub use worksites::{
     ActOnWorksite, AddWorksite, ChangeFolder, Export, ExportWorksite, FolderLook, FolderResponse,

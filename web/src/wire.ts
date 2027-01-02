@@ -486,6 +486,8 @@ export interface Post {
   receipts: Receipt[];
   /** The files that came with it, in the order they were given. */
   attachments: Attachment[];
+  /** The comments on a walkthrough that it brought. Its text only says their numbers. */
+  comments?: SentComments;
 }
 
 /** A file. It is sent before its post, and belongs to one post for good. */
@@ -909,6 +911,232 @@ export type ActOnBlueprint =
   | { action: "refuse"; hold: number; text: string }
   | { action: "stop"; text: string };
 
+// Walkthroughs
+
+/** Counts from 1 in each worksite. Written `W12`. */
+export type WalkthroughNumber = number;
+
+/** A walkthrough as a list shows it. It never changes, and what people say about it does. */
+export interface Walkthrough {
+  worksite: WorksiteKey;
+  number: WalkthroughNumber;
+  /** The ticket whose work it shows. Comments go into its conversation. */
+  ticket: TicketRef;
+  title: string;
+  author: Person;
+  at: Millis;
+  /** The newest walkthrough of the same ticket, when it is another one. */
+  newer: WalkthroughNumber | null;
+  stop_count: number;
+  /** The comments that were sent, answers among them. */
+  sent: number;
+  /** The person's comments that wait to be sent. */
+  unsent: number;
+  /** What others wrote after `read_through`. */
+  unread: number;
+  /** The newest comment that the person has read, or 0. */
+  read_through: number;
+}
+
+export interface WalkthroughsResponse {
+  /** The newest first. */
+  walkthroughs: Walkthrough[];
+  /** The limit cut the list short. */
+  more: boolean;
+}
+
+/** A walkthrough with all but the content of its files and the lines of its diff. */
+export interface WalkthroughDetail {
+  walkthrough: Walkthrough;
+  stops: Stop[];
+  files: WalkthroughFile[];
+  /** What the change did to each file, by path, and the files that a stop shows and that did not change. */
+  changes: ChangedFile[];
+  /** In the order of their numbers. */
+  comments: Comment[];
+}
+
+export interface Stop {
+  title: string;
+  /** Markdown. A letter such as `(A)` in front of a paragraph points at a place in one of the things. */
+  words: string;
+  show: Thing[];
+}
+
+/** Something that a stop shows, in at least one version. */
+export type Thing = {
+  /** Never empty. */
+  name: string;
+  /** Where it comes from, in a few words. May be empty. */
+  from: string;
+} & Shown;
+
+export type Shown =
+  /** A part of a file in the repository, whose lines are in the diff. `lines` is such as `10-32`, as the file is now. */
+  | { kind: "code"; versions: Version<{ file: string; lines: string | null }>[] }
+  | { kind: "text"; versions: Version<Source>[] }
+  /** CSV with a head line. The first column names the row. */
+  | { kind: "table"; versions: Version<Source>[] }
+  /** CSV as for a table. The first column goes along the bottom, and each other one is a series. */
+  | { kind: "chart"; draw: Draw; versions: Version<Source>[] }
+  /** Mermaid. */
+  | { kind: "diagram"; versions: Version<Source>[] }
+  | { kind: "pictures"; versions: Version<{ steps: PictureStep[] }>[] }
+  /** Begins with `http://` or `https://`. */
+  | { kind: "link"; versions: Version<{ url: string }>[] }
+  /** HTML of the agent's own. */
+  | { kind: "page"; versions: Version<Source>[] };
+
+export type Draw = "bars" | "lines";
+
+export type Version<Content> = {
+  /** Empty when there is only one and nobody named it. */
+  name: string;
+  /** The place that each letter points at, in words that stand there, or a number. */
+  points: Record<string, string>;
+} & Content;
+
+/** A text, here or in a file of the walkthrough. */
+export type Source = { text: string; file?: never } | { file: string; text?: never };
+
+export interface PictureStep {
+  /** A file of the walkthrough. */
+  file: string;
+  /** The caption. May be empty. */
+  text: string;
+}
+
+export interface WalkthroughFile {
+  /** As the things name it in `file`. */
+  name: string;
+  type: FileType;
+  /** In bytes. */
+  size: number;
+}
+
+/** What a file is, by its content alone. Text is any other in UTF-8, so also a web page. */
+export type FileType =
+  | "image/png"
+  | "image/jpeg"
+  | "image/gif"
+  | "image/webp"
+  | "image/svg+xml"
+  | "text/plain";
+
+/** `unchanged` is a file that a stop shows and that the change left alone. */
+export type ChangeKind = "new" | "changed" | "removed" | "unchanged";
+
+/**
+ * Why some of a file is not there. `parts` has what changed and a few lines around that. `binary` and `too_large` have
+ * no lines.
+ */
+export type Cut = "parts" | "binary" | "too_large";
+
+/** A file of the diff without its lines. */
+export interface ChangedFile {
+  path: string;
+  /** Where it was before, when it moved. */
+  was: string | null;
+  kind: ChangeKind;
+  added: number;
+  removed: number;
+  /** `null` when the file is there as a whole. */
+  cut: Cut | null;
+  /** The first stop that shows it, from 1. `null` for a file that no stop names. */
+  stop: number | null;
+}
+
+export type FileChange = Omit<ChangedFile, "stop"> & {
+  /** One when the file is there as a whole, and none when it is empty. */
+  parts: Part[];
+};
+
+/** Lines that follow each other. */
+export interface Part {
+  /** The number that its first line has now, or would have if it was removed. */
+  now: number;
+  /** The same, of the file before. */
+  before: number;
+  /** Each with its sign in front: `+` for a new line, `-` for a removed one and a space for one that stayed. */
+  lines: string[];
+}
+
+export interface DiffResponse {
+  files: FileChange[];
+}
+
+/** What a comment is about. Stops, things and versions are counted from 1. */
+export type Place =
+  | { on: "stop"; stop: number }
+  /** Something that a stop shows, as a whole or at a place in it. Code is a `file`. */
+  | { on: "thing"; stop: number; thing: number; version: number; at: Range<Spot> | null }
+  /** A file of the repository, as a whole or at some of its lines. `stop` is where the person saw it, or `null`. */
+  | { on: "file"; path: string; stop: number | null; at: Range<Line> | null }
+  /** Another comment, which this one answers. */
+  | { on: "comment"; number: number };
+
+/** The first and the last of what is meant. For one alone they are the same. */
+export interface Range<Of> {
+  first: Of;
+  last: Of;
+}
+
+/** A line, a row, a step, a box or a part of a page. */
+export interface Spot {
+  /** What stands there. May be empty where a number says which one it is. */
+  words: string;
+  /** From 1, in a text, a table, a chart or pictures. */
+  number: number | null;
+}
+
+/** `before` is a removed line, in the numbers of the file as it was. */
+export type Side = "now" | "before";
+
+export interface Line {
+  side: Side;
+  number: number;
+}
+
+export interface Comment {
+  /** Counts from 1 in its walkthrough. One that was taken back leaves a gap. */
+  number: number;
+  author: Person;
+  place: Place;
+  /** The place in words, as agents are told of it. */
+  label: string;
+  text: string;
+  /** When it was written down. */
+  at: Millis;
+  /** `null` while only the person sees it. */
+  sent_at: Millis | null;
+}
+
+export interface CommentsResponse {
+  comments: Comment[];
+}
+
+export interface KeepComment {
+  place: Place;
+  text: string;
+  /** As in `WritePost`. */
+  key?: string | null;
+}
+
+export interface EditComment {
+  text: string;
+}
+
+export interface ReadComments {
+  /** The newest one that was on the screen. */
+  through: number;
+}
+
+/** The comments that a post brought into its ticket. Their words are with the walkthrough. */
+export interface SentComments {
+  walkthrough: WalkthroughNumber;
+  comments: number[];
+}
+
 // The live feed
 
 export type ChangeBody =
@@ -935,7 +1163,9 @@ export type ChangeBody =
   /** An agent was opened or closed, or is in another state. */
   | { type: "agent_changed"; agent_id: AgentId }
   /** A Blueprint was filed, or anything about it is different. */
-  | { type: "blueprint_changed"; blueprint_id: number };
+  | { type: "blueprint_changed"; blueprint_id: number }
+  /** A walkthrough was made, or something about its comments is different. `ticket` is the one that it belongs to. */
+  | { type: "walkthrough_changed"; number: WalkthroughNumber; ticket: TicketNumber };
 
 /** Something that changed. It names what to read again and carries no text that anyone wrote. */
 export type Change = ChangeBody & {

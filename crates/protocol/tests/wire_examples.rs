@@ -14,6 +14,10 @@ use hopper_domain::sign_in::SignInCode;
 use hopper_domain::tickets::{
     BlueprintChoice, CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
+use hopper_domain::walkthroughs::{
+    self, ChangeKind, Code, Cut, Draw, FileChange, FileType, Line, Part, Pictures, Place, Range,
+    Shown, Side, Source, Spot, Stop, Thing, Version, WalkthroughNumber,
+};
 use hopper_domain::{AgentId, AttachmentId, FloorId, JobId, SessionId, WorksiteKey};
 use hopper_protocol::*;
 use serde::Serialize;
@@ -536,6 +540,10 @@ fn changes() -> Vec<Change> {
         ChangeBody::BlueprintChanged { blueprint_id: 6 },
         ChangeBody::SummaryChanged { conversation_id: 1 },
         ChangeBody::RoutinesChanged,
+        ChangeBody::WalkthroughChanged {
+            number: WalkthroughNumber(12),
+            ticket: number,
+        },
     ]
     .into_iter()
     .zip(41..)
@@ -546,6 +554,161 @@ fn changes() -> Vec<Change> {
         body,
     })
     .collect()
+}
+
+/// One of each kind of thing.
+fn things() -> Vec<Thing> {
+    fn versions<T>(content: T) -> Vec<Version<T>> {
+        let points = [("A".to_owned(), "second".to_owned())].into();
+        vec![Version {
+            name: "Now".into(),
+            content,
+            points,
+        }]
+    }
+    let text = || Source::Text {
+        text: "visit,ms\nfirst,820\nsecond,31".into(),
+    };
+    let file = |name: &str| Source::File { file: name.into() };
+    let shown = [
+        Shown::Code {
+            versions: versions(Code {
+                file: "src/thumbs.py".into(),
+                lines: Some("10-32".into()),
+            }),
+        },
+        Shown::Text {
+            versions: versions(file("log.txt")),
+        },
+        Shown::Table {
+            versions: versions(text()),
+        },
+        Shown::Chart {
+            draw: Draw::Bars,
+            versions: versions(text()),
+        },
+        Shown::Diagram {
+            versions: versions(text()),
+        },
+        Shown::Pictures {
+            versions: versions(Pictures {
+                steps: vec![walkthroughs::Step {
+                    file: "now.png".into(),
+                    text: "The second visit".into(),
+                }],
+            }),
+        },
+        Shown::Link {
+            versions: versions(walkthroughs::Link {
+                url: "http://localhost:3000/".into(),
+            }),
+        },
+        Shown::Page {
+            versions: versions(file("try.html")),
+        },
+    ];
+    let thing = |shown| Thing {
+        name: "Time for one page".into(),
+        from: "Run at 14:47".into(),
+        shown,
+    };
+    shown.map(thing).into()
+}
+
+fn comments() -> Vec<Comment> {
+    let row = Spot {
+        words: "second".into(),
+        number: Some(2),
+    };
+    let line = |side, number| Line { side, number };
+    let places = [
+        (Place::Stop { stop: 1 }, "Stop 1"),
+        (
+            Place::Thing {
+                stop: 1,
+                thing: 3,
+                version: 1,
+                at: Some(Range {
+                    first: row.clone(),
+                    last: row,
+                }),
+            },
+            r#"Stop 1, "Time for one page", Now, row 2 "second""#,
+        ),
+        (
+            Place::File {
+                path: "src/thumbs.py".into(),
+                stop: None,
+                at: Some(Range {
+                    first: line(Side::Before, 11),
+                    last: line(Side::Now, 11),
+                }),
+            },
+            "src/thumbs.py, removed line 11 to line 11",
+        ),
+        (Place::Comment { number: 1 }, "Answer to comment 1"),
+    ];
+    let comment = |(number, (place, label)): (u32, (Place, &str))| Comment {
+        number,
+        author: if number == 4 {
+            operator()
+        } else {
+            Person::Human
+        },
+        place,
+        label: label.into(),
+        text: "Is that with an empty disk cache?".into(),
+        at: 1_800_000_000_000,
+        sent_at: (number != 3).then_some(1_800_000_040_000),
+    };
+    (1..).zip(places).map(comment).collect()
+}
+
+fn walkthrough() -> Walkthrough {
+    Walkthrough {
+        worksite: worksite(),
+        number: WalkthroughNumber(12),
+        ticket: other_ticket(),
+        title: "Thumbnails are made once".into(),
+        author: operator(),
+        at: 1_800_000_000_000,
+        newer: Some(WalkthroughNumber(14)),
+        stop_count: 1,
+        sent: 3,
+        unsent: 1,
+        unread: 1,
+        read_through: 3,
+    }
+}
+
+fn walkthrough_detail() -> WalkthroughDetail {
+    let file = |path: &str, kind, cut, stop| ChangedFile {
+        path: path.into(),
+        was: None,
+        kind,
+        added: 1,
+        removed: 1,
+        cut,
+        stop,
+    };
+    WalkthroughDetail {
+        walkthrough: walkthrough(),
+        stops: vec![Stop {
+            title: "The second visit is fast".into(),
+            words: "(A) Now a thumbnail is kept.".into(),
+            show: things(),
+        }],
+        files: vec![WalkthroughFile {
+            name: "now.png".into(),
+            kind: FileType::Png,
+            size: 34_512,
+        }],
+        changes: vec![
+            file("src/thumbs.py", ChangeKind::Changed, None, Some(1)),
+            file("logo.png", ChangeKind::New, Some(Cut::Binary), None),
+        ],
+        comments: comments(),
+    }
 }
 
 fn examples() -> String {
@@ -1043,6 +1206,7 @@ fn examples() -> String {
                     change: Some(UpdateKind::Filed),
                     receipts: vec![],
                     attachments: vec![],
+                    comments: None,
                 },
                 Post {
                     id: 21,
@@ -1067,6 +1231,21 @@ fn examples() -> String {
                     })
                     .into(),
                     attachments: vec![attachment(None), attachment(Some(1_800_000_030_000))],
+                    comments: None,
+                },
+                Post {
+                    id: 22,
+                    number: 15,
+                    author: Person::Human,
+                    at: 1_800_000_040_000,
+                    text: "Comments 1 and 2 on W12.".into(),
+                    change: None,
+                    receipts: vec![],
+                    attachments: vec![],
+                    comments: Some(SentComments {
+                        walkthrough: WalkthroughNumber(12),
+                        comments: vec![1, 2],
+                    }),
                 },
             ],
             older: false,
@@ -1243,6 +1422,72 @@ fn examples() -> String {
             more: 0,
         },
     );
+    out.words("changeKinds", "ChangeKind", "", words(ChangeKind::ALL));
+    out.words("cuts", "Cut", "", words(Cut::ALL));
+    out.words("sides", "Side", "", words(Side::ALL));
+    out.words("draws", "Draw", "", words(Draw::ALL));
+    out.words("fileTypes", "FileType", "", words(&FileType::ALL));
+    out.each("things", "Thing", "kind", &things());
+    let places: Vec<Place> = comments().into_iter().map(|one| one.place).collect();
+    out.each("places", "Place", "on", &places);
+    out.one(
+        "walkthroughs",
+        "WalkthroughsResponse",
+        WalkthroughsResponse {
+            walkthroughs: vec![walkthrough()],
+            more: false,
+        },
+    );
+    out.one("walkthrough", "WalkthroughDetail", walkthrough_detail());
+    out.one(
+        "diff",
+        "DiffResponse",
+        DiffResponse {
+            files: vec![FileChange {
+                path: "src/thumbs.py".into(),
+                was: Some("src/pictures.py".into()),
+                kind: ChangeKind::Changed,
+                added: 1,
+                removed: 1,
+                cut: Some(Cut::Parts),
+                parts: vec![Part {
+                    now: 10,
+                    before: 10,
+                    lines: [
+                        " def key(picture):",
+                        "-    return name",
+                        "+    return sha256(picture)",
+                    ]
+                    .map(String::from)
+                    .into(),
+                }],
+            }],
+        },
+    );
+    out.one(
+        "comments",
+        "CommentsResponse",
+        CommentsResponse {
+            comments: comments(),
+        },
+    );
+    out.one(
+        "keepComment",
+        "KeepComment",
+        KeepComment {
+            place: Place::Stop { stop: 1 },
+            text: "Why not before?".into(),
+            key: Some("k-1".into()),
+        },
+    );
+    out.one(
+        "editComment",
+        "EditComment",
+        EditComment {
+            text: "Why not before the first visit?".into(),
+        },
+    );
+    out.one("readComments", "ReadComments", ReadComments { through: 4 });
     out.file()
 }
 
