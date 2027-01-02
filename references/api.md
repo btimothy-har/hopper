@@ -28,8 +28,8 @@ A refused or failed request changed nothing and answers with an `ErrorResponse`.
 | 503 | `unavailable` | Something it needs on its machine does not answer. The message says what to do |
 
 **Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket,
-writing a post and assigning a ticket with a text take a `key` that the client makes up, 1 to 64 letters, digits,
-hyphens or underscores. Send the same key again and the answer is what was written the first time. Adding a worksite,
+writing a post, keeping a comment and assigning a ticket with a text take a `key` that the client makes up, 1 to 64
+letters, digits, hyphens or underscores. Send the same key again and the answer is what was written the first time. Adding a worksite,
 marking as read, archiving and opening a channel are safe to repeat without one. For an action on a ticket, read the
 ticket again first.
 
@@ -271,6 +271,48 @@ conversation.
   post keeps it with `removed_at` set, a `receipt` change says so, and the route answers `404`. Show the name without a
   link.
 - When the answer to a file is lost, send it again. The first one goes by itself.
+
+## Walkthroughs
+
+An agent leads the person through its work, one stop at a time, and they comment on any part of it. A walkthrough
+belongs to a ticket and has a number in its worksite, written `W12`. It never changes and is never deleted. When the
+work changed, its agent makes another one, and `newer` names the newest of the same ticket.
+
+The shapes are there, and no server answers these routes yet.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/walkthroughs?worksite=` | `search`, `ticket`, `limit` | `WalkthroughsResponse`, the newest first |
+| `GET /api/v1/walkthroughs/{number}?worksite=` | | `WalkthroughDetail`: all but its files and the lines of its diff |
+| `GET /api/v1/walkthroughs/{number}/file?worksite=&name=` | | The bytes of a file |
+| `GET /api/v1/walkthroughs/{number}/diff?worksite=` | `path` | `DiffResponse`: every file with its lines, or the one at `path` |
+| `POST /api/v1/walkthroughs/{number}/comments?worksite=` | `KeepComment` | `Comment`, which is not sent |
+| `PATCH /api/v1/walkthroughs/{number}/comments/{comment}?worksite=` | `EditComment` | `Comment` |
+| `DELETE /api/v1/walkthroughs/{number}/comments/{comment}?worksite=` | | `204`. `404` for one that is gone already |
+| `POST /api/v1/walkthroughs/{number}/send?worksite=` | Nothing | `CommentsResponse`: all of them, sent |
+| `POST /api/v1/walkthroughs/{number}/read?worksite=` | `ReadComments` | `204` |
+
+- `search` finds words in the title, the stops, the names of things and the ticket, spelled roughly, and a number such
+  as `W12`. `limit` is 1 to 500, and 100 without it.
+- The content of a thing is its `text`, or the file that its `file` names. Of `code`, `file` is a path in the
+  repository, and its lines are in the diff. `points` has the places that count in that version.
+- A file is sent so that nothing in it can run, and a browser that opens its address saves it. A picture, an SVG too,
+  can be the `src` of an `<img>`. Everything else is read as text.
+- The diff is the one of when the walkthrough was made. A file is there as a whole, in one part with the changes in it.
+  `cut` says where that was too much: above 512 KiB a file has only what changed and a few lines around it, and so have
+  the files that no stop shows once all of them have 4 MiB. What is still too large has no lines.
+- A file without a `stop` in `changes` is one that no stop names. Show those, so that nothing is hidden.
+- A comment is the person's alone until it is sent: every browser of theirs shows it, and no agent sees it. Until then
+  it can be changed and taken back. At most 50 wait.
+- `place` says what a comment is about, and the answer has the place in words as `label`. An answer has the `place` of
+  the comment that it is under. An answer to an answer stands under the same comment. One that is not sent takes no
+  answer.
+- Sending puts one post into the ticket's conversation, with `comments` naming what it brought. Its text says only their
+  numbers. It reaches the agent that made the walkthrough, and the Foreman as every post in a ticket does. Once that Job
+  is closed, the Foreman alone. When nothing waits to be sent, nothing is posted, so it is safe to repeat.
+- An agent's comment is sent as it is written. `unread` counts those after `read_through`, which `read` moves and which
+  never goes backwards.
+- The feed says `walkthrough_changed` for a new walkthrough and for everything about its comments.
 
 ## Waiting on you
 

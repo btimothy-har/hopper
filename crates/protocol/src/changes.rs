@@ -1,4 +1,5 @@
 use hopper_domain::tickets::{TicketNumber, TicketState};
+use hopper_domain::walkthroughs::WalkthroughNumber;
 use hopper_domain::{AgentId, JobId, WorksiteKey};
 use serde::{Deserialize, Serialize};
 
@@ -72,6 +73,12 @@ pub enum ChangeBody {
     /// A blueprint was filed, or anything about it is different.
     BlueprintChanged {
         blueprint_id: i64,
+    },
+    /// A walkthrough was made, or something about its comments is different.
+    WalkthroughChanged {
+        number: WalkthroughNumber,
+        /// The ticket that it belongs to.
+        ticket: TicketNumber,
     },
 }
 

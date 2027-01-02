@@ -1,4 +1,4 @@
-use crate::Person;
+use crate::{Person, SentComments};
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::tickets::{TicketNumber, TicketState, UpdateKind};
 use hopper_domain::{AgentId, AttachmentId, WorksiteKey};
@@ -60,6 +60,9 @@ pub struct Post {
     pub receipts: Vec<Receipt>,
     /// The files that came with it, in the order they were given.
     pub attachments: Vec<Attachment>,
+    /// The comments on a walkthrough that it brought. Its text only says their numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comments: Option<SentComments>,
 }
 
 /// A file. It is sent before its post, and belongs to one post for good.
