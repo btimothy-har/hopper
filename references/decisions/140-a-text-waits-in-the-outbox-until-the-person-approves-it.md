@@ -4,6 +4,7 @@ areas: [crates/domain, crates/protocol]
 ---
 
 ## 140. A text that needs the person's review waits in the outbox, and is never sent twice by itself
+
 Some of what an agent writes for others needs the person's yes to its exact words. Until now the agent showed the text
 in a post and sent it itself. The owner: "when agents need a review on outbound text, they can file a queue into an
 "outbox". user can annotate/review. if approved, a bash command executes and text is sent. if reviewed, is sent back."
