@@ -222,7 +222,7 @@ pub fn label(place: &Place, stops: &[Stop]) -> String {
     }
 }
 
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     match words.char_indices().nth(TOLD) {
         Some((end, _)) => format!("\"{}…\"", &words[..end]),
         None => format!("\"{words}\""),

@@ -13,11 +13,14 @@ mod shows;
 pub use changes::{
     AROUND, ChangeKind, Cut, FileChange, MAX_CHANGES, MAX_WHOLE, Part, Side, around, fit,
 };
+pub(crate) use draft::line;
 pub use draft::{
     Checked, Draft, DraftStep, DraftStop, DraftThing, DraftVersion, Words, check, told,
 };
 pub use files::{File, FileType, file_name};
+pub(crate) use finding::numbers;
 pub use finding::{About, CodeLine, lines_of, locate, shown_lines};
+pub(crate) use places::quoted;
 pub use places::{Line, Place, Range, Spot, check_answer, check_place, label};
 pub use shows::{CommitId, Compared, DraftChange, NamedChange};
 
@@ -299,14 +302,16 @@ pub fn comment(raw: &str) -> Result<String, Refusal> {
 
 /// What the post says that brings comments into the ticket. Their words stay with the walkthrough.
 pub fn sent_words(walkthrough: WalkthroughNumber, comments: &[u32]) -> String {
+    comments_on(&walkthrough, comments)
+}
+
+/// `Comments 1, 2 and 3 on W12.`
+pub(crate) fn comments_on(what: &impl fmt::Display, comments: &[u32]) -> String {
     let all: Vec<String> = comments.iter().map(u32::to_string).collect();
     match all.split_last() {
-        Some((last, [])) => format!("Comment {last} on {walkthrough}."),
+        Some((last, [])) => format!("Comment {last} on {what}."),
         Some((last, others)) => {
-            format!(
-                "Comments {} and {last} on {walkthrough}.",
-                others.join(", ")
-            )
+            format!("Comments {} and {last} on {what}.", others.join(", "))
         }
         None => String::new(),
     }

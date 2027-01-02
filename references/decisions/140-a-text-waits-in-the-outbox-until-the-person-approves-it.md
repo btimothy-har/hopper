@@ -1,0 +1,74 @@
+---
+status: active
+areas: [crates/domain, crates/protocol]
+---
+
+## 140. A text that needs the person's review waits in the outbox, and is never sent twice by itself
+
+Some of what an agent writes for others needs the person's yes to its exact words. Until now the agent showed the text
+in a post and sent it itself. The owner: "when agents need a review on outbound text, they can file a queue into an
+"outbox". user can annotate/review. if approved, a bash command executes and text is sent. if reviewed, is sent back."
+It is for the texts that need a review by the rules of today: "this is just tooling around the ones that need review".
+So nothing makes an agent use it, and nothing checks.
+
+- **One shape for every text:** a title, where it goes, the context, the text, remarks at lines of code where there
+  are any, supporting evidence and the command. A mock-up had a field for each kind of fact, and the owner found "a
+  bit of overload we can strip back".
+- **The command is filed with the text,** and may be a whole script. So what runs is what the person saw. A character
+  that nobody can see, or that turns others around, is refused in it.
+- **The lines of code of a remark come from a commit,** and Hopper reads them. The person judges a remark by them, so
+  the agent does not write them. Each remark can name its own change, since answers to two rounds of a review go out
+  together. Remarks that answer nobody are at one commit: they are one review, and that is of one commit.
+
+### Versions
+
+- **A version never changes.** The next one is filed whole, with its context, or the two would no longer fit.
+- **It names the version that it was made from.** Otherwise an agent could write over what the person had edited,
+  without having read it.
+- **The person's own version changes words and nothing else:** those of the text and of the remarks.
+- **A comment is about lines of the Markdown of one version,** or about a remark by its number. That can be checked
+  exactly, as the version stays. There are no answers to comments: the next version is the answer.
+
+### What can happen to it
+
+One function, `decide` in `crates/domain/src/outbox/standing.rs`, says what may follow on what, for the person, the
+agents and the sending alike.
+
+- **Nothing changes between the yes and the end of the sending.** So what is sent is always the newest version, and
+  the state does not have to say which.
+- **A yes names the version and the number of approvals that were on the screen.** The version alone is not enough: a
+  press that arrives once more after a stop would send the text after all.
+- **Five seconds to stop it,** because nothing takes a sent text back. One that is found more than a minute after that
+  waits again, as when the machine slept: a yes is not meant for hours later.
+- **Hopper never starts again what has started.** When the command was cut off, or took too long, the text is "not
+  known", and only the person can go on: they say whether it was sent, or have it sent again. An agent cannot file a
+  new version over that, or the warning would be gone.
+- **How the command ends says what came of it:** 0 is sent, 75 is not known, and anything else is not sent. 75 was
+  added after a try on GitHub: `gh` ended with 1 and `unexpected EOF` for a review that was published, as the
+  connection broke before the answer came. Only the command can find that out.
+- **One state for the whole text.** Several answers to review comments go out in one call, through a draft that the
+  last call submits. When it breaks off before that, nobody else sees any of them.
+- **A yes waits for the comments that were not sent,** or nobody would ever read them. A no takes them along, as they
+  are the reason for it. An agent is not refused anything because of them: it would learn that there are some.
+
+### What the command gets
+
+The plain text, or JSON in a form of Hopper's own where there are remarks. Turning that into what a code host wants is
+the command's work, so the server knows no such host. Hopper writes the last line, "after human review" or "after
+human edits", since it knows which is true. It stands under the text, or under each remark where there is no text. An
+agent can say that there is none.
+
+### What else was weighed
+
+- **The agent sends after the yes.** Nothing would run a command in Hopper. But its Job has to stay open, and nothing
+  shows that what it sends is what was approved.
+- **A model that judges which texts need a review.** The owner: "somewhat overdoing". The agent decides, by its skill.
+- **A state for each remark,** with about 400 lines more. The try on GitHub showed that it is not needed.
+
+### What it costs
+
+- **"Not known" cannot be avoided.** Whoever gets the text may have it before the connection breaks.
+- **That a text was not sent is the word of its command,** and no proof.
+- **A command can do anything that the person can.** It gives agents no new power, since they can run any command
+  today. The person has to read it.
+- **An agent that finds a mistake in the five seconds can do nothing.** Only the person can stop a text then.

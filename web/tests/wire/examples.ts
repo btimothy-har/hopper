@@ -2,6 +2,7 @@
 
 import type {
   ActOnBlueprint,
+  ActOnText,
   ActOnTicket,
   ActOnWorksite,
   AddWorksite,
@@ -47,6 +48,7 @@ import type {
   Import,
   Judge,
   KeepComment,
+  KeepTextComment,
   LabelColour,
   LabelsResponse,
   LinkKind,
@@ -56,6 +58,9 @@ import type {
   Me,
   OpenChannel,
   OpenJob,
+  OutboxDetail,
+  OutboxResponse,
+  OutboxStage,
   Person,
   Place,
   PostsResponse,
@@ -73,12 +78,15 @@ import type {
   StepKind,
   TakeIn,
   TerminalKey,
+  TextPlace,
   Thing,
   TicketDetail,
   TicketState,
   TicketsResponse,
+  Told,
   TranscriptEntry,
   TranscriptResponse,
+  Unsure,
   UpdateKind,
   WaitingResponse,
   WaitsFor,
@@ -5281,6 +5289,14 @@ export const changes = [
     "type": "walkthrough_changed",
     "number": 12,
     "ticket": 4
+  },
+  {
+    "id": 59,
+    "at": 1800000000000,
+    "worksite": "/work/repo",
+    "type": "outbox_changed",
+    "number": 7,
+    "ticket": 4
   }
 ] satisfies Change[];
 
@@ -5288,6 +5304,7 @@ export const changesForms = {
   agent_changed: true,
   blueprint_changed: true,
   channel_changed: true,
+  outbox_changed: true,
   posted: true,
   read: true,
   receipt: true,
@@ -5989,3 +6006,360 @@ export const editComment = {
 export const readComments = {
   "through": 4
 } satisfies ReadComments;
+
+export const unsures = {
+  cut_off: true,
+  moved: true,
+  no_answer: true,
+  took_too_long: true,
+} satisfies Record<Unsure, true>;
+
+export const outboxStages = [
+  {
+    "state": "waiting"
+  },
+  {
+    "state": "returned",
+    "at": 1800000000000
+  },
+  {
+    "state": "approved",
+    "at": 1800000000000
+  },
+  {
+    "state": "sending",
+    "at": 1800000000000
+  },
+  {
+    "state": "sent",
+    "at": 1800000000000,
+    "told": {
+      "by": "person"
+    }
+  },
+  {
+    "state": "not_sent",
+    "at": 1800000000000,
+    "told": {
+      "by": "command",
+      "said": "Not Found (HTTP 404)"
+    }
+  },
+  {
+    "state": "unknown",
+    "at": 1800000000000,
+    "because": "took_too_long",
+    "said": ""
+  },
+  {
+    "state": "refused",
+    "at": 1800000000000,
+    "why": "We do not answer there."
+  },
+  {
+    "state": "taken_back",
+    "at": 1800000000000
+  }
+] satisfies OutboxStage[];
+
+export const outboxStagesForms = {
+  approved: true,
+  not_sent: true,
+  refused: true,
+  returned: true,
+  sending: true,
+  sent: true,
+  taken_back: true,
+  unknown: true,
+  waiting: true,
+} satisfies Record<OutboxStage["state"], true>;
+
+export const toldBy = [
+  {
+    "by": "person"
+  },
+  {
+    "by": "command",
+    "said": "https://git.example/pulls/63"
+  }
+] satisfies Told[];
+
+export const toldByForms = {
+  command: true,
+  person: true,
+} satisfies Record<Told["by"], true>;
+
+export const textPlaces = [
+  {
+    "on": "text",
+    "first": 1,
+    "last": 1
+  },
+  {
+    "on": "remark",
+    "number": 1
+  }
+] satisfies TextPlace[];
+
+export const textPlacesForms = {
+  remark: true,
+  text: true,
+} satisfies Record<TextPlace["on"], true>;
+
+export const outbox = {
+  "texts": [
+    {
+      "worksite": "/work/repo",
+      "number": 7,
+      "ticket": {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      },
+      "title": "Review of pull request 63",
+      "to": "Tomas Reed",
+      "purpose": "This asks Tomas for one change before his work goes in.",
+      "author": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "at": 1800000000000,
+      "version_at": 1800000060000,
+      "standing": {
+        "version": 2,
+        "approvals": 1,
+        "stage": {
+          "state": "approved",
+          "at": 1800000120000
+        }
+      },
+      "stop_within": 4200,
+      "unsent": 0
+    }
+  ],
+  "more": false,
+  "waiting": 1
+} satisfies OutboxResponse;
+
+export const outboxDetail = {
+  "text": {
+    "worksite": "/work/repo",
+    "number": 7,
+    "ticket": {
+      "number": 5,
+      "title": "Store the queue",
+      "state": "closed",
+      "closed_as": "merged"
+    },
+    "title": "Review of pull request 63",
+    "to": "Tomas Reed",
+    "purpose": "This asks Tomas for one change before his work goes in.",
+    "author": {
+      "kind": "operator",
+      "agent_id": "ag_0000000000000002",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "at": 1800000000000,
+    "version_at": 1800000060000,
+    "standing": {
+      "version": 2,
+      "approvals": 1,
+      "stage": {
+        "state": "approved",
+        "at": 1800000120000
+      }
+    },
+    "stop_within": 4200,
+    "unsent": 0
+  },
+  "versions": [
+    {
+      "number": 1,
+      "author": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "at": 1800000000000,
+      "content": {
+        "title": "Review of pull request 63",
+        "to": "Tomas Reed",
+        "context": "This asks Tomas for one change before his work goes in.",
+        "text": "Thank you, this is the right way to do it.",
+        "remarks": [
+          {
+            "path": "src/stock.ts",
+            "side": "now",
+            "first": 14,
+            "last": 14,
+            "commit": "5555555555555555555555555555555555555555",
+            "code": [
+              "+  return entry.count;"
+            ],
+            "text": "This breaks for a tea that was never there.",
+            "answers": null
+          },
+          {
+            "path": "src/page.ts",
+            "side": "before",
+            "first": 28,
+            "last": 28,
+            "commit": "7777777777777777777777777777777777777777",
+            "code": [
+              "-if (count < 5) warn();"
+            ],
+            "text": "Yes, as you say.",
+            "answers": {
+              "id": "T_1",
+              "who": "Nora Lind",
+              "text": "Was this right before?"
+            }
+          }
+        ],
+        "evidence": "The warehouse says so in #12.",
+        "command": "send-review 63",
+        "last_line": true
+      }
+    },
+    {
+      "number": 2,
+      "author": {
+        "kind": "human"
+      },
+      "at": 1800000000000,
+      "content": {
+        "title": "Review of pull request 63",
+        "to": "Tomas Reed",
+        "context": "This asks Tomas for one change before his work goes in.",
+        "text": "Thank you.",
+        "remarks": [
+          {
+            "path": "src/stock.ts",
+            "side": "now",
+            "first": 14,
+            "last": 14,
+            "commit": "5555555555555555555555555555555555555555",
+            "code": [
+              "+  return entry.count;"
+            ],
+            "text": "This breaks for a tea that was never there.",
+            "answers": null
+          },
+          {
+            "path": "src/page.ts",
+            "side": "before",
+            "first": 28,
+            "last": 28,
+            "commit": "7777777777777777777777777777777777777777",
+            "code": [
+              "-if (count < 5) warn();"
+            ],
+            "text": "Yes, as you say.",
+            "answers": {
+              "id": "T_1",
+              "who": "Nora Lind",
+              "text": "Was this right before?"
+            }
+          }
+        ],
+        "evidence": null,
+        "command": "send-review 63",
+        "last_line": true
+      }
+    }
+  ],
+  "comments": [
+    {
+      "number": 1,
+      "version": 1,
+      "place": {
+        "on": "text",
+        "first": 1,
+        "last": 1
+      },
+      "label": "Version 1, line 1 \"Thank you, this is the right way to do it.\"",
+      "text": "Shorter, please.",
+      "at": 1800000030000,
+      "sent_at": 1800000040000
+    },
+    {
+      "number": 2,
+      "version": 1,
+      "place": {
+        "on": "remark",
+        "number": 1
+      },
+      "label": "Version 1, remark 1 at src/stock.ts, line 14",
+      "text": "Shorter, please.",
+      "at": 1800000030000,
+      "sent_at": null
+    }
+  ]
+} satisfies OutboxDetail;
+
+export const keepTextComment = {
+  "version": 1,
+  "place": {
+    "on": "remark",
+    "number": 1
+  },
+  "text": "Shorter, please.",
+  "key": "k-1"
+} satisfies KeepTextComment;
+
+export const actsOnText = [
+  {
+    "action": "approve",
+    "version": 2,
+    "approvals": 0
+  },
+  {
+    "action": "stop"
+  },
+  {
+    "action": "send_back"
+  },
+  {
+    "action": "refuse",
+    "why": "We do not answer there."
+  },
+  {
+    "action": "settle",
+    "approvals": 1,
+    "was_sent": true
+  },
+  {
+    "action": "edit",
+    "on": 1,
+    "text": "Thank you.",
+    "remarks": [
+      {
+        "number": 2,
+        "text": ""
+      }
+    ]
+  }
+] satisfies ActOnText[];
+
+export const actsOnTextForms = {
+  approve: true,
+  edit: true,
+  refuse: true,
+  send_back: true,
+  settle: true,
+  stop: true,
+} satisfies Record<ActOnText["action"], true>;

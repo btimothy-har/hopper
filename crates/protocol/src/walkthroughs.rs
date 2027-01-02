@@ -4,7 +4,6 @@ use hopper_domain::walkthroughs::{
 };
 use hopper_domain::{Refusal, WorksiteKey};
 use serde::{Deserialize, Serialize};
-use serde_json::error::Category;
 
 /// A walkthrough as a list shows it. It never changes, and what people say about it does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,17 +133,12 @@ pub struct SentComments {
 
 /// Reads what an agent wrote as `walkthrough.json`. What it may hold, `hopper_domain::walkthroughs::check` says.
 pub fn read_draft(json: &str) -> Result<Draft, Refusal> {
-    serde_json::from_str(json).map_err(|e| {
-        let at = format!("line {}, column {}", e.line(), e.column());
-        Refusal::invalid(match e.classify() {
-            Category::Data => format!(
-                "walkthrough.json has something at or before {at} that does not belong there: `stops`, `show`, \
-                 `versions` and `steps` are lists, `points` and `change` are objects, and everything else is text"
-            ),
-            Category::Eof => "walkthrough.json ends too early: a bracket or a quote is not closed".into(),
-            Category::Syntax | Category::Io => format!("walkthrough.json is no JSON at {at}: put that right"),
-        })
-    })
+    crate::unread::read(
+        json,
+        "walkthrough.json",
+        "`stops`, `show`, `versions` and `steps` are lists, `points` and `change` are objects, and everything else is \
+         text",
+    )
 }
 
 #[cfg(test)]

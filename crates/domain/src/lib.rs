@@ -14,6 +14,7 @@ pub mod fleet;
 pub mod hiding;
 mod id;
 pub mod leftovers;
+pub mod outbox;
 mod people;
 pub mod recap;
 mod refusal;
