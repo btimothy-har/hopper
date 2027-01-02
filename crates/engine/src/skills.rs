@@ -133,7 +133,7 @@ mod tests {
             (named.name.as_str(), named.to.as_str()),
             ("Pull request 12", "7113638")
         );
-        assert!(named.link.is_some());
+        assert!(!named.pulls.is_empty());
 
         // The kinds that it lists are the ones there are.
         let kinds = text.lines().filter_map(|line| line.strip_prefix("| `"));

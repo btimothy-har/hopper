@@ -4,6 +4,7 @@ use super::draft::{MAX_URL, Words, address, line};
 use crate::Refusal;
 
 const MAX_NAME: usize = 200;
+const MAX_PULLS: usize = 20;
 /// The shortest and the longest id that git knows a commit by.
 const SHORTEST: usize = 4;
 const FULL: [usize; 2] = [40, 64];
@@ -29,7 +30,7 @@ impl CommitId {
 #[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(default))]
 pub struct DraftChange {
     pub name: Option<Words>,
-    pub link: Option<Words>,
+    pub pulls: Option<Words>,
     pub from: Option<Words>,
     pub to: Option<Words>,
 }
@@ -38,8 +39,8 @@ pub struct DraftChange {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedChange {
     pub name: String,
-    /// Where it is to be seen, such as the address of its pull request.
-    pub link: Option<String>,
+    /// The addresses of its pull requests.
+    pub pulls: Vec<String>,
     /// What it is compared with. Without it that is the commit before `to`.
     pub from: Option<CommitId>,
     pub to: CommitId,
@@ -61,8 +62,9 @@ pub enum Compared {
     Commits {
         /// What its maker calls it.
         name: String,
-        /// Where it is to be seen, if anywhere.
-        link: Option<String>,
+        /// The addresses of its pull requests, as far as its maker gave them.
+        #[cfg_attr(feature = "serde", serde(default))]
+        pulls: Vec<String>,
         /// `None` when it begins with the first commit there is.
         from: Option<String>,
         /// The commit that it ends at, which all code is shown as of. The same as `from` when nothing changed.
@@ -87,17 +89,9 @@ impl DraftChange {
                  `change` out",
             )
         })?;
-        let link = |raw: &Words| {
-            address(raw).ok_or_else(|| {
-                Refusal::invalid(format!(
-                    "`link` in `change` has to begin with http:// or https://, with at most {MAX_URL} characters. \
-                     Leave it out when there is none"
-                ))
-            })
-        };
         Ok(NamedChange {
             name,
-            link: self.link.as_ref().map(link).transpose()?,
+            pulls: pulls(self.pulls.as_ref())?,
             from: self
                 .from
                 .as_ref()
@@ -106,6 +100,34 @@ impl DraftChange {
             to: id(to, "to")?,
         })
     }
+}
+
+/// The addresses, each once.
+fn pulls(raw: Option<&Words>) -> Result<Vec<String>, Refusal> {
+    let all = match raw {
+        None => &[],
+        Some(Words::Many(all)) => &all[..],
+        // One may come without a list around it.
+        Some(one) => std::slice::from_ref(one),
+    };
+    if all.len() > MAX_PULLS {
+        return Err(Refusal::invalid(format!(
+            "`pulls` in `change` has at most {MAX_PULLS} addresses: show fewer pull requests in one walkthrough"
+        )));
+    }
+    let mut found = Vec::new();
+    for one in all {
+        let one = address(one).ok_or_else(|| {
+            Refusal::invalid(format!(
+                "`pulls` in `change` is a list of whole addresses that begin with http:// or https://, with at most \
+                 {MAX_URL} characters each. Leave it out when there are none"
+            ))
+        })?;
+        if !found.contains(&one) {
+            found.push(one);
+        }
+    }
+    Ok(found)
 }
 
 fn name(raw: Option<&Words>) -> Result<String, Refusal> {
@@ -128,14 +150,13 @@ impl Compared {
             Self::Work { from } => is_full(from),
             Self::Commits {
                 name: called,
-                link,
+                pulls: addresses,
                 from,
                 to,
             } => {
                 let again = name(Some(&Words::One(called.clone())));
-                let is_address =
-                    |link: &String| address(&Words::One(link.clone())).as_ref() == Some(link);
-                link.as_ref().is_none_or(is_address)
+                let all = addresses.iter().cloned().map(Words::One).collect();
+                pulls(Some(&Words::Many(all))).is_ok_and(|again| again == *addresses)
                     && again.is_ok_and(|again| again == *called)
                     && from.as_ref().is_none_or(is_full)
                     && is_full(to)

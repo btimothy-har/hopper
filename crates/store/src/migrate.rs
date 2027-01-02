@@ -608,7 +608,7 @@ mod tests {
         // An import of it asks this.
         assert!(crate::walkthroughs::is_as_made(&db, kept.0).expect("read"));
 
-        // The first ones that said it had no link.
+        // The first ones that said it had no pull requests.
         let then = format!(
             r#"{{"kind":"commits","name":"Pull request 12","from":null,"to":"{}"}}"#,
             "7".repeat(40)

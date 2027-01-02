@@ -288,13 +288,13 @@ fn a_named_change_is_shown_as_it_was_at_its_end_wherever_the_working_copy_is() {
     let thumbs = |text: &str| ("src/thumbs.py".to_owned(), text.to_owned());
 
     let (made, files) = show(
-        json!({"name": "Pull request 12", "link": "https://git.example/pulls/12", "to": end[..9]}),
+        json!({"name": "Pull request 12", "pulls": ["https://git.example/pulls/12"], "to": end[..9]}),
     )
     .expect("made");
     assert_eq!((made.changed, made.commits), (1, 1));
     let shows = Compared::Commits {
         name: "Pull request 12".into(),
-        link: Some("https://git.example/pulls/12".into()),
+        pulls: vec!["https://git.example/pulls/12".into()],
         from: Some(before),
         to: end.clone(),
     };

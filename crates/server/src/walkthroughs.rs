@@ -220,6 +220,8 @@ pub(crate) struct Made {
     /// How many files the change has.
     pub changed: usize,
     pub commits: u32,
+    /// The newest of them, each with its id and its title.
+    pub newest: Vec<(String, String)>,
     pub shows: Option<Compared>,
 }
 
@@ -276,6 +278,7 @@ pub(crate) fn make(
         told,
         changed,
         commits: found.commits,
+        newest: found.newest,
         shows: found.shows,
     })
 }

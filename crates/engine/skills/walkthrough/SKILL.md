@@ -54,7 +54,7 @@ Say nothing, and it shows your work in progress: the files of your working copy 
 ```json
 {
   "title": "Thumbnails are made once",
-  "change": { "name": "Pull request 12", "to": "7113638", "link": "https://git.example/pulls/12" },
+  "change": { "name": "Pull request 12", "to": "7113638", "pulls": ["https://git.example/pulls/12"] },
   "stops": [
     { "title": "The second visit is fast", "words": "Each visit made every thumbnail again. Now a thumbnail is kept." }
   ]
@@ -64,7 +64,7 @@ Say nothing, and it shows your work in progress: the files of your working copy 
 - `name` is what the page calls it, in your words: "Pull request 12", "6 commits on main".
 - `to` is the commit where the change ends. All code is shown as it is there, wherever your working copy is.
 - `from` is the commit to compare with. Without it, that is the one before `to`, on the side of main.
-- `link` is the address where the person finds the change, such as that of the pull request. Look it up, and leave it out when there is none.
+- `pulls` has the whole address of each pull request that it shows. Look them up, and leave `pulls` out when there are none.
 
 `to` and `from` are ids of commits, as `git rev-parse` prints them, and never the name of a branch. Fetch first when a commit is not here yet.
 
@@ -72,10 +72,11 @@ Say nothing, and it shows your work in progress: the files of your working copy 
 | --- | --- |
 | Merged as one commit, or with a merge commit | `to`: that commit on main |
 | Several commits in a row on main | `from`: the last commit before them. `to`: the last of them |
+| Several pull requests that are merged | `from`: the last commit before the first of them. `to`: the last of them. `pulls`: all their addresses |
 | A branch or an open pull request | `from`: the tip of main. `to`: the tip of the branch. What main did since is left out |
 | Code as it stands, without a change | The same commit as `from` and `to` |
 
-The answer of `make_walkthrough` says how many files and commits were compared. Hold that against what you meant. Take the narrowest range: `to` is the last commit that belongs to the change, which is often not the newest on main. When commits of other work lie in between, say at a stop which files belong to them.
+The answer of `make_walkthrough` lists the commits that were compared. Hold them against what you meant. Take the narrowest range: `to` is the last commit that belongs to the change, which is often not the newest on main. When commits of other work lie in between, say at a stop which files belong to them.
 
 ## Things to show
 

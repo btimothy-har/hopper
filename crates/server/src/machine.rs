@@ -37,6 +37,8 @@ pub(crate) struct Comparison {
     pub shows: Option<Compared>,
     /// How many commits a named change has.
     pub commits: u32,
+    /// The newest of them, each with its id and its title.
+    pub newest: Vec<(String, String)>,
 }
 
 /// Why there is none.
@@ -64,6 +66,7 @@ pub(crate) fn work_in(
         files: git::changes(folder, (&from, &to), shown, &SystemRunner)?,
         shows: Some(Compared::Work { from }),
         commits: 0,
+        newest: Vec::new(),
     })
 }
 
@@ -79,11 +82,12 @@ pub(crate) fn named_in(
         files: git::changes(folder, (&ends.base, &ends.to), shown, &SystemRunner)?,
         shows: Some(Compared::Commits {
             name: change.name.clone(),
-            link: change.link.clone(),
+            pulls: change.pulls.clone(),
             from: ends.from,
             to: ends.to,
         }),
         commits: ends.commits,
+        newest: ends.newest,
     })
 }
 
@@ -722,6 +726,7 @@ impl Machine for RealMachine {
             files,
             shows: None,
             commits: 0,
+            newest: Vec::new(),
         })
     }
 

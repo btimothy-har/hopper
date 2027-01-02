@@ -74,11 +74,23 @@ fn compared(made: &Made) -> Option<String> {
              before it.",
             short(to)
         ),
-        (Compared::Commits { to, .. }, _) => format!(
-            "The diff has {files}, {} up to {}.",
-            counted(made.commits as usize, "commit"),
-            short(to)
-        ),
+        (Compared::Commits { .. }, _) => {
+            let all = made.commits as usize;
+            let mut said = format!("The diff has {files}, {}:", counted(all, "commit"));
+            for (id, title) in &made.newest {
+                said.push_str(&format!("\n- {} {title}", short(id)));
+            }
+            if all > made.newest.len() {
+                said.push_str(&format!("\n- and {} before these", all - made.newest.len()));
+            }
+            if all > 1 {
+                said.push_str(
+                    "\nWhere the first or the last of them does not belong to what you show, name a narrower range \
+                     and make another one.",
+                );
+            }
+            said
+        }
     })
 }
 
@@ -204,17 +216,15 @@ fn overview(whole: &WalkthroughDetail) -> String {
         Some(Compared::Work { .. }) => said.push_str("\nIt shows work in progress."),
         Some(Compared::Commits {
             name,
-            link,
+            pulls,
             from,
             to,
         }) => {
-            let link = link
-                .iter()
-                .map(|link| format!(", {link}"))
-                .collect::<String>();
+            let pulls = pulls.iter().map(|pull| format!(", {pull}"));
+            let pulls = pulls.collect::<String>();
             let from = from.as_deref().map_or("the beginning", short);
             let between = format!("compared from {from} to {}", short(to));
-            said.push_str(&format!("\nIt shows: {name}{link} ({between})."));
+            said.push_str(&format!("\nIt shows: {name}{pulls} ({between})."));
         }
         None => {}
     }

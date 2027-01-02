@@ -807,7 +807,7 @@ fn named(name: &str, from: Option<&str>, to: &str) -> Result<NamedChange, String
         name: words(name),
         from: from.and_then(words),
         to: words(to),
-        link: None,
+        pulls: None,
     };
     change.check().map_err(|refusal| refusal.message)
 }
@@ -863,20 +863,30 @@ fn a_change_is_named_by_ids_and_by_nothing_else() {
 }
 
 #[test]
-fn a_change_may_have_a_whole_address() {
-    let linked = |link: &str| {
+fn a_change_may_have_the_addresses_of_its_pull_requests() {
+    let asked = |pulls: Words| {
         let change = DraftChange {
             name: words("x"),
-            link: words(link),
+            pulls: Some(pulls),
             to: words("7113638"),
             from: None,
         };
         change.check().map_err(|refusal| refusal.message)
     };
-    let taken = linked(" https://git.example/pulls/12 ")
-        .expect("taken")
-        .link;
-    assert_eq!(taken.as_deref(), Some("https://git.example/pulls/12"));
+    let one = |text: &str| Words::One(text.into());
+    let (first, second) = (
+        "https://git.example/pulls/12",
+        "http://git.example/pulls/13",
+    );
+    let taken = asked(Words::Many(vec![
+        one(" https://git.example/pulls/12 "),
+        one(second),
+        one(first),
+    ]));
+    assert_eq!(taken.expect("taken").pulls, [first, second]);
+    assert_eq!(asked(one(first)).expect("taken").pulls, [first]);
+    assert!(asked(Words::Many(vec![])).expect("taken").pulls.is_empty());
+
     for raw in [
         "git.example/12",
         "#12",
@@ -884,11 +894,18 @@ fn a_change_may_have_a_whole_address() {
         "https://a b",
         "",
     ] {
-        let why = linked(raw).expect_err(raw);
+        let why = asked(Words::Many(vec![one(first), one(raw)])).expect_err(raw);
         assert!(
-            why.contains("`link`") && why.contains("Leave it out"),
+            why.contains("`pulls`") && why.contains("Leave it out"),
             "{why}"
         );
         assert!(raw.len() < 4 || !why.contains(raw), "{why}");
     }
+    let many = |n: usize| Words::Many((0..n).map(|n| one(&format!("{first}{n}"))).collect());
+    assert_eq!(asked(many(20)).expect("taken").pulls.len(), 20);
+    assert!(
+        asked(many(21))
+            .expect_err("too many")
+            .contains("at most 20")
+    );
 }
