@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { useRef } from "preact/hooks";
 import { useQuery } from "../../data";
 import { isOver, isWaiting, newest, type OutText, outbox } from "../../outbox";
 import { BOARD, hrefTo, type OpenOutbox } from "../../route";
@@ -8,6 +9,7 @@ import { Loaded } from "../../ui/Loaded";
 import { PanelEdge } from "../../ui/PanelEdge";
 import { Empty, Page } from "../../ui/Shell";
 import { personName } from "../../words";
+import { WorksiteMark } from "../worksites";
 import { OneText } from "./OneText";
 
 type HrefWith = (shows?: OpenOutbox) => string;
@@ -53,6 +55,9 @@ export function OutboxToggle({ out }: { out: Out }) {
 export function OutboxPanel({ out }: { out: Out }) {
   const answer = useQuery(outbox);
   const one = answer.data?.texts.find(({ id }) => id === out.text);
+  // What waited since the outbox was opened keeps its place in the list, whatever becomes of it: nothing jumps.
+  const placed = useRef(new Set<number>());
+  for (const text of answer.data?.texts ?? []) if (isWaiting(text)) placed.current.add(text.id);
   const close = (
     <button type="button" class="page-close" aria-label="Close the outbox" onClick={out.close}>
       ×
@@ -83,7 +88,9 @@ export function OutboxPanel({ out }: { out: Out }) {
         />
       ) : (
         <Page title="Outbox" titled={false} tools={close}>
-          <Loaded answer={answer}>{({ texts }) => <List texts={texts} out={out} />}</Loaded>
+          <Loaded answer={answer}>
+            {({ texts }) => <List texts={texts} out={out} placed={placed.current} />}
+          </Loaded>
         </Page>
       )}
     </div>
@@ -126,35 +133,36 @@ export function OutboxPage({ id }: { id: number }) {
   );
 }
 
-function List({ texts, out }: { texts: OutText[]; out: Out }) {
+function List({ texts, out, placed }: { texts: OutText[]; out: Out; placed: ReadonlySet<number> }) {
+  const marked = new Set(texts.map(({ worksite }) => worksite)).size > 1;
+  const others = texts.filter(({ id }) => !placed.has(id));
   const group = (name: string, some: OutText[], empty?: ComponentChildren) =>
     some.length > 0 ? (
       <section class="out-group" aria-label={name}>
         <h2>{name}</h2>
         <ul>
           {some.map((one) => (
-            <Row key={one.id} one={one} href={out.hrefOf(one.id)} />
+            <Row key={one.id} one={one} marked={marked} href={out.hrefOf(one.id)} />
           ))}
         </ul>
       </section>
     ) : (
       empty
     );
-  const over = texts.filter(isOver);
   return (
     <div class="out-list">
       {group(
         "Waiting for your yes",
-        texts.filter(isWaiting),
+        texts.filter(({ id }) => placed.has(id)),
         <Empty title="Nothing waits for you">
           <p>Texts that agents want to send in your name come here first.</p>
         </Empty>,
       )}
       {group(
         "On their way",
-        texts.filter((one) => !isWaiting(one) && !isOver(one)),
+        others.filter((one) => !isOver(one)),
       )}
-      {group("Done", over)}
+      {group("Done", others.filter(isOver))}
     </div>
   );
 }
@@ -165,9 +173,9 @@ function agoWords(at: number): string {
   return minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`;
 }
 
-function Row({ one, href }: { one: OutText; href: string }) {
+function Row({ one, marked, href }: { one: OutText; marked: boolean; href: string }) {
   const { state, author } = one;
-  const name = personName(author);
+  const name = author.kind === "foreman" ? "The Foreman" : personName(author);
   const isAgain = one.comments.some(({ sent_at }) => sent_at !== null);
   const line = {
     waiting: `${name} asks, because ${one.why}`,
@@ -175,7 +183,7 @@ function Row({ one, href }: { one: OutText; href: string }) {
     leaving: "Goes out in a moment",
     sending: "Is being sent",
     back: `${name} is changing it`,
-    sent: "Sent",
+    sent: one.where,
     dropped: "Not sent: you said no",
   }[state.is];
   const at = "at" in state && state.is !== "leaving" ? state.at : newest(one).at;
@@ -183,7 +191,9 @@ function Row({ one, href }: { one: OutText; href: string }) {
     <li>
       <a class="out-row" href={href}>
         <span class="out-row-head">
+          {marked && <WorksiteMark worksite={one.worksite} />}
           <strong>{one.title}</strong>
+          {state.is === "sent" && <span class="state state-done">Sent</span>}
           {state.is === "waiting" && isAgain && <span class="state state-ready">New version</span>}
           {state.is === "failed" && <span class="state agent-blocked">Not sent</span>}
           <span class="quiet">

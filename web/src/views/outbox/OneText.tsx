@@ -82,7 +82,9 @@ export function OneText({
   const open = isWaiting(one);
   const [writing, write] = useState<Writing | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [comparing, setComparing] = useState(true);
+  const [compares, setComparing] = useState(true);
+  // What went out is shown as it went out.
+  const comparing = compares && open;
   const parts = useMemo(() => partsOf(version.text, one.looks), [version.text, one.looks]);
   const subject = subjectOf(one, parts, version.notes);
   const changed = useMemo(
@@ -140,7 +142,8 @@ export function OneText({
       back={back}
       tools={tools}
       foot={
-        isEditing ? (
+        // A comment that is being written has its own buttons, and a phone has no room for both.
+        writing !== null ? null : isEditing ? (
           <EditFoot
             onSave={() => act(id, { do: "edit", note: null, text: editing })}
             onClose={() => setEditing(null)}
@@ -150,7 +153,6 @@ export function OneText({
             one={one}
             agent={agent}
             next={next}
-            writes={writing !== null}
             onEdit={() => {
               write(null);
               setEditing(version.text);
@@ -176,9 +178,14 @@ export function OneText({
               </p>
             </div>
             <p class="out-why">
-              <strong>{personName(author)}</strong> wrote it for{" "}
-              <a href={hrefTo({ view: "ticket", worksite, number: ticket })}>#{ticket}</a> and asks
-              you, because {one.why}.
+              <strong>{author.kind === "foreman" ? "The Foreman" : agent}</strong> wrote it
+              {ticket !== null && (
+                <>
+                  {" "}
+                  for <a href={hrefTo({ view: "ticket", worksite, number: ticket })}>#{ticket}</a>
+                </>
+              )}{" "}
+              and asks you, because {one.why}.
             </p>
             {before && (
               <blockquote class="out-before">
@@ -207,12 +214,20 @@ export function OneText({
                 </p>
               )}
               {isEditing ? (
-                <textarea
-                  class="paper-edit"
-                  aria-label="The text"
-                  value={editing}
-                  onInput={(event) => setEditing(event.currentTarget.value)}
-                />
+                <>
+                  <textarea
+                    class="paper-edit"
+                    aria-label="The text"
+                    value={editing}
+                    onInput={(event) => setEditing(event.currentTarget.value)}
+                  />
+                  {version.notes.length > 0 && (
+                    <p class="paper-last">
+                      The {counted(version.notes.length, "comment")} at lines stay. Each has its own
+                      “Change”.
+                    </p>
+                  )}
+                </>
               ) : (
                 <Places subject={subject}>
                   {parts.map((part, index) => (
@@ -278,7 +293,7 @@ function Again({
   comparing: boolean;
   onCompare: () => void;
 }) {
-  if (one.versions.length < 2) return null;
+  if (one.versions.length < 2 || !isWaiting(one)) return null;
   const sent = one.comments.filter((one) => one.place.on !== "comment" && one.sent_at !== null);
   const isMine = newest(one).by === "you";
   return (
@@ -358,7 +373,15 @@ function PartText({
   looks: OutText["looks"];
   was: string | undefined;
 }) {
-  if (was !== undefined) return <Changes was={was} now={part.text} />;
+  if (was !== undefined) {
+    const changes = <Changes was={was} now={part.text} />;
+    if (!part.isPoint) return changes;
+    return (
+      <ul class="changed-point">
+        <li>{changes}</li>
+      </ul>
+    );
+  }
   // Without a worksite: a `#12` in it is a number of where it goes, and not a ticket here.
   return looks === "plain" ? <p class="plain">{part.text}</p> : <Markdown text={part.text} />;
 }
@@ -501,14 +524,11 @@ function Foot({
   one,
   agent,
   next,
-  writes,
   onEdit,
 }: {
   one: OutText;
   agent: string;
   next: Next | undefined;
-  /** A comment is being written. Its own button is the one to press. */
-  writes: boolean;
   onEdit: () => void;
 }) {
   const { id, state } = one;
@@ -585,7 +605,7 @@ function Foot({
         {waiting > 0 && (
           <button
             type="button"
-            class={writes ? "button" : "button strong"}
+            class="button strong"
             disabled={back.sending}
             onClick={() => void back.send()}
           >
@@ -594,7 +614,7 @@ function Foot({
         )}
         <button
           type="button"
-          class={waiting > 0 || writes ? "button" : "button strong"}
+          class={waiting > 0 ? "button" : "button strong"}
           disabled={approve.sending}
           onClick={() => void approve.send()}
         >

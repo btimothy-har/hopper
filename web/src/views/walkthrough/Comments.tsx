@@ -271,7 +271,7 @@ function Said({ comment }: { comment: Comment }) {
 
 /** A comment with its answers under it. */
 export function CommentCard({ comment, where }: { comment: Comment; where?: ComponentChildren }) {
-  const { worksite, number } = useFrom();
+  const { worksite, number, own } = useFrom();
   const { answers, draftOf, sought, seek } = useCommenting();
   const draft = draftOf(`answer:${comment.number}`);
   const [isAnswering, setAnswering] = useState(() => hasWords(draft));
@@ -312,6 +312,7 @@ export function CommentCard({ comment, where }: { comment: Comment; where?: Comp
           onClose={() => setAnswering(false)}
         />
       ) : (
+        !own &&
         comment.sent_at !== null && (
           <div class="said-tools">
             <button

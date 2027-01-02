@@ -3,6 +3,7 @@ import type { Comment, Person } from "../../src/wire";
 import { type Call, Refused } from "../browser/stand-in";
 import {
   MAIL,
+  NOTE_AGAIN,
   NOTES_BEFORE,
   NOTES_NOW,
   REPLY,
@@ -14,6 +15,7 @@ import {
 // Plays the outbox. Nothing is sent anywhere, and the agents answer with what is written here.
 
 const SHOP = "/work/tea-shop";
+const NOTES = "/work/field-notes";
 const MINUTE = 60_000;
 /** How long an approved text can still be stopped. */
 const LEAVES_IN = 5000;
@@ -55,7 +57,6 @@ const answer = (number: number, to: number, author: Person, text: string, at: nu
 
 const HERON = operator(3, "heron");
 const KESTREL = operator(2, "kestrel");
-const SWIFT = operator(4, "swift");
 const YOU: Person = { kind: "human" };
 
 const texts = (): OutText[] => [
@@ -138,20 +139,20 @@ const texts = (): OutText[] => [
   },
   {
     id: 4,
-    worksite: SHOP,
-    ticket: 6,
-    author: SWIFT,
-    title: "Mail to Hillside Tea",
-    where: "By mail to orders@hillside.example, from shop@example.com",
-    readers: "Only Hillside Tea reads it",
+    worksite: NOTES,
+    ticket: null,
+    author: FOREMAN,
+    title: "Mail to Hillside Print",
+    where: "By mail to orders@hillside.example, from notes@example.com",
+    readers: "Only Hillside Print reads it",
     link: null,
     why: "it promises a date",
     before: null,
     verdict: null,
-    subject: "Our spring order, and a new address for invoices",
+    subject: "200 spring notebooks, and a new address for invoices",
     looks: "plain",
     command:
-      'send-mail --from shop@example.com --to orders@hillside.example --subject "Our spring order, and a new address for invoices"',
+      'send-mail --from notes@example.com --to orders@hillside.example --subject "200 spring notebooks, and a new address for invoices"',
     state: { is: "waiting" },
     versions: [first(MAIL, ago(51))],
     comments: [],
@@ -302,7 +303,7 @@ export class Outbox {
       one.state = {
         is: "failed",
         at,
-        said: "send-mail: mail.example.com did not let shop@example.com in: the password is too old",
+        said: "send-mail: mail.example.com did not let notes@example.com in: the password is too old",
       };
       return;
     }
@@ -327,17 +328,15 @@ export class Outbox {
       ),
     );
     if (isReply) one.versions.push(first(REPLY_AGAIN, at));
-    else if (noted.size > 0) {
+    else if (noted.has("d")) {
       const notes = version.notes.map((note) =>
-        noted.has(note.id)
-          ? { ...note, text: `Could this be simpler? ${note.text.split(". ").at(-1)}` }
-          : note,
+        noted.has(note.id) && note.id === "d" ? { ...note, text: NOTE_AGAIN } : note,
       );
       one.versions.push(first(version.text, at, notes));
     } else one.versions.push(first(version.text, at, version.notes));
     for (const comment of open) {
       const number = (one.comments.at(-1)?.number ?? 0) + 1;
-      const words = isReply || noted.size > 0 ? "Done. See whether it is what you meant." : PLAYED;
+      const words = isReply || noted.has("d") ? "Done. See whether it is what you meant." : PLAYED;
       one.comments.push(answer(number, comment.number, one.author, words, at));
     }
     one.state = { is: "waiting" };

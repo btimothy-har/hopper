@@ -38,6 +38,19 @@
   gap: calc(0.5rem * var(--room));
 }
 
+/* The tile alone: its name would stand in the way of the title. */
+.out-row-head .worksite-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.out-row-head .state {
+  white-space: nowrap;
+}
+
 .out-row-head .quiet {
   margin-left: auto;
   font-size: var(--text-small);
@@ -191,6 +204,11 @@
 
 .part.commented {
   box-shadow: inset 4px 0 var(--accent);
+}
+
+.changed-point {
+  margin: 0;
+  padding-left: calc(1.625rem * var(--text-scale));
 }
 
 .changes ins {

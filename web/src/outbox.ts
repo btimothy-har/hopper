@@ -36,7 +36,7 @@ export type OutState =
 export interface OutText {
   id: number;
   worksite: WorksiteKey;
-  ticket: TicketNumber;
+  ticket: TicketNumber | null;
   author: Person;
   /** What it is and for whom, such as "Reply to Mika". */
   title: string;

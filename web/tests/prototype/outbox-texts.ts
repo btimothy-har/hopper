@@ -12,18 +12,18 @@ We cannot ship to the islands for now. The only carrier that goes there needs ni
 
 Black tea and herbal tea would be fine on the way. Would that help you?
 
-If more changes we will say so in this issue, so it stays open.`;
+If that changes we will say so in this issue, so it stays open.`;
 
 export const MAIL = `Dear Ms Marsh,
 
-Please put us down for the same spring order as last year: 40 kg of the first picking and 15 kg of the second.
+Please print 200 copies of the spring notebook, on the same paper as last year. The pages are in the folder that you gave us.
 
 We will pay within 14 days of delivery, and at the latest on 30 April.
 
 Invoices now go to invoices@example.com. The old address stops working at the end of January.
 
 Kind regards
-The tea shop`;
+Field notes`;
 
 export const NOTES_BEFORE = `## What is new
 
@@ -152,3 +152,7 @@ export const REVIEW_NOTES: Note[] = [
     "With this, shops that have no warehouse break when they upgrade. `shop` would be the safer start.",
   ),
 ];
+
+/** The one about the message, after somebody said that it is too harsh. */
+export const NOTE_AGAIN =
+  "Could the message say which tea it was? That helps whoever finds it in the log.";
