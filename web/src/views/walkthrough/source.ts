@@ -12,10 +12,6 @@ export interface From {
     keep: (place: Place, text: string) => Promise<void>;
     edit: (number: number, text: string) => Promise<void>;
     remove: (number: number) => Promise<void>;
-    /** Sends all that wait at once. */
-    now: { name: string; run: () => Promise<void> };
-    /** What the field asks for. */
-    asks: string;
   };
 }
 

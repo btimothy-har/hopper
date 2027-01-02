@@ -1,18 +1,19 @@
-import type { Note, OutAct, OutText, Version } from "../../src/outbox";
-import type { Comment, Person } from "../../src/wire";
+import type { OutAct, OutText, Version } from "../../src/outbox";
+import type { Person } from "../../src/wire";
 import { type Call, Refused } from "../browser/stand-in";
 import type { Workspace } from "../browser/workspace";
-import { contexts, fileTickets, type Tickets } from "./outbox-context";
 import {
+  besides,
   MAIL,
-  NOTE_AGAIN,
   NOTES_BEFORE,
   NOTES_NOW,
+  PHOTOS,
   REPLY,
   REPLY_AGAIN,
   REVIEW,
-  REVIEW_NOTES,
+  REVIEW_AGAIN,
 } from "./outbox-texts";
+import { fileTickets, type Tickets } from "./outbox-tickets";
 
 // Plays the outbox. Nothing is sent anywhere, and the agents answer with what is written here.
 
@@ -31,147 +32,75 @@ const operator = (n: number, name: string): Person => ({
   job: { id: `jb_${n}`, name },
 });
 const FOREMAN: Person = { kind: "foreman", agent_id: "ag_1", floor_id: "fl_1" };
-const PLAYED = "I am only played here, so I changed nothing. A real agent would.";
+/** What comes back after a comment. The others come back as they were: they are only played. */
+const AGAIN = new Map([
+  [1, REPLY_AGAIN],
+  [2, REVIEW_AGAIN],
+]);
 
 const ago = (minutes: number) => Date.now() - minutes * MINUTE;
-const first = (text: string, at: number, notes: Note[] = []): Version => ({
-  text,
-  notes,
-  by: "agent",
-  at,
-});
-
-function said(number: number, author: Person, text: string, label: string, at: number): Comment {
-  return {
-    number,
-    author,
-    text,
-    label,
-    at,
-    sent_at: at,
-    place: { on: "thing", stop: 1, thing: 1, version: 1, at: null },
-  };
-}
-const answer = (number: number, to: number, author: Person, text: string, at: number): Comment => ({
-  ...said(number, author, text, "", at),
-  place: { on: "comment", number: to },
-});
+const first = (text: string, at: number): Version => ({ text, by: "agent", at });
 
 const HERON = operator(3, "heron");
 const KESTREL = operator(2, "kestrel");
 const YOU: Person = { kind: "human" };
 
 function texts(tickets: Tickets): OutText[] {
-  const context = contexts(tickets);
+  const { reply, review, release, mail, photos } = besides(tickets);
+  const waiting = { worksite: SHOP, state: { is: "waiting" } } as const;
   return [
     {
+      ...waiting,
+      ...reply,
       id: 1,
-      ...context.reply,
-      worksite: SHOP,
-      ticket: tickets.islands,
       author: HERON,
       title: "Reply to Mika Sund",
-      where: "GitHub, issue 57",
-      readers: "Anybody can read it",
-      link: { name: "Open", href: "https://github.com/example/tea-shop/issues/57" },
-      why: "it turns somebody down",
-      verdict: null,
-      subject: null,
-      looks: "markdown",
+      audience: "Public",
       command: "gh issue comment 57 --repo example/tea-shop --body-file -",
-      state: { is: "waiting" },
       versions: [first(REPLY, ago(4))],
       comments: [],
     },
     {
+      ...waiting,
+      ...review,
       id: 2,
-      ...context.review,
-      worksite: SHOP,
-      ticket: tickets.review,
       author: KESTREL,
       title: "Review for Tomas Reed",
-      where: "GitHub, pull request 63",
-      readers: "Anybody can read it",
-      link: { name: "Open", href: "https://github.com/example/tea-shop/pull/63" },
-      why: "it disagrees with somebody",
-      verdict: "Asks for changes",
-      subject: null,
-      looks: "markdown",
-      command: "gh api repos/example/tea-shop/pulls/63/reviews --method POST --input -",
-      state: { is: "waiting" },
-      versions: [first(REVIEW, ago(22), REVIEW_NOTES)],
+      audience: "Public",
+      command: "gh pr review 63 --repo example/tea-shop --request-changes --body-file -",
+      versions: [first(REVIEW, ago(22))],
       comments: [],
     },
     {
+      ...waiting,
+      ...release,
       id: 3,
-      ...context.release,
-      worksite: SHOP,
-      ticket: tickets.release,
       author: FOREMAN,
       title: "Release notes for 2.4",
-      where: "GitHub, release 2.4",
-      readers: "Public, and 212 people get a mail",
-      link: { name: "Open", href: "https://github.com/example/tea-shop/releases" },
-      why: "you asked to see release notes first",
-      verdict: null,
-      subject: null,
-      looks: "markdown",
+      audience: "Public",
       command: "gh release create v2.4 --repo example/tea-shop --title 2.4 --notes-file -",
-      state: { is: "waiting" },
       versions: [first(NOTES_BEFORE, ago(75)), first(NOTES_NOW, ago(9))],
-      comments: [
-        said(
-          1,
-          YOU,
-          "Nobody knows what a guest basket is.",
-          "“Guest baskets are merged into…”",
-          ago(40),
-        ),
-        said(
-          2,
-          YOU,
-          "Is this true on old phones too? Then say so.",
-          "“Photos are a tenth of…”",
-          ago(40),
-        ),
-        answer(3, 1, FOREMAN, "It now says what people see: the basket stays.", ago(9)),
-        answer(4, 2, FOREMAN, "Yes, I tried it on two. Added.", ago(9)),
-      ],
+      comments: [],
     },
     {
+      ...waiting,
+      ...mail,
       id: 4,
-      ...context.mail,
       worksite: NOTES,
-      ticket: tickets.printing,
       author: FOREMAN,
-      title: "Mail to Hillside Print",
-      where: "To orders@hillside.example",
-      readers: "Only they read it",
-      link: null,
-      why: "it promises a date",
-      verdict: null,
-      subject: "200 spring notebooks, and a new address for invoices",
-      looks: "plain",
-      command:
-        'send-mail --from notes@example.com --to orders@hillside.example --subject "200 spring notebooks, and a new address for invoices"',
-      state: { is: "waiting" },
+      title: "Order for 200 notebooks",
+      audience: "Hillside Print",
+      command: "send-mail --from notes@example.com --to orders@hillside.example",
       versions: [first(MAIL, ago(51))],
       comments: [],
     },
     {
+      ...waiting,
+      ...photos,
       id: 5,
-      ...context.photos,
-      worksite: SHOP,
-      ticket: 7,
       author: KESTREL,
       title: "Reply to Ana Brook",
-      where: "GitHub, issue 49",
-      readers: "Anybody can read it",
-      link: { name: "Open", href: "https://github.com/example/tea-shop/issues/49" },
-      why: "it promises something",
-      verdict: null,
-      subject: null,
-      looks: "markdown",
+      audience: "Public",
       command: "gh issue comment 49 --repo example/tea-shop --body-file -",
       state: {
         is: "sent",
@@ -179,12 +108,7 @@ function texts(tickets: Tickets): OutText[] {
         place: "GitHub",
         link: "https://github.com/example/tea-shop/issues/49#issuecomment-1",
       },
-      versions: [
-        first(
-          "Photos are a tenth of their size since this morning. Tell us if yours still take long.",
-          ago(150),
-        ),
-      ],
+      versions: [first(PHOTOS, ago(150))],
       comments: [],
     },
   ];
@@ -236,18 +160,6 @@ export class Outbox {
     }
     if (!open) throw new Refused("conflict", "This text has moved on. Look at it again.");
     const version = one.versions.at(-1) as Version;
-    /** What the person changes is one version, however often they do. */
-    const change = (changed: Partial<Version>) => {
-      if (version.by === "you") Object.assign(version, changed, { at: now });
-      else {
-        one.versions.push({ ...version, ...changed, by: "you", at: now });
-        // What was not sent yet is about the text that will be sent back.
-        for (const { place, sent_at } of one.comments) {
-          if (sent_at === null && place.on === "thing") place.version = one.versions.length;
-        }
-      }
-      one.state = { is: "waiting" };
-    };
     switch (act.do) {
       case "approve":
         one.state = { is: "leaving", at: now + LEAVES_IN };
@@ -256,25 +168,21 @@ export class Outbox {
         one.state = { is: "dropped", at: now, why: act.why };
         break;
       case "edit":
-        change(
-          act.note === null
-            ? { text: act.text }
-            : {
-                notes: version.notes.map((note) =>
-                  note.id === act.note ? { ...note, text: act.text } : note,
-                ),
-              },
-        );
-        break;
-      case "leave_out":
-        change({ notes: version.notes.filter(({ id }) => id !== act.note) });
+        // What the person changes is one version, however often they do.
+        if (version.by === "you") Object.assign(version, { text: act.text, at: now });
+        else one.versions.push({ text: act.text, by: "you", at: now });
+        // What was not sent yet is about the text that will be sent back.
+        for (const { place } of one.comments) {
+          if (place.on === "thing") place.version = one.versions.length;
+        }
+        one.state = { is: "waiting" };
         break;
       case "comment":
         one.comments.push({
           number: (one.comments.at(-1)?.number ?? 0) + 1,
           author: YOU,
           place: act.place,
-          label: act.label,
+          label: "",
           text: act.text,
           at: now,
           sent_at: null,
@@ -311,7 +219,7 @@ export class Outbox {
   }
 
   private send(one: OutText, at: number): void {
-    if (one.subject && !this.hasFailed) {
+    if (one.id === 4 && !this.hasFailed) {
       this.hasFailed = true;
       one.state = {
         is: "failed",
@@ -320,38 +228,15 @@ export class Outbox {
       };
       return;
     }
-    const link = one.link && `${one.link.href}#sent`;
-    one.state = { is: "sent", at, link, place: one.subject ? "mail" : "GitHub" };
+    one.state =
+      one.id === 4
+        ? { is: "sent", at, link: null, place: "mail" }
+        : { is: "sent", at, link: "https://github.com/example/tea-shop#sent", place: "GitHub" };
   }
 
   private rewrite(one: OutText, at: number): void {
-    const version = one.versions.at(-1) as Version;
-    const answered = new Set(
-      one.comments.flatMap(({ place }) => (place.on === "comment" ? [place.number] : [])),
-    );
-    const open = one.comments.filter((comment) => {
-      return comment.place.on !== "comment" && !answered.has(comment.number);
-    });
-    const isReply = one.id === 1 && version.text !== REPLY_AGAIN;
-    const noted = new Set(
-      open.flatMap(({ place }) =>
-        place.on === "thing" && place.at?.first.words.startsWith("n-")
-          ? [place.at.first.words.slice(2)]
-          : [],
-      ),
-    );
-    if (isReply) one.versions.push(first(REPLY_AGAIN, at));
-    else if (noted.has("d")) {
-      const notes = version.notes.map((note) =>
-        noted.has(note.id) && note.id === "d" ? { ...note, text: NOTE_AGAIN } : note,
-      );
-      one.versions.push(first(version.text, at, notes));
-    } else one.versions.push(first(version.text, at, version.notes));
-    for (const comment of open) {
-      const number = (one.comments.at(-1)?.number ?? 0) + 1;
-      const words = isReply || noted.has("d") ? "Done. See whether it is what you meant." : PLAYED;
-      one.comments.push(answer(number, comment.number, one.author, words, at));
-    }
+    one.versions.push(first(AGAIN.get(one.id) ?? (one.versions.at(-1) as Version).text, at));
+    one.comments = [];
     one.state = { is: "waiting" };
   }
 }

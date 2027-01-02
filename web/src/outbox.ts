@@ -1,24 +1,12 @@
 import { lexer } from "marked";
 import { cache, send } from "./data";
 import type { Query } from "./data/api";
-import type { Comment, Person, Place, TicketNumber, WorksiteKey } from "./wire";
+import type { Comment, Person, Place, WorksiteKey } from "./wire";
 
 // A mock-up: texts that agents want to send in the person's name. `tests/prototype/outbox.ts` plays the server.
 
-/** What a review says at some lines of a file. */
-export interface Note {
-  id: string;
-  path: string;
-  /** The number of the first line in `code`. */
-  from: number;
-  /** Lines as `git diff` has them. The note is about the last one. */
-  code: string[];
-  text: string;
-}
-
 export interface Version {
   text: string;
-  notes: Note[];
   by: "agent" | "you";
   at: number;
 }
@@ -33,44 +21,23 @@ export type OutState =
   | { is: "back"; at: number }
   | { is: "dropped"; at: number; why: string };
 
-export interface Turn {
-  who: string;
-  at: number;
-  text: string;
-}
-
 export interface OutText {
   id: number;
   worksite: WorksiteKey;
-  ticket: TicketNumber | null;
   author: Person;
   /** What it is and for whom, such as "Reply to Mika". */
   title: string;
-  /** Where it goes and who can read it there. */
-  where: string;
-  /** Who reads it: "Anybody", "3 people". */
-  readers: string;
-  link: { name: string; href: string } | null;
-  /** Why the person is asked, after "because". */
-  why: string;
-  /** One sentence on what it is for. The agent writes it, as all up to `thread`. */
-  summary: string;
-  /** What led to it, and what a long text says in short. */
-  about: string;
-  /** What it commits the person to. */
-  promise: string | null;
+  /** Who can read it, in a word or two. */
+  audience: string;
+  /** What the person has to know to judge it, as Markdown. Its first sentence says what the text is for. */
+  context: string;
   /** What backs the text, in a few lines with links. The agent leaves it out where there is nothing to say. */
   evidence: string | null;
-  /** What was said before it, where it goes. */
-  thread: Turn[];
-  /** A review's answer as a whole. */
-  verdict: string | null;
-  subject: string | null;
-  looks: "markdown" | "plain";
   command: string;
   state: OutState;
   /** The last one is what would be sent. */
   versions: Version[];
+  /** On the last version. */
   comments: Comment[];
 }
 
@@ -78,9 +45,8 @@ export type OutAct =
   | { do: "approve" }
   | { do: "stop" }
   | { do: "drop"; why: string }
-  | { do: "edit"; note: string | null; text: string }
-  | { do: "leave_out"; note: string }
-  | { do: "comment"; place: Place; label: string; text: string }
+  | { do: "edit"; text: string }
+  | { do: "comment"; place: Place; text: string }
   | { do: "edit_comment"; number: number; text: string }
   | { do: "remove_comment"; number: number }
   | { do: "send_back" };
@@ -100,6 +66,11 @@ export const isWaiting = ({ state }: OutText) => state.is === "waiting" || state
 export const isOver = ({ state }: OutText) => state.is === "sent" || state.is === "dropped";
 
 export const newest = ({ versions }: OutText): Version => versions.at(-1) as Version;
+/** The first sentence of the context, without its links. */
+export const purpose = ({ context }: OutText) => {
+  const words = context.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  return /^.*?[.!?](?=\s|$)/.exec(words)?.[0] ?? words;
+};
 export const unsent = ({ comments }: OutText) => comments.filter((one) => one.sent_at === null);
 
 /** What is said at the end of a published text, which Hopper knows and no agent has to. */
@@ -115,20 +86,15 @@ export interface Part {
   isPoint: boolean;
 }
 
-export function partsOf(text: string, looks: OutText["looks"]): Part[] {
-  const raw =
-    looks === "plain"
-      ? text.split(/\n{2,}/).map((one) => ({ text: one, isPoint: false }))
-      : lexer(text, { gfm: true }).flatMap((token) => {
-          if (token.type === "space") return [];
-          if (token.type !== "list") return [{ text: token.raw.trim(), isPoint: false }];
-          return (token.items as { raw: string }[]).map((item) => ({
-            text: item.raw.trimEnd(),
-            isPoint: true,
-          }));
-        });
-  return raw.map((one, index) => ({ ...one, key: `p${index + 1}` }));
-}
+export const partsOf = (text: string): Part[] =>
+  lexer(text, { gfm: true })
+    .flatMap((token) => {
+      if (token.type === "space") return [];
+      if (token.type !== "list") return [{ text: token.raw.trim(), isPoint: false }];
+      const items = token.items as { raw: string }[];
+      return items.map(({ raw }) => ({ text: raw.trimEnd(), isPoint: true }));
+    })
+    .map((one, index) => ({ ...one, key: `p${index + 1}` }));
 
 /** Pairs what is alike in two lists, in their order. */
 function alike<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): [number, number][] {

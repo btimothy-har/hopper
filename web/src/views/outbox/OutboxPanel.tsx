@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useRef } from "preact/hooks";
 import { useQuery } from "../../data";
-import { isOver, isWaiting, newest, type OutText, outbox } from "../../outbox";
+import { isOver, isWaiting, newest, type OutText, outbox, purpose } from "../../outbox";
 import { BOARD, cameFrom, hrefTo, type OpenOutbox, retreat } from "../../route";
 import { Time, Unread } from "../../ui/bits";
 import { BiggerIcon, OutboxIcon, SmallerIcon } from "../../ui/icons";
@@ -72,7 +72,6 @@ export function OutboxPanel({ out }: { out: Out }) {
           key={one.id}
           one={one}
           back={out.listHref}
-          next={nextOf(answer.data?.texts ?? [], one, out.hrefOf)}
           tools={
             <>
               <a
@@ -97,13 +96,6 @@ export function OutboxPanel({ out }: { out: Out }) {
   );
 }
 
-/** What waits after this one, so that they can be gone through without the list. */
-function nextOf(texts: OutText[], one: OutText, hrefOf: (id: number) => string) {
-  const waiting = texts.filter((other) => isWaiting(other) && other.id !== one.id);
-  const next = waiting.find(({ id }) => id > one.id) ?? waiting[0];
-  return next && { title: next.title, href: hrefOf(next.id), left: waiting.length };
-}
-
 export function OutboxPage({ id }: { id: number }) {
   const answer = useQuery(outbox);
   const one = answer.data?.texts.find((text) => text.id === id);
@@ -119,14 +111,12 @@ export function OutboxPage({ id }: { id: number }) {
       </Page>
     );
   }
-  const hrefOf = (text: number) => hrefTo({ view: "outbox", text });
   return (
     <div class="outbox outbox-alone">
       <OneText
         key={id}
         one={one}
         back={back}
-        next={nextOf(answer.data?.texts ?? [], one, hrefOf)}
         tools={
           <a
             class="button small out-size"
@@ -188,7 +178,7 @@ function agoWords(at: number): string {
 function Row({ one, marked, href }: { one: OutText; marked: boolean; href: string }) {
   const { state, author } = one;
   const name = author.kind === "foreman" ? "the Foreman" : personName(author);
-  const isAgain = one.comments.some(({ sent_at }) => sent_at !== null);
+  const isAgain = one.versions.length > 1 && newest(one).by === "agent";
   const badge = {
     waiting: isAgain && <span class="state state-ready">New version</span>,
     failed: <span class="state agent-blocked">Could not be sent</span>,
@@ -210,7 +200,7 @@ function Row({ one, marked, href }: { one: OutText; marked: boolean; href: strin
             <Time at={at}>{agoWords(at)}</Time>
           </span>
         </span>
-        <span class="quiet">{one.summary}</span>
+        <span class="quiet">{purpose(one)}</span>
       </a>
     </li>
   );

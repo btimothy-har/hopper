@@ -1,4 +1,6 @@
-import type { Note } from "../../src/outbox";
+import type { Tickets } from "./outbox-tickets";
+
+// What the agents wrote: each text, its context and what backs it.
 
 export const REPLY = `Hello Mika, and thank you for getting eleven people together.
 
@@ -14,7 +16,9 @@ Black tea and herbal tea would arrive as they left. Would one parcel a month wit
 
 Our contract with the carrier we have ends in September. We look at this again then, and the issue stays open until we have.`;
 
-export const MAIL = `Dear Ms Marsh,
+export const MAIL = `Subject: 200 spring notebooks, and a new address for invoices
+
+Dear Ms Marsh,
 
 Thank you for your offer of 28 December. Please go ahead with it: 200 copies of 96 pages for 1,240 euros, on the same paper as last year. The second week of February suits us well.
 
@@ -66,97 +70,84 @@ export const NOTES_NOW = NOTES_BEFORE.replace(
   "Pages with many of them open at once, on old phones too.",
 );
 
-export const REVIEW = `Thank you, this is the right way to do it, and the shop needs it. Two things have to change before it can go in: a tea without an entry breaks the page, and the warehouse is asked once for each packet.
+export const REVIEW = `Thank you, this is the right way to do it, and the shop needs it. Two things have to change before it can go in. The rest is smaller.
 
-The rest is smaller, and some are questions. I will look again on the day you push.`;
+## Has to change
 
-const note = (id: string, path: string, from: number, code: string[], text: string): Note => ({
-  id,
-  path,
-  from,
-  code,
-  text,
+**A tea without an entry breaks the page.** \`src/stock/warehouse.ts\`, line 14:
+
+\`\`\`ts
+return entry.count;
+\`\`\`
+
+\`find\` answers \`undefined\` for a tea that the warehouse has never had. Please take that as 0.
+
+**The warehouse is asked once for each packet.** \`src/stock/warehouse.ts\`, lines 19 to 21:
+
+\`\`\`ts
+for (const packet of packets) {
+  total += await stockOf(packet.tea);
+}
+\`\`\`
+
+A basket of 30 takes three seconds here. \`warehouse.findAll\` takes a list.
+
+## Smaller
+
+- \`src/stock/warehouse.ts\`, line 44: \`throw new Error('stock')\` is a bad message. Which tea was it?
+- \`src/product/page.ts\`, line 29: \`count <= 5\` was \`count < 5\`, and we said below five. Was it changed on purpose?
+- \`tests/stock.test.ts\`, line 9: this reads the real warehouse, and fails on the day somebody buys a packet. \`fakeWarehouse()\` is made for it.
+- \`src/settings.ts\`, line 14: shops that have no warehouse break when they upgrade. \`shop\` would be the safer start.
+
+I will look again on the day you push.`;
+
+/** After somebody said that the one about the message is too harsh. */
+export const REVIEW_AGAIN = REVIEW.replace(
+  "is a bad message. Which tea was it?",
+  "could say which tea it was. That helps whoever finds it in the log.",
+);
+
+export const PHOTOS =
+  "Photos are a tenth of their size since this morning. Tell us if yours still take long.";
+
+/** What an agent writes beside a text, for the person alone. */
+export const besides = ({ islands, review, release, printing }: Tickets) => ({
+  reply: {
+    context: `Says no to shipping to the islands this year, and leaves [the issue](https://github.com/example/tea-shop/issues/57) open. You decided that in #${islands}. New since then, from Mika:
+
+> There are eleven of us now who would order together, so it could be one parcel a month.
+
+That solves the price, but not the nine days on the way. You promise to look at it again in September.`,
+    evidence: `- The carrier's written offer of 18 December says 9 days and 14.80 euros a parcel. It is in #${islands}.
+- heron asked three carriers there. The other two do not go to the islands.
+- That green tea keeps for about five days in the heat is from [our supplier's leaflet](https://example.com/keeping-tea). We have not tried it ourselves.
+- The contract ends on 30 September, also in #${islands}.`,
+  },
+  review: {
+    context: `Asks Tomas for two changes before [pull request 63](https://github.com/example/tea-shop/pull/63) goes in. It takes the stock from the warehouse, which #3 needs. It is the second one from Tomas, so the small things are put as questions where they can be.`,
+    evidence: `- The error page for a tea without an entry, and 3.1 seconds for a basket of 30 packets on the test warehouse: both in #${review}.
+- “Say *few left* below five packets” is in #3.
+- \`fakeWarehouse()\` is in [tests/stand-ins.ts, line 40](https://github.com/example/tea-shop/blob/main/tests/stand-ins.ts#L40).
+- That some shops have no warehouse is a guess of mine. No ticket says it.`,
+  },
+  release: {
+    context: `Tells everybody what is new in 2.4, and what shops have to do before they upgrade. 212 people get it by mail. You promise that the old basket address answers until 2.6.
+
+You asked whether the photos are fast on old phones too. Yes, I tried it on two.`,
+    evidence: `- The list is made from the 23 pull requests in #${release}, and W2 shows how stock is held.
+- The migration took 52 seconds on a copy with 10,400 orders, also in #${release}.
+- I have not tried whether the shop can stay open while orders come in. The migration locks no table, so I expect it to hold.
+- The photos were 4 MB and are 380 KB now, over all 212 of them: #7.
+- You decided on 2.6 for the old address on 29 December, in #2.`,
+  },
+  mail: {
+    context: `Orders 200 spring notebooks for 1,240 euros, and says where invoices go from now on. You said yes to the price in #${printing}. Their offer ends on 10 January.`,
+    evidence: `- Ms Marsh's offer of 28 December, your yes and the same paper are in #${printing}.
+- The old address for invoices stops according to [the provider's notice](https://example.com/notice). I do not know whether others still write there.`,
+  },
+  photos: {
+    context:
+      "Tells Ana that the photos are a tenth of their size now. She wrote that they take for ever on her phone. Live since this morning, from #7.",
+    evidence: null,
+  },
 });
-const STOCK = "src/stock/warehouse.ts";
-const PAGE = "src/product/page.ts";
-const TEST = "tests/stock.test.ts";
-const SETTINGS = "src/settings.ts";
-
-export const REVIEW_NOTES: Note[] = [
-  note(
-    "a",
-    STOCK,
-    12,
-    [
-      "+export async function stockOf(tea: TeaId) {",
-      "+  const entry = await warehouse.find(tea);",
-      "+  return entry.count;",
-    ],
-    "`find` answers `undefined` for a tea that the warehouse has never had. Then the whole page breaks. Please take that as 0.",
-  ),
-  note(
-    "b",
-    STOCK,
-    19,
-    ["+  for (const packet of packets) {", "+    total += await stockOf(packet.tea);", "+  }"],
-    "This asks the warehouse once for each packet. A basket of 30 takes three seconds here. `warehouse.findAll` takes a list.",
-  ),
-  note(
-    "c",
-    STOCK,
-    31,
-    ["+const cache = new Map<TeaId, number>();"],
-    "Nothing ever empties this, so a tea that is sold out stays on sale until the next restart. You were not sure about the cache: I would leave it out for now.",
-  ),
-  note(
-    "d",
-    STOCK,
-    44,
-    ["+    throw new Error('stock');"],
-    "This is a bad message. Which tea was it?",
-  ),
-  note(
-    "e",
-    PAGE,
-    27,
-    [
-      " const count = await stockOf(tea);",
-      "-if (count < 5) show('few left');",
-      "+if (count <= 5) show('few left');",
-    ],
-    "We said below five, so this was right before. Was it changed on purpose?",
-  ),
-  note(
-    "f",
-    PAGE,
-    40,
-    ['+  <span class="stock">{count} left</span>'],
-    "The number should not be shown: shops that compete with us read these pages.",
-  ),
-  note("g", PAGE, 58, ["+// TODO ask somebody"], "Ask what? Please write it down or take it out."),
-  note(
-    "h",
-    TEST,
-    8,
-    ["+test('stock', async () => {", "+  expect(await stockOf('sencha')).toBe(12);"],
-    "This reads the real warehouse, and fails on the day somebody buys a packet. `fakeWarehouse()` is made for it.",
-  ),
-  note(
-    "i",
-    TEST,
-    21,
-    ["+test.skip('no entry', async () => {"],
-    "This is the case from above. It should run.",
-  ),
-  note(
-    "j",
-    SETTINGS,
-    14,
-    ["+  stockFrom: process.env.STOCK_FROM ?? 'warehouse',"],
-    "With this, shops that have no warehouse break when they upgrade. `shop` would be the safer start.",
-  ),
-];
-
-/** The one about the message, after somebody said that it is too harsh. */
-export const NOTE_AGAIN =
-  "Could the message say which tea it was? That helps whoever finds it in the log.";
