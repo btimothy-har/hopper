@@ -192,6 +192,3 @@ export function readThrough(comments: Comment[], before: number, seen: ReadonlyS
   }
   return through;
 }
-
-/** The place in words, without its stop. A comment on a stop has nothing else. */
-export const placeWords = ({ label }: Comment) => label.replace(/^Stop \d+, /, "");

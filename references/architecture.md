@@ -195,12 +195,12 @@ keys.
 | Ticket | Text, state, holder, links, its walkthroughs and what the agents said, beside the board or the channel it was opened from | Edit, assign, change state, comment |
 | Board | Tickets by state, filtered by worksite and label, with a dot for what agents said and the person has not read. One with others under it has a board of those | File, drag to another state or place in the queue, read the worksite's agents beside it |
 | Walkthroughs | Every one by worksite, the newest first, with older ones of the same ticket folded, and how many comments the person has not read | Find one by its words |
-| Walkthrough | What an agent shows of its work, one stop at a time, and last the whole diff with the files that no stop shows. A newer one of the same ticket is named. It is opened from its ticket, from `W12` in any text, or from its section (decision 137) | Go from stop to stop, change between versions, go to what a letter stands at |
+| Walkthrough | What an agent shows of its work, one stop at a time, and last the whole diff with the files that no stop shows. A newer one of the same ticket is named. It is opened from its ticket, from `W12` in any text, or from its section (decision 137). Comments stand at their places, and all of them are in a list | Go from stop to stop, change between versions, go to what a letter stands at, comment on any place, send all comments at once |
 | Agents | State, tickets and a Job's level | Open its session |
 | Session | The agent's tickets, branch and working copy, its conversation as it happens with tool calls folded, its terminal screen as plain text, a Foreman's notes, and for a Job the check that runs and what earlier ones did | Stop, restart, close, and press Enter, Escape or arrow keys at its terminal |
 | Settings | What `settings.json` says and which engines are ready, in tabs | Change it, but for the port (decision 78) |
 
-- On a phone, the same pages in one column with four tabs at the bottom: Board, Channels, Agents and Settings.
+- On a phone, the same pages in one column with five tabs at the bottom: Board, Channels, Walkthroughs, Agents and Settings.
 - A proxy such as `tailscale serve` can bring the app to a private network, under a name that the list of allowed host
   names has (`crates/server/src/hosts.rs`). The person allows a name on the settings page or with `hopper link ADDRESS`,
   and it counts at once.
