@@ -14,6 +14,7 @@ use hopper_domain::outbox::{
 };
 use hopper_domain::walkthroughs::Side;
 use hopper_domain::{Caller, Refusal, WorksiteKey, printable_line};
+use hopper_engine::skills::OUTBOX_SCRIPTS;
 use hopper_engine::tools::{FileOutboxText, Filing, ReadOutboxText};
 use hopper_protocol::{OutboxDetail, TextVersion, read_outbox_draft};
 use hopper_store::{BroughtText, NewText, NewVersion, Store};
@@ -39,6 +40,21 @@ fn words_in(path: &Path, name: &str, most: usize) -> Result<Option<String>, ApiE
     })
 }
 
+/// The agent's own file, or else one of the outbox skill by its name.
+fn script(folder: &Path, name: &str) -> Result<String, ApiError> {
+    let own = words_in(&folder.join(name), "the `script`", MAX_SCRIPT)?;
+    let ours = || {
+        let found = OUTBOX_SCRIPTS.iter().find(|(one, _)| *one == name);
+        found.map(|(_, script)| (*script).to_owned())
+    };
+    own.or_else(ours).ok_or_else(|| {
+        ApiError::invalid(
+            "there is no such `script`: give the name of one in the outbox skill or beside outbox.json, or the full \
+             path of a file",
+        )
+    })
+}
+
 fn draft(folder: &Path) -> Result<Draft, ApiError> {
     if !folder.is_absolute() {
         return Err(ApiError::invalid(
@@ -53,12 +69,7 @@ fn draft(folder: &Path) -> Result<Draft, ApiError> {
     })?;
     let mut draft = read_outbox_draft(&raw)?;
     if let Some(name) = draft.script_name() {
-        let script = words_in(&folder.join(&name), "the `script`", MAX_SCRIPT)?;
-        draft.add_script(&script.ok_or_else(|| {
-            Refusal::invalid(
-                "there is no file at `script`: give its full path, or its name when it is beside outbox.json",
-            )
-        })?);
+        draft.add_script(&script(folder, &name)?);
     }
     Ok(draft)
 }
@@ -271,4 +282,25 @@ pub(super) fn told(brought: Option<&BroughtText>) -> String {
     let comments = brought.comments.iter();
     let comments = comments.map(|one| (one.number, one.label.as_str(), one.text.as_str()));
     comments_on(&brought.text, &brought.title, comments)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_script_of_the_skill_goes_by_its_name_and_one_of_the_agents_comes_first() {
+        let folder = std::env::temp_dir().join(format!("script-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let (name, ours) = OUTBOX_SCRIPTS[1];
+        let found = script(&folder, name).expect("ours");
+        std::fs::write(folder.join(name), "cat\n").expect("write");
+        let own = script(&folder, name).expect("its own");
+        let missing = script(&folder, "other.sh").is_err();
+        std::fs::remove_dir_all(&folder).expect("remove");
+        assert_eq!(
+            (found.as_str(), own.as_str(), missing),
+            (ours, "cat\n", true)
+        );
+    }
 }

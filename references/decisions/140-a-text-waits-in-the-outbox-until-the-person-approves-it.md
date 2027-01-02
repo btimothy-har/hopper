@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [crates/domain, crates/protocol, crates/server, crates/store]
+areas: [crates/domain, crates/engine, crates/protocol, crates/server, crates/store]
 ---
 
 ## 140. A text that needs the person's review waits in the outbox, and is never sent twice by itself
@@ -80,6 +80,25 @@ The plain text, or JSON in a form of Hopper's own where there are remarks. Turni
 the command's work, so the server knows no such host. Hopper writes the last line, "after human review" or "after
 human edits", since it knows which is true. It stands under the text, or under each remark where there is no text. An
 agent can say that there is none.
+
+### What agents have for it
+
+- **Three tools, the same for a Foreman and an Operator:** file a text, read one, take one back. Every agent carries
+  their words all the time. So a next version is a filing that names the version it replaces, and there is no list: an
+  agent hears of its texts by their numbers.
+- **A text is written into `outbox.json`,** as a walkthrough is into a file, and how to do it is a skill. The answer to
+  a filing shows the lines of code that the remarks are at, since an agent can name the wrong ones and the person would
+  be the first to see it.
+- **A command can name a script, and the whole script is kept with the text.** Hopper puts what it says after the
+  `command`. So the person sees all that runs, and an agent does not write 30 lines off by heart. The server knows the
+  scripts of the skill by their names, because an engine may show a skill to its agent without saying where it lies.
+- **The scripts find out whether a text was sent.** A review and answers go through a draft, whose state can be asked
+  for. A comment and a release are looked up by their words. They are played in a test against a stand-in for `gh`. The
+  one for a review was tried on GitHub. Those for a comment and for a release were not.
+- **The publishing skill says where to ask, and not when.** Its list of what needs a yes stayed word for word. What is
+  on it used to be shown in a ticket, and now it is filed in the outbox.
+- **With comments an agent is told to answer with the next version,** in the line under the post and when it ends its
+  turn without one. That line is left out after a no, and once the next version is there.
 
 ### What else was weighed
 

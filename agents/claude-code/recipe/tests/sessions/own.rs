@@ -1382,6 +1382,7 @@ fn only_a_foreman_has_the_skill_for_merging() {
             "writing-tests",
             "pull-request",
             "publishing",
+            "outbox",
             "browser-checks",
         ] {
             assert!(
@@ -1405,6 +1406,7 @@ fn an_agent_looks_up_the_skills() {
         load("writing-tests"),
         load("pull-request"),
         load("walkthrough"),
+        load("outbox"),
         load("browser-checks"),
         call("Read", json!({"file_path": driving})),
     ];
@@ -1417,6 +1419,7 @@ fn an_agent_looks_up_the_skills() {
         "Writing tests",
         "Pull requests",
         "Walkthroughs",
+        "The outbox",
         "Working the browser",
     ] {
         assert!(last.contains(&format!("# {title}")), "{title}: {last}");

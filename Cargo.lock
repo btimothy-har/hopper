@@ -272,6 +272,7 @@ version = "0.7.0"
 dependencies = [
  "hopper-domain",
  "hopper-protocol",
+ "hopper-rig",
  "serde",
  "serde_json",
 ]

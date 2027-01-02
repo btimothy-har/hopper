@@ -414,7 +414,7 @@ fn what_cannot_be_filed_says_what_to_do() {
     let (worked, why) = crew.tool(&server, "relative", "file_outbox_text", relative);
     assert!(!worked && why.contains("the full path"), "{why}");
     for (field, wrong, says) in [
-        ("script", json!("secret.sh"), "there is no file at `script`"),
+        ("script", json!("secret.sh"), "there is no such `script`"),
         ("context", json!(""), "a text needs a `context`"),
         ("change", json!({"to": "1234567"}), "remark 1: "),
         (
