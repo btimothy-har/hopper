@@ -4,7 +4,7 @@ use super::OutboxNumber;
 use super::seen::without_unseen;
 use crate::text::at_most;
 use crate::tickets::words;
-use crate::{AgentId, Caller, Refusal, hiding};
+use crate::{AgentId, Caller, Refusal, WorksiteKey, hiding};
 
 /// How long an approved text can still be stopped, in milliseconds.
 pub const STOP_FOR: i64 = 5000;
@@ -128,7 +128,7 @@ pub enum Outcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum By {
     Person,
-    /// The agent that filed the text, or a foreman.
+    /// The agent that filed the text, or the foreman of its worksite.
     Maker,
     /// Hopper, which runs the command.
     Hopper,
@@ -191,10 +191,17 @@ impl Action {
     }
 }
 
-/// Who a caller is to a text that `author` filed.
-pub fn by(caller: &Caller, author: &AgentId) -> Result<By, Refusal> {
+/// Who a caller is to a text that `author` filed in a worksite. `own` is the one that an agent works in.
+pub fn by(
+    caller: &Caller,
+    own: Option<&WorksiteKey>,
+    (worksite, author): (&WorksiteKey, &AgentId),
+) -> Result<By, Refusal> {
     match caller {
         Caller::Human => Ok(By::Person),
+        _ if own != Some(worksite) => Err(Refusal::forbidden(
+            "that text is in another worksite, whose own agents change it: say in its ticket what should change",
+        )),
         Caller::Foreman { .. } => Ok(By::Maker),
         Caller::Operator { agent, .. } if agent == author => Ok(By::Maker),
         Caller::Operator { .. } => Err(Refusal::forbidden(
@@ -298,6 +305,18 @@ impl Stage {
     }
 }
 
+/// What the post says that tells an agent what the Foreman did with its text, or nothing where it did nothing to it.
+pub fn told_maker(text: OutboxNumber, now: &Standing) -> Option<String> {
+    match now.stage {
+        Stage::Waiting => Some(format!(
+            "The Foreman filed version {} of {text}. Read it before you file another one.",
+            now.version
+        )),
+        Stage::TakenBack { .. } => Some(format!("The Foreman took {text} back.")),
+        _ => None,
+    }
+}
+
 impl Standing {
     /// That of a text that was just filed.
     pub fn first() -> Self {
@@ -348,7 +367,10 @@ fn without_colours(raw: &str) -> String {
 /// What a command printed, as it is kept: its end, without keys and without what nobody can see. That goes first, as it
 /// would keep a key from being known.
 fn said(raw: &str) -> String {
-    let plain = without_unseen(&without_colours(raw));
+    let mut plain = without_colours(raw);
+    // Some of these would become the end of a line, and part a key in two.
+    plain.retain(|c| !c.is_control() || matches!(c, '\n' | '\t'));
+    let plain = without_unseen(&plain);
     let text = hiding::hide(plain.trim(), &[]);
     let over = text.chars().count().saturating_sub(MAX_SAID);
     // The cut may part an unseen character from the one that it belongs to.

@@ -12,7 +12,7 @@ use crate::{Result, Store, changes, fleet, people, stored, tickets, unreadable, 
 use hopper_domain::conversations::key;
 use hopper_domain::deliveries::{News, Origin};
 use hopper_domain::outbox::{
-    Action, By, Content, OutboxNumber, Standing, by, decide, edited, is_sound, may_file,
+    Action, By, Content, OutboxNumber, Standing, by, decide, edited, is_sound, may_file, told_maker,
 };
 use hopper_domain::tickets::{TicketNumber, check_worksite};
 use hopper_domain::{Actor, AgentId, Caller, Refusal, WorksiteKey};
@@ -112,7 +112,22 @@ fn find(
     find_by(db, which, params![worksite.as_str(), number.0])?.ok_or_else(|| no_text(number).into())
 }
 
+/// The worksite that an agent works in.
+fn own_worksite(db: &Connection, caller: &Caller) -> Result<Option<WorksiteKey>> {
+    Ok(match caller {
+        Caller::Human => None,
+        Caller::Operator { worksite, .. } => Some(worksite.clone()),
+        Caller::Foreman { floor, .. } => Some(fleet::worksite_of(db, floor)?),
+    })
+}
+
 impl Found {
+    /// Who the caller is to this text.
+    fn by(&self, db: &Connection, caller: &Caller) -> Result<By> {
+        let own = own_worksite(db, caller)?;
+        Ok(by(caller, own.as_ref(), (&self.worksite, &self.author))?)
+    }
+
     fn announce(&self, tx: &Transaction<'_>, now: i64) -> Result<()> {
         let body = ChangeBody::OutboxChanged {
             number: self.number,
@@ -140,6 +155,20 @@ impl Found {
             Actor::Human | Actor::Agent(_) => Origin::Written,
         };
         let said = (author, origin, words.as_str());
+        conversations::say_to_maker(tx, self.conversation, &self.author, said, now)?;
+        Ok(())
+    }
+
+    /// Says in the ticket what the Foreman did with the text of an Operator, as that one would go on with the old one.
+    fn tell_maker(&self, tx: &Transaction<'_>, caller: &Caller, now: i64) -> Result<()> {
+        let author = caller.as_actor();
+        if matches!(&author, Actor::Agent(agent) if *agent == self.author) {
+            return Ok(());
+        }
+        let Some(words) = told_maker(self.number, &self.standing) else {
+            return Ok(());
+        };
+        let said = (&author, Origin::Written, words.as_str());
         conversations::say_to_maker(tx, self.conversation, &self.author, said, now)?;
         Ok(())
     }
@@ -214,11 +243,7 @@ impl Store {
         let author = caller.as_actor();
         let (_, agent) = people::columns(&author);
         self.write(|tx| {
-            let worksite = match caller {
-                Caller::Operator { worksite, .. } => worksite.clone(),
-                Caller::Foreman { floor, .. } => fleet::worksite_of(tx, floor)?,
-                Caller::Human => return Err(unreadable("who filed it")),
-            };
+            let worksite = own_worksite(tx, caller)?.ok_or_else(|| unreadable("who filed it"))?;
             if let Some(key) = &key
                 && let Some(used) = used(tx, key)?
             {
@@ -268,7 +293,7 @@ impl Store {
         let author = caller.as_actor();
         self.write(|tx| {
             let mut found = find(tx, caller, worksite, number)?;
-            let by = by(caller, &found.author)?;
+            let by = found.by(tx, caller)?;
             if let Some(key) = &key
                 && let Some(used) = used(tx, key)?
             {
@@ -281,6 +306,7 @@ impl Store {
             }
             found.act(tx, by, Action::Change { on: new.on }, now)?;
             found.keep(tx, &author, (new.content, key.as_deref()), now)?;
+            found.tell_maker(tx, caller, now)?;
             read::one(tx, caller, worksite, number, now)
         })
     }
@@ -295,8 +321,9 @@ impl Store {
     ) -> Result<OutboxText> {
         self.write(|tx| {
             let mut found = find(tx, caller, worksite, number)?;
-            let by = by(caller, &found.author)?;
+            let by = found.by(tx, caller)?;
             found.act(tx, by, Action::TakeBack, now)?;
+            found.tell_maker(tx, caller, now)?;
             read::one(tx, caller, worksite, number, now)
         })
     }
@@ -312,7 +339,7 @@ impl Store {
     ) -> Result<OutboxDetail> {
         self.write(|tx| {
             let mut found = find(tx, caller, worksite, number)?;
-            let by = by(caller, &found.author)?;
+            let by = found.by(tx, caller)?;
             // These lead to a sending, or wake an agent.
             if !matches!(wanted, ActOnText::Stop | ActOnText::Edit { .. }) {
                 worksites::check_active(tx, worksite.as_str())?;

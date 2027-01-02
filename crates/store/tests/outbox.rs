@@ -569,6 +569,60 @@ fn each_does_only_what_is_theirs() {
 }
 
 #[test]
+fn a_foreman_of_another_worksite_changes_nothing() {
+    let (folder, store, _) = waiting();
+    let all = || {
+        ["outbox_texts", "outbox_versions", "posts", "changes"]
+            .map(|table| rows(&folder, &format!("SELECT * FROM {table}")))
+    };
+    let before = all();
+    let filed = next(&store, &foreman(3), 1, "Another command.", None);
+    assert_eq!(refused(filed), RefusalKind::Forbidden);
+    let back = store.take_back_text(&foreman(3), &repo(), O1, 41);
+    assert_eq!(refused(back), RefusalKind::Forbidden);
+    assert_eq!(all(), before);
+}
+
+#[test]
+fn an_operator_hears_once_what_its_foreman_did_with_its_text() {
+    let (folder, store, _) = waiting();
+    let maker = run(&store, &AgentId::mint(1), 1);
+    let other = run(&store, &AgentId::mint(2), 2);
+    pushed(&store, &maker);
+    pushed(&store, &other);
+    let heard = || {
+        let posts = pushed(&store, &maker).into_iter();
+        posts.map(|post| post.text).collect::<Vec<_>>()
+    };
+    let posts = count(&folder, "posts");
+    next(&store, &operator(1), 1, "Second.", None).expect("filed");
+    assert_eq!(heard(), [""; 0]);
+    assert_eq!(count(&folder, "posts"), posts, "it did so itself");
+
+    // The second is the same call once more.
+    for _ in 0..2 {
+        next(&store, &foreman(1), 2, "Third.", Some("k-3")).expect("filed");
+    }
+    assert_eq!(
+        heard(),
+        ["The Foreman filed version 3 of O1. Read it before you file another one."]
+    );
+    store
+        .take_back_text(&foreman(1), &repo(), O1, 42)
+        .expect("taken back");
+    assert_eq!(heard(), ["The Foreman took O1 back."]);
+    assert_eq!(count(&folder, "posts"), posts + 2);
+    assert!(pushed(&store, &other).is_empty());
+
+    let (folder, store, _) = waiting();
+    let posts = count(&folder, "posts");
+    store
+        .take_back_text(&operator(1), &repo(), O1, 42)
+        .expect("taken back");
+    assert_eq!(count(&folder, "posts"), posts);
+}
+
+#[test]
 fn what_is_sent_again_with_its_key_is_there_once() {
     let (folder, store, ticket) = started();
     let content = content("Thank you.");

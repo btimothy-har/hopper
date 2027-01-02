@@ -19,6 +19,7 @@ pub use places::{Place, check_place, label};
 pub use reading::lines_of;
 pub use standing::{
     Action, By, LATE, NOT_KNOWN, Outcome, STOP_FOR, Stage, Standing, Told, Unsure, by, decide,
+    told_maker,
 };
 
 use crate::walkthroughs::{Side, comments_on};

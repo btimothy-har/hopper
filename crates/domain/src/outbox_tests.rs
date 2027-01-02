@@ -1121,6 +1121,9 @@ fn what_a_command_printed_is_kept_without_what_nobody_can_see() {
             "می\u{200c}شود ❤\u{fe0f}".to_owned(),
         ),
         (&format!("{start}\u{200b}{end}"), "[hidden]".to_owned()),
+        (&format!("{start}\u{b}{end}"), "[hidden]".to_owned()),
+        (&format!("{start}\u{c}{end}"), "[hidden]".to_owned()),
+        (&format!("{start}\u{85}{end}"), "[hidden]".to_owned()),
         // The flag itself is cut off, and its unseen letters go with it.
         (
             &format!(
@@ -1217,14 +1220,28 @@ fn a_text_is_changed_by_the_agent_that_filed_it_or_a_foreman() {
         worksite: WorksiteKey::parse("/work/repo").expect("a worksite"),
     };
     let author = AgentId::mint(1);
+    let (here, there) = ("/work/repo", "/work/other");
+    let key = |raw| WorksiteKey::parse(raw).expect("a worksite");
+    let by = |caller: &Caller, own: Option<&str>, author| {
+        by(caller, own.map(key).as_ref(), (&key(here), author))
+    };
     let foreman = Caller::Foreman {
         agent: AgentId::mint(3),
         floor: FloorId::mint(1),
     };
-    assert_eq!(by(&Caller::Human, &author), Ok(By::Person));
-    assert_eq!(by(&operator(author.clone()), &author), Ok(By::Maker));
-    assert_eq!(by(&foreman, &author), Ok(By::Maker));
-    assert!(refused(by(&operator(AgentId::mint(2)), &author)).contains("say in the ticket"));
+    assert_eq!(by(&Caller::Human, None, &author), Ok(By::Person));
+    assert_eq!(
+        by(&operator(author.clone()), Some(here), &author),
+        Ok(By::Maker)
+    );
+    assert_eq!(by(&foreman, Some(here), &author), Ok(By::Maker));
+    for own in [Some(there), None] {
+        let refusal = by(&foreman, own, &author).expect_err("is of another worksite");
+        assert_eq!(refusal.kind, RefusalKind::Forbidden);
+    }
+    assert!(
+        refused(by(&operator(AgentId::mint(2)), Some(here), &author)).contains("say in the ticket")
+    );
     assert!(may_file(&foreman).is_ok() && may_file(&Caller::Human).is_err());
 }
 
