@@ -1,7 +1,7 @@
 //! Places in a walkthrough: where a letter points, and what a comment is about. A place is words that stand there, and
 //! where things are counted, their number.
 
-use super::{Cut, FileChange, Shown, Side, Stop};
+use super::{FileChange, Shown, Side, Stop};
 use crate::text::{breaks_a_line, printable_line};
 use crate::{Refusal, text::at_most};
 
@@ -81,7 +81,7 @@ fn nth<T>(all: &[T], number: u32) -> Option<&T> {
 }
 
 /// What the places of a thing are called, where they are counted.
-fn counted(shown: &Shown) -> Option<&'static str> {
+pub(super) fn counted(shown: &Shown) -> Option<&'static str> {
     match shown {
         Shown::Text { .. } => Some("line"),
         Shown::Table { .. } | Shown::Chart { .. } => Some("row"),
@@ -262,54 +262,4 @@ fn lines(Range { first, last }: &Range<Line>) -> String {
     } else {
         format!("{}line {a} to {}line {b}", removed(first), removed(last))
     }
-}
-
-/// Words as they are compared: without case, quotes and the breaks between them.
-fn plain(text: &str) -> String {
-    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let words = words.replace(['`', '"', '“', '”'], "");
-    words.trim().to_lowercase()
-}
-
-/// The numbers in a place such as `12-18`, `line 12` or `row 2`.
-fn numbers(place: &str) -> Option<(u32, u32)> {
-    let low = plain(place);
-    let words = ["lines", "line", "rows", "row", "steps", "step"];
-    let rest = words.iter().find_map(|word| low.strip_prefix(word));
-    let rest = rest.unwrap_or(&low);
-    let (first, last) = rest.split_once(['-', '–']).unwrap_or((rest, rest));
-    Some((first.trim().parse().ok()?, last.trim().parse().ok()?))
-}
-
-/// Whether the words of a place stand in a text, or the lines that it names are there. Whoever draws it knows more of
-/// what the lines mean, so this is wrong only in letting something pass.
-pub(super) fn is_there(text: &str, place: &str) -> bool {
-    let all = plain(text);
-    let mut wanted = place.lines().map(plain).filter(|line| !line.is_empty());
-    if wanted.all(|line| all.contains(&line)) {
-        return true;
-    }
-    let count = text.lines().count();
-    numbers(place).is_some_and(|(first, last)| {
-        first >= 1 && first <= last && usize::try_from(last).is_ok_and(|last| last <= count)
-    })
-}
-
-/// The same for code, where the lines have the numbers of the file as it is now.
-pub(super) fn is_in_code(change: &FileChange, place: &str) -> bool {
-    if change.cut == Some(Cut::Parts) {
-        return true;
-    }
-    let lines = || change.parts.iter().flat_map(super::Part::numbered);
-    let text: Vec<&str> = lines().map(|(_, _, text)| text).collect();
-    if let Some((first, last)) = numbers(place) {
-        let now = lines().filter(|(side, ..)| *side == Side::Now);
-        let most = now.map(|(_, number, _)| number).max().unwrap_or(0);
-        if first >= 1 && first <= last && last <= most {
-            return true;
-        }
-    }
-    let all = plain(&text.join("\n"));
-    let mut wanted = place.lines().map(plain).filter(|line| !line.is_empty());
-    wanted.all(|line| all.contains(&line))
 }

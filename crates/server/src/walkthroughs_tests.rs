@@ -211,7 +211,7 @@ fn what_cannot_be_made_is_refused_and_leaves_nothing() {
         let why = bench.make().expect_err("refused");
         assert!(why.contains(said), "{why}");
     };
-    refused("no such walkthrough.json");
+    refused("no walkthrough.json in that folder: write it first");
     bench.write(&json!("x"));
     refused("does not belong there");
     bench.write(&payload());

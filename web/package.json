@@ -16,7 +16,7 @@
     "check:types": "tsc --noEmit",
     "check:unit": "vitest run",
     "check:browser": "playwright test",
-    "check:real": "vite build && cargo build --quiet --locked --workspace --all-features --bin hopper --example fake-hopper --example fake-engine --example walk && playwright test --config playwright.real.config.ts"
+    "check:real": "vite build && cargo build --quiet --locked --workspace --all-features --bin hopper --example fake-hopper --example fake-engine && playwright test --config playwright.real.config.ts"
   },
   "dependencies": {
     "marked": "^18.4.2",

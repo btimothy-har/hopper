@@ -5,6 +5,7 @@
 pub const WRITING_TESTS: &[u8] = include_bytes!("../skills/writing-tests/SKILL.md");
 pub const PULL_REQUEST: &[u8] = include_bytes!("../skills/pull-request/SKILL.md");
 pub const PUBLISHING: &[u8] = include_bytes!("../skills/publishing/SKILL.md");
+pub const WALKTHROUGH: &[u8] = include_bytes!("../skills/walkthrough/SKILL.md");
 pub const MERGING: &[u8] = include_bytes!("../skills/merging/SKILL.md");
 pub const BROWSER_CHECKS: &[u8] = include_bytes!("../skills/browser-checks/SKILL.md");
 /// What the subagent is told. The recipe puts its engine's head before it.
@@ -29,6 +30,10 @@ macro_rules! skill_files {
                 contents: $crate::skills::PUBLISHING,
             },
             $crate::File {
+                path: concat!($every, "/skills/walkthrough/SKILL.md"),
+                contents: $crate::skills::WALKTHROUGH,
+            },
+            $crate::File {
                 path: concat!($every, "/skills/browser-checks/SKILL.md"),
                 contents: $crate::skills::BROWSER_CHECKS,
             },
@@ -47,6 +52,7 @@ macro_rules! skill_files {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hopper_domain::walkthroughs::{ChangeKind, FileChange, Part, Shown, check, told};
 
     /// An engine passes over a head that it cannot read, and the agent then has no word of what the skill is for.
     #[test]
@@ -55,6 +61,7 @@ mod tests {
             ("writing-tests", WRITING_TESTS),
             ("pull-request", PULL_REQUEST),
             ("publishing", PUBLISHING),
+            ("walkthrough", WALKTHROUGH),
             ("merging", MERGING),
             ("browser-checks", BROWSER_CHECKS),
         ] {
@@ -84,8 +91,46 @@ mod tests {
             "writing-tests",
             "pull-request",
             "publishing",
+            "walkthrough",
             "browser-checks",
         ];
         assert_eq!(of("every"), every);
+    }
+
+    /// Agents write what the example shows, so it has to be one that fits as it stands.
+    #[test]
+    fn the_example_of_a_walkthrough_is_one() {
+        let text = std::str::from_utf8(WALKTHROUGH).expect("words");
+        let (_, rest) = text.split_once("```json\n").expect("the example");
+        let (example, _) = rest.split_once("```").expect("its end");
+        let draft = hopper_protocol::read_draft(example).expect("a payload");
+        let mut lines = vec![" # a line".to_owned(); 31];
+        lines[15] = "+    key = sha256(picture)".into();
+        let change = FileChange {
+            path: "src/thumbs.py".into(),
+            was: None,
+            kind: ChangeKind::Changed,
+            added: 1,
+            removed: 0,
+            cut: None,
+            parts: vec![Part {
+                now: 1,
+                before: 1,
+                lines,
+            }],
+        };
+        let changes = [change];
+        let checked = check(&draft, &[], &changes).expect("it is taken");
+        assert_eq!(told(&checked, &[], &changes), Vec::<String>::new());
+
+        // The kinds that it lists are the ones there are.
+        let kinds = text.lines().filter_map(|line| line.strip_prefix("| `"));
+        let kinds = kinds.filter_map(|line| line.split_once("` |"));
+        let listed: Vec<&str> = kinds
+            .map(|(kind, _)| kind)
+            .filter(|k| *k != "kind")
+            .collect();
+        assert_eq!(listed, Shown::KINDS);
+        assert!(!text.contains(" note"), "a comment is no note");
     }
 }

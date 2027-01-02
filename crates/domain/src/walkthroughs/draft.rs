@@ -2,7 +2,7 @@
 //! refused, in words that say where it is and what to do.
 
 use super::files::file_name;
-use super::places::{is_in_code, is_there};
+use super::finding::times;
 use super::{
     Code, Draw, File, FileChange, FileType, Link, MAX_CHANGES, MAX_MADE, MAX_PAYLOAD, MAX_STEPS,
     MAX_STOPS, MAX_THINGS, MAX_VERSIONS, Pictures, Shown, Source, Step, Stop, Thing, Version,
@@ -591,38 +591,16 @@ fn letters(words: &str) -> BTreeSet<String> {
     words.lines().filter_map(letter).collect()
 }
 
-/// The letters that point into a thing, each with whether its place was found in any of the versions.
-fn pointed(thing: &Thing, files: &[File], changes: &[FileChange]) -> BTreeMap<String, bool> {
-    let mut found: BTreeMap<String, bool> = BTreeMap::new();
-    let mut note = |points: &BTreeMap<String, String>, is_in: &dyn Fn(&str) -> bool| {
+/// The letters that point into a thing, each with how many places its words fit: the most in any of the versions, and 0
+/// when they are in none.
+fn pointed(thing: &Thing, files: &[File], changes: &[FileChange]) -> BTreeMap<String, usize> {
+    let mut found: BTreeMap<String, usize> = BTreeMap::new();
+    for (version, points) in thing.shown.points().into_iter().enumerate() {
         for (letter, place) in points {
-            *found.entry(letter.clone()).or_default() |= is_in(place);
+            let times = times(&thing.shown, version, place, (files, changes));
+            let most = found.entry(letter.clone()).or_default();
+            *most = times.max(*most);
         }
-    };
-    match &thing.shown {
-        Shown::Code { versions } => versions.iter().for_each(|one| {
-            let change = changes.iter().find(|it| it.path == one.content.file);
-            note(&one.points, &|place| {
-                change.is_some_and(|it| is_in_code(it, place))
-            });
-        }),
-        Shown::Text { versions }
-        | Shown::Table { versions }
-        | Shown::Chart { versions, .. }
-        | Shown::Diagram { versions }
-        | Shown::Page { versions } => versions.iter().for_each(|one| {
-            let text = text_of(&one.content, files);
-            note(&one.points, &|place| is_there(text, place));
-        }),
-        Shown::Pictures { versions } => versions.iter().for_each(|one| {
-            let captions = one.content.steps.iter().map(|step| step.text.as_str());
-            let captions = captions.collect::<Vec<_>>().join("\n");
-            note(&one.points, &|place| is_there(&captions, place));
-        }),
-        // Nobody knows what stands at an address.
-        Shown::Link { versions } => versions
-            .iter()
-            .for_each(|one| note(&one.points, &|_| false)),
     }
     found
 }
@@ -634,12 +612,17 @@ pub fn told(checked: &Checked, files: &[File], changes: &[FileChange]) -> Vec<St
         let letters = letters(&stop.words);
         let mut placed = BTreeSet::new();
         for (m, thing) in (1..).zip(&stop.show) {
-            for (letter, is_found) in pointed(thing, files, changes) {
-                if !is_found {
-                    said.push(format!(
-                        "stop {n}, thing {m}: the place of ({letter}) was not found there, so the letter may point \
-                         nowhere"
-                    ));
+            for (letter, times) in pointed(thing, files, changes) {
+                let at = format!("stop {n}, thing {m}: the place of ({letter})");
+                match times {
+                    0 => said.push(format!(
+                        "{at} was not found there, so the letter may point nowhere"
+                    )),
+                    1 => {}
+                    _ => said.push(format!(
+                        "{at} stands there {times} times, and the first one counts. When you mean another, take more \
+                         words or its number"
+                    )),
                 }
                 placed.insert(letter);
             }
@@ -656,15 +639,4 @@ pub fn told(checked: &Checked, files: &[File], changes: &[FileChange]) -> Vec<St
         }
     }
     said
-}
-
-fn text_of<'a>(source: &'a Source, files: &'a [File]) -> &'a str {
-    match source {
-        Source::Text { text } => text,
-        Source::File { file } => {
-            let file = files.iter().find(|one| one.name == *file);
-            let text = file.and_then(|file| std::str::from_utf8(&file.content).ok());
-            text.unwrap_or_default()
-        }
-    }
 }

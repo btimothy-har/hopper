@@ -1404,6 +1404,7 @@ fn an_agent_looks_up_the_skills() {
     let steps = [
         load("writing-tests"),
         load("pull-request"),
+        load("walkthrough"),
         load("browser-checks"),
         call("Read", json!({"file_path": driving})),
     ];
@@ -1412,7 +1413,12 @@ fn an_agent_looks_up_the_skills() {
     assert!(returned.iter().all(|(_, failed)| !failed), "{returned:?}");
     let requests = model.requests();
     let last = requests[requests.len() - 1].to_string();
-    for title in ["Writing tests", "Pull requests", "Working the browser"] {
+    for title in [
+        "Writing tests",
+        "Pull requests",
+        "Walkthroughs",
+        "Working the browser",
+    ] {
         assert!(last.contains(&format!("# {title}")), "{title}: {last}");
     }
     // Where the skill's other file is.

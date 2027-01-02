@@ -1,4 +1,11 @@
-import { addWorksite, expect, type Page, test } from "./hopper";
+import { execFile } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+import { readSample, sampleFolder } from "../prototype/walkthroughs";
+import { addWorksite, CORE, call, expect, type Page, play, tell, test, write } from "./hopper";
+
+const SAMPLE = "sales-pipeline";
 
 const field = (page: Page) => page.getByRole("textbox", { name: /^Comment on / });
 const comment = (page: Page, number: number) =>
@@ -10,18 +17,60 @@ async function keep(page: Page, words: string) {
   await expect(field(page)).toHaveCount(0);
 }
 
+/** Writes the files that the sample is about, as they were before its change or as they are now. */
+async function writeFiles(folder: string, at: "before" | "now") {
+  const other = at === "before" ? "+" : "-";
+  for (const { path, parts } of readSample(SAMPLE).changes ?? []) {
+    const lines = parts.flatMap((part) => part.lines).filter((line) => !line.startsWith(other));
+    if (lines.length === 0) continue;
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), lines.map((line) => `${line.slice(1)}\n`).join(""));
+  }
+}
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const who = ["-c", "user.name=T", "-c", "user.email=t@example.net"];
+  return (await promisify(execFile)("git", [...who, ...args], { cwd })).stdout;
+}
+
+test.use({ agents: "in a core" });
+test.skip(!CORE, "HOPPER_TEST_CORE does not name a program that keeps terminals");
+
 test("a walkthrough is read, commented on and sent, and its agent answers at the comment", async ({
   page,
   hopper,
   browser,
 }) => {
-  await addWorksite(page, hopper, await hopper.repository());
-  await page.goto("/#/file");
-  await page.getByLabel("Title").fill("Count each sale once");
-  await page.getByLabel(/^Text/).fill("Two days are wrong.");
-  await page.getByRole("button", { name: "File it" }).click();
-  await expect(page.getByRole("heading", { name: /Count each sale once/ })).toBeVisible();
-  await hopper.walk("sales-pipeline");
+  const repository = await hopper.repository();
+  await writeFiles(repository, "before");
+  await git(repository, "add", "-A");
+  await git(repository, "commit", "-q", "-m", "before");
+  await addWorksite(page, hopper, repository);
+  await write(page, "Is anybody there?");
+  await page.goto("/#/agents");
+  await expect(page.getByRole("link", { name: /^Foreman/ })).toBeVisible({ timeout: 30_000 });
+  const claims = play([call("act_on_ticket", { number: 1, action: "claim" })]);
+  await tell(
+    page,
+    "Foreman",
+    play([
+      call("file_ticket", { title: "Count each sale once", body: "Two days are wrong." }),
+      call("act_on_ticket", { number: 1, action: "promote" }),
+      call("open_job", { job: "kestrel" }),
+      call("assign_ticket", { number: 1, job: "kestrel", note: claims, blueprint: "not_needed" }),
+    ]),
+  );
+  await expect(page.getByRole("link", { name: /^kestrel #1/ })).toBeVisible({ timeout: 30_000 });
+  // Git names the repository's own folder first, and then the copy that the Operator works in.
+  const folders = await git(repository, "worktree", "list", "--porcelain");
+  const copy = [...folders.matchAll(/^worktree (.*)$/gm)][1]?.[1];
+  if (!copy) throw new Error("the Operator has no working copy");
+  await writeFiles(copy, "now");
+  await tell(
+    page,
+    "kestrel",
+    play([call("make_walkthrough", { ticket: 1, folder: sampleFolder(SAMPLE) })]),
+  );
 
   await page.goto("/#/walkthroughs");
   await page.getByRole("searchbox").fill("sale");
@@ -52,9 +101,11 @@ test("a walkthrough is read, commented on and sent, and its agent answers at the
   await expect(comment(other, 2)).not.toContainText("Not sent");
   await other.context().close();
 
-  // It was written into the store behind the server's back, so the page does not hear of it by itself.
-  await hopper.answer(1, "From the tills, yes.");
-  await page.reload();
+  await tell(
+    page,
+    "kestrel",
+    play([call("comment_on_walkthrough", { number: 1, answers: 1, text: "From the tills, yes." })]),
+  );
   await expect(page.locator(".sections a", { hasText: "Walk" })).toHaveText("Walkthroughs1 unread");
   await page.getByRole("button", { name: "Comments 1 new" }).click();
   await page.getByRole("link", { name: /^Stop 1, .*9 Jan/ }).click();

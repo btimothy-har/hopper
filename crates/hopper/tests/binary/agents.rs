@@ -473,7 +473,7 @@ fn a_call_that_comes_again_does_nothing_twice() {
         .ask(&server, "/agent/v1/session", &json!({"conversation": "x"}))
         .json();
     assert_eq!(next["rules"], Value::Null);
-    assert_eq!(next["tools"].as_array().expect("tools").len(), 14);
+    assert_eq!(next["tools"].as_array().expect("tools").len(), 18);
 }
 
 #[test]

@@ -1,11 +1,17 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { addWorksite, CORE, comment, expect, type Page, tell, test, write } from "./hopper";
-
-type Step = { call: { tool: string; arguments: object } } | { write: string };
-const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
-/** The words of a post that make the fake engine do these steps, and then say something. */
-const play = (steps: Step[], say?: string) => `PLAY ${JSON.stringify({ steps, say })}`;
+import {
+  addWorksite,
+  CORE,
+  call,
+  comment,
+  expect,
+  type Page,
+  play,
+  tell,
+  test,
+  write,
+} from "./hopper";
 
 const git = async (cwd: string, ...args: string[]) => {
   const who = ["-c", "user.name=T", "-c", "user.email=t@example.net"];
