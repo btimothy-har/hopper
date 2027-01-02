@@ -4,8 +4,8 @@
 use super::files::file_name;
 use super::places::{is_in_code, is_there};
 use super::{
-    Code, Draw, File, FileChange, FileType, Link, MAX_MADE, MAX_PAYLOAD, MAX_STEPS, MAX_STOPS,
-    MAX_THINGS, MAX_VERSIONS, Pictures, Shown, Source, Step, Stop, Thing, Version,
+    Code, Draw, File, FileChange, FileType, Link, MAX_CHANGES, MAX_MADE, MAX_PAYLOAD, MAX_STEPS,
+    MAX_STOPS, MAX_THINGS, MAX_VERSIONS, Pictures, Shown, Source, Step, Stop, Thing, Version,
 };
 use crate::text::{at_most, printable_line};
 use crate::{Refusal, attachments::size_words};
@@ -190,7 +190,8 @@ fn points(
 struct Checking<'a> {
     files: &'a [File],
     changes: &'a [FileChange],
-    used: BTreeSet<String>,
+    /// The files that are used, each with the first thing that does.
+    used: BTreeMap<String, String>,
 }
 
 impl Checking<'_> {
@@ -208,6 +209,11 @@ impl Checking<'_> {
                 "{at}: the file {shown} is not beside walkthrough.json: put it there, or take it out"
             ))
         })?;
+        if file.content.iter().all(u8::is_ascii_whitespace) {
+            return Err(Refusal::invalid(format!(
+                "{at} has no content: the file {shown} is empty"
+            )));
+        }
         let kind = FileType::of(&file.content);
         let fits = kind.is_some_and(|kind| {
             if is_picture {
@@ -226,22 +232,25 @@ impl Checking<'_> {
                 "{at}: the file {shown} is {what}"
             )));
         }
-        self.used.insert(name.clone());
+        self.used
+            .entry(name.clone())
+            .or_insert_with(|| at.to_owned());
         Ok(name)
     }
 
     fn source(&mut self, raw: &DraftVersion, at: &str) -> Result<Source, Refusal> {
-        match (&raw.text, &raw.file) {
-            (Some(text), _) => Ok(Source::Text {
-                text: text.joined("\n"),
-            }),
-            (None, Some(file)) => Ok(Source::File {
-                file: self.file(file, at, false)?,
-            }),
-            (None, None) => Err(Refusal::invalid(format!(
-                "{at} has no content: give it a `text`, or a `file` beside walkthrough.json"
-            ))),
+        if let Some(text) = &raw.text {
+            let text = text.joined("\n");
+            if !text.trim().is_empty() {
+                return Ok(Source::Text { text });
+            }
+        } else if let Some(file) = &raw.file {
+            let file = self.file(file, at, false)?;
+            return Ok(Source::File { file });
         }
+        Err(Refusal::invalid(format!(
+            "{at} has no content: give it a `text`, or a `file` beside walkthrough.json"
+        )))
     }
 
     fn code(&self, raw: &DraftVersion, lines: Option<&Words>, at: &str) -> Result<Code, Refusal> {
@@ -379,11 +388,13 @@ impl Checking<'_> {
         };
         let mut name = line(raw.name.as_ref(), MAX_LINE, &format!("{at}: its `name`"))?;
         if name.is_empty() {
-            let file = shown.code().next().map(|code| printable_line(&code.file));
-            name = file.unwrap_or_else(|| {
-                let (first, rest) = kind.split_at(1);
-                first.to_uppercase() + rest
-            });
+            name = match shown.code().next() {
+                Some(code) => name_of(&code.file),
+                None => {
+                    let (first, rest) = kind.split_at(1);
+                    first.to_uppercase() + rest
+                }
+            };
         }
         let from = line(raw.from.as_ref(), MAX_LINE, &format!("{at}: its `from`"))?;
         Ok(Thing { name, from, shown })
@@ -404,39 +415,105 @@ fn link(raw: &DraftVersion, at: &str) -> Result<Link, Refusal> {
     Ok(Link { url })
 }
 
-fn size_of(title: &str, stops: &[Stop]) -> usize {
-    fn points<T>(version: &Version<T>) -> usize {
-        let points = version.points.iter().map(|(a, b)| a.len() + b.len());
-        version.name.len() + points.sum::<usize>()
+/// What a path is called where a thing has no name of its own: the end of it, when it is long.
+fn name_of(path: &str) -> String {
+    let words = path.split_whitespace().collect::<Vec<_>>().join(" ");
+    let over = words.chars().count().saturating_sub(MAX_LINE);
+    let end: String = words.chars().skip(over).collect();
+    printable_line(end.trim())
+}
+
+/// What a thing, a version, a step or a place costs beside its texts.
+const EACH_COSTS: usize = 64;
+
+/// What is kept of a thing, in bytes.
+fn size_of(thing: &Thing) -> usize {
+    fn all<T>(versions: &[Version<T>], content: impl Fn(&T) -> usize) -> usize {
+        let size = |one: &Version<T>| {
+            let points = one
+                .points
+                .iter()
+                .map(|(a, b)| a.len() + b.len() + EACH_COSTS);
+            one.name.len() + points.sum::<usize>() + content(&one.content) + EACH_COSTS
+        };
+        versions.iter().map(size).sum()
     }
-    let sources = |versions: &[Version<Source>]| -> usize {
-        let size = |one: &Version<Source>| match &one.content {
+    let shown = match &thing.shown {
+        Shown::Text { versions }
+        | Shown::Table { versions }
+        | Shown::Chart { versions, .. }
+        | Shown::Diagram { versions }
+        | Shown::Page { versions } => all(versions, |source| match source {
             Source::Text { text } => text.len(),
             Source::File { file } => file.len(),
-        };
-        versions.iter().map(|one| size(one) + points(one)).sum()
+        }),
+        Shown::Code { versions } => all(versions, |code| {
+            code.file.len() + code.lines.as_ref().map_or(0, String::len)
+        }),
+        Shown::Pictures { versions } => all(versions, |pictures| {
+            let steps = pictures.steps.iter();
+            steps
+                .map(|step| step.file.len() + step.text.len() + EACH_COSTS)
+                .sum()
+        }),
+        Shown::Link { versions } => all(versions, |link| link.url.len()),
     };
-    let shown = |shown: &Shown| -> usize {
-        match shown {
-            Shown::Text { versions }
-            | Shown::Table { versions }
-            | Shown::Chart { versions, .. }
-            | Shown::Diagram { versions }
-            | Shown::Page { versions } => sources(versions),
-            // Each of these is short, and there are only so many.
-            Shown::Code { versions } => versions.iter().map(points).sum(),
-            Shown::Pictures { versions } => versions.iter().map(points).sum(),
-            Shown::Link { versions } => versions.iter().map(points).sum(),
-        }
+    thing.name.len() + thing.from.len() + shown + EACH_COSTS
+}
+
+/// Refuses what is more than a walkthrough may have, and names what takes the most of it.
+fn check_sizes(
+    title: &str,
+    stops: &[Stop],
+    files: &[File],
+    used: &BTreeMap<String, String>,
+) -> Result<(), Refusal> {
+    let words = |bytes: usize| size_words(bytes as u64);
+    let things = || {
+        (1..).zip(stops).flat_map(|(n, stop)| {
+            let things = (1..).zip(&stop.show);
+            things.map(move |(m, thing)| (size_of(thing), format!("stop {n}, thing {m}")))
+        })
     };
-    let stop = |stop: &Stop| {
-        let things = stop
-            .show
-            .iter()
-            .map(|thing| thing.name.len() + shown(&thing.shown));
-        stop.title.len() + stop.words.len() + things.sum::<usize>()
-    };
-    title.len() + stops.iter().map(stop).sum::<usize>()
+    let stops = stops
+        .iter()
+        .map(|stop| stop.title.len() + stop.words.len() + EACH_COSTS);
+    let payload =
+        title.len() + stops.sum::<usize>() + things().map(|(size, _)| size).sum::<usize>();
+    if payload > MAX_PAYLOAD {
+        let largest = things().max_by_key(|(size, _)| *size);
+        let largest = largest.map_or(String::new(), |(size, at)| {
+            format!(", and {at} has the most of it, {}", words(size))
+        });
+        return Err(Refusal::invalid(format!(
+            "walkthrough.json holds {}{largest}. At most {} may stand in it: put long content into files beside it",
+            words(payload),
+            words(MAX_PAYLOAD)
+        )));
+    }
+    let used = files
+        .iter()
+        .filter_map(|file| Some((file, used.get(&file.name)?)));
+    let all = payload
+        + used
+            .clone()
+            .map(|(file, _)| file.content.len())
+            .sum::<usize>();
+    if all > MAX_MADE {
+        let largest = used.max_by_key(|(file, _)| file.content.len());
+        let largest = largest.map_or(String::new(), |(file, at)| {
+            let size = words(file.content.len());
+            let name = printable_line(&file.name);
+            format!(", and the file {name} of {at} has the most of it, {size}")
+        });
+        return Err(Refusal::invalid(format!(
+            "the walkthrough and its files have {} together{largest}. At most {} are kept: show a part of it, or make \
+             a picture smaller",
+            words(all),
+            words(MAX_MADE)
+        )));
+    }
+    Ok(())
 }
 
 /// Makes the tidy form of a payload, or says what has to be put right. `changes` has the files of the repository that it
@@ -457,7 +534,7 @@ pub fn check(draft: &Draft, files: &[File], changes: &[FileChange]) -> Result<Ch
     let mut checking = Checking {
         files,
         changes,
-        used: BTreeSet::new(),
+        used: BTreeMap::new(),
     };
     let mut stops = Vec::new();
     for (n, raw) in (1..).zip(drafts) {
@@ -489,28 +566,18 @@ pub fn check(draft: &Draft, files: &[File], changes: &[FileChange]) -> Result<Ch
         stops.push(Stop { title, words, show });
     }
     let used = checking.used;
-    let words = size_of(&title, &stops);
-    if words > MAX_PAYLOAD {
+    check_sizes(&title, &stops, files, &used)?;
+    let diff: usize = changes.iter().map(FileChange::size).sum();
+    if diff > MAX_CHANGES {
         return Err(Refusal::invalid(format!(
-            "walkthrough.json holds {}, and at most {} may stand in it: put long content into files beside it",
-            size_words(words as u64),
-            size_words(MAX_PAYLOAD as u64)
-        )));
-    }
-    let kept = files.iter().filter(|file| used.contains(&file.name));
-    let all = words + kept.map(|file| file.content.len()).sum::<usize>();
-    if all > MAX_MADE {
-        return Err(Refusal::invalid(format!(
-            "the walkthrough and its files have {} together, and at most {} are kept: make the pictures smaller or \
-             fewer",
-            size_words(all as u64),
-            size_words(MAX_MADE as u64)
+            "the change touches {} files, which are too many for a walkthrough",
+            changes.len()
         )));
     }
     Ok(Checked {
         title,
         stops,
-        files: used,
+        files: used.into_keys().collect(),
     })
 }
 
