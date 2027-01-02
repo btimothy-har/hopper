@@ -30,6 +30,9 @@ Three facts are never guessed. A change that would guess one is wrong.
   answer, or a step before fails, the old binary and the store as it was are put back. The server that answers then
   takes the running sessions back (`crates/hopper/src/install.rs`, decision 55). The store from before is kept in
   `backups/before-upgrade`, which only an attempt that succeeds replaces (`crates/hopper/src/backup.rs`).
+- **What lasts** is in the store, one SQLite database: every post, ticket and note, and each walkthrough whole, with its
+  pictures, its diff and its comments (decision 136). The files that come with posts are beside it, and go some time
+  after their last use (decision 88). The daily backup copies the store alone.
 - **Uninstall:** stops the server and removes the program, its service, the engines' files and the logs. The data, the
   backups, the working copies, the key and the settings stay. It refuses while agents are running, unless told
   `--stop-agents`.

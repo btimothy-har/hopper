@@ -11,7 +11,8 @@ it is told where each file is. That tool shows an image as an image to a model t
 - **The server keeps the bytes in `attachments` in its state folder,** one file each, and the store what is known of
   them. A restart and an upgrade leave both alone, and so does `hopper uninstall`. The daily backup holds the store
   alone: with the bytes in it, every copy would hold every file again. After an old backup was put back, its posts have
-  their files as long as those were not cleared away.
+  their files as long as those were not cleared away. The files of a walkthrough are in the store, since they have to
+  last as long as it does (decision 136).
 - **The limits:** 10 MiB for a file, 10 files for a post, 200 characters for a name. An empty file is refused.
 - **What a file is, its content says:** PNG, JPEG, GIF, WebP, PDF, text or anything else. The name and what the browser
   claims count for nothing. A web page, a script and an SVG are text.

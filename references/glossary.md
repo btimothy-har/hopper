@@ -10,6 +10,8 @@
 | Blueprint | How an Operator does its work: the steps, and what has to hold after each. Not an engine's plan mode |
 | Checker | The agent that checks a Job's work |
 | Routine | What the person wants the Foreman to do on certain days at a certain time, without asking again |
+| Walkthrough | An agent leads the person through its work, one stop at a time. It belongs to a ticket, never changes, and has a number that counts by worksite, shown as `W12` |
+| Comment | What somebody says about a place in a walkthrough. The person's wait until they send them |
 | Scratchpad | The notes of a worksite's Foremen, kept from one to the next. Each has a number that counts by worksite, shown as `S12` |
 | Human | You, on the wire |
 
