@@ -4,7 +4,9 @@
 
 use hopper_domain::blueprints::{NewStep, StepKind};
 use hopper_domain::tickets::TicketNumber;
-use hopper_domain::walkthroughs::{ChangeKind, File, FileChange, Part, Place, WalkthroughNumber};
+use hopper_domain::walkthroughs::{
+    ChangeKind, Compared, File, FileChange, Part, Place, WalkthroughNumber,
+};
 use hopper_domain::{AgentId, Caller, FloorId, JobId, RefusalKind, WorksiteKey};
 use hopper_protocol::{
     ActOnTicket, AddWorksite, Blueprint, FileTicket, KeepComment, Ticket, TicketAction, read_draft,
@@ -246,6 +248,15 @@ pub fn diff() -> Vec<FileChange> {
     ]
 }
 
+/// What that diff is called, and the commits that it was taken from.
+pub fn shows() -> Compared {
+    Compared::Commits {
+        name: "Pull request 12".into(),
+        from: Some("5".repeat(40)),
+        to: "7".repeat(40),
+    }
+}
+
 /// Makes a walkthrough of all that, and answers with its number.
 pub fn walk(store: &Store, by: &Caller, ticket: TicketNumber) -> WalkthroughNumber {
     let draft = read_draft(&payload().to_string()).expect("a draft");
@@ -254,6 +265,7 @@ pub fn walk(store: &Store, by: &Caller, ticket: TicketNumber) -> WalkthroughNumb
         draft: &draft,
         files: &files(),
         changes: diff(),
+        shows: Some(shows()),
         key: None,
     };
     let (made, told) = store.make_walkthrough(by, new, 30).expect("made");

@@ -1,6 +1,6 @@
 //! Holds what is kept of a walkthrough against the rules.
 
-use super::{changes_of, stops_of};
+use super::{changes_of, shows_of, stops_of};
 use crate::{Result, unreadable};
 use hopper_domain::walkthroughs::{File, FileChange, FileType, Place, check, check_place};
 use hopper_protocol::read_draft;
@@ -9,6 +9,10 @@ use rusqlite::Connection;
 /// Whether a walkthrough is what the rules would make of it again, and its comments are about places in it. An import
 /// takes no other, and nobody can put right what is kept, so each is held against this before it is kept.
 pub(crate) fn is_as_made(db: &Connection, id: i64) -> Result<bool> {
+    let shows = shows_of(db, id)?;
+    if !shows.is_none_or(|shows| shows.is_sound()) {
+        return Ok(false);
+    }
     let changes = changes_of(db, id, None)?;
     // First, since everything else counts with its numbers.
     if !changes.iter().all(FileChange::is_sound) {

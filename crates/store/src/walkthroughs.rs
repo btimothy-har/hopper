@@ -9,14 +9,14 @@ pub use comments::Brought;
 pub(crate) use comments::{numbers_of_posts, of_post};
 pub(crate) use holds::is_as_made;
 pub use read::WalkthroughFilter;
-use read::{changes_of, stops_of};
+use read::{changes_of, shows_of, stops_of};
 
 use crate::conversations::key_taken;
 use crate::{Result, Store, changes, fleet, people, stored, tickets, unreadable, worksites};
 use hopper_domain::conversations::key;
 use hopper_domain::tickets::{TicketNumber, check_worksite};
 use hopper_domain::walkthroughs::{
-    Draft, File, FileChange, FileType, WalkthroughNumber, check, fit, may_make, told,
+    Compared, Draft, File, FileChange, FileType, WalkthroughNumber, check, fit, may_make, told,
 };
 use hopper_domain::{Actor, Caller, Refusal, WorksiteKey};
 use hopper_protocol::{ChangeBody, Walkthrough};
@@ -32,6 +32,8 @@ pub struct NewWalkthrough<'a> {
     pub files: &'a [File],
     /// The diff, and the files of the repository that the draft shows and that did not change.
     pub changes: Vec<FileChange>,
+    /// What `changes` was taken from.
+    pub shows: Option<Compared>,
     /// Chosen by the sender. Making one again with the same key answers with the first.
     pub key: Option<&'a str>,
 }
@@ -129,6 +131,7 @@ impl Store {
         let checked = check(new.draft, new.files, &diff)?;
         let said = told(&checked, new.files, &diff);
         let stops = json(&checked.stops)?;
+        let shows = new.shows.as_ref().map(json).transpose()?;
         let author = caller.as_actor();
         let made = self.write(|tx| {
             let worksite = match caller {
@@ -149,9 +152,9 @@ impl Store {
                 |r| r.get(0),
             )?;
             tx.execute(
-                "INSERT INTO walkthroughs (worksite, number, ticket_id, author_agent, at, title, key, stops)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![worksite.as_str(), number, ticket, agent, now, checked.title, key, stops],
+                "INSERT INTO walkthroughs (worksite, number, ticket_id, author_agent, at, title, key, stops, shows)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![worksite.as_str(), number, ticket, agent, now, checked.title, key, stops, shows],
             )?;
             let id = tx.last_insert_rowid();
             for file in new.files.iter().filter(|file| checked.files.contains(&file.name)) {

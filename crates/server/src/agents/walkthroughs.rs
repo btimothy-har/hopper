@@ -6,10 +6,11 @@ use super::tools::text;
 use crate::answer::ApiError;
 use crate::clock::day;
 use crate::machine::Machine;
-use crate::{now, walkthroughs};
+use crate::now;
+use crate::walkthroughs::{self, Made};
 use hopper_domain::attachments::size_words;
 use hopper_domain::walkthroughs::{
-    About, Cut, File, FileChange, FileType, Place, Shown, Side, Source, Stop, Version,
+    About, Compared, Cut, File, FileChange, FileType, Place, Shown, Side, Source, Stop, Version,
     WalkthroughNumber, lines_of, locate, shown_lines,
 };
 use hopper_domain::{Caller, Refusal, WorksiteKey};
@@ -38,12 +39,14 @@ pub(super) fn make(
         ));
     }
     let payload = wanted.folder.join("walkthrough.json");
-    let (made, told) =
-        walkthroughs::make(store, machine, caller, (wanted.ticket, &payload, Some(key)))?;
-    let number = made.number;
+    let made = walkthroughs::make(store, machine, caller, (wanted.ticket, &payload, Some(key)))?;
+    let (number, told) = (made.walkthrough.number, &made.told);
     let mut said = format!(
         "Made as {number}. Nobody is told of it, so name {number} where you tell of the work."
     );
+    if let Some(compared) = compared(&made) {
+        said.push_str(&format!("\n\n{compared}"));
+    }
     if !told.is_empty() {
         said.push_str("\n\nThis does not fit in it:");
         for one in told {
@@ -54,6 +57,34 @@ pub(super) fn make(
         ));
     }
     Ok(said)
+}
+
+/// What its diff was taken from, so that an agent sees when it named another change than it meant.
+fn compared(made: &Made) -> Option<String> {
+    let counted = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    let files = counted(made.changed, "file");
+    Some(match (made.shows.as_ref()?, made.changed) {
+        (Compared::Work { .. }, 0) => "The diff is empty: your working copy has nothing that the main branch lacks. To \
+             show a change that is merged, or one from elsewhere, name it in `change`, as the walkthrough skill says, \
+             and make another one."
+            .to_owned(),
+        (Compared::Work { .. }, _) => format!("The diff has {files}: your work in progress."),
+        (Compared::Commits { to, .. }, 0) => format!(
+            "It has no diff and shows the code as it is at {}. If you meant a change, give as `from` a commit from \
+             before it.",
+            short(to)
+        ),
+        (Compared::Commits { to, .. }, _) => format!(
+            "The diff has {files}, {} up to {}.",
+            counted(made.commits as usize, "commit"),
+            short(to)
+        ),
+    })
+}
+
+/// A commit's id, as long as people write it.
+fn short(id: &str) -> &str {
+    id.get(..7).unwrap_or(id)
 }
 
 pub(super) fn find(
@@ -168,6 +199,15 @@ fn overview(whole: &WalkthroughDetail) -> String {
     );
     if let Some(newer) = about.newer {
         said.push_str(&format!(" {newer} is the newest one for that ticket."));
+    }
+    match &whole.shows {
+        Some(Compared::Work { .. }) => said.push_str("\nIt shows work in progress."),
+        Some(Compared::Commits { name, from, to }) => {
+            let from = from.as_deref().map_or("the beginning", short);
+            let between = format!("compared from {from} to {}", short(to));
+            said.push_str(&format!("\nIt shows: {name} ({between})."));
+        }
+        None => {}
     }
     for (n, stop) in (1..).zip(&whole.stops) {
         said.push_str(&format!("\n\n## Stop {n}: {}", stop.title));

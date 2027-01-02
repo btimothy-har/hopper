@@ -950,6 +950,8 @@ export interface WalkthroughsResponse {
 /** A walkthrough with all but the content of its files and the lines of its diff. */
 export interface WalkthroughDetail {
   walkthrough: Walkthrough;
+  /** Which change it shows. `null` for a plan of a Foreman, and for one from before this was kept. */
+  shows: Compared | null;
   stops: Stop[];
   files: WalkthroughFile[];
   /** What the change did to each file, by path, and the files that a stop shows and that did not change. */
@@ -957,6 +959,19 @@ export interface WalkthroughDetail {
   /** In the order of their numbers. */
   comments: Comment[];
 }
+
+/** What was compared, by the full ids of the commits. */
+export type Compared =
+  | { kind: "work"; from: string }
+  | {
+      kind: "commits";
+      /** What its maker calls it. */
+      name: string;
+      /** `null` when it begins with the first commit there is. */
+      from: string | null;
+      /** The commit that it ends at. The same as `from` when nothing changed. */
+      to: string;
+    };
 
 export interface Stop {
   title: string;
