@@ -90,9 +90,17 @@ function Diagram({ drawing, marks }: { drawing: Drawing; marks: Marks }) {
     };
     put();
     // In a frame of its own, since a letter that moves may change the size again.
-    const observer = new ResizeObserver(() => requestAnimationFrame(put));
+    let next = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(next);
+      next = requestAnimationFrame(put);
+    });
     observer.observe(svg);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      // Else it would take the letters of the next drawing away.
+      cancelAnimationFrame(next);
+    };
   }, [drawing, marks]);
   return (
     <div class="diagram">

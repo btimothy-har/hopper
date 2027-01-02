@@ -19,12 +19,20 @@ export const CodeThing = (props: Props) =>
 /** A file has a frame of its own, which folds, so that one alone needs none around it. */
 function OneFile({ id, thing: { name, versions } }: Props) {
   const { worksite, number } = useFrom();
-  const [{ file, lines, points } = { file: "", lines: null, points: {} }] = versions;
-  const answer = useQuery(queries.walkthroughDiff(worksite, number, file));
+  const [version] = versions;
+  const answer = useQuery(queries.walkthroughDiff(worksite, number, version?.file ?? ""));
   return (
     <Loaded answer={answer}>
       {({ files: [found] }) =>
-        found && <CodeFile id={id} file={found} name={name} asked={lines} points={points} />
+        found && (
+          <CodeFile
+            id={id}
+            file={found}
+            name={[name, version?.name].filter(Boolean).join(", ")}
+            asked={version?.lines}
+            points={version?.points}
+          />
+        )
       }
     </Loaded>
   );
@@ -47,7 +55,10 @@ function Versions({ id, thing }: Props) {
   if (!places) return <p class="loading">Loading…</p>;
   return (
     <Shown id={id} thing={thing} places={places}>
-      {({ at }) => <Version id={`${id}/${at}`} file={files[at]} version={thing.versions[at]} />}
+      {({ at }) => (
+        // Each one anew, so that it is open also where the one before it was folded.
+        <Version key={at} id={`${id}/${at}`} file={files[at]} version={thing.versions[at]} />
+      )}
     </Shown>
   );
 }

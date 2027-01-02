@@ -280,6 +280,39 @@ test("code is shown where it changed and where a letter stands", async ({ page, 
   await expect(letter(page, "src/steps.py")).toBeFocused();
 });
 
+test("a letter opens the version that it stands in, also where the code was folded", async ({
+  page,
+  server,
+}) => {
+  const versions = [
+    { name: "Before", file: "src/old.py", points: { B: "take_one()" } },
+    { name: "Now", file: "src/new.py", points: { A: "take_two()" } },
+  ];
+  const changes = [
+    wholeFile("src/old.py", ["+take_one()"]),
+    wholeFile("src/new.py", ["+take_two()"]),
+  ];
+  const words = "(A) Now.\n\n(B) Before.";
+  await draw(page, server, stopOf([{ kind: "code", name: "Both", versions }], words), changes);
+  await page.getByRole("button", { name: /new\.py/ }).click();
+  await expect(page.locator(".line")).toHaveCount(0);
+  await page.getByRole("button", { name: "Letter B, at take_one()" }).click();
+  await expect(page.locator('[data-letter="B"]')).toBeFocused();
+
+  // Looking at the other version is no press of a letter.
+  const now = page.getByRole("button", { name: "Now", exact: true });
+  await now.click();
+  await expect(page.locator('[data-letter="A"]')).toBeVisible();
+  await expect(now).toBeFocused();
+});
+
+test("code with one version has the names of both", async ({ page, server }) => {
+  const versions = [{ name: "After the fix", file: "src/new.py" }];
+  const change = wholeFile("src/new.py", ["+take_two()"]);
+  await draw(page, server, stopOf([{ kind: "code", name: "Taking", versions }]), [change]);
+  await expect(page.getByText("Taking, After the fix")).toBeVisible();
+});
+
 test("what is not there says so, and the rest is drawn", async ({ page, server }) => {
   await draw(
     page,

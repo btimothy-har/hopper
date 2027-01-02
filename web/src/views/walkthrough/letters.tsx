@@ -55,9 +55,11 @@ export function usePointed(
 ): RefObject<HTMLElement | null> {
   const { pointed } = useLettering();
   const root = useRef<HTMLElement>(null);
+  /** What was pressed before this was drawn has been gone to already. */
+  const gone = useRef(pointed);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each press
   useEffect(() => {
-    if (!pointed || !has(pointed.letter)) return;
+    if (!pointed || pointed === gone.current || !has(pointed.letter)) return;
     show(pointed.letter);
     // The thing is drawn again first.
     const next = requestAnimationFrame(() => {
