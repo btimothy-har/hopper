@@ -65,9 +65,13 @@ export function CodeFrame({
             <strong>{last}</strong>
             {file.was && <span class="quiet"> was {file.was}</span>}
           </span>
-          {KINDS[file.kind] && <span class="quiet">{KINDS[file.kind]}</span>}
-          {file.kind !== "unchanged" && <Size added={file.added} removed={file.removed} />}
         </button>
+        {file.kind !== "unchanged" && (
+          <span class="file-changed">
+            {KINDS[file.kind] && <span class="quiet">{KINDS[file.kind]}</span>}
+            <Size added={file.added} removed={file.removed} />
+          </span>
+        )}
         {open && <CommentButton subject={subject} />}
       </header>
       {open && file.cut && <p class="code-cut">{CUTS[file.cut]}</p>}

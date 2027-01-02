@@ -1,19 +1,55 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { queries, useQuery } from "../data";
 import { hrefTo } from "../route";
 import { Time, Unread } from "../ui/bits";
-import { WalkthroughsIcon } from "../ui/icons";
 import { Page } from "../ui/Shell";
 import type { TicketNumber, Walkthrough, WorksiteKey } from "../wire";
-import { fullTime, personName } from "../words";
+import { fullTime } from "../words";
 import { ByWorksite, WorksiteMark } from "./worksites";
 
 // Where walkthroughs are found: with their ticket, and in a section of their own.
 
-const hrefOf = ({ worksite, number }: Walkthrough) =>
-  hrefTo({ view: "walkthrough", worksite, number });
+/** How many are shown before one asks for more. */
+const SHOWN = 5;
 
-/** What a ticket has, the newest first. Nothing where it has none. */
+/** The newest first, of one worksite or one ticket. What was looked for is all shown. */
+function WalkthroughList({ all, isSearch = false }: { all: Walkthrough[]; isSearch?: boolean }) {
+  const [asked, setAsked] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    // The button is gone, so the keyboard goes on with what came in its place.
+    if (asked) list.current?.children[SHOWN]?.querySelector("a")?.focus();
+  }, [asked]);
+  const shown = asked || isSearch ? all : all.slice(0, SHOWN);
+  const hidden = all.slice(shown.length);
+  return (
+    <>
+      <ul ref={list} class="walkthrough-list">
+        {shown.map(({ worksite, number, title, at, unread }) => (
+          <li key={number}>
+            <a href={hrefTo({ view: "walkthrough", worksite, number })}>
+              <span class="walkthrough-title">
+                <span class="walkthrough-number">W{number}</span> {title}
+              </span>
+              <span class="walkthrough-time">
+                <Time at={at}>{fullTime(at)}</Time>
+              </span>
+              <Unread count={unread} what="new comments" />
+            </a>
+          </li>
+        ))}
+      </ul>
+      {hidden.length > 0 && (
+        <button type="button" class="link walkthroughs-more" onClick={() => setAsked(true)}>
+          View more{" "}
+          <Unread count={hidden.reduce((sum, { unread }) => sum + unread, 0)} what="new comments" />
+        </button>
+      )}
+    </>
+  );
+}
+
+/** What a ticket has. Nothing where it has none. */
 export function TicketWalkthroughs({
   worksite,
   ticket,
@@ -22,36 +58,14 @@ export function TicketWalkthroughs({
   ticket: TicketNumber;
 }) {
   const answer = useQuery(queries.ticketWalkthroughs(worksite, ticket));
-  const [newest, ...older] = answer.data?.walkthroughs ?? [];
-  if (!newest) return null;
+  const all = answer.data?.walkthroughs ?? [];
+  if (all.length === 0) return null;
   return (
     <section class="children" aria-label="Walkthroughs">
-      <ul>
-        <TicketLine walkthrough={newest} />
-      </ul>
-      {older.length > 0 && (
-        <details class="ticket-more">
-          <summary>Older walkthroughs</summary>
-          <ul>
-            {older.map((one) => (
-              <TicketLine key={one.number} walkthrough={one} />
-            ))}
-          </ul>
-        </details>
-      )}
+      <WalkthroughList all={all} />
     </section>
   );
 }
-
-const TicketLine = ({ walkthrough }: { walkthrough: Walkthrough }) => (
-  <li class="ticket-walkthrough">
-    <WalkthroughsIcon />
-    <a href={hrefOf(walkthrough)}>
-      W{walkthrough.number} {walkthrough.title}
-    </a>
-    <Unread count={walkthrough.unread} what="new comments" />
-  </li>
-);
 
 /** How long after the last key the server is asked. */
 const PAUSE = 200;
@@ -90,12 +104,7 @@ export function WalkthroughsView() {
                     <WorksiteMark worksite={key} size="large" />
                   </h2>
                 </header>
-                <ul>
-                  {/* What was looked for is never folded away. */}
-                  {(search ? own.map((one) => [one]) : byTicket(own)).map((all) => (
-                    <OfTicket key={all[0]?.number} all={all} />
-                  ))}
-                </ul>
+                <WalkthroughList all={own} isSearch={search !== ""} />
               </section>
             );
           }}
@@ -107,55 +116,3 @@ export function WalkthroughsView() {
     </Page>
   );
 }
-
-/** Each ticket's own, in the order in which the first of each stands. */
-function byTicket(all: Walkthrough[]): Walkthrough[][] {
-  const groups = new Map<TicketNumber, Walkthrough[]>();
-  for (const one of all) {
-    groups.set(one.ticket.number, [...(groups.get(one.ticket.number) ?? []), one]);
-  }
-  return [...groups.values()];
-}
-
-/** The newest one of a ticket, with the older ones folded under it. */
-function OfTicket({ all: [newest, ...older] }: { all: Walkthrough[] }) {
-  if (!newest) return null;
-  return (
-    <li>
-      <Row walkthrough={newest} />
-      {older.length > 0 && (
-        <details class="ticket-more">
-          <summary>
-            Older walkthroughs <Unread count={older.reduce((sum, { unread }) => sum + unread, 0)} />
-          </summary>
-          <ul>
-            {older.map((one) => (
-              <li key={one.number}>
-                <Row walkthrough={one} />
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </li>
-  );
-}
-
-const Row = ({ walkthrough }: { walkthrough: Walkthrough }) => {
-  const { number, title, ticket, author, at, newer, unread } = walkthrough;
-  return (
-    <a href={hrefOf(walkthrough)} class="row">
-      <span class="row-name">
-        <span class="quiet">W{number}</span> {title}
-        <span class="row-more row-whole quiet">
-          #{ticket.number} {ticket.title}
-        </span>
-        <span class="row-more quiet">
-          {personName(author)}, <Time at={at}>{fullTime(at)}</Time>
-          {newer !== null && `, older than W${newer}`}
-        </span>
-      </span>
-      <Unread count={unread} />
-    </a>
-  );
-};

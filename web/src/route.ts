@@ -17,10 +17,8 @@ export interface OpenTicket {
 /** What the panel of agents shows: their list, or the session of one. */
 export type OpenAgents = AgentId | "list";
 
-/** A stop of a walkthrough, counted from 1, or what comes after the last one: all that changed. */
-export type StopAt = number | "diff";
-/** What else a walkthrough has an address for: all comments on it. */
-export type WalkthroughAt = StopAt | "comments";
+/** What is open of a walkthrough: a stop, counted from 1, all that changed, or all comments on it. */
+export type WalkthroughAt = number | "diff" | "comments";
 
 export type Route =
   | {
