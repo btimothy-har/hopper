@@ -387,6 +387,7 @@ fn what_changes_nothing_beside_it_is_refused() {
         "שלום\na\u{200f}",
         "שלום\u{200f}\u{200e}",
         "שלום\u{202e}",
+        "a \u{2066}b\u{2069}",
         "🏴\u{e0068}\u{e0069}\u{e007f}",
         "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}",
         "😀\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
@@ -425,6 +426,7 @@ const HONEST: &[&str] = &[
 /// The same, which only somebody who reads needs.
 const HONEST_TO_READ: &[&str] = &[
     "אני כותב C++\u{200e} ו־C#\u{200e}!\u{200f}",
+    "הקובץ \u{2068}a.txt!\u{2069} נמחק, \u{2066}C++\u{2069}.",
     "Vraiment\u{202f}? «\u{a0}Oui\u{a0}»",
     "東京\u{3000}大阪",
 ];
@@ -456,13 +458,21 @@ fn honest_words_of_any_language_are_taken_as_they_are() {
 #[test]
 fn a_command_holds_words_of_any_language_but_no_blank_that_a_shell_does_not_know() {
     let set: fn(&mut Draft, &str) = |d, raw| d.command = words(raw);
-    for raw in HONEST {
+    for raw in [
+        HONEST[0],
+        "🇯🇵 👍🏿 السلام عليكم، شكرًا لك ۝",
+        "नमस्ते 葛飾区の件、「はい」 한국어, Ελληνικά, ไทย, ខ្មែរ",
+    ] {
         let command = format!("set -eu\n\tgit commit -m '{raw}'");
         let made = with(set, &command).expect("is taken");
         assert_eq!(made.command, command);
         assert!(is_sound(&made), "{raw}");
     }
-    for raw in HONEST_TO_READ {
+    // Nothing unseen, also where it does something: this looks like the plain path and names another.
+    let other = "rm -r داده\u{200c}/";
+    let joined = "👩\u{200d}👧 ❤\u{fe0f}";
+    let flag = "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}";
+    for raw in [other, joined, flag].iter().chain(HONEST_TO_READ) {
         assert!(refused(with(set, raw)).starts_with("the `command` has U+"));
     }
     let refusal = refused(with(set, "send\u{a0}--to 63"));
@@ -1273,7 +1283,10 @@ fn a_ticket_is_told_what_came_of_a_text_and_not_what_goes_on() {
             told(Told::Command { said: said() }),
             "The command of O3 failed, which is no proof that nothing was sent.",
         ),
-        (told(Told::Person), "O3 was not sent."),
+        (
+            told(Told::Person),
+            "O3 was not sent, and can still be sent from the outbox.",
+        ),
         (
             Stage::Unknown {
                 at: 1,
@@ -1286,8 +1299,19 @@ fn a_ticket_is_told_what_came_of_a_text_and_not_what_goes_on() {
         let words = stage.told(OutboxNumber(3)).expect("words");
         assert!(words.starts_with(starts), "{words}");
         assert!(!words.contains("kestrel"), "{words}");
-        // The person can still have it sent, and it would arrive twice.
-        assert!(words.contains("Do not send it in another way"), "{words}");
+        // This one is the person's own post, and gives no orders under their name.
+        let is_theirs = matches!(
+            stage,
+            Stage::NotSent {
+                told: Told::Person,
+                ..
+            }
+        );
+        assert_eq!(
+            words.contains("Do not send it in another way"),
+            !is_theirs,
+            "{words}"
+        );
         assert!(stage.needs_person());
     }
 }

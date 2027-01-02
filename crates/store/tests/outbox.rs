@@ -503,7 +503,7 @@ fn the_persons_word_settles_what_nobody_knew() {
         (true, "O1 was sent."),
         (
             false,
-            "O1 was not sent. Do not send it in another way: the person can still have it sent.",
+            "O1 was not sent, and can still be sent from the outbox.",
         ),
     ] {
         let (folder, store, _) = waiting();
@@ -608,10 +608,7 @@ fn an_operator_hears_once_what_its_foreman_did_with_its_text() {
     for _ in 0..2 {
         next(&store, &foreman(1), 2, "Third.", Some("k-3")).expect("filed");
     }
-    assert_eq!(
-        heard(),
-        ["Version 3 of O1 is from the Foreman. Read it before you file another one."]
-    );
+    assert_eq!(heard(), ["Version 3 of O1 is from the Foreman."]);
     store
         .take_back_text(&foreman(1), &repo(), O1, 42)
         .expect("taken back");
@@ -664,6 +661,31 @@ fn a_foreman_that_changes_a_text_has_answered_nobody() {
         let told = count(&folder, "posts WHERE text LIKE '%without a word%'");
         assert_eq!(told, 1);
     }
+}
+
+/// It only tells, and nobody waits for a word.
+#[test]
+fn an_operator_need_not_answer_what_only_tells_of_its_foremans_change() {
+    let (folder, store, _) = waiting();
+    let maker = run(&store, &AgentId::mint(1), 1);
+    pushed(&store, &maker);
+    next(&store, &foreman(1), 1, "Second.", None).expect("filed");
+    store
+        .take_back_text(&foreman(1), &repo(), O1, 42)
+        .expect("taken back");
+    let heard = pushed(&store, &maker);
+    assert_eq!(heard.len(), 2);
+    for post in &heard {
+        let ended = Ended {
+            posts: &[&post.mark],
+            how: Ending::Finished,
+        };
+        store.end_turn(&maker, &ended, 60).expect("ends");
+    }
+    assert_eq!(
+        count(&folder, "posts WHERE text LIKE '%without a word%'"),
+        0
+    );
 }
 
 #[test]

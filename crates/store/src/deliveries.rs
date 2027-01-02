@@ -266,11 +266,11 @@ fn left_in_ticket(tx: &Transaction<'_>, agent: &AgentId, mark: &str) -> Result<O
              FROM deliveries d JOIN posts s ON s.id = d.post_id
              JOIN conversations c ON c.id = s.conversation_id JOIN tickets t ON t.id = c.ticket_id
              WHERE d.mark = ?1 AND d.agent_id = ?2 AND d.taken_at IS NOT NULL AND d.answer IS NULL
-               AND t.state <> 'closed'
+               AND t.state <> 'closed' AND (s.key IS NULL OR substr(s.key, 1, length(?3)) <> ?3)
                AND NOT EXISTS (SELECT 1 FROM outbox_comments m JOIN outbox_texts x ON x.id = m.text_id
                                WHERE m.post_id = s.id AND x.standing ->> '$.stage.state' <> 'returned')",
         )?
-        .query_row(params![mark, agent.as_str()], |r| {
+        .query_row(params![mark, agent.as_str(), conversations::TOLD], |r| {
             Ok((r.get(0)?, r.get(1)?, Named::from_row(r, 2)?))
         })
         .optional()?;

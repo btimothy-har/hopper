@@ -18,8 +18,9 @@ So nothing makes an agent use it, and nothing checks.
 - **What the person approves holds nothing that they cannot see.** A character has to show something, be a space, or
   change how its neighbours look, as the joiner of an emoji or of Persian letters does. An agent is refused any other,
   in every field, with its place. The rule says what may stand there, in `crates/domain/src/outbox/seen.rs`: the first
-  one listed what may not, for the command alone, and each review found more. In the command no blank but a space, a tab
-  and the end of a line is taken, as a shell knows no other, and no mark of direction.
+  one listed what may not, for the command alone, and each review found more. In the command nothing unseen is
+  taken at all, since a path with a joiner at its end looks like the plain one and names another. No blank is taken there
+  but a space, a tab and the end of a line, as a shell knows no other.
 - **Where nobody can put it right, nothing is refused.** What the person pastes loses such characters, since they never
   saw them, and so does what a command printed. A line of code shows U+FFFD instead, since a review may be about it.
 - **The lines of code of a remark come from a commit,** and Hopper reads them. The person judges a remark by them, so
@@ -58,8 +59,8 @@ agents and the sending alike.
   connection broke before the answer came. Only the command can find that out. A failing is no proof that nothing
   arrived, and the person can have the text sent again, so the agent is told not to send it in another way.
 - **A Foreman changes or takes back a text in its own worksite only,** as it goes on with what its Operators filed. That
-  Operator hears of it in the ticket, or it would go on with the old version. In another worksite it can say in the
-  ticket what should change.
+  Operator hears of it in the ticket, or it would go on with the old version. It need not answer that. In another
+  worksite it can say in the ticket what should change.
 - **One state for the whole text.** Several answers to review comments go out in one call, through a draft that the
   last call submits. When it breaks off before that, nobody else sees any of them.
 - **A yes waits for the comments that were not sent,** or nobody would ever read them. A no takes them along, as they
@@ -104,8 +105,9 @@ agent can say that there is none.
 - **That a text was not sent is the word of its command,** and no proof.
 - **A command can do anything that the person can.** It gives agents no new power, since they can run any command
   today. The person has to read it.
-- **A mark of direction can stand where it changes nothing,** in a line with letters that are written from right to
-  left. Honest text needs such marks, and to know whether one does something, Hopper would have to lay out the line.
+- **A mark of direction or an isolate can stand where it changes nothing,** in a line with letters that are written from
+  right to left. Honest text needs such marks, and to know whether one does something, Hopper would have to lay out the
+  line.
 - **A few honest texts are refused,** such as a Japanese name with a selector for the form of a character (U+E0100 and
   on), and Mongolian with its own selectors. Most of these selectors change nothing that anybody sees, and could spell a
   message. The name can be written without one.

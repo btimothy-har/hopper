@@ -255,9 +255,9 @@ impl Stage {
             ),
             Self::NotSent {
                 told: Told::Person, ..
-            } => format!(
-                "{text} was not sent. Do not send it in another way: the person can still have it sent."
-            ),
+            } => {
+                format!("{text} was not sent, and can still be sent from the outbox.")
+            }
             Self::Unknown { .. } => format!(
                 "Nobody knows whether {text} was sent. Do not send it in another way: the person looks there first."
             ),
@@ -309,7 +309,7 @@ impl Stage {
 pub fn told_maker(text: OutboxNumber, now: &Standing) -> Option<String> {
     match now.stage {
         Stage::Waiting => Some(format!(
-            "Version {} of {text} is from the Foreman. Read it before you file another one.",
+            "Version {} of {text} is from the Foreman.",
             now.version
         )),
         Stage::TakenBack { .. } => Some(format!("{text} was taken back by the Foreman.")),
