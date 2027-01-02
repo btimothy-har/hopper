@@ -10,6 +10,8 @@ something that the person, the Foreman and the Operators all look things up in.
 
 - **Four tools, the same for a Foreman and an Operator:** make, find, read and comment. Every agent carries the words of
   each all the time, so an answer to a comment is a comment with a number, and the diff comes through reading.
+  Comments reach an agent as a post, so the line under it names this tool and not `post`: answered in the ticket, the
+  person saw nothing. On an Operator's walkthrough it leaves them to that Operator, also once the ticket is finished.
 - **How to write one is a skill,** read when one is made. It is too long to carry always.
 - **When to make one is in the words of the tool,** since an agent that has not thought of it reads no skill. The person
   asks for it, or the agent finds that it helps them. Nothing refuses to finish a ticket without one, and no check asks
