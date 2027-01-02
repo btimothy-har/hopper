@@ -11,7 +11,10 @@
 | Checker | The agent that checks a Job's work |
 | Routine | What the person wants the Foreman to do on certain days at a certain time, without asking again |
 | Walkthrough | An agent leads the person through its work, one stop at a time. It belongs to a ticket, never changes, and has a number that counts by worksite, shown as `W12` |
-| Comment | What somebody says about a place in a walkthrough. The person's wait until they send them |
+| Outbox | Where a text waits that an agent wrote for others in the person's name, until they have seen it |
+| Text | One of those, with its context and the command that sends it. It belongs to a ticket, has versions, and has a number that counts by worksite, shown as `O12`. In the code `OutboxText` |
+| Remark | What a text says at one to three lines of code, for whoever reads it |
+| Comment | What somebody says about a place in a walkthrough, or the person about a place in a text. The person's wait until they send them |
 | Scratchpad | The notes of a worksite's Foremen, kept from one to the next. Each has a number that counts by worksite, shown as `S12` |
 | Human | You, on the wire |
 

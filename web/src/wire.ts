@@ -1154,6 +1154,173 @@ export interface SentComments {
   comments: number[];
 }
 
+// The outbox
+
+/** Counts from 1 in each worksite. Written `O12`. */
+export type OutboxNumber = number;
+
+/** A text in the outbox as a list shows it. */
+export interface OutboxText {
+  worksite: WorksiteKey;
+  number: OutboxNumber;
+  /** The ticket that it belongs to. Comments go into its conversation. */
+  ticket: TicketRef;
+  /** The title of its newest version, as are the next two. */
+  title: string;
+  /** The person whom it is for if there is one, and else the place, such as `GitHub, issue 57`. */
+  to: string;
+  /** What it is for, in a sentence. */
+  purpose: string;
+  /** The agent that filed it. */
+  author: Person;
+  at: Millis;
+  /** When its newest version was filed. */
+  version_at: Millis;
+  standing: OutboxStanding;
+  /**
+   * For how many milliseconds it could still be stopped when this was read, or `null` unless it is approved. Count from
+   * there, since the clock of this device may be another one.
+   */
+  stop_within: number | null;
+  /** The person's comments that wait to be sent. */
+  unsent: number;
+}
+
+export interface OutboxStanding {
+  /** The number of the newest version. Only that one is ever sent. */
+  version: number;
+  /** How often it was approved. */
+  approvals: number;
+  stage: OutboxStage;
+}
+
+/** `at` is when it came to that. */
+export type OutboxStage =
+  /** For the person. */
+  | { state: "waiting" }
+  /** The agent has the person's comments. */
+  | { state: "returned"; at: Millis }
+  /** It can still be stopped. */
+  | { state: "approved"; at: Millis }
+  | { state: "sending"; at: Millis }
+  | { state: "sent"; at: Millis; told: Told }
+  /** It could not be sent. */
+  | { state: "not_sent"; at: Millis; told: Told }
+  /** Nobody knows whether it was sent. `said` is what the command had printed until then. */
+  | { state: "unknown"; at: Millis; because: Unsure; said: string }
+  /** The person said no. `why` may be empty. */
+  | { state: "refused"; at: Millis; why: string }
+  | { state: "taken_back"; at: Millis };
+
+/** Who says whether it was sent: the command, with what it printed, or the person, who looked there. */
+export type Told = { by: "command"; said: string } | { by: "person" };
+
+/**
+ * Why nobody knows whether a text was sent. With `no_answer` the command said so itself. `moved` is a worksite that came
+ * from another machine while the command ran there.
+ */
+export type Unsure = "no_answer" | "took_too_long" | "cut_off" | "moved";
+
+export interface OutboxResponse {
+  /** Those that are not over first, and the newest first among them. */
+  texts: OutboxText[];
+  /** The limit cut the list short. */
+  more: boolean;
+  /** How many need the person, also of those that the limit left out. */
+  waiting: number;
+}
+
+export interface OutboxDetail {
+  text: OutboxText;
+  /** The newest last. That one is sent. */
+  versions: TextVersion[];
+  /** On every version, in the order of their numbers. */
+  comments: TextComment[];
+}
+
+/** It never changes. */
+export interface TextVersion {
+  /** Counts from 1 in its text. */
+  number: number;
+  /** An agent, or the person when they edited it. */
+  author: Person;
+  at: Millis;
+  content: TextContent;
+}
+
+export interface TextContent {
+  title: string;
+  to: string;
+  /** Markdown. Its first sentence says what the text is for. */
+  context: string;
+  /** Markdown. Empty only where there are remarks. */
+  text: string;
+  remarks: Remark[];
+  /** Markdown that backs the text. */
+  evidence: string | null;
+  /** What a shell runs to send it. May have several lines. */
+  command: string;
+  /** Whether Hopper ends the text with a line that says who has seen it. */
+  last_line: boolean;
+}
+
+/** What a text says at one to three lines of a file. */
+export interface Remark {
+  path: string;
+  side: Side;
+  /** The numbers of its first and its last line on that side. */
+  first: number;
+  last: number;
+  /** The full id of the commit whose change has these lines. */
+  commit: string;
+  /** Each line with its sign in front, as in `Part`. */
+  code: string[];
+  text: string;
+  /** What somebody wrote there, where this answers it. */
+  answers: { id: string; who: string; text: string } | null;
+}
+
+/** Lines of the version's Markdown, or one of its remarks. Both count from 1. */
+export type TextPlace = { on: "text"; first: number; last: number } | { on: "remark"; number: number };
+
+/** Only the person writes one. The next version is the answer. */
+export interface TextComment {
+  /** Counts from 1 in its text. One that was taken back leaves a gap. */
+  number: number;
+  /** The version that it is about. */
+  version: number;
+  place: TextPlace;
+  /** The place in words, as agents are told of it. */
+  label: string;
+  text: string;
+  /** When it was written down. */
+  at: Millis;
+  /** `null` while only the person sees it. */
+  sent_at: Millis | null;
+}
+
+export interface KeepTextComment {
+  version: number;
+  place: TextPlace;
+  text: string;
+  /** As in `WritePost`. */
+  key?: string | null;
+}
+
+/** `version` and `approvals` are those that were on the screen. */
+export type ActOnText =
+  /** Has it sent, for the first time or again. */
+  | { action: "approve"; version: number; approvals: number }
+  | { action: "stop" }
+  /** Sends the comments that wait. */
+  | { action: "send_back" }
+  /** Says no for good. Comments that wait go along. */
+  | { action: "refuse"; why?: string }
+  /** Says whether it was sent, where nobody knew. */
+  | { action: "settle"; approvals: number; was_sent: boolean }
+  /** Makes a version from `on`. Remarks that are not named stay, and one without words is left out. */
+  | { action: "edit"; on: number; text: string; remarks?: { number: number; text: string }[] };
+
 // The live feed
 
 export type ChangeBody =
@@ -1182,7 +1349,9 @@ export type ChangeBody =
   /** A Blueprint was filed, or anything about it is different. */
   | { type: "blueprint_changed"; blueprint_id: number }
   /** A walkthrough was made, or something about its comments is different. `ticket` is the one that it belongs to. */
-  | { type: "walkthrough_changed"; number: WalkthroughNumber; ticket: TicketNumber };
+  | { type: "walkthrough_changed"; number: WalkthroughNumber; ticket: TicketNumber }
+  /** A text was put into the outbox, or anything about it or its comments is different. */
+  | { type: "outbox_changed"; number: OutboxNumber; ticket: TicketNumber };
 
 /** Something that changed. It names what to read again and carries no text that anyone wrote. */
 export type Change = ChangeBody & {

@@ -1,3 +1,4 @@
+use hopper_domain::outbox::OutboxNumber;
 use hopper_domain::tickets::{TicketNumber, TicketState};
 use hopper_domain::walkthroughs::WalkthroughNumber;
 use hopper_domain::{AgentId, JobId, WorksiteKey};
@@ -77,6 +78,12 @@ pub enum ChangeBody {
     /// A walkthrough was made, or something about its comments is different.
     WalkthroughChanged {
         number: WalkthroughNumber,
+        /// The ticket that it belongs to.
+        ticket: TicketNumber,
+    },
+    /// A text was put into the outbox, or anything about it or its comments is different.
+    OutboxChanged {
+        number: OutboxNumber,
         /// The ticket that it belongs to.
         ticket: TicketNumber,
     },

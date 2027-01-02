@@ -22,6 +22,11 @@ impl CommitId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Whether a text is the whole id of a commit, as git writes it.
+    pub(crate) fn is_full(id: &str) -> bool {
+        FULL.contains(&id.len()) && Self::parse(id).is_some_and(|read| read.0 == id)
+    }
 }
 
 /// `change` as an agent wrote it.
@@ -125,9 +130,7 @@ fn pulls(raw: Option<&Words>) -> Result<Vec<String>, Refusal> {
 impl Compared {
     /// Whether it is what the rules make, for one that comes from elsewhere.
     pub fn is_sound(&self) -> bool {
-        let is_full = |id: &String| {
-            FULL.contains(&id.len()) && CommitId::parse(id).is_some_and(|read| read.0 == *id)
-        };
+        let is_full = |id: &String| CommitId::is_full(id);
         match self {
             Self::Work { from } => is_full(from),
             Self::Commits {

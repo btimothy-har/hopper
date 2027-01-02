@@ -9,6 +9,9 @@ use hopper_domain::blueprints::{
     Ran, Reason, Seen, Stage, Step, StepKind, Unchecked, Used, account,
 };
 use hopper_domain::fleet::JobLevel;
+use hopper_domain::outbox::{
+    self, Answered, Content, OutboxNumber, Remark, Standing, Told, Unsure,
+};
 use hopper_domain::routines::{TimeOfDay, Weekday};
 use hopper_domain::sign_in::SignInCode;
 use hopper_domain::tickets::{
@@ -544,6 +547,10 @@ fn changes() -> Vec<Change> {
             number: WalkthroughNumber(12),
             ticket: number,
         },
+        ChangeBody::OutboxChanged {
+            number: OutboxNumber(7),
+            ticket: number,
+        },
     ]
     .into_iter()
     .zip(41..)
@@ -714,6 +721,138 @@ fn walkthrough_detail() -> WalkthroughDetail {
         ],
         comments: comments(),
     }
+}
+
+fn outbox_text() -> OutboxText {
+    OutboxText {
+        worksite: worksite(),
+        number: OutboxNumber(7),
+        ticket: other_ticket(),
+        title: "Review of pull request 63".into(),
+        to: "Tomas Reed".into(),
+        purpose: "This asks Tomas for one change before his work goes in.".into(),
+        author: operator(),
+        at: 1_800_000_000_000,
+        version_at: 1_800_000_060_000,
+        standing: Standing {
+            version: 2,
+            approvals: 1,
+            stage: outbox::Stage::Approved {
+                at: 1_800_000_120_000,
+            },
+        },
+        stop_within: Some(4200),
+        unsent: 0,
+    }
+}
+
+fn outbox_detail() -> OutboxDetail {
+    let content = Content {
+        title: "Review of pull request 63".into(),
+        to: "Tomas Reed".into(),
+        context: "This asks Tomas for one change before his work goes in.".into(),
+        text: "Thank you, this is the right way to do it.".into(),
+        remarks: vec![
+            Remark {
+                path: "src/stock.ts".into(),
+                side: Side::Now,
+                first: 14,
+                last: 14,
+                commit: "5".repeat(40),
+                code: vec!["+  return entry.count;".into()],
+                text: "This breaks for a tea that was never there.".into(),
+                answers: None,
+            },
+            Remark {
+                path: "src/page.ts".into(),
+                side: Side::Before,
+                first: 28,
+                last: 28,
+                commit: "7".repeat(40),
+                code: vec!["-if (count < 5) warn();".into()],
+                text: "Yes, as you say.".into(),
+                answers: Some(Answered {
+                    id: "T_1".into(),
+                    who: "Nora Lind".into(),
+                    text: "Was this right before?".into(),
+                }),
+            },
+        ],
+        evidence: Some("The warehouse says so in #12.".into()),
+        command: "send-review 63".into(),
+        last_line: true,
+    };
+    let edited = Content {
+        text: "Thank you.".into(),
+        evidence: None,
+        ..content.clone()
+    };
+    let version = |number, author, content| TextVersion {
+        number,
+        author,
+        at: 1_800_000_000_000,
+        content,
+    };
+    let comment = |number, place, label: &str, sent_at| TextComment {
+        number,
+        version: 1,
+        place,
+        label: label.into(),
+        text: "Shorter, please.".into(),
+        at: 1_800_000_030_000,
+        sent_at,
+    };
+    OutboxDetail {
+        text: outbox_text(),
+        versions: vec![
+            version(1, operator(), content),
+            version(2, Person::Human, edited),
+        ],
+        comments: vec![
+            comment(
+                1,
+                outbox::Place::Text { first: 1, last: 1 },
+                r#"Version 1, line 1 "Thank you, this is the right way to do it.""#,
+                Some(1_800_000_040_000),
+            ),
+            comment(
+                2,
+                outbox::Place::Remark { number: 1 },
+                "Version 1, remark 1 at src/stock.ts, line 14",
+                None,
+            ),
+        ],
+    }
+}
+
+fn outbox_stages() -> Vec<outbox::Stage> {
+    let at = 1_800_000_000_000;
+    vec![
+        outbox::Stage::Waiting,
+        outbox::Stage::Returned { at },
+        outbox::Stage::Approved { at },
+        outbox::Stage::Sending { at },
+        outbox::Stage::Sent {
+            at,
+            told: Told::Person,
+        },
+        outbox::Stage::NotSent {
+            at,
+            told: Told::Command {
+                said: "Not Found (HTTP 404)".into(),
+            },
+        },
+        outbox::Stage::Unknown {
+            at,
+            because: Unsure::TookTooLong,
+            said: String::new(),
+        },
+        outbox::Stage::Refused {
+            at,
+            why: "We do not answer there.".into(),
+        },
+        outbox::Stage::TakenBack { at },
+    ]
 }
 
 fn examples() -> String {
@@ -1494,6 +1633,73 @@ fn examples() -> String {
         },
     );
     out.one("readComments", "ReadComments", ReadComments { through: 4 });
+    out.words("unsures", "Unsure", "", words(Unsure::ALL));
+    out.each("outboxStages", "OutboxStage", "state", &outbox_stages());
+    out.each(
+        "toldBy",
+        "Told",
+        "by",
+        &[
+            Told::Person,
+            Told::Command {
+                said: "https://git.example/pulls/63".into(),
+            },
+        ],
+    );
+    let places: Vec<outbox::Place> = outbox_detail()
+        .comments
+        .into_iter()
+        .map(|one| one.place)
+        .collect();
+    out.each("textPlaces", "TextPlace", "on", &places);
+    out.one(
+        "outbox",
+        "OutboxResponse",
+        OutboxResponse {
+            texts: vec![outbox_text()],
+            more: false,
+            waiting: 1,
+        },
+    );
+    out.one("outboxDetail", "OutboxDetail", outbox_detail());
+    out.one(
+        "keepTextComment",
+        "KeepTextComment",
+        KeepTextComment {
+            version: 1,
+            place: outbox::Place::Remark { number: 1 },
+            text: "Shorter, please.".into(),
+            key: Some("k-1".into()),
+        },
+    );
+    out.each(
+        "actsOnText",
+        "ActOnText",
+        "action",
+        &[
+            ActOnText::Approve {
+                version: 2,
+                approvals: 0,
+            },
+            ActOnText::Stop,
+            ActOnText::SendBack,
+            ActOnText::Refuse {
+                why: "We do not answer there.".into(),
+            },
+            ActOnText::Settle {
+                approvals: 1,
+                was_sent: true,
+            },
+            ActOnText::Edit {
+                on: 1,
+                text: "Thank you.".into(),
+                remarks: vec![RemarkWords {
+                    number: 2,
+                    text: String::new(),
+                }],
+            },
+        ],
+    );
     out.file()
 }
 

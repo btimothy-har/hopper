@@ -37,7 +37,7 @@ fn plain(text: &str) -> String {
 }
 
 /// The ends of `12`, `12-18` or `lines 12-18`.
-pub(super) fn numbers(place: &str) -> Option<(u32, u32)> {
+pub(crate) fn numbers(place: &str) -> Option<(u32, u32)> {
     let low = plain(place).to_lowercase();
     let words = ["lines", "line", "rows", "row", "steps", "step"];
     let rest = words.iter().find_map(|word| low.strip_prefix(word));

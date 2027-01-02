@@ -5,12 +5,14 @@ mod agents;
 mod blueprints;
 mod changes;
 mod conversations;
+mod outbox;
 mod people;
 mod routines;
 mod scratchpad;
 mod settings;
 mod sign_in;
 mod tickets;
+mod unread;
 mod walkthroughs;
 mod worksites;
 
@@ -24,6 +26,10 @@ pub use conversations::{
     Attachment, ChannelSummary, ChannelSummaryResponse, Conversation, ConversationKind,
     ConversationsResponse, EditChannel, ListedChannel, MarkRead, OpenChannel, Post, PostsResponse,
     Progress, Receipt, WritePost,
+};
+pub use outbox::{
+    ActOnText, KeepTextComment, OutboxDetail, OutboxResponse, OutboxText, RemarkWords, TextComment,
+    TextVersion, for_the_command, read_outbox_draft,
 };
 pub use people::{JobRef, Person};
 pub use routines::{EditRoutine, Routine, RoutinesResponse};

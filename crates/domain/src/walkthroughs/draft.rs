@@ -30,7 +30,7 @@ pub enum Words {
 }
 
 impl Words {
-    pub(super) fn joined(&self, by: &str) -> String {
+    pub(crate) fn joined(&self, by: &str) -> String {
         match self {
             Self::One(text) => text.clone(),
             Self::Number(n) => n.to_string(),
@@ -166,7 +166,7 @@ impl Draft {
 }
 
 /// One line, whatever breaks it has.
-pub(super) fn line(raw: Option<&Words>, most: usize, what: &str) -> Result<String, Refusal> {
+pub(crate) fn line(raw: Option<&Words>, most: usize, what: &str) -> Result<String, Refusal> {
     let text = raw.map(|raw| raw.joined(" ")).unwrap_or_default();
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let long = || format!("{what} is too long: it has at most {most} characters");
