@@ -12,11 +12,16 @@ const loader = await createServer({
 });
 const { StandIn, policy } = await loader.ssrLoadModule("/tests/browser/stand-in.ts");
 const { fill } = await loader.ssrLoadModule("/tests/prototype/sample.ts");
+const { Outbox } = await loader.ssrLoadModule("/tests/prototype/outbox.ts");
 await loader.close();
 
 const standIn = new StandIn();
 fill(standIn.workspace);
 playForemen(standIn.workspace);
+const outbox = new Outbox(() => standIn.tell({ type: "outbox_changed", worksite: "" }));
+const { workspace } = standIn;
+const others = workspace.route.bind(workspace);
+workspace.route = (call) => outbox.route(call) ?? others(call);
 await standIn.start();
 
 // Signed in here and not in the browser, so the cookie of a real Hopper on this machine is left alone.

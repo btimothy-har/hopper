@@ -1,0 +1,633 @@
+import type { ComponentChildren } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { Markdown } from "../../markdown";
+import {
+  act,
+  isWaiting,
+  lastLine,
+  type Note,
+  newest,
+  type OutText,
+  type Part,
+  partsChanged,
+  partsOf,
+  unsent,
+  wordsChanged,
+} from "../../outbox";
+import { hrefTo } from "../../route";
+import { ActionButton, Failure, Field, FormDialog, useSending } from "../../ui/Dialog";
+import { Page } from "../../ui/Shell";
+import { answersIn, type Subject } from "../../walkthrough/comments";
+import type { Place as About, Comment } from "../../wire";
+import { clock, counted, personName } from "../../words";
+import { CommentCard } from "../walkthrough/Comments";
+import { coloured } from "../walkthrough/colours";
+import { CommentingContext, type Writing } from "../walkthrough/commenting";
+import { Places, useChoosing } from "../walkthrough/Places";
+import { FromContext } from "../walkthrough/source";
+
+interface Next {
+  title: string;
+  href: string;
+  left: number;
+}
+
+const noteKey = ({ id }: Note) => `n-${id}`;
+const short = (text: string) => (text.length > 60 ? `${text.slice(0, 57)}…` : text);
+
+/** The parts of a text as places of a walkthrough: what stands there is the key, and a comment keeps to its version. */
+function subjectOf({ versions, title }: OutText, parts: Part[], notes: Note[]): Subject {
+  const on = { on: "thing", stop: 1, thing: 1, version: versions.length } as const;
+  const places = [
+    ...parts.map(({ key, text }) => ({ key, text })),
+    ...notes.map((note) => ({ key: noteKey(note), text: note.text })),
+  ];
+  const has = (about: About) => about.on === "thing" && about.version === on.version;
+  return {
+    slot: "text",
+    name: title,
+    whole: { ...on, at: null },
+    places,
+    list: "part",
+    from: ({ key }) => {
+      const spot = { words: key, number: null };
+      return { ...on, at: { first: spot, last: spot } };
+    },
+    ends: (about) => {
+      if (!has(about) || about.on !== "thing" || !about.at) return null;
+      const key = about.at.first.words;
+      const found = places.find((place) => place.key === key);
+      return found ? [found, found] : null;
+    },
+    has,
+  };
+}
+
+/** One text: where it goes, how its readers will see it, and what the person says to it. */
+export function OneText({
+  one,
+  back,
+  next,
+  tools,
+}: {
+  one: OutText;
+  back: string;
+  next: Next | undefined;
+  tools: ComponentChildren;
+}) {
+  const { id, worksite, ticket, author, before, comments, link, subject: mail } = one;
+  const agent = author.kind === "foreman" ? "the Foreman" : personName(author);
+  const version = newest(one);
+  const earlier = one.versions.at(-2);
+  const open = isWaiting(one);
+  const [writing, write] = useState<Writing | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [comparing, setComparing] = useState(true);
+  const parts = useMemo(() => partsOf(version.text, one.looks), [version.text, one.looks]);
+  const subject = subjectOf(one, parts, version.notes);
+  const changed = useMemo(
+    () =>
+      earlier && comparing
+        ? partsChanged(partsOf(earlier.text, one.looks), parts)
+        : new Map<string, { was: string }>(),
+    [earlier, comparing, parts, one.looks],
+  );
+  const wasNote = (note: Note) =>
+    comparing
+      ? earlier?.notes.find((old) => old.id === note.id && old.text !== note.text)
+      : undefined;
+  const left = comparing
+    ? (earlier?.notes.filter((old) => !version.notes.some((note) => note.id === old.id)) ?? [])
+    : [];
+
+  const labelOf = (about: About) => {
+    const key = about.on === "thing" ? about.at?.first.words : undefined;
+    const place = subject.places.find((one) => one.key === key);
+    return place ? `“${short(place.text.replace(/[*`#]/g, "").trim())}”` : "All of it";
+  };
+  const sendBack = () => act(id, { do: "send_back" });
+  const from = {
+    worksite,
+    number: id,
+    own: {
+      keep: (place: About, text: string) =>
+        act(id, { do: "comment", place, label: labelOf(place), text }),
+      edit: (number: number, text: string) => act(id, { do: "edit_comment", number, text }),
+      remove: (number: number) => act(id, { do: "remove_comment", number }),
+      now: { name: `Send back to ${agent}`, run: sendBack },
+      asks: `What should ${agent} change?`,
+    },
+  };
+  const commenting = {
+    comments,
+    answers: answersIn(comments),
+    writing,
+    write: (next: Writing | null) => {
+      if (open || next === null) write(next);
+    },
+    sought: null,
+    seek: () => {},
+    isNew: () => false,
+    see: () => {},
+    draftOf: (what: string) => `outbox:${id}:${what}`,
+  };
+  const isEditing = open && editing !== null;
+
+  return (
+    <Page
+      title={one.title}
+      titled={false}
+      back={back}
+      tools={tools}
+      foot={
+        isEditing ? (
+          <EditFoot
+            onSave={() => act(id, { do: "edit", note: null, text: editing })}
+            onClose={() => setEditing(null)}
+          />
+        ) : (
+          <Foot
+            one={one}
+            agent={agent}
+            next={next}
+            writes={writing !== null}
+            onEdit={() => {
+              write(null);
+              setEditing(version.text);
+            }}
+          />
+        )
+      }
+    >
+      <FromContext.Provider value={from}>
+        <CommentingContext.Provider value={commenting}>
+          <div class="out">
+            <div class="out-to">
+              <p>
+                <strong>{one.where}</strong>
+              </p>
+              <p>
+                {one.readers}.{" "}
+                {link && (
+                  <a href={link.href} target="_blank" rel="noopener noreferrer">
+                    {link.name} ↗
+                  </a>
+                )}
+              </p>
+            </div>
+            <p class="out-why">
+              <strong>{personName(author)}</strong> wrote it for{" "}
+              <a href={hrefTo({ view: "ticket", worksite, number: ticket })}>#{ticket}</a> and asks
+              you, because {one.why}.
+            </p>
+            {before && (
+              <blockquote class="out-before">
+                <strong>{before.who} wrote</strong>
+                <span>{before.text}</span>
+              </blockquote>
+            )}
+            <Again
+              one={one}
+              agent={agent}
+              comparing={comparing}
+              onCompare={() => setComparing(!comparing)}
+            />
+            <article class={open ? "paper open" : "paper"} aria-label="The text">
+              {mail && (
+                <p class="paper-head">
+                  <span class="quiet">Subject</span> <strong>{mail}</strong>
+                </p>
+              )}
+              {one.verdict && (
+                <p class="paper-head">
+                  <strong>{one.verdict}</strong>{" "}
+                  <span class="quiet">
+                    with {counted(version.notes.length, "comment")} at lines of code
+                  </span>
+                </p>
+              )}
+              {isEditing ? (
+                <textarea
+                  class="paper-edit"
+                  aria-label="The text"
+                  value={editing}
+                  onInput={(event) => setEditing(event.currentTarget.value)}
+                />
+              ) : (
+                <Places subject={subject}>
+                  {parts.map((part, index) => (
+                    <PartRow
+                      key={part.key}
+                      name={part.key}
+                      isFirst={index === 0}
+                      isPoint={part.isPoint}
+                    >
+                      <PartText part={part} looks={one.looks} was={changed.get(part.key)?.was} />
+                    </PartRow>
+                  ))}
+                  <p class="paper-last">{lastLine(one)}</p>
+                  <Notes
+                    id={id}
+                    open={open}
+                    notes={version.notes}
+                    wasOf={(note) => wasNote(note)?.text}
+                  />
+                  {left.map((note) => (
+                    <p key={note.id} class="note-left">
+                      Left out: <del>{note.text}</del>
+                    </p>
+                  ))}
+                </Places>
+              )}
+            </article>
+            {open && !isEditing && (
+              <div class="out-under">
+                <span class="quiet">Press a part of the text to say what is wrong with it.</span>
+                <button
+                  type="button"
+                  class="link"
+                  onClick={() => write({ slot: subject.slot, about: subject.whole, anchor: null })}
+                >
+                  Comment on all of it
+                </button>
+              </div>
+            )}
+            <details class="out-command">
+              <summary>The command that sends it</summary>
+              <pre>
+                <code>{one.command}</code>
+              </pre>
+              <p class="quiet">It runs once, on this machine, and is given the text above.</p>
+            </details>
+          </div>
+        </CommentingContext.Provider>
+      </FromContext.Provider>
+    </Page>
+  );
+}
+
+/** What the person asked for before, and what came of it. */
+function Again({
+  one,
+  agent,
+  comparing,
+  onCompare,
+}: {
+  one: OutText;
+  agent: string;
+  comparing: boolean;
+  onCompare: () => void;
+}) {
+  if (one.versions.length < 2) return null;
+  const sent = one.comments.filter((one) => one.place.on !== "comment" && one.sent_at !== null);
+  const isMine = newest(one).by === "you";
+  return (
+    <div class="out-again">
+      <div class="out-again-head">
+        <strong>
+          {isMine
+            ? "You changed the words."
+            : `New version, after ${counted(sent.length, "comment")} of yours.`}
+        </strong>
+        <button type="button" class="button small" aria-pressed={comparing} onClick={onCompare}>
+          {comparing ? "Hide what changed" : "Show what changed"}
+        </button>
+      </div>
+      {sent.length > 0 && !isMine && (
+        <details>
+          <summary>What you said, and what {agent} answered</summary>
+          {sent.map((comment: Comment) => (
+            <CommentCard key={comment.number} comment={comment} where={comment.label} />
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** Something that can be pressed to comment on it, with the comments under it. */
+function PartRow({
+  name,
+  isFirst = false,
+  isPoint = false,
+  children,
+}: {
+  name: string;
+  isFirst?: boolean;
+  isPoint?: boolean;
+  children: ComponentChildren;
+}) {
+  const { lookOf, under } = useChoosing();
+  return (
+    <>
+      <div
+        class={["part", isPoint && "point", lookOf(name)].filter(Boolean).join(" ")}
+        data-place={name}
+      >
+        {children}
+        <button
+          type="button"
+          class="place-button part-button"
+          aria-label="Say what is wrong here"
+          tabIndex={isFirst ? 0 : -1}
+        >
+          +
+        </button>
+      </div>
+      {under(name)}
+    </>
+  );
+}
+
+const Changes = ({ was, now }: { was: string; now: string }) => (
+  <p class="changes">
+    {wordsChanged(was, now).map(({ is, text }, index) => {
+      if (is === "gone") return <del key={index}>{text}</del>;
+      if (is === "new") return <ins key={index}>{text}</ins>;
+      return text;
+    })}
+  </p>
+);
+
+function PartText({
+  part,
+  looks,
+  was,
+}: {
+  part: Part;
+  looks: OutText["looks"];
+  was: string | undefined;
+}) {
+  if (was !== undefined) return <Changes was={was} now={part.text} />;
+  // Without a worksite: a `#12` in it is a number of where it goes, and not a ticket here.
+  return looks === "plain" ? <p class="plain">{part.text}</p> : <Markdown text={part.text} />;
+}
+
+/** What a review says at lines, each under the lines that it is about. */
+function Notes({
+  id,
+  open,
+  notes,
+  wasOf,
+}: {
+  id: number;
+  open: boolean;
+  notes: Note[];
+  wasOf: (note: Note) => string | undefined;
+}) {
+  return (
+    <>
+      {[...new Set(notes.map(({ path }) => path))].map((path) => (
+        <section key={path} class="note-file" aria-label={path}>
+          <h3>{path}</h3>
+          {notes
+            .filter((note) => note.path === path)
+            .map((note) => (
+              <OneNote key={note.id} id={id} open={open} note={note} was={wasOf(note)} />
+            ))}
+        </section>
+      ))}
+    </>
+  );
+}
+
+function OneNote({
+  id,
+  open,
+  note,
+  was,
+}: {
+  id: number;
+  open: boolean;
+  note: Note;
+  was: string | undefined;
+}) {
+  const [words, setWords] = useState<string | null>(null);
+  const { sending, failure, send } = useSending(
+    () => act(id, { do: "edit", note: note.id, text: words ?? "" }),
+    () => setWords(null),
+  );
+  return (
+    <div class="note">
+      <div class="lines">
+        {note.code.map((line, index) => (
+          <div
+            key={index}
+            class={`line ${line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : ""}`}
+          >
+            <span class="line-number">{note.from + index}</span>
+            <span class="line-sign">{line.slice(0, 1)}</span>
+            <code>{coloured(line.slice(1))}</code>
+          </div>
+        ))}
+      </div>
+      {words === null ? (
+        <PartRow name={noteKey(note)}>
+          {was === undefined ? (
+            <Markdown text={note.text} />
+          ) : (
+            <Changes was={was} now={note.text} />
+          )}
+          {open && (
+            <div class="said-tools">
+              <button type="button" class="link" onClick={() => setWords(note.text)}>
+                Change
+              </button>
+              <ActionButton
+                name="Leave out"
+                look="link"
+                action={() => act(id, { do: "leave_out", note: note.id })}
+              />
+            </div>
+          )}
+        </PartRow>
+      ) : (
+        <form
+          class="note-edit"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void send();
+          }}
+        >
+          <textarea
+            class="paper-edit"
+            aria-label="The comment"
+            value={words}
+            onInput={(event) => setWords(event.currentTarget.value)}
+          />
+          <Failure message={failure} />
+          <div class="buttons">
+            <button type="submit" class="button small strong" disabled={sending || !words.trim()}>
+              Save
+            </button>
+            <button type="button" class="button small" onClick={() => setWords(null)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function EditFoot({ onSave, onClose }: { onSave: () => Promise<void>; onClose: () => void }) {
+  const { sending, failure, send } = useSending(onSave, onClose);
+  return (
+    <div class="out-foot">
+      <Failure message={failure} />
+      <div class="buttons">
+        <button type="button" class="button strong" disabled={sending} onClick={() => void send()}>
+          Keep my words
+        </button>
+        <button type="button" class="button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Seconds({ until }: { until: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 200);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{Math.max(1, Math.ceil((until - now) / 1000))}</>;
+}
+
+/** What can be done with it now, or what became of it. */
+function Foot({
+  one,
+  agent,
+  next,
+  writes,
+  onEdit,
+}: {
+  one: OutText;
+  agent: string;
+  next: Next | undefined;
+  /** A comment is being written. Its own button is the one to press. */
+  writes: boolean;
+  onEdit: () => void;
+}) {
+  const { id, state } = one;
+  const [dropping, setDropping] = useState(false);
+  const approve = useSending(() => act(id, { do: "approve" }));
+  const back = useSending(() => act(id, { do: "send_back" }));
+  const waiting = unsent(one).length;
+  const onwards = next && (
+    <a class="button" href={next.href}>
+      Next: {next.title}
+    </a>
+  );
+  const foot = (words: ComponentChildren, buttons?: ComponentChildren) => (
+    <div class="out-foot">
+      <div class="out-news" role="status">
+        {words}
+      </div>
+      {buttons && <div class="buttons">{buttons}</div>}
+    </div>
+  );
+
+  switch (state.is) {
+    case "leaving":
+      return foot(
+        <p>
+          <strong>
+            Goes out in <Seconds until={state.at} />…
+          </strong>
+        </p>,
+        <ActionButton name="Stop, not yet" action={() => act(id, { do: "stop" })} />,
+      );
+    case "sending":
+      return foot(<p>Sending…</p>);
+    case "sent":
+      return foot(
+        <p>
+          <strong>Sent</strong> at {clock(state.at)}.{" "}
+          {state.link && (
+            <a href={state.link} target="_blank" rel="noopener noreferrer">
+              See it on {state.place} ↗
+            </a>
+          )}
+        </p>,
+        onwards,
+      );
+    case "back":
+      return foot(
+        <p>
+          <strong>Back with {agent}.</strong> The new version comes here.
+        </p>,
+        onwards,
+      );
+    case "dropped":
+      return foot(
+        <p>
+          <strong>Not sent.</strong> {agent === "the Foreman" ? "The Foreman" : agent} knows
+          {state.why ? `, and why: “${state.why}”` : "."}
+        </p>,
+        onwards,
+      );
+    default:
+  }
+  return (
+    <div class="out-foot">
+      {state.is === "failed" && (
+        <div class="out-failed" role="alert">
+          <strong>It could not be sent.</strong> This came back:
+          <pre>{state.said}</pre>
+          {agent === "the Foreman" ? "The Foreman" : agent} knows. Nobody tries again before you do.
+        </div>
+      )}
+      <Failure message={approve.failure ?? back.failure} />
+      <div class="buttons">
+        {waiting > 0 && (
+          <button
+            type="button"
+            class={writes ? "button" : "button strong"}
+            disabled={back.sending}
+            onClick={() => void back.send()}
+          >
+            Send back with {counted(waiting, "comment")}
+          </button>
+        )}
+        <button
+          type="button"
+          class={waiting > 0 || writes ? "button" : "button strong"}
+          disabled={approve.sending}
+          onClick={() => void approve.send()}
+        >
+          {state.is === "failed"
+            ? "Try again"
+            : waiting > 0
+              ? "Send it as it is"
+              : "Approve and send"}
+        </button>
+        <button type="button" class="button" onClick={onEdit}>
+          Edit
+        </button>
+        <button type="button" class="button" onClick={() => setDropping(true)}>
+          Don’t send
+        </button>
+      </div>
+      {dropping && <DropDialog one={one} agent={agent} onClose={() => setDropping(false)} />}
+    </div>
+  );
+}
+
+function DropDialog({ one, agent, onClose }: { one: OutText; agent: string; onClose: () => void }) {
+  const [why, setWhy] = useState("");
+  return (
+    <FormDialog
+      title={`Don’t send “${one.title}”?`}
+      submit="Don’t send"
+      onClose={onClose}
+      onSubmit={() => act(one.id, { do: "drop", why: why.trim() })}
+    >
+      <Field label="Why not?" hint={`For ${agent} alone. You can leave it empty.`}>
+        <textarea rows={2} value={why} onInput={(event) => setWhy(event.currentTarget.value)} />
+      </Field>
+    </FormDialog>
+  );
+}

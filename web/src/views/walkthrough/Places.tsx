@@ -90,7 +90,7 @@ export function Places({
       choose: (key) => {
         const place = find(key);
         if (!place) return;
-        const anchor = subject.list ? find(mine?.anchor) : undefined;
+        const anchor = subject.list && subject.list !== "part" ? find(mine?.anchor) : undefined;
         const all = anchor ? between(subject, anchor, place) : [place];
         take(all[0] ?? place, all.at(-1) ?? place, anchor?.key ?? key);
       },
@@ -109,7 +109,11 @@ export function Places({
               <NewComment
                 subject={subject}
                 isFocused={!phone}
-                head={<Stretch what={subject.list} places={chosen} onStretch={stretch} />}
+                head={
+                  subject.list === "part" ? null : (
+                    <Stretch what={subject.list} places={chosen} onStretch={stretch} />
+                  )
+                }
               />
             )}
           </>

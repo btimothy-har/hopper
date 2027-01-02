@@ -22,6 +22,8 @@ function Editor({
   isFocused = true,
   about,
   onKeep,
+  now,
+  asks,
   onClose,
 }: {
   draft: string;
@@ -31,6 +33,9 @@ function Editor({
   /** What it is about. The same words about something else are another comment. */
   about: string;
   onKeep: (text: string, key: string) => Promise<void>;
+  /** Another button, which also sends all that wait. */
+  now?: { name: string; run: () => Promise<void> } | undefined;
+  asks?: string | undefined;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useDraft(name);
@@ -38,12 +43,14 @@ function Editor({
   const form = useRef<HTMLFormElement>(null);
   // Trying the same again carries the same key, so that one whose answer got lost is not kept twice.
   const tried = useRef({ what: "", key: "" });
+  const isNow = useRef(false);
   const text = draft.text.trim();
   const { sending, failure, send } = useSending(async () => {
     const what = `${about} ${text}`;
     if (tried.current.what !== what) tried.current = { what, key: newKey() };
     await onKeep(text, tried.current.key);
     setDraft({ text: "" });
+    if (isNow.current) await now?.run();
   }, onClose);
   const close = () => {
     setDraft({ text: "" });
@@ -79,6 +86,7 @@ function Editor({
       <textarea
         ref={field}
         aria-label={label}
+        placeholder={asks}
         rows={2}
         value={draft.text}
         readOnly={sending}
@@ -93,8 +101,28 @@ function Editor({
       />
       <Failure message={failure} />
       <div class="buttons">
-        <button type="submit" class="button small strong" disabled={sending || !text}>
-          Save
+        {now && (
+          <button
+            type="button"
+            class="button small strong"
+            disabled={sending || !text}
+            onClick={() => {
+              isNow.current = true;
+              void send();
+            }}
+          >
+            {now.name}
+          </button>
+        )}
+        <button
+          type="submit"
+          class={now ? "button small" : "button small strong"}
+          disabled={sending || !text}
+          onClick={() => {
+            isNow.current = false;
+          }}
+        >
+          {now ? "Keep, I have more" : "Save"}
         </button>
         <button type="button" class="button small" disabled={sending} onClick={close}>
           Cancel
@@ -114,7 +142,7 @@ export function NewComment({
   head?: ComponentChildren;
   isFocused?: boolean;
 }) {
-  const { worksite, number } = useFrom();
+  const { worksite, number, own } = useFrom();
   const { writing, write, draftOf } = useCommenting();
   if (!writing) return null;
   const { about } = writing;
@@ -125,7 +153,11 @@ export function NewComment({
       head={head}
       isFocused={isFocused}
       about={JSON.stringify(about)}
-      onKeep={(text, key) => keepComment(worksite, number, { place: about, text, key })}
+      now={own?.now}
+      asks={own?.asks}
+      onKeep={(text, key) =>
+        own ? own.keep(about, text) : keepComment(worksite, number, { place: about, text, key })
+      }
       onClose={() => write(null)}
     />
   );
@@ -182,7 +214,7 @@ function useSeen(comment: Comment) {
 
 /** What one person or agent said, with what can be done to it. */
 function Said({ comment }: { comment: Comment }) {
-  const { worksite, number } = useFrom();
+  const { worksite, number, own } = useFrom();
   const { draftOf } = useCommenting();
   const { said, isUnread } = useSeen(comment);
   const draft = draftOf(`edit:${comment.number}`);
@@ -195,7 +227,9 @@ function Said({ comment }: { comment: Comment }) {
         draft={draft}
         label={`Change comment ${comment.number}`}
         about={`${comment.number}`}
-        onKeep={(text) => editComment(worksite, number, comment.number, text)}
+        onKeep={(text) =>
+          own ? own.edit(comment.number, text) : editComment(worksite, number, comment.number, text)
+        }
         onClose={() => setEditing(false)}
       />
     );
@@ -225,7 +259,9 @@ function Said({ comment }: { comment: Comment }) {
             name="Remove"
             label={`Remove comment ${comment.number}`}
             look="link"
-            action={() => removeComment(worksite, number, comment.number)}
+            action={() =>
+              own ? own.remove(comment.number) : removeComment(worksite, number, comment.number)
+            }
           />
         </div>
       )}

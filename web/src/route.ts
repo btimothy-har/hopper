@@ -17,6 +17,9 @@ export interface OpenTicket {
 /** What the panel of agents shows: their list, or the session of one. */
 export type OpenAgents = AgentId | "list";
 
+/** What the outbox beside a page shows: what waits, or one text. */
+export type OpenOutbox = number | "list";
+
 /** A stop of a walkthrough, counted from 1, or what comes after the last one: all that changed. */
 export type StopAt = number | "diff";
 /** What else a walkthrough has an address for: all comments on it. */
@@ -30,6 +33,7 @@ export type Route =
       ticket?: OpenTicket;
       /** The panel of agents beside the conversation. A wide screen also remembers it, and leaves the list out. */
       agents?: OpenAgents;
+      outbox?: OpenOutbox;
     }
   | {
       view: "board";
@@ -40,9 +44,12 @@ export type Route =
       under: TicketNumber | null;
       closed: boolean;
       agents?: OpenAgents;
+      outbox?: OpenOutbox;
     }
   /** Beside the board, or on a page of its own with `alone`. */
   | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber; alone?: true }
+  /** One text of the outbox on a page of its own. */
+  | { view: "outbox"; text: number }
   | { view: "walkthroughs" }
   /** Without a `stop` it is the first one. */
   | { view: "walkthrough"; worksite: WorksiteKey; number: WalkthroughNumber; stop?: WalkthroughAt }
@@ -87,7 +94,14 @@ export function parseRoute(hash: string): Route {
   if (rest.length > 0) return UNKNOWN;
   const panel = query.get("agents");
   const shown = panel === "list" ? panel : agentIn(panel);
-  const agents = shown ? { agents: shown } : {};
+  const out = query.get("outbox");
+  const text = out === "list" ? out : count(out ?? "");
+  const agents = { ...(shown && { agents: shown }), ...(text && { outbox: text }) };
+
+  if (first === "outbox") {
+    const one = count(second);
+    return one ? { view: "outbox", text: one } : UNKNOWN;
+  }
 
   if (first === "channels") {
     if (!second) return { view: "channels", conversation: null };
@@ -147,6 +161,10 @@ export function hrefTo(route: KnownRoute): string {
   if ((route.view === "channels" || route.view === "board") && route.agents) {
     query.set("agents", route.agents);
   }
+  if ((route.view === "channels" || route.view === "board") && route.outbox) {
+    query.set("outbox", `${route.outbox}`);
+  }
+  if (route.view === "outbox") path = `outbox/${route.text}`;
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
   if (route.view === "settings" && route.tab) path = `settings/${route.tab}`;
   if (route.view === "walkthrough") {
@@ -207,6 +225,7 @@ export function sectionOf(route: Route): Section | null {
   switch (route.view) {
     case "ticket":
     case "file":
+    case "outbox":
       return "board";
     case "walkthrough":
       return "walkthroughs";

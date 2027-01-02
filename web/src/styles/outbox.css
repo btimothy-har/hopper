@@ -1,0 +1,336 @@
+/* A mock-up: texts that wait for the person before they go out in their name. */
+.out-list {
+  padding: calc(0.25rem * var(--room)) calc(0.75rem * var(--room)) calc(1rem * var(--room));
+}
+
+.out-group h2 {
+  margin: calc(0.75rem * var(--room)) calc(0.5rem * var(--room)) calc(0.25rem * var(--room));
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.out-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.out-row {
+  display: grid;
+  gap: calc(0.125rem * var(--room));
+  padding: calc(0.5rem * var(--room));
+  border-radius: 0.5rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.out-row:hover {
+  background: var(--hover);
+}
+
+.out-row > span:last-child {
+  font-size: var(--text-detail);
+}
+
+.out-row-head {
+  display: flex;
+  align-items: center;
+  gap: calc(0.5rem * var(--room));
+}
+
+.out-row-head .quiet {
+  margin-left: auto;
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+/* One text. */
+.out {
+  max-width: var(--reading-width);
+  margin: 0 auto;
+  padding: calc(0.875rem * var(--room)) calc(1.25rem * var(--room));
+}
+
+.out-to p,
+.out-why {
+  margin: 0;
+}
+
+.out-to p + p,
+.out-why {
+  font-size: var(--text-detail);
+}
+
+.out-why {
+  margin-top: calc(0.25rem * var(--room));
+  color: var(--muted);
+}
+
+.out-before {
+  margin: calc(0.75rem * var(--room)) 0 0;
+  padding-left: calc(0.75rem * var(--room));
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.out-before strong {
+  display: block;
+}
+
+.out-again {
+  margin-top: calc(0.75rem * var(--room));
+  padding: calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  border-radius: 0.5rem;
+  background: var(--raised);
+  font-size: var(--text-detail);
+}
+
+.out-again-head,
+.out-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(0.25rem * var(--room)) calc(0.75rem * var(--room));
+}
+
+.out-again .comment {
+  margin-inline: 0;
+  border-color: var(--border);
+}
+
+.out summary {
+  padding: calc(0.25rem * var(--room)) 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* The text as its readers see it. */
+.paper {
+  margin: calc(0.75rem * var(--room)) 0;
+  padding: calc(0.5rem * var(--room)) 0;
+  border: 1px solid var(--control);
+  border-radius: 0.5rem;
+}
+
+.paper-head {
+  margin: 0 0 calc(0.5rem * var(--room));
+  padding: 0 calc(1rem * var(--room)) calc(0.5rem * var(--room));
+  border-bottom: 1px solid var(--border);
+}
+
+.paper-last {
+  margin: calc(0.5rem * var(--room)) calc(1rem * var(--room));
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.part {
+  position: relative;
+  padding: calc(0.375rem * var(--room)) calc(2rem * var(--text-scale)) calc(0.375rem * var(--room))
+    calc(1rem * var(--room));
+  overflow-wrap: anywhere;
+}
+
+.part.point {
+  padding-block: calc(0.125rem * var(--room));
+}
+
+.part p {
+  margin: 0;
+}
+
+.part .plain {
+  white-space: pre-wrap;
+}
+
+.part-button {
+  position: absolute;
+  top: calc(0.25rem * var(--room));
+  right: calc(0.375rem * var(--room));
+  width: calc(1.375rem * var(--text-scale));
+  height: calc(1.375rem * var(--text-scale));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-body);
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.paper:not(.open) .part-button {
+  display: none;
+}
+
+.part-button:focus-visible {
+  opacity: 1;
+}
+
+.paper.open .part {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .paper.open .part:hover {
+    background: var(--hover);
+  }
+
+  .part:hover .part-button {
+    opacity: 1;
+  }
+}
+
+.part.chosen {
+  background: var(--chosen);
+  box-shadow: inset 4px 0 var(--accent);
+}
+
+.part.commented {
+  box-shadow: inset 4px 0 var(--accent);
+}
+
+.changes ins {
+  border-radius: 0.1875rem;
+  background: var(--plus);
+  color: var(--plus-ink);
+  text-decoration: none;
+}
+
+.changes del,
+.note-left del {
+  color: var(--minus-ink);
+}
+
+.paper-edit {
+  display: block;
+  width: calc(100% - 1rem * var(--room));
+  min-height: calc(6rem * var(--control-room));
+  margin: 0 calc(0.5rem * var(--room));
+  padding: calc(0.5rem * var(--room));
+  border: 1px solid var(--accent);
+  border-radius: 0.375rem;
+  background: var(--surface);
+  resize: none;
+  field-sizing: content;
+}
+
+/* A review's comments at lines. */
+.note-file h3 {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: calc(0.75rem * var(--room)) 0 0;
+  padding: calc(0.375rem * var(--room)) calc(1rem * var(--room));
+  border-block: 1px solid var(--border);
+  background: var(--raised);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+
+.note + .note {
+  border-top: 1px solid var(--border);
+}
+
+.note .line:hover {
+  box-shadow: none;
+}
+
+.note .line-number {
+  cursor: default;
+}
+
+.note .part {
+  border-top: 1px solid var(--border);
+}
+
+.note-edit {
+  padding: calc(0.5rem * var(--room)) 0;
+}
+
+.note-edit .buttons {
+  margin: calc(0.5rem * var(--room));
+}
+
+.note-left {
+  margin: calc(0.5rem * var(--room)) calc(1rem * var(--room));
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.out-under,
+.out-command {
+  font-size: var(--text-detail);
+}
+
+.out-command {
+  margin-top: calc(0.75rem * var(--room));
+}
+
+.out-command pre,
+.out-failed pre {
+  margin: calc(0.25rem * var(--room)) 0;
+  padding: calc(0.5rem * var(--room));
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--raised);
+  font:
+    var(--text-detail) ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.out-command p,
+.out-news p {
+  margin: 0;
+}
+
+/* What is to be pressed stays in sight. */
+.outbox .page-foot {
+  padding-top: calc(0.75rem * var(--room));
+  border-top: 1px solid var(--border);
+}
+
+.out-foot {
+  display: grid;
+  gap: calc(0.5rem * var(--room));
+  max-width: var(--reading-width);
+  margin: 0 auto;
+}
+
+.out-failed {
+  padding: calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  border: 1px solid var(--danger);
+  border-radius: 0.5rem;
+  font-size: var(--text-detail);
+}
+
+.out-failed > strong {
+  color: var(--danger);
+}
+
+.outbox-alone {
+  height: 100%;
+}
+
+@media (max-width: 47.99rem) {
+  .out {
+    padding: calc(0.75rem * var(--room)) calc(1rem * var(--room));
+  }
+
+  .out-foot .button.strong {
+    flex: 1 0 100%;
+  }
+
+  .out-foot .button:not(.strong) {
+    flex: 1;
+  }
+
+  .out-foot a.button {
+    justify-content: center;
+  }
+}

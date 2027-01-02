@@ -18,7 +18,7 @@ export interface Subject {
    * What its places are called where they stand one under the other. Several can be taken at once then, and comments
    * stand among them.
    */
-  list: "line" | "row" | null;
+  list: "line" | "row" | "part" | null;
   /** Its places from one to another. */
   from: (first: Place, last: Place) => About;
   /** The first and the last place that a comment means. Nothing where it is about the whole, or about what is gone. */

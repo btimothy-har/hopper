@@ -9,6 +9,7 @@ import type { Ticket, TicketLabel, TicketNumber, Worksite, WorksiteKey } from ".
 import { STATES } from "../words";
 import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
 import { Columns, ticketKey } from "./Columns";
+import { OutboxPanel, OutboxToggle, useOutbox } from "./outbox/OutboxPanel";
 import { TicketBeside } from "./Ticket";
 import { AddWorksite } from "./worksites";
 
@@ -18,17 +19,22 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
   const none = worksites.data?.worksites.length === 0;
   const back = hrefTo(board);
 
-  const { agents, ...bare } = board;
+  const { agents, outbox, ...bare } = board;
+  const out = useOutbox(open ? undefined : outbox, (shows) =>
+    hrefTo({ ...bare, ...(shows && { outbox: shows }) }),
+  );
   const panel = useAgentsPanel({
     page: "board",
     shows: agents,
-    covered: open !== null,
+    covered: open !== null || out.open,
     hrefWith: (shows?: OpenAgents) => hrefTo({ ...bare, ...(shows && { agents: shows }) }),
   });
-  useEscape(open ? back : panel.open && panel.agent ? panel.listHref : null);
+  useEscape(
+    open ? back : out.open ? out.upHref : panel.open && panel.agent ? panel.listHref : null,
+  );
 
   return (
-    <div class={open || panel.open ? "board-split open" : "board-split"}>
+    <div class={open || out.open || panel.open ? "board-split open" : "board-split"}>
       <div class="board-main">
         <Page
           title="Board"
@@ -38,6 +44,7 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
                 <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
                   File a ticket
                 </a>
+                <OutboxToggle out={out} />
                 <AgentsToggle worksite={board.worksite} panel={panel} />
               </div>
             )
@@ -58,6 +65,7 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
         </Page>
       </div>
       {open && <TicketBeside ticket={open} back={back} />}
+      {out.open && <OutboxPanel out={out} />}
       {panel.open && <AgentsPanel worksite={board.worksite} panel={panel} />}
     </div>
   );

@@ -49,6 +49,7 @@ const request = createRequest(
   () => signIn.set("out"),
 );
 export const api = createApi(request);
+export const send = request;
 export const cache = new Cache((path, as) => request("GET", path, undefined, as));
 
 const feed = new SharedFeed(
