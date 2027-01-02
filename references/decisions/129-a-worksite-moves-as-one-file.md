@@ -61,6 +61,7 @@ when the store has one that is not named there. So whoever adds one has to say w
 | `scratchpad_entries` | Yes | Struck ones too. `key` stays, as with posts |
 | `routines` | Yes | With their next time |
 | `walkthroughs`, `walkthrough_files`, `walkthrough_changes`, `walkthrough_comments` | Yes | Whole, with the comments that were not sent. `key` stays, as with posts. Each is held against the rules for a new one |
+| `outbox_texts`, `outbox_versions`, `outbox_comments` | Yes | Whole, as with walkthroughs. One that was being sent is "not known" on the other side, and one that was only approved waits again (decision 140) |
 | `ticket_briefings`, `ticket_withdrawals` | No | They say what an open Job may do with a ticket, and every Job is closed |
 | `counts`, `owed_answers`, `asked` | No | What is in flight for a session that runs |
 | `changes` | No | The live feed. The other side writes its own |

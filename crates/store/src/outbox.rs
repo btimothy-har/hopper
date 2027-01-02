@@ -2,12 +2,15 @@
 //! text stands is what `hopper_domain::outbox::decide` made of it, in the same transaction (decision 140).
 
 mod comments;
+mod holds;
 mod read;
 mod sending;
 
 pub use comments::BroughtText;
 pub(crate) use comments::{numbers_of_posts, of_post};
+pub(crate) use holds::is_as_kept;
 pub use read::OutboxFilter;
+pub(crate) use sending::interrupt_all;
 pub use sending::{DueText, ToSend};
 
 use crate::conversations::{self, key_taken};

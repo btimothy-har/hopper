@@ -125,7 +125,7 @@ pub(super) fn one(
     by_id(db, caller, find(db, caller, worksite, number)?.id, now)
 }
 
-fn versions(db: &Connection, text: i64) -> Result<Vec<TextVersion>> {
+pub(super) fn versions(db: &Connection, text: i64) -> Result<Vec<TextVersion>> {
     type Raw = (u32, Option<Named>, i64, String);
     let rows = db
         .prepare_cached(
