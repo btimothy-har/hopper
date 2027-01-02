@@ -19,30 +19,43 @@ const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this 
 /// Added to what the person wrote to a foreman. It talks to them in its own chat, and answered there in a real run.
 const ANSWER_THERE: &str = "\n(Answer it there with post, and not in this chat.)";
 
+/// Added in its place where the person's post brought comments on a walkthrough, which they read at the comment.
+const ANSWER_AT_COMMENT: &str =
+    "\n(Answer each comment with comment_on_walkthrough, and not with post or in this chat.)";
+
 /// The same for a post in a ticket whose operator got it as well. In real runs both answered.
 const OPERATOR_ANSWERS: &str =
     "\n(The Operator that holds the ticket has it too, and answers it without you.)";
 
-/// What a foreman is told with a post that it has just read, where it is needed.
+/// The same for comments on an operator's walkthrough. It may have finished the ticket and hold it no longer.
+const MAKER_ANSWERS: &str = "\n(The Operator that made the walkthrough has the comments too, and answers them without you.)";
+
+/// What an agent is told with a post that it has just read, where it is needed.
 fn reminder(
     caller: &Caller,
     author: &Person,
     change: Option<UpdateKind>,
+    has_comments: bool,
     operator_answers: bool,
 ) -> &'static str {
     match (caller, author, change) {
         (Caller::Foreman { .. }, _, Some(UpdateKind::Done)) => LOOK_YOURSELF,
+        (Caller::Foreman { .. }, Person::Human, None) if operator_answers && has_comments => {
+            MAKER_ANSWERS
+        }
         (Caller::Foreman { .. }, Person::Human, None) if operator_answers => OPERATOR_ANSWERS,
+        (_, Person::Human, None) if has_comments => ANSWER_AT_COMMENT,
         (Caller::Foreman { .. }, Person::Human, None) => ANSWER_THERE,
         _ => "",
     }
 }
 
-/// What a foreman is told with a post that is handed to it whole.
+/// What an agent is told with a post that is handed to it whole.
 pub(super) fn with_handed(caller: &Caller, handed: &Handed) -> &'static str {
     match (caller, &handed.author, &handed.about) {
         // Its direct line is that chat.
         (_, _, ConversationKind::Direct { .. }) => "",
+        (_, Person::Human, _) if handed.comments.is_some() => ANSWER_AT_COMMENT,
         (Caller::Foreman { .. }, Person::Human, _) => ANSWER_THERE,
         _ => "",
     }
@@ -136,6 +149,7 @@ fn in_place(
             from.caller,
             &post.author,
             post.change,
+            post.comments.is_some(),
             operator_answers,
         ));
     }
@@ -197,7 +211,13 @@ pub(super) fn read(
                 .map(|post| {
                     let remind = match post.about {
                         ConversationKind::Direct { .. } => "",
-                        _ => reminder(caller, &post.author, post.change, post.operator_answers),
+                        _ => reminder(
+                            caller,
+                            &post.author,
+                            post.change,
+                            post.comments.is_some(),
+                            post.operator_answers,
+                        ),
                     };
                     format!("[{}]\n{}{remind}", heading(post), with_what_came(app, post))
                 })
