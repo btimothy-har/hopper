@@ -79,6 +79,18 @@ export function fillOutbox(workspace: Workspace): void {
     said: "",
   }));
 
+  const taken = outbox.add(SHOP, 3, HERON, {
+    title: "Ask how many packets are few",
+    to: "Tomas Reed",
+    context: "Asks Tomas whether *few left* should begin at five packets or at ten.",
+    text: "Hello Tomas, is five packets few for you, or ten?",
+    at: ago(200),
+  });
+  const place = { on: "text", first: 1, last: 1 } as const;
+  const text = "We settled on five. Tell him so, and do not ask.";
+  outbox.comment(SHOP, taken, { version: 1, place, text });
+  outbox.set(SHOP, taken, { state: "taken_back", at: ago(180) });
+
   outbox.add(SHOP, tickets.islands, HERON, {
     ...texts.reply,
     title: REPLY_TITLE,

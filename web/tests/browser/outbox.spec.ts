@@ -524,6 +524,45 @@ test("a comment that waits on an earlier version is in sight, and goes back with
   await expect(earlier).toHaveCount(0);
 });
 
+test("comments on a text that was taken back can still be sent, and nothing else is offered", async ({
+  page,
+  server,
+}) => {
+  const { outbox } = server.workspace;
+  const number = put(server, { text: "One.\n\nTwo." });
+  for (const line of [1, 3]) {
+    const place = { on: "text", first: line, last: line } as const;
+    outbox.comment(REPO, number, { version: 1, place, text: `On line ${line}.` });
+  }
+  outbox.set(REPO, number, { state: "taken_back", at });
+  await page.goto("/#/board?outbox=list");
+  const done = panel(page).getByRole("region", { name: "Done" });
+  await expect(done.getByRole("link")).toContainText("2 comments not sent");
+  await row(page, "Reply to Mika").click();
+  await expect(news(page)).toHaveText("Taken back by the agent.");
+  const offered = panel(page).locator(".out-foot").getByRole("button");
+  await expect(offered).toHaveText(["Send comments"]);
+  await expect(panel(page).getByRole("button", { name: /^Comment on/ })).toHaveCount(0);
+
+  await button(page, "Edit comment 1").click();
+  await panel(page).getByRole("textbox", { name: "Change comment 1" }).fill("Another word.");
+  await save(page);
+  await button(page, "Remove comment 2").click();
+  await expect(panel(page).getByRole("article", { name: "Comment 2" })).toHaveCount(0);
+  await expectToFit(page, "a text that was taken back");
+
+  await button(page, "Send comments").click();
+  await expect(offered).toHaveCount(0);
+  await expect(news(page)).toHaveText("Taken back by the agent.");
+  const { text, comments } = outbox.detail(REPO, number);
+  expect(text).toMatchObject({ unsent: 0, standing: { stage: { state: "taken_back" } } });
+  expect(comments).toMatchObject([{ text: "Another word.", sent_at: expect.any(Number) }]);
+  await panel(page).getByRole("link", { name: "Back" }).click();
+  await expect(row(page, "Reply to Mika")).toContainText("Taken back");
+  await button(page, "Close the outbox").click();
+  await expect(toggle(page)).toHaveText("Outbox");
+});
+
 test("a comment that is being written outlives a new version, and is about the one it was begun on", async ({
   page,
   server,

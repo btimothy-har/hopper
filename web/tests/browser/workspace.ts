@@ -105,6 +105,7 @@ export class Workspace {
     (worksite, number) => this.refOf(this.ticket(worksite, number)),
     ({ worksite, number, ticket }) =>
       this.tell({ type: "outbox_changed", number, ticket, worksite }),
+    (one) => this.here(one),
   );
   routines: Omit<Routine, "channel_archived">[] = [];
   readonly blueprints: Blueprint[] = [];

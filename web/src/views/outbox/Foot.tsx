@@ -116,6 +116,11 @@ export function Foot({
           <p>
             <strong>Taken back</strong> by the agent.
           </p>,
+          text.unsent > 0 && (
+            <Press look="strong" action={() => act({ action: "send_back" })}>
+              Send comments
+            </Press>
+          ),
         ];
     }
   })();

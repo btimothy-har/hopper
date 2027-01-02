@@ -1,5 +1,5 @@
 import type { OutboxStage, OutboxText, Person, Remark, TextVersion } from "./wire";
-import { personName } from "./words";
+import { counted, personName } from "./words";
 
 /** An agent as part of a sentence. */
 export const agentName = (agent: Person) =>
@@ -20,7 +20,8 @@ export const isOver = ({ standing: { stage } }: Pick<OutboxText, "standing">) =>
 export function badgeOf({
   standing: { version, stage },
   author,
-}: Pick<OutboxText, "standing" | "author">): { words: string; look: string } | null {
+  unsent,
+}: Pick<OutboxText, "standing" | "author" | "unsent">): { words: string; look: string } | null {
   const plain = (words: string, look = "") => ({ words, look });
   switch (stage.state) {
     case "waiting":
@@ -41,7 +42,7 @@ export function badgeOf({
     case "refused":
       return plain("You said no");
     case "taken_back":
-      return plain("Taken back");
+      return plain(unsent > 0 ? `${counted(unsent, "comment")} not sent` : "Taken back");
   }
 }
 

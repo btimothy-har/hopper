@@ -35,6 +35,9 @@ interface Stored {
 const HUMAN: Person = { kind: "human" };
 const STOP_FOR = 5000;
 const MAX_WHY = 2000;
+const MAX_COMMENT = 2000;
+/** So many comments can wait on one text. */
+const MOST_WAIT = 50;
 
 const isOpen = ({ state }: OutboxStage) =>
   state === "waiting" || state === "returned" || state === "not_sent";
@@ -57,6 +60,12 @@ function checkPlace(place: TextPlace, { text, remarks }: TextContent): void {
   if (!isThere) throw new Refused("invalid", "that place is not in this version");
 }
 
+function commentWords(raw: string): string {
+  const text = raw.trim();
+  if (text && [...text].length <= MAX_COMMENT) return text;
+  throw new Refused("invalid", `a comment has 1 to ${MAX_COMMENT} characters`);
+}
+
 /** A place in words, as the server makes them. */
 function labelOf(place: TextPlace, version: number, { text, remarks }: TextContent): string {
   const range = (first: number, last: number) =>
@@ -76,11 +85,14 @@ function labelOf(place: TextPlace, version: number, { text, remarks }: TextConte
  */
 export class Outbox {
   private readonly all: Stored[] = [];
-  private readonly keys = new Map<string, TextComment>();
+  /** What was kept with each key, and in which text. */
+  private readonly keys = new Map<string, { in: Stored; comment: TextComment }>();
 
   constructor(
     private readonly ticketRef: (worksite: string, number: number) => TicketRef,
     private readonly changed: (one: { worksite: string; number: number; ticket: number }) => void,
+    /** Whether its worksite is active. */
+    private readonly isHere: (one: { worksite: string }) => boolean,
   ) {}
 
   add(worksite: string, ticket: number, author: Person, made: MadeText): number {
@@ -177,11 +189,11 @@ export class Outbox {
   private list(query: URLSearchParams): OutboxResponse {
     const ticket = Number(query.get("ticket"));
     const found = this.all
-      .filter(({ worksite }) => !query.has("worksite") || worksite === query.get("worksite"))
+      .filter((one) =>
+        query.has("worksite") ? one.worksite === query.get("worksite") : this.isHere(one),
+      )
       .filter((one) => !ticket || one.ticket === ticket)
-      .sort(
-        (a, b) => Number(isOver(a.stage)) - Number(isOver(b.stage)) || newest(b).at - newest(a).at,
-      );
+      .sort((a, b) => Number(isOver(a.stage)) - Number(isOver(b.stage)) || b.at - a.at);
     const limit = Number(query.get("limit") ?? 100);
     return {
       texts: found.slice(0, limit).map((one) => this.line(one)),
@@ -222,6 +234,9 @@ export class Outbox {
         if (state !== "unknown") this.checkOpen(stored);
         this.checkNewest(stored, act.version);
         this.checkSeen(stored, act.approvals);
+        if (!this.isHere(stored)) {
+          throw new Refused("conflict", "that worksite is inactive: make it active first");
+        }
         if (unsent(stored).length > 0) {
           throw new Refused(
             "conflict",
@@ -244,12 +259,12 @@ export class Outbox {
         stored.stage = { state: "waiting" };
         break;
       case "send_back":
-        this.checkOpen(stored);
+        if (state !== "taken_back" || unsent(stored).length === 0) this.checkOpen(stored);
         if (unsent(stored).length === 0) {
           throw new Refused("conflict", "there is no comment to send back: write one first");
         }
         for (const one of unsent(stored)) one.sent_at = at;
-        stored.stage = { state: "returned", at };
+        if (state !== "taken_back") stored.stage = { state: "returned", at };
         break;
       case "refuse": {
         this.checkOpen(stored);
@@ -295,19 +310,29 @@ export class Outbox {
     return found;
   }
 
+  /** What the person wrote down, and has not sent. */
+  comment(worksite: string, number: number, comment: KeepTextComment): TextComment {
+    return this.keep(this.find(worksite, number), comment);
+  }
+
   private keep(stored: Stored, { version, place, text, key }: KeepTextComment): TextComment {
     const again = key ? this.keys.get(key) : undefined;
-    if (again) return again;
+    if (again?.in === stored) return again.comment;
+    if (again) throw new Refused("conflict", "that key was used for another comment");
     this.checkOpen(stored);
+    if (unsent(stored).length >= MOST_WAIT) {
+      throw new Refused("conflict", `${MOST_WAIT} comments wait already: send them first`);
+    }
     const content = stored.versions.find(({ number }) => number === version)?.content;
     if (!content) throw new Refused("not_found", "that text has no such version");
     checkPlace(place, content);
+    const words = commentWords(text);
     stored.last += 1;
     const label = labelOf(place, version, content);
     const at = Date.now();
-    const comment = { number: stored.last, version, place, label, text, at, sent_at: null };
+    const comment = { number: stored.last, version, place, label, text: words, at, sent_at: null };
     stored.comments.push(comment);
-    if (key) this.keys.set(key, comment);
+    if (key) this.keys.set(key, { in: stored, comment });
     this.changed(stored);
     return comment;
   }
@@ -321,7 +346,7 @@ export class Outbox {
     const found = this.find(worksite, Number(id));
     if (comment) {
       const one = this.waitingComment(found, Number(comment));
-      if (method === "PATCH") one.text = (body as EditComment).text;
+      if (method === "PATCH") one.text = commentWords((body as EditComment).text);
       else found.comments.splice(found.comments.indexOf(one), 1);
       this.changed(found);
       return { answer: method === "PATCH" ? one : undefined };
