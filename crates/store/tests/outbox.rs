@@ -897,6 +897,36 @@ fn comments_that_wait_hold_up_a_yes_and_no_agent() {
 }
 
 #[test]
+fn comments_on_a_text_that_was_taken_back_can_still_be_sent() {
+    let (folder, store, _) = waiting();
+    let maker = run(&store, &AgentId::mint(1), 1);
+    pushed(&store, &maker);
+    keep(&store, line(1), "Keep the first half.");
+    let back = store.take_back_text(&operator(1), &repo(), O1, 42);
+    assert_eq!(back.expect("taken back").unsent, 0);
+    assert_eq!(pushed(&store, &maker), []);
+    let posts = count(&folder, "posts");
+
+    let sent = decided(&store, O1, &ActOnText::SendBack, 43).expect("sent");
+    assert_eq!(sent.text.standing.stage, Stage::TakenBack { at: 42 });
+    assert_eq!(sent.text.unsent, 0);
+    assert_eq!(sent.comments[0].sent_at, Some(43));
+    let heard = pushed(&store, &maker);
+    let [post] = heard.as_slice() else {
+        panic!("not one post: {heard:?}");
+    };
+    assert_eq!(post.text, "Comment 1 on O1.");
+    let brought = post.text_comments.as_ref().expect("its comment");
+    assert_eq!(brought.comments[0].text, "Keep the first half.");
+
+    for nothing_left in [ActOnText::SendBack, refuse("No."), YES] {
+        let result = decided(&store, O1, &nothing_left, 44);
+        assert_eq!(refused(result), RefusalKind::Conflict);
+    }
+    assert_eq!(count(&folder, "posts"), posts + 1);
+}
+
+#[test]
 fn a_no_takes_the_comments_along_in_its_one_post() {
     let (folder, store, _) = waiting();
     let posts = count(&folder, "posts");

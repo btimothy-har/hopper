@@ -182,6 +182,12 @@ const NEVER: &[Never] = &[
          WHERE c.number > x.last_comment",
     ),
     (
+        "outbox_comments",
+        "{}",
+        "SELECT c.text_id FROM outbox_comments c JOIN outbox_comments o ON o.post_id = c.post_id
+         WHERE o.text_id <> c.text_id",
+    ),
+    (
         "worksites",
         "the count of texts",
         "SELECT NULL FROM worksites WHERE last_text < (SELECT COALESCE(MAX(number), 0) FROM outbox_texts)",

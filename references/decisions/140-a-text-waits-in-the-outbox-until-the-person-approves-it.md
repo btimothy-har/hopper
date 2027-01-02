@@ -54,6 +54,7 @@ agents and the sending alike.
   last call submits. When it breaks off before that, nobody else sees any of them.
 - **A yes waits for the comments that were not sent,** or nobody would ever read them. A no takes them along, as they
   are the reason for it. An agent is not refused anything because of them: it would learn that there are some.
+  When it takes the text back while some wait, the person can still send them, and the text stays taken back.
 
 ### How it is kept
 
