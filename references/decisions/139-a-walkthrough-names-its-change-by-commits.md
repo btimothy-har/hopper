@@ -10,8 +10,8 @@ main, which has the change already, so its own diff is empty. The owner: "someti
 on main? so idk the diff could be a PR/series of commits from main".
 
 - **Nothing said means work in progress,** the files as they are now. Everything else is named in `walkthrough.json`
-  with `change`: a `name` for the page, `to` where it ends, and `from` what it is compared with. The tool keeps its
-  two fields, since every agent carries its words all the time.
+  with `change`: `to` is where it ends, and `from` what it is compared with. The tool keeps its two fields, since every
+  agent carries its words all the time.
 - **Without `from` it is the first parent of `to`,** so a change that was merged as one commit or with a merge commit
   needs only that commit. With `from` it is where the two parted, as a pull request is compared: what main did since
   stays out, also when main was merged into the branch.
@@ -24,6 +24,9 @@ on main? so idk the diff could be a PR/series of commits from main".
   asks nothing of them, and the page makes "PR #12" of the address. The owner: "one walkthrough could cover a few
   PRs". Several are still one range, with the work of others that lies in between. Work in progress names none, and
   the page takes those of the ticket, since a walkthrough is often made before there is any.
+- **The page shows pull requests and nothing else,** one in the same place as several, and nothing where there are none.
+  The owner: "i think for PRs just anchor to the multi/many one. one PR = just one. no PR = hide the row." So a change
+  has no name: nobody would see it, and an agent would have to write it each time.
 - **The full ids are kept,** and go along in an export. The diff itself is kept too, so a commit may vanish later.
 - **The answer says what was compared,** with the titles of the newest ten commits. Nothing else shows that a range is
   too narrow or too wide, and a number alone helps only who meant the right one. An empty diff is told and not
@@ -52,4 +55,5 @@ the agents of ids.
 - **That the answer lists the commits** came with the last four runs. They were right before they read it, so no run
   shows that the list puts a wrong range right.
 
-**What it costs:** the agent has to look up ids. A walkthrough of a branch is as the branch was when it was made.
+**What it costs:** the agent has to look up ids. Without a pull request the page does not say which commits it shows. A
+walkthrough of a branch is as the branch was when it was made.

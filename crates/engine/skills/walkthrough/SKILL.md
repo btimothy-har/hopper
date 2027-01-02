@@ -54,14 +54,13 @@ Say nothing, and it shows your work in progress: the files of your working copy 
 ```json
 {
   "title": "Thumbnails are made once",
-  "change": { "name": "Pull request 12", "to": "7113638", "pulls": ["https://git.example/pulls/12"] },
+  "change": { "to": "7113638", "pulls": ["https://git.example/pulls/12"] },
   "stops": [
     { "title": "The second visit is fast", "words": "Each visit made every thumbnail again. Now a thumbnail is kept." }
   ]
 }
 ```
 
-- `name` is what the page calls it, in your words: "Pull request 12", "6 commits on main".
 - `to` is the commit where the change ends. All code is shown as it is there, wherever your working copy is.
 - `from` is the commit to compare with. Without it, that is the one before `to`, on the side of main.
 - `pulls` has the whole address of each pull request that it shows. Look them up, and leave `pulls` out when there are none.

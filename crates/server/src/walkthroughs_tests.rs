@@ -287,13 +287,10 @@ fn a_named_change_is_shown_as_it_was_at_its_end_wherever_the_working_copy_is() {
     let still = ("still.txt".to_owned(), " as it was".to_owned());
     let thumbs = |text: &str| ("src/thumbs.py".to_owned(), text.to_owned());
 
-    let (made, files) = show(
-        json!({"name": "Pull request 12", "pulls": ["https://git.example/pulls/12"], "to": end[..9]}),
-    )
-    .expect("made");
+    let (made, files) =
+        show(json!({"pulls": ["https://git.example/pulls/12"], "to": end[..9]})).expect("made");
     assert_eq!((made.changed, made.commits), (1, 1));
     let shows = Compared::Commits {
-        name: "Pull request 12".into(),
         pulls: vec!["https://git.example/pulls/12".into()],
         from: Some(before),
         to: end.clone(),
@@ -302,7 +299,8 @@ fn a_named_change_is_shown_as_it_was_at_its_end_wherever_the_working_copy_is() {
     let diff = thumbs(" def key(p):\n-    return name\n+    return md5(p)");
     assert_eq!(files, [diff, still.clone()]);
 
-    let (made, files) = show(json!({"name": "How it is", "from": end, "to": end})).expect("made");
+    // A name is passed over, as all that the payload does not know.
+    let (made, files) = show(json!({"name": "x", "from": end, "to": end})).expect("made");
     assert_eq!((made.changed, made.commits), (0, 0));
     assert_eq!(files, [thumbs(" def key(p):\n     return md5(p)"), still]);
 
@@ -311,7 +309,7 @@ fn a_named_change_is_shown_as_it_was_at_its_end_wherever_the_working_copy_is() {
         ("--output=x", "has to be the id of a commit"),
         ("0123456789", "names no commit"),
     ] {
-        let why = show(json!({"name": "x", "to": to})).expect_err("refused");
+        let why = show(json!({"to": to})).expect_err("refused");
         assert!(why.contains(said) && !why.contains(to), "{why}");
     }
 }

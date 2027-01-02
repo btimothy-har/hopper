@@ -802,9 +802,8 @@ fn comments_are_bounded_and_named_by_number_alone() {
     );
 }
 
-fn named(name: &str, from: Option<&str>, to: &str) -> Result<NamedChange, String> {
+fn named(from: Option<&str>, to: &str) -> Result<NamedChange, String> {
     let change = DraftChange {
-        name: words(name),
         from: from.and_then(words),
         to: words(to),
         pulls: None,
@@ -814,10 +813,9 @@ fn named(name: &str, from: Option<&str>, to: &str) -> Result<NamedChange, String
 
 #[test]
 fn a_change_is_named_by_ids_and_by_nothing_else() {
-    let taken = named(" Pull\nrequest 12 ", Some("FA6007A"), &"7".repeat(40)).expect("taken");
-    assert_eq!(taken.name, "Pull request 12");
+    let taken = named(Some("FA6007A"), &"7".repeat(40)).expect("taken");
     assert_eq!(taken.from.as_ref().map(CommitId::as_str), Some("fa6007a"));
-    assert!(named("x", None, "7113638").expect("taken").from.is_none());
+    assert!(named(None, "7113638").expect("taken").from.is_none());
 
     for raw in [
         "main",
@@ -835,7 +833,7 @@ fn a_change_is_named_by_ids_and_by_nothing_else() {
         &"a".repeat(65),
     ] {
         for (from, to, which) in [(None, raw, "`to`"), (Some(raw), "7113638", "`from`")] {
-            let why = named("x", from, to).expect_err(raw);
+            let why = named(from, to).expect_err(raw);
             assert!(
                 why.contains(which) && why.contains("git rev-parse"),
                 "{why}"
@@ -844,18 +842,8 @@ fn a_change_is_named_by_ids_and_by_nothing_else() {
         }
     }
     assert!(
-        named(" ", None, "7113638")
-            .expect_err("no name")
-            .contains("needs a `name`")
-    );
-    let long = named(&"x".repeat(201), None, "7113638").expect_err("too long");
-    assert!(long.contains("at most 200"), "{long}");
-    let none = DraftChange {
-        name: words("x"),
-        ..Default::default()
-    };
-    assert!(
-        none.check()
+        DraftChange::default()
+            .check()
             .expect_err("no end")
             .message
             .contains("needs `to`")
@@ -866,7 +854,6 @@ fn a_change_is_named_by_ids_and_by_nothing_else() {
 fn a_change_may_have_the_addresses_of_its_pull_requests() {
     let asked = |pulls: Words| {
         let change = DraftChange {
-            name: words("x"),
             pulls: Some(pulls),
             to: words("7113638"),
             from: None,

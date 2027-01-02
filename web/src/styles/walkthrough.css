@@ -58,7 +58,7 @@
   height: 100%;
 }
 
-/* What it shows stands right after the title, and the tabs at the end of the row. */
+/* Its pull requests stand right after the title, and the tabs at the end of the row. */
 .walkthrough .page-head h1 {
   max-width: max-content;
 }
@@ -74,7 +74,6 @@
   gap: 0 calc(0.625rem * var(--room));
   min-width: 0;
   margin: 0;
-  color: var(--muted);
 }
 
 .shows > * {
@@ -1171,8 +1170,7 @@
     width: 100%;
   }
 
-  /* Several leave the title no room beside them. */
-  .shows:has(> :nth-child(2)) {
+  .shows {
     width: 100%;
   }
 

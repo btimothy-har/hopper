@@ -5610,7 +5610,6 @@ export const walkthrough = {
   },
   "shows": {
     "kind": "commits",
-    "name": "Pull request 12",
     "pulls": [
       "https://git.example/pulls/12"
     ],

@@ -292,6 +292,10 @@ fn one_that_is_sent_again_is_made_once_and_a_newer_one_is_told_of() {
     assert_eq!(search("w2"), [(2, None)]);
     assert_eq!(search("buton"), [(3, None)]);
     assert_eq!(search("thumbnails").len(), 3);
+    // The first one names no change, and with it no pull request.
+    let mut of_pull = search("https://git.example/pulls/12");
+    of_pull.sort_unstable();
+    assert_eq!(of_pull, [(2, None), (3, None)]);
     assert_eq!(search("  ").len(), 3);
     assert_eq!(search("zebra"), []);
     let first = WalkthroughFilter {

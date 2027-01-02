@@ -129,10 +129,7 @@ mod tests {
         let draft = hopper_protocol::read_draft(example).expect("a payload");
         check(&draft, &[], &changes).expect("it is taken");
         let named = draft.change().expect("it is taken").expect("a change");
-        assert_eq!(
-            (named.name.as_str(), named.to.as_str()),
-            ("Pull request 12", "7113638")
-        );
+        assert_eq!(named.to.as_str(), "7113638");
         assert!(!named.pulls.is_empty());
 
         // The kinds that it lists are the ones there are.

@@ -316,39 +316,41 @@ const shows = (page: Page) => page.locator(".page-head .shows");
 const PULLS = [12, 13, 15].map((number) => `https://git.example/shop/pulls/${number}`);
 const COMMITS = { kind: "commits", from: "5".repeat(40), to: "7".repeat(40) } as const;
 
-test("the head has each pull request that a walkthrough shows, and leads there", async ({
-  page,
-  server,
-}, { project }) => {
-  const named = { ...COMMITS, name: "Three pull requests", pulls: PULLS };
-  await page.goto(make(server, { ...SAMPLE, shows: named })(1));
-  const links = shows(page).getByRole("link");
-  await expect(shows(page)).toHaveText("PR #12PR #13PR #15");
-  for (const [index, pull] of PULLS.entries()) {
-    await expect(links.nth(index)).toHaveAttribute("href", pull);
-    await expect(links.nth(index)).toHaveAttribute("target", "_blank");
-    await expect(links.nth(index)).toBeInViewport({ ratio: 1 });
-  }
-  await expect(bar(page, /^Comments/)).toBeInViewport({ ratio: 1 });
-  await expectToFit(page, "three pull requests");
-  const title = await page.locator(".page-head h1").boundingBox();
-  const row = await shows(page).boundingBox();
-  const isBelow = (row?.y ?? 0) >= (title?.y ?? 0) + (title?.height ?? 0);
-  expect(isBelow, "they have a row of their own").toBe(project.name === "phone");
-  // It is said wherever one is in the walkthrough.
-  await bar(page, "Diff").click();
-  await expect(links).toHaveCount(3);
-});
+for (const pulls of [PULLS.slice(0, 1), PULLS]) {
+  test(`the head leads to the pull requests that a walkthrough shows: ${pulls.length}`, async ({
+    page,
+    server,
+  }, { project }) => {
+    await page.goto(make(server, { ...SAMPLE, shows: { ...COMMITS, pulls } })(1));
+    const links = shows(page).getByRole("link");
+    await expect(links).toHaveText(["PR #12", "PR #13", "PR #15"].slice(0, pulls.length));
+    for (const [index, pull] of pulls.entries()) {
+      await expect(links.nth(index)).toHaveAttribute("href", pull);
+      await expect(links.nth(index)).toHaveAttribute("target", "_blank");
+      await expect(links.nth(index)).toBeInViewport({ ratio: 1 });
+    }
+    await expect(bar(page, /^Comments/)).toBeInViewport({ ratio: 1 });
+    await expectToFit(page, "the pull requests");
+    const title = await page.locator(".page-head h1").boundingBox();
+    const row = await shows(page).boundingBox();
+    const isBelow = (row?.y ?? 0) >= (title?.y ?? 0) + (title?.height ?? 0);
+    expect(isBelow, "they have a row of their own").toBe(project.name === "phone");
+    // They are there wherever one is in the walkthrough.
+    await bar(page, "Diff").click();
+    await expect(links).toHaveCount(pulls.length);
+  });
+}
 
 test("work in progress has the pull requests of its ticket, once there are any", async ({
   page,
   server,
 }) => {
   const { workspace } = server;
+  const asked = page.waitForResponse(/\/tickets\/1\?/);
   await page.goto(make(server, { ...SAMPLE, shows: { kind: "work", from: "5".repeat(40) } })(1));
-  await expect(shows(page)).toHaveText("Work in progress");
-  await expect(shows(page).getByRole("link")).toHaveCount(0);
-  await expectToFit(page, "work in progress");
+  await asked;
+  await expect(open(page)).toBeVisible();
+  await expect(shows(page)).toHaveCount(0);
   workspace.act(REPO, 1, { action: "promote" });
   workspace.act(REPO, 1, { action: "claim" });
   workspace.act(REPO, 1, { action: "finish", text: "Done.", pull: PULLS[0] ?? null });
@@ -356,15 +358,16 @@ test("work in progress has the pull requests of its ticket, once there are any",
   await expect(shows(page).getByRole("link")).toHaveAttribute("href", PULLS[0] ?? "");
 });
 
-test("code as it stands has its name, no diff and no word of a change", async ({
+test("code as it stands has no pull request, no diff and no word of a change", async ({
   page,
   server,
 }) => {
   const changes = (SAMPLE.changes ?? []).map((file) => ({ ...file, kind: "unchanged" as const }));
-  const named = { ...COMMITS, to: COMMITS.from, name: "How a purchase goes today", pulls: [] };
-  const address = make(server, { ...SAMPLE, changes, shows: named });
+  const still = { ...COMMITS, to: COMMITS.from, pulls: [] };
+  const address = make(server, { ...SAMPLE, changes, shows: still });
   await page.goto(address(1));
-  await expect(shows(page)).toHaveText("How a purchase goes today");
+  await expect(open(page)).toBeVisible();
+  await expect(shows(page)).toHaveCount(0);
   await expect(bar(page, "Diff")).toHaveCount(0);
   for (const stop of TITLES.keys()) {
     await page.goto(address(stop + 1));

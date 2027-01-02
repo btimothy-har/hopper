@@ -774,7 +774,7 @@ fn a_change_that_is_merged_is_shown_by_its_commit() {
     let payload = folder.join("walkthrough.json");
     let raw = fs::read(&payload).expect("read");
     let mut draft: Value = serde_json::from_slice(&raw).expect("JSON");
-    draft["change"] = json!({"name": "Pull request 12", "to": &head[..8]});
+    draft["change"] = json!({"to": &head[..8], "pulls": ["https://git.example/pulls/12"]});
     fs::write(&payload, draft.to_string()).expect("write");
     let said = make("named");
     let wanted = format!(
@@ -785,7 +785,7 @@ fn a_change_that_is_merged_is_shown_by_its_commit() {
 
     let (_, whole) = crew.tool(&server, "read", "read_walkthrough", json!({"number": 2}));
     assert!(
-        whole.contains("It shows: Pull request 12 (compared from "),
+        whole.contains("It shows https://git.example/pulls/12, compared from "),
         "{whole}"
     );
     assert!(

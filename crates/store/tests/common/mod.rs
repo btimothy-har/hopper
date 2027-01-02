@@ -248,10 +248,9 @@ pub fn diff() -> Vec<FileChange> {
     ]
 }
 
-/// What that diff is called, and the commits that it was taken from.
+/// The pull request of that diff, and the commits that it was taken from.
 pub fn shows() -> Compared {
     Compared::Commits {
-        name: "Pull request 12".into(),
         pulls: vec!["https://git.example/pulls/12".into()],
         from: Some("5".repeat(40)),
         to: "7".repeat(40),
