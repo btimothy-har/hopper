@@ -21,10 +21,12 @@ function alter(
   cache.put(query, { ...data, walkthrough: { ...data.walkthrough, sent, unsent }, comments });
 }
 
-const put = (now: Comment[]) => (comments: Comment[]) => [
-  ...comments.filter(({ number }) => !now.some((one) => one.number === number)),
-  ...now,
-];
+export const put =
+  <Of extends { number: number }>(now: Of[]) =>
+  (comments: Of[]) => [
+    ...comments.filter(({ number }) => !now.some((one) => one.number === number)),
+    ...now,
+  ];
 
 export async function keepComment(
   worksite: WorksiteKey,

@@ -21,7 +21,7 @@ const comment = (number: number, place: About, by: "human" | "program" = "human"
   at: 0,
   sent_at: 1,
 });
-const numbers = (all: Comment[] | undefined) => all?.map(({ number }) => number);
+const numbers = (all: Pick<Comment, "number">[] | undefined) => all?.map(({ number }) => number);
 
 const text = thingSubject(WHERE, 1, { kind: "text", name: "Log" }, linesOf("a\nsame\n\nsame\nb"));
 const at = (subject: typeof text, key: string) =>

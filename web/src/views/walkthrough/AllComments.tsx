@@ -13,13 +13,13 @@ const stopOf = ({ place }: Comment): WalkthroughAt =>
 
 /** Every comment in one list, each with a link to its place. What waits is sent from here. */
 export function AllComments({ detail }: { detail: WalkthroughDetail }) {
-  const { walkthrough } = detail;
+  const { walkthrough, comments } = detail;
   const { worksite, number, unsent } = walkthrough;
-  const { comments, answers, seek } = useCommenting();
+  const { answers, seek } = useCommenting();
   const { sending, failure, send } = useSending(() => sendComments(worksite, number));
   const [waiting, sent] = useMemo(() => {
     const waits = (one: Comment) =>
-      [one, ...(answers.get(one.number) ?? [])].some(({ sent_at }) => sent_at === null);
+      [one, ...(answers?.get(one.number) ?? [])].some(({ sent_at }) => sent_at === null);
     const all = comments.filter(({ place }) => place.on !== "comment");
     return [all.filter(waits), all.filter((one) => !waits(one))];
   }, [comments, answers]);

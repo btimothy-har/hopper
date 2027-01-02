@@ -2,7 +2,15 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
 import { useFolded } from "../folded";
-import { go, hrefTo, type OpenAgents, type OpenTicket, parseRoute, swap } from "../route";
+import {
+  go,
+  hrefTo,
+  type OpenAgents,
+  type OpenOutbox,
+  type OpenTicket,
+  parseRoute,
+  swap,
+} from "../route";
 import { Unread } from "../ui/bits";
 import { Failure, Field, FormDialog, Toggle, useSending } from "../ui/Dialog";
 import { useEscape } from "../ui/escape";
@@ -24,6 +32,7 @@ import {
   useForeman,
   WorksitePresence,
 } from "./Foreman";
+import { OutboxPanel, OutboxToggle, useOutbox } from "./outbox/Outbox";
 import { SessionPage } from "./Session";
 import { SummaryBanner } from "./SummaryBanner";
 import { TicketBeside } from "./Ticket";
@@ -35,11 +44,13 @@ export function ChannelsView({
   conversation,
   ticket = null,
   agents,
+  outbox,
 }: {
   conversation: number | null;
   ticket?: OpenTicket | null;
   /** What the address says the panel of agents shows. */
   agents?: OpenAgents | undefined;
+  outbox?: OpenOutbox | undefined;
 }) {
   useTitle(conversation ? null : "Channels");
   const all = useQuery(queries.conversations(true)).data?.conversations ?? [];
@@ -49,20 +60,23 @@ export function ChannelsView({
   const worksite = channelOf(conversation)?.worksite;
   const hrefWith = (shows?: OpenAgents, id = conversation) =>
     hrefTo({ view: "channels", conversation: id, ...(shows && { agents: shows }) });
+  const out = useOutbox(ticket ? undefined : outbox, (shows) =>
+    hrefTo({ view: "channels", conversation, ...(shows && { outbox: shows }) }),
+  );
   const panel = useAgentsPanel({
     page: "channels",
     shows: agents,
-    covered: ticket !== null,
+    covered: ticket !== null || out.open,
     hrefWith,
   });
   const open = worksite !== undefined && panel.open;
   // A phone shows one thing at a time. The address says so before the channel's worksite is known.
   const phone = usePhone();
-  const covered = phone && (ticket !== null || agents !== undefined);
+  const covered = phone && (ticket !== null || out.open || agents !== undefined);
   const back = hrefWith(agents);
-  useEscape(ticket ? back : open && panel.agent ? panel.listHref : null);
+  useEscape(ticket ? back : out.open ? out.upHref : open && panel.agent ? panel.listHref : null);
 
-  /** A link to a ticket opens it beside the conversation, which stays as it is. In a new tab it is on the board. */
+  /** A link to a ticket or a text opens it beside the conversation, which stays as it is. A new tab has its page. */
   const beside = (event: MouseEvent) => {
     if (!conversation || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) {
       return;
@@ -70,8 +84,14 @@ export function ChannelsView({
     const link = event.target instanceof Element && event.target.closest("a");
     if (!link) return;
     const route = parseRoute(link.hash);
+    if (link.origin !== location.origin) return;
+    if (route.view === "outbox" && !link.closest(".outbox .page-head")) {
+      event.preventDefault();
+      location.hash = out.hrefOf(route);
+      return;
+    }
     // The way to a ticket's page of its own leads where it says.
-    if (route.view !== "ticket" || route.alone || link.origin !== location.origin) return;
+    if (route.view !== "ticket" || route.alone) return;
     event.preventDefault();
     const { worksite, number } = route;
     go({
@@ -86,7 +106,11 @@ export function ChannelsView({
     // biome-ignore lint/a11y/noStaticElementInteractions: it only changes where the links inside lead
     // biome-ignore lint/a11y/useKeyWithClickEvents: a key on a link is a click
     <div
-      class={["channels-split", (ticket || open) && "open", open && "with-agents"]
+      class={[
+        "channels-split",
+        (ticket || out.open || open) && "open",
+        (out.open || open) && "with-agents",
+      ]
         .filter(Boolean)
         .join(" ")}
       onClick={beside}
@@ -110,11 +134,19 @@ export function ChannelsView({
             id={conversation}
             agentHref={panel.agentHref}
             covered={covered}
-            tools={worksite !== undefined && <AgentsToggle worksite={worksite} panel={panel} />}
+            tools={
+              worksite !== undefined && (
+                <>
+                  <OutboxToggle out={out} />
+                  <AgentsToggle worksite={worksite} panel={panel} />
+                </>
+              )
+            }
           />
         )}
       </Split>
       {ticket && <TicketBeside ticket={ticket} back={back} />}
+      {out.open && <OutboxPanel out={out} />}
       {open && <AgentsPanel worksite={worksite} panel={panel} />}
     </div>
   );

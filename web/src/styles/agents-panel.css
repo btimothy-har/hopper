@@ -24,10 +24,16 @@
   max-width: calc(100% - 4.75rem * var(--text-scale));
 }
 
-/* Beside an open ticket the Board is narrow. */
-.board-tools {
+/* Beside an open ticket or a panel there is little room. */
+.board-tools,
+.channel-tools {
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+/* Where there is room, its words say enough. */
+.board-file svg {
+  display: none;
 }
 
 .agents-panel[hidden] {
@@ -122,7 +128,16 @@
   }
 }
 
-@media (max-width: 47.99rem) {
+/*
+ * What a page's head has room for goes by the page, which is narrow on a phone, and beside a panel too. In `em`, so that
+ * larger text needs a wider page.
+ */
+.board-main,
+.channels-split .split-detail {
+  container: page / inline-size;
+}
+
+@container page (max-width: 40em) {
   .agents-word {
     position: absolute;
     width: 1px;
@@ -130,6 +145,10 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .board-file svg {
+    display: block;
   }
 
   /* The channel's name comes first: the toggle is its icon, with the number on a corner of it. */
@@ -151,11 +170,18 @@
     right: 0;
   }
 
+  /* The title is short, and its tools stay beside it. */
+  .page-head:has(.board-tools) h1 {
+    flex-basis: 4em;
+  }
+
   /* The icon steps out from under the number. */
   .agents-toggle:has(.unread) svg {
     translate: calc(-0.25rem * var(--text-scale)) calc(0.25rem * var(--text-scale));
   }
+}
 
+@media (max-width: 47.99rem) {
   /* The panel fills the screen, so it has its own way out. */
   .agents-panel .page-back,
   .agents-panel .page-close {
@@ -165,8 +191,8 @@
   }
 }
 
-/* Narrower still, the Foreman's state is its dot, and only a screen reader gets the word. */
-@media (max-width: 23.99rem) {
+/* On most phones the Foreman's state is its dot, and only a screen reader gets the word. */
+@media (max-width: 26.99rem) {
   /* A dot alone is too small to tap, so the room around it counts, without moving anything. */
   .channel-tools a.presence {
     margin: calc(-1rem * var(--room)) calc(-0.5rem * var(--room));

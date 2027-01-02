@@ -1,6 +1,7 @@
 import type { AgentId, JobLevel, LabelColour, ModelsOffered, Person } from "../../src/wire";
 import type { Workspace } from "../browser/workspace";
 import { CHECKOUT_TICKETS, tellOfCheckout } from "./checkout";
+import { fillOutbox } from "./outbox";
 import { readSample, sampleNames } from "./walkthroughs";
 
 const MINUTE = 60_000;
@@ -241,6 +242,7 @@ export function fill(workspace: Workspace): void {
   sessions(workspace);
   spread(workspace);
   tellOfCheckout(workspace, SHOP, FOREMAN);
+  fillOutbox(workspace);
 }
 
 /** In the shop more than are shown at once, and one of every other kind of work in a worksite of their own. */

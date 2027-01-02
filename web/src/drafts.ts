@@ -27,6 +27,18 @@ function storage(): Storage | null {
   }
 }
 
+/**
+ * What was written in this tab, as it would be stored. A browser that is full or refuses storage loses nothing of it
+ * for as long as the tab lives.
+ */
+const held = new Map<string, string | null>();
+
+// Another tab wrote, so it has the newer words.
+globalThis.addEventListener?.("storage", ({ key }: StorageEvent) => {
+  if (key === null) held.clear();
+  else held.delete(key);
+});
+
 function parse(stored: string | null): Draft {
   if (stored === null) return EMPTY;
   try {
@@ -46,19 +58,23 @@ function parse(stored: string | null): Draft {
 export const isEmpty = ({ text, files = [] }: Draft) => text.trim() === "" && files.length === 0;
 
 export function loadDraft(name: string): Draft {
+  const key = storageKey(name);
   try {
-    return parse(storage()?.getItem(storageKey(name)) ?? null);
+    return parse(held.has(key) ? (held.get(key) ?? null) : (storage()?.getItem(key) ?? null));
   } catch {
     return EMPTY;
   }
 }
 
 export function saveDraft(name: string, draft: Draft): void {
+  const key = storageKey(name);
+  const kept = draft.text === "" && !draft.files?.length ? null : JSON.stringify(draft);
+  held.set(key, kept);
   try {
-    if (draft.text === "" && !draft.files?.length) storage()?.removeItem(storageKey(name));
-    else storage()?.setItem(storageKey(name), JSON.stringify(draft));
+    if (kept === null) storage()?.removeItem(key);
+    else storage()?.setItem(key, kept);
   } catch {
-    // Full or refused: the draft stays on the page.
+    // Full or refused: this tab has it.
   }
 }
 

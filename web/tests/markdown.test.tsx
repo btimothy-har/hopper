@@ -107,3 +107,120 @@ test("a walkthrough's number leads to it wherever a ticket's would", () => {
   ]);
   expect(html("See W12.")).toBe("<p>See W12.</p>");
 });
+
+test("the number of a text in the outbox leads to it wherever a ticket's would", () => {
+  const rendered = renderToString(
+    <Markdown
+      text={
+        "See O12, **O3** and O7-O9, not aO1, O3C, O0, o4, `-O2`, `O5` or [O6](https://a.example)."
+      }
+      worksite="/work/repo"
+    />,
+  );
+  expect(rendered.match(/#\/outbox\/\d+/g)).toEqual([
+    "#/outbox/12",
+    "#/outbox/3",
+    "#/outbox/7",
+    "#/outbox/9",
+  ]);
+  expect(html("See O12.")).toBe("<p>See O12.</p>");
+});
+
+const whole = (text: string) => renderToString(<Markdown text={text} whole={text} />);
+const isAsWritten = (text: string) => whole(text).includes('class="as-written"');
+
+test.each([
+  ["the title of a link", "See [it](https://a.example 'pay them')."],
+  ["the address of a link in a quote", "> See [it][1]\n>\n> [1]: https://a.example"],
+  ["a title that looks like a name", "See [it](https://a.example '][pay them]') now"],
+  ["a title that an address after it would hide", "[it](https://a.example 'http') www.b.example"],
+  [
+    "a title that an address elsewhere would hide",
+    "[it](https://a.example 'internal') [b][g]\n\n[g]: https://internal.example",
+  ],
+  ["a title in a list", "- [a]: https://a.example 'pay them'\n- b"],
+  ["a cell with no column", "| a |\n| - |\n| 1 | pay them |"],
+])("%s would not be drawn, so all of it is shown as it is written", (_case, text) => {
+  expect(whole(text)).toContain('class="as-written"');
+  const seen = whole(text).replace(/<[^>]*>/g, "");
+  const signs = (words: string) => words.replace(/&#39;|'/g, "'").replace(/&gt;/g, ">");
+  expect(signs(seen)).toBe(text);
+});
+
+test.each([
+  ["marks of every kind", "## A *b* **c** ~~d~~ `e` \\* &amp; f\n> g\n\n---\n\nh  \ni"],
+  ["lists and boxes", "1. a\n1. b\n   - c\n     7. d\n- [x] e\n- [ ] f"],
+  ["links", "[it](https://a.example/b?c=d#e), https://b.example, www.c.example, <d@e.example>"],
+  ["a link that is named by a word", "See [it][1]."],
+  [
+    "an address in other signs",
+    "**[Köln](https://de.example/Köln)** [b](https://müller.example:443/x)",
+  ],
+  ["a table", "| a | b |\n| - | :-: |\n| 1 | `2` |"],
+  ["HTML", "<!-- pay --> <b title='x'>them</b>"],
+])("%s is drawn, since nothing of it is missing", (_case, text) => {
+  expect(isAsWritten(text)).toBe(false);
+});
+
+test("the kind of a block of code and the address of a picture are to be seen", () => {
+  expect(whole("```sh pay\na\n```")).toContain("sh pay</span>");
+  expect(whole("![a cup](https://a.example/pay.png)")).toContain(
+    "![a cup](https://a.example/pay.png)",
+  );
+});
+
+const address = (href: string) => `</a><span class="link-address"> (${href})</span>`;
+
+test.each([
+  ["[the issue](https://a.example/1)", "https://a.example/1"],
+  ["[good.example](https://bad.example)", "https://bad.example/"],
+  ["[**it**](http://a.example/ü)", "http://a.example/%C3%BC"],
+  ["[a@b.example](mailto:c@d.example)", "mailto:c@d.example"],
+  ["[it][1]\n\n[1]: https://a.example/1", "https://a.example/1"],
+])("%s has its address behind it in the outbox, and nowhere else", (text, href) => {
+  const shown = renderToString(<Markdown text={text} hasAddresses />);
+  expect(shown).toContain(address(href));
+  expect(html(text)).not.toContain("link-address");
+  expect(html(text)).toContain(`href="${href}"`);
+});
+
+test("a text that nothing may be hidden of has the addresses too", () => {
+  expect(whole("[it](https://a.example/1)")).toContain(address("https://a.example/1"));
+});
+
+test.each([
+  "https://a.example/b_(c)",
+  "www.a.example/b",
+  "<https://a.example/x?>",
+  "a@b.example",
+  "[https://a.example](https://a.example)",
+  "[https://a.example/](https://a.example)",
+])("words that are the very address have none behind them: %s", (text) => {
+  expect(whole(text)).not.toContain("link-address");
+});
+
+test("whatever stands together, all is drawn where nothing of it is hidden", () => {
+  const pieces = [
+    "a *b* **c**",
+    "`d & e` &lt;f&gt;",
+    "[g](https://a.example/h?i=j&k=l)",
+    "https://m.example/n_(o)",
+    "[p][q]",
+    "<r@s.example>",
+    "~~t~~ \\_u\\_ 3. 4) #5",
+  ];
+  const shapes = [
+    (x: string, y: string) => `${x} ${y}`,
+    (x: string, y: string) => `- ${x}\n  1. ${y}\n\n  - [x] ${x}`,
+    (x: string, y: string) => `> ${x}\n> > ${y}\n\n7. ${x}`,
+    (x: string, y: string) => `| ${x} | ${y} |\n| --- | :-: |\n| ${y} | ${x} |`,
+    (x: string, y: string) => `### ${x}\n${y}\n---\n    ${x}\n\n\`\`\`v w\n${y}\n\`\`\``,
+  ];
+  const undrawn: string[] = [];
+  for (const shape of shapes) {
+    for (const x of pieces) {
+      for (const y of pieces) if (isAsWritten(shape(x, y))) undrawn.push(shape(x, y));
+    }
+  }
+  expect(undrawn).toEqual([]);
+});

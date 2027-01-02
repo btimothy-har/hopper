@@ -1,15 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { editComment, keepComment, removeComment } from "../../data/comments";
 import { newKey, saveDraft, useDraft } from "../../drafts";
 import { Markdown } from "../../markdown";
 import { ActionButton, Failure, useSending } from "../../ui/Dialog";
-import type { Subject } from "../../walkthrough/comments";
-import type { Comment } from "../../wire";
+import type { Subject, Written } from "../../walkthrough/comments";
 import { personName } from "../../words";
 import { hasWords, NEW_COMMENT, useCommenting } from "./commenting";
 import { light } from "./letters";
-import { useFrom } from "./source";
 
 /** How long something new is on the screen before it counts as read. */
 const READING = 1500;
@@ -114,8 +111,7 @@ export function NewComment({
   head?: ComponentChildren;
   isFocused?: boolean;
 }) {
-  const { worksite, number } = useFrom();
-  const { writing, write, draftOf } = useCommenting();
+  const { writing, write, draftOf, keep } = useCommenting();
   if (!writing) return null;
   const { about } = writing;
   return (
@@ -125,7 +121,7 @@ export function NewComment({
       head={head}
       isFocused={isFocused}
       about={JSON.stringify(about)}
-      onKeep={(text, key) => keepComment(worksite, number, { place: about, text, key })}
+      onKeep={(text, key) => keep(about, text, key)}
       onClose={() => write(null)}
     />
   );
@@ -155,7 +151,7 @@ export const CommentButton = ({
 };
 
 /** Tells once that something new was there to be read. */
-function useSeen(comment: Comment) {
+function useSeen(comment: Written) {
   const { isNew, see } = useCommenting();
   const said = useRef<HTMLDivElement>(null);
   const isUnread = isNew(comment);
@@ -181,9 +177,8 @@ function useSeen(comment: Comment) {
 }
 
 /** What one person or agent said, with what can be done to it. */
-function Said({ comment }: { comment: Comment }) {
-  const { worksite, number } = useFrom();
-  const { draftOf } = useCommenting();
+function Said({ comment }: { comment: Written }) {
+  const { worksite, draftOf, edit, remove } = useCommenting();
   const { said, isUnread } = useSeen(comment);
   const draft = draftOf(`edit:${comment.number}`);
   const [isEditing, setEditing] = useState(() => hasWords(draft));
@@ -195,7 +190,7 @@ function Said({ comment }: { comment: Comment }) {
         draft={draft}
         label={`Change comment ${comment.number}`}
         about={`${comment.number}`}
-        onKeep={(text) => editComment(worksite, number, comment.number, text)}
+        onKeep={(text) => edit(comment.number, text)}
         onClose={() => setEditing(false)}
       />
     );
@@ -225,7 +220,7 @@ function Said({ comment }: { comment: Comment }) {
             name="Remove"
             label={`Remove comment ${comment.number}`}
             look="link"
-            action={() => removeComment(worksite, number, comment.number)}
+            action={() => remove(comment.number)}
           />
         </div>
       )}
@@ -234,9 +229,8 @@ function Said({ comment }: { comment: Comment }) {
 }
 
 /** A comment with its answers under it. */
-export function CommentCard({ comment, where }: { comment: Comment; where?: ComponentChildren }) {
-  const { worksite, number } = useFrom();
-  const { answers, draftOf, sought, seek } = useCommenting();
+export function CommentCard({ comment, where }: { comment: Written; where?: ComponentChildren }) {
+  const { answers, draftOf, sought, seek, keep } = useCommenting();
   const draft = draftOf(`answer:${comment.number}`);
   const [isAnswering, setAnswering] = useState(() => hasWords(draft));
   const card = useRef<HTMLElement>(null);
@@ -258,7 +252,7 @@ export function CommentCard({ comment, where }: { comment: Comment; where?: Comp
     <article ref={card} class="comment" aria-label={`Comment ${comment.number}`} tabIndex={-1}>
       {where && <p class="comment-where">{where}</p>}
       <Said comment={comment} />
-      {answers.get(comment.number)?.map((one) => (
+      {answers?.get(comment.number)?.map((one) => (
         <Said key={one.number} comment={one} />
       ))}
       {isAnswering ? (
@@ -266,16 +260,11 @@ export function CommentCard({ comment, where }: { comment: Comment; where?: Comp
           draft={draft}
           label={`Answer comment ${comment.number}`}
           about={`${comment.number}`}
-          onKeep={(text, key) =>
-            keepComment(worksite, number, {
-              place: { on: "comment", number: comment.number },
-              text,
-              key,
-            })
-          }
+          onKeep={(text, key) => keep({ on: "comment", number: comment.number }, text, key)}
           onClose={() => setAnswering(false)}
         />
       ) : (
+        answers &&
         comment.sent_at !== null && (
           <div class="said-tools">
             <button

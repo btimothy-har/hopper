@@ -41,7 +41,15 @@ function decodeEntities(text: string): string {
   );
 }
 
-function Anchor({ href, children }: { href: string; children: ComponentChildren }) {
+function Anchor({
+  href,
+  children,
+}: {
+  href: string;
+  /** What its source says beside its words: the address, and the name that it has elsewhere in the text. */
+  source?: string;
+  children: ComponentChildren;
+}) {
   return (
     <a href={href} title={href} target="_blank" rel="noopener noreferrer">
       {children}
@@ -49,9 +57,12 @@ function Anchor({ href, children }: { href: string; children: ComponentChildren 
   );
 }
 
+/** Where a link leads, behind its words. */
+const Address = ({ href }: { href: string }) => <span class="link-address"> ({href})</span>;
+
 /**
- * Where a text stands: how deep in other elements, and in which worksite, so that `#12` can lead to its ticket and `W12`
- * to its walkthrough.
+ * Where a text stands: how deep in other elements, and in which worksite, so that `#12` can lead to its ticket, `W12`
+ * to its walkthrough and `O12` to its text in the outbox.
  */
 interface At {
   depth: number;
@@ -59,7 +70,17 @@ interface At {
   inLink?: boolean;
   /** Draws a letter in brackets, such as `(A)`, or leaves it as it is with nothing. */
   letter?: DrawLetter | undefined;
+  /** Links have their addresses behind them. */
+  hasAddresses?: boolean;
+  /** All that the source says has to be seen. */
+  isWhole?: boolean;
 }
+
+const VIEWS: Record<string, "ticket" | "walkthrough" | "outbox"> = {
+  "#": "ticket",
+  W: "walkthrough",
+  O: "outbox",
+};
 
 type DrawLetter = (letter: string) => ComponentChildren;
 
@@ -80,9 +101,9 @@ function renderWords(text: string, { letter, ...at }: At): ComponentChildren {
   const words = decodeEntities(text);
   if (!worksite || inLink) return words;
   // Every second part is what the group in the pattern caught.
-  return words.split(/(?<![\w&/#])([#W][1-9]\d{0,8})\b/).map((part, index) => {
-    if (index % 2 === 0) return part;
-    const view = part.startsWith("#") ? "ticket" : "walkthrough";
+  return words.split(/(?<![\w&/#])([#WO][1-9]\d{0,8})\b/).map((part, index) => {
+    const view = index % 2 === 1 && VIEWS[part.charAt(0)];
+    if (!view) return part;
     return <a href={hrefTo({ view, worksite, number: Number(part.slice(1)) })}>{part}</a>;
   });
 }
@@ -119,6 +140,7 @@ function renderToken(token: Token, at: At): ComponentChildren {
     case "code":
       return (
         <pre>
+          {at.isWhole && token.lang && <span class="code-lang">{token.lang}</span>}
           <code>{token.text}</code>
         </pre>
       );
@@ -133,9 +155,18 @@ function renderToken(token: Token, at: At): ComponentChildren {
     case "link": {
       const href = safeHref(decodeEntities(token.href));
       if (!href) return token.raw;
-      return <Anchor href={href}>{renderAll(token.tokens, { ...at, inLink: true })}</Anchor>;
+      const words = renderAll(token.tokens, { ...at, inLink: true });
+      return (
+        <>
+          <Anchor href={href} source={besideWords(token as Tokens.Link)}>
+            {words}
+          </Anchor>
+          {at.hasAddresses && !isAddress(token as Tokens.Link, href) && <Address href={href} />}
+        </>
+      );
     }
     case "image": {
+      if (at.isWhole) return token.raw;
       // Loading a picture would tell its server that somebody is reading this.
       const href = safeHref(decodeEntities(token.href));
       return href ? <Anchor href={href}>{token.text || href}</Anchor> : token.raw;
@@ -145,11 +176,32 @@ function renderToken(token: Token, at: At): ComponentChildren {
   }
 }
 
+/** Whether the words of a link are the very address that it leads to. */
+const isAddress = ({ raw, text, href }: Tokens.Link, full: string) =>
+  !raw.startsWith("[") || text === href || text === full;
+
+/** An address that stands there by itself has nothing beside it, and one that is named by a word stands elsewhere. */
+function besideWords({ raw, href }: Tokens.Link): string {
+  if (!raw.startsWith("[")) return "";
+  return raw.endsWith(")") ? href : (/\]\[([^[\]]*)\]$/.exec(raw)?.[1] ?? "");
+}
+
+/** A point of a list. Its readers see a number that is counted anew. */
+const Point = ({
+  isTask,
+  children,
+}: {
+  isTask: boolean;
+  /** The number that it has in the source. */
+  source: string;
+  children: ComponentChildren;
+}) => <li class={isTask ? "task" : undefined}>{children}</li>;
+
 function renderList(list: Tokens.List, at: At): JSX.Element {
   const items = list.items.map((item, index) => (
-    <li key={index} class={item.task ? "task" : undefined}>
+    <Point key={index} isTask={item.task} source={/^\s*(\d+)[.)]/.exec(item.raw)?.[1] ?? ""}>
       {renderAll(item.tokens, at)}
-    </li>
+    </Point>
   ));
   return list.ordered ? (
     <ol start={list.start === "" ? 1 : list.start}>{items}</ol>
@@ -180,24 +232,71 @@ function renderTable(table: Tokens.Table, at: At): JSX.Element {
   );
 }
 
-function renderText(text: string, at: Omit<At, "depth">): ComponentChildren {
+/** What can be read of something that is drawn, with what its source says of it beside that, in the order of the source. */
+function wordsOf(drawn: ComponentChildren): string {
+  if (typeof drawn === "string" || typeof drawn === "number") return `${drawn}`;
+  if (Array.isArray(drawn)) return drawn.map(wordsOf).join("");
+  if (!drawn || typeof drawn !== "object" || !("props" in drawn)) return "";
+  const props = drawn.props as { children?: ComponentChildren; source?: string; checked?: boolean };
+  if (drawn.type === "input") return props.checked ? "x" : "";
+  const words = wordsOf(props.children);
+  if (drawn.type === Point) return `${props.source} ${words}`;
+  return drawn.type === Anchor ? `${words} ${props.source ?? ""}` : words;
+}
+
+/** Letters, numbers and pictures: what says something. Marks alone say how it looks. */
+const lettersIn = (text: string) =>
+  (text.toLowerCase().match(/[\p{L}\p{N}\p{Extended_Pictographic}]/gu) ?? []).join("");
+
+/** Whether what is drawn says all that its source says, and nothing else that could hide what is missing. */
+const isAllDrawn = (source: string, drawn: ComponentChildren) =>
+  lettersIn(decodeEntities(source)) === lettersIn(decodeEntities(wordsOf(drawn)));
+
+function renderText(
+  text: string,
+  at: Omit<At, "depth">,
+  from: number | undefined,
+): ComponentChildren {
   try {
-    return renderAll(lexer(text, { gfm: true, breaks: true }), { depth: 0, ...at });
+    const tokens = lexer(text, { gfm: true, breaks: true });
+    for (const token of tokens) {
+      if (from !== undefined && token.type === "list" && token.ordered) token.start = from;
+    }
+    return renderAll(tokens, { depth: 0, ...at });
   } catch {
     // Nested too deeply to take apart. The words still matter more than their look.
     return <p class="plain">{text}</p>;
   }
 }
 
+/** Markdown with its marks. */
+export const AsWritten = ({ text }: { text: string }) => <p class="as-written">{text}</p>;
+
 export function Markdown({
   text,
   worksite = null,
   letter,
+  from,
+  whole,
+  hasAddresses = whole !== undefined,
 }: {
   text: string;
   worksite?: WorksiteKey | null;
   letter?: DrawLetter;
+  /** The number that its list begins with, where it is a piece of a longer one. */
+  from?: number | undefined;
+  /**
+   * The Markdown of which nothing may stay out of sight, for somebody who answers for it. What would not be drawn, such
+   * as the title of a link, has all of it shown as it is written.
+   */
+  whole?: string;
+  /** Shows where each link leads, for somebody who cannot know who wrote it. */
+  hasAddresses?: boolean;
 }) {
-  const content = useMemo(() => renderText(text, { worksite, letter }), [text, worksite, letter]);
+  const content = useMemo(() => {
+    const isWhole = whole !== undefined;
+    const drawn = renderText(text, { worksite, letter, isWhole, hasAddresses }, from);
+    return isWhole && !isAllDrawn(whole, drawn) ? <AsWritten text={whole} /> : drawn;
+  }, [text, worksite, letter, from, whole, hasAddresses]);
   return <div class="markdown">{content}</div>;
 }

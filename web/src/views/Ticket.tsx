@@ -12,6 +12,7 @@ import { Page } from "../ui/Shell";
 import type { Link, TicketDetail, TicketNumber, TicketRef, WorksiteKey } from "../wire";
 import { fullTime, offersFor, personName, reasonNames, type TicketOffer } from "../words";
 import { Comment, Posts } from "./Conversation";
+import { TicketTexts } from "./outbox/Outbox";
 import { ActionDialog, AssignDialog, EditDialog } from "./ticket-dialogs";
 import { TicketWalkthroughs } from "./Walkthroughs";
 
@@ -136,6 +137,7 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
       </div>
       {ticket.child_tickets.length > 0 && <Children ticket={ticket} />}
       <TicketWalkthroughs worksite={worksite} ticket={number} />
+      <TicketTexts worksite={worksite} ticket={number} />
       <details class="ticket-more">
         <summary>Details</summary>
         <dl>

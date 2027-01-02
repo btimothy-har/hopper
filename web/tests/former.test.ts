@@ -25,6 +25,8 @@ test.each([
   "#/tickets/7?worksite=W&alone=1",
   "#/board?worksite=W&label=bug&under=3&closed=1",
   "#/file?worksite=W",
+  "#/outbox/7?worksite=W",
+  "#/channels/4?outbox=7%3AW",
   "#/channels/4?ticket=7&worksite=W&agents=list",
 ])("an old address opens the same page under the folder of now: %s", (address) => {
   const old = parseRoute(address.replace("W", inAddress("/old/repo")));

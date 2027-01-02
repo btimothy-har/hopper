@@ -1,9 +1,15 @@
 import { type ComponentChildren, createContext } from "preact";
 import { useContext, useMemo } from "preact/hooks";
 import { usePhone } from "../../ui/phone";
-import { between, placeComments, placesOf, type Subject } from "../../walkthrough/comments";
+import {
+  type About,
+  between,
+  placeComments,
+  placesOf,
+  type Subject,
+  type Written,
+} from "../../walkthrough/comments";
 import type { Place } from "../../walkthrough/places";
-import type { Place as About, Comment } from "../../wire";
 import { CommentCard, NewComment } from "./Comments";
 import { useCommenting } from "./commenting";
 
@@ -90,7 +96,7 @@ export function Places({
       choose: (key) => {
         const place = find(key);
         if (!place) return;
-        const anchor = subject.list ? find(mine?.anchor) : undefined;
+        const anchor = subject.list && subject.list !== "part" ? find(mine?.anchor) : undefined;
         const all = anchor ? between(subject, anchor, place) : [place];
         take(all[0] ?? place, all.at(-1) ?? place, anchor?.key ?? key);
       },
@@ -108,8 +114,12 @@ export function Places({
               // On a phone the keyboard would cover what is still to be chosen.
               <NewComment
                 subject={subject}
-                isFocused={!phone}
-                head={<Stretch what={subject.list} places={chosen} onStretch={stretch} />}
+                isFocused={!phone || subject.list === "part"}
+                head={
+                  subject.list !== "part" && (
+                    <Stretch what={subject.list} places={chosen} onStretch={stretch} />
+                  )
+                }
               />
             )}
           </>
@@ -149,7 +159,7 @@ export function Places({
 }
 
 /** What a comment is about, where it does not stand at its place. */
-function whereIn({ whole }: Subject, { place, label }: Comment): string | undefined {
+function whereIn({ whole }: Subject, { place, label }: Written): string | undefined {
   if (!("at" in place) || place.at === null) return undefined;
   if (place.on === "thing" && whole.on === "thing" && place.at.first.words) {
     return place.at.first.words;
@@ -164,8 +174,8 @@ function Under({
   whole,
 }: {
   subject: Subject;
-  placed: Comment[];
-  whole: Comment[];
+  placed: Written[];
+  whole: Written[];
 }) {
   const { writing, write } = useCommenting();
   const mine = writing?.slot === subject.slot ? writing : null;

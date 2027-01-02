@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from "preact/hooks";
-import type { AgentId, TicketNumber, WalkthroughNumber, WorksiteKey } from "./wire";
+import type { AgentId, OutboxNumber, TicketNumber, WalkthroughNumber, WorksiteKey } from "./wire";
 
 // Addresses live after the `#`, so the server only ever has to answer `/`, and a sign-in that ends there works too.
 
@@ -17,6 +17,15 @@ export interface OpenTicket {
 /** What the panel of agents shows: their list, or the session of one. */
 export type OpenAgents = AgentId | "list";
 
+/** A text of the outbox. */
+export interface OpenText {
+  worksite: WorksiteKey;
+  number: OutboxNumber;
+}
+
+/** What the outbox beside a page shows: its list, or one text. */
+export type OpenOutbox = OpenText | "list";
+
 /** What is open of a walkthrough: a stop, counted from 1, all that changed, or all comments on it. */
 export type WalkthroughAt = number | "diff" | "comments";
 
@@ -28,6 +37,8 @@ export type Route =
       ticket?: OpenTicket;
       /** The panel of agents beside the conversation. A wide screen also remembers it, and leaves the list out. */
       agents?: OpenAgents;
+      /** The outbox, which lies on top of that panel. */
+      outbox?: OpenOutbox;
     }
   | {
       view: "board";
@@ -38,9 +49,12 @@ export type Route =
       under: TicketNumber | null;
       closed: boolean;
       agents?: OpenAgents;
+      outbox?: OpenOutbox;
     }
   /** Beside the board, or on a page of its own with `alone`. */
   | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber; alone?: true }
+  /** One text of the outbox on a page of its own. */
+  | { view: "outbox"; worksite: WorksiteKey; number: OutboxNumber }
   | { view: "walkthroughs" }
   /** Without a `stop` it is the first one. */
   | { view: "walkthrough"; worksite: WorksiteKey; number: WalkthroughNumber; stop?: WalkthroughAt }
@@ -70,6 +84,14 @@ const agentIn = (text: string | null | undefined) =>
 const count = (text: string | undefined) =>
   text && /^[1-9]\d{0,14}$/.test(text) ? Number(text) : null;
 
+/** In one value, such as `12:/work/repo`: the page beside it has a worksite of its own. */
+function outboxIn(text: string | null): OpenOutbox | null {
+  if (text === "list") return text;
+  const [number, worksite] = text?.split(/:(.*)/s) ?? [];
+  const found = count(number);
+  return found && worksite ? { worksite, number: found } : null;
+}
+
 export function parseRoute(hash: string): Route {
   const [path = "", search = ""] = hash.replace(/^#?\/?/, "").split(/\?(.*)/s);
   const [first = "", second, ...rest] = path.split("/");
@@ -85,7 +107,8 @@ export function parseRoute(hash: string): Route {
   if (rest.length > 0) return UNKNOWN;
   const panel = query.get("agents");
   const shown = panel === "list" ? panel : agentIn(panel);
-  const agents = shown ? { agents: shown } : {};
+  const outbox = outboxIn(query.get("outbox"));
+  const panels = { ...(shown && { agents: shown }), ...(outbox && { outbox }) };
 
   if (first === "channels") {
     if (!second) return { view: "channels", conversation: null };
@@ -93,7 +116,7 @@ export function parseRoute(hash: string): Route {
     if (!conversation) return UNKNOWN;
     const number = count(query.get("ticket") ?? "");
     const ticket = worksite && number ? { ticket: { worksite, number } } : {};
-    return { view: "channels", conversation, ...ticket, ...agents };
+    return { view: "channels", conversation, ...ticket, ...panels };
   }
   if (first === "agents") {
     if (!second) return { view: "agents", agent: null };
@@ -104,6 +127,10 @@ export function parseRoute(hash: string): Route {
     const number = count(second);
     const alone = query.get("alone") === "1" ? { alone: true as const } : {};
     return number && worksite ? { view: "ticket", worksite, number, ...alone } : UNKNOWN;
+  }
+  if (first === "outbox") {
+    const number = count(second);
+    return number && worksite ? { view: "outbox", worksite, number } : UNKNOWN;
   }
   if (first === "settings" && second) {
     const tab = SETTINGS_TABS.find((one) => one === second);
@@ -120,7 +147,7 @@ export function parseRoute(hash: string): Route {
         // A number means nothing without its worksite.
         under: worksite ? count(query.get("under") ?? "") : null,
         closed: query.get("closed") === "1",
-        ...agents,
+        ...panels,
       };
     case "file":
       return { view: "file", worksite };
@@ -142,9 +169,14 @@ export function hrefTo(route: KnownRoute): string {
     query.set("ticket", `${route.ticket.number}`);
     query.set("worksite", route.ticket.worksite);
   }
-  if ((route.view === "channels" || route.view === "board") && route.agents) {
-    query.set("agents", route.agents);
+  if (route.view === "channels" || route.view === "board") {
+    const { agents, outbox } = route;
+    if (agents) query.set("agents", agents);
+    if (outbox) {
+      query.set("outbox", outbox === "list" ? outbox : `${outbox.number}:${outbox.worksite}`);
+    }
   }
+  if (route.view === "outbox") path = `outbox/${route.number}`;
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
   if (route.view === "settings" && route.tab) path = `settings/${route.tab}`;
   if (route.view === "walkthrough") {
@@ -200,6 +232,9 @@ export function swap(href: string): void {
   dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
+/** How the address of every text begins that is on a page of its own. */
+export const OUTBOX = "#/outbox/";
+
 /** The section that a view belongs to, for the navigation. */
 export function sectionOf(route: Route): Section | null {
   switch (route.view) {
@@ -208,6 +243,11 @@ export function sectionOf(route: Route): Section | null {
       return "board";
     case "walkthrough":
       return "walkthroughs";
+    case "outbox": {
+      // It has none of its own, and stays in the one that it was opened from.
+      const from = parseRoute(cameFrom(OUTBOX) ?? "");
+      return from.view === "outbox" ? "board" : sectionOf(from);
+    }
     case "unknown":
       return null;
     default:

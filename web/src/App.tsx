@@ -18,6 +18,7 @@ import { BoardView } from "./views/Board";
 import { ChannelsView } from "./views/Channels";
 import { FileTicketView } from "./views/FileTicket";
 import { OrInactive } from "./views/Inactive";
+import { OutboxPage } from "./views/outbox/Outbox";
 import { SettingsView } from "./views/Settings";
 import { TicketAlone } from "./views/Ticket";
 import { WalkthroughsView } from "./views/Walkthroughs";
@@ -106,6 +107,7 @@ function View({ route, now }: { route: Route; now: (route: Route) => Route }) {
           conversation={route.conversation}
           ticket={route.ticket}
           agents={route.agents}
+          outbox={route.outbox}
         />
       );
     case "file":
@@ -118,6 +120,8 @@ function View({ route, now }: { route: Route; now: (route: Route) => Route }) {
           open={{ worksite: route.worksite, number: route.number }}
         />
       );
+    case "outbox":
+      return <OutboxPage {...route} />;
     case "walkthroughs":
       return <WalkthroughsView />;
     case "walkthrough":

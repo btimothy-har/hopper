@@ -29,7 +29,7 @@ test.each(["", "null", "7", "{", '{"text":7}'])(
   },
 );
 
-test("a browser that refuses storage does not stop anybody from typing", () => {
+test("a browser that refuses storage loses nothing that was written in this tab", () => {
   vi.stubGlobal("localStorage", {
     getItem() {
       throw new Error("refused");
@@ -38,8 +38,23 @@ test("a browser that refuses storage does not stop anybody from typing", () => {
       throw new Error("full");
     },
   });
-  saveDraft("x", { text: "hello" });
-  expect(loadDraft("x")).toEqual({ text: "" });
+  saveDraft("refused", { text: "hello" });
+  expect(loadDraft("refused")).toEqual({ text: "hello" });
+  saveDraft("refused", { text: "" });
+  expect(loadDraft("refused")).toEqual({ text: "" });
+});
+
+test("what was written in this tab wins over what is stored", () => {
+  saveDraft("full", { text: "old" });
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem() {
+      throw new Error("full");
+    },
+  });
+  saveDraft("full", { text: "new" });
+  expect(stored.get("hopper:draft:full")).toContain("old");
+  expect(loadDraft("full")).toEqual({ text: "new" });
 });
 
 test("keys fit what the API takes and differ", () => {

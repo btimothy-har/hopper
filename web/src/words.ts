@@ -310,6 +310,15 @@ const full = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: 
 export const clock = (at: number) => time.format(at);
 export const fullTime = (at: number) => full.format(at);
 
+/** How long ago it was, as short as can be. */
+export function agoWords(at: number, now = Date.now()): string {
+  const minutes = Math.round((now - at) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} d`;
+}
+
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 export const sameDay = (one: number, other: number) => midnight(one) === midnight(other);
 
