@@ -193,8 +193,9 @@ keys.
 | --- | --- | --- |
 | Channels | Worksites with their channels, how each one's Foreman is, and unread counts | Read, write, attach files, add a worksite, open and archive a channel, read a ticket or the worksite's agents beside it |
 | Ticket | Text, state, holder, links, its walkthroughs and what the agents said, beside the board or the channel it was opened from | Edit, assign, change state, comment |
-| Board | Tickets by state, filtered by worksite and label, with a dot for what agents said and the person has not read. One with others under it has a board of those | File, drag to another state or place in the queue, read the worksite's agents beside it, find a walkthrough by its words |
-| Walkthrough | What an agent shows of its work, one stop at a time, and last the whole diff with the files that no stop shows. A newer one of the same ticket is named. It is opened from its ticket, from `W12` in any text, or from the list beside the board (decision 137) | Go from stop to stop, change between versions, go to what a letter stands at |
+| Board | Tickets by state, filtered by worksite and label, with a dot for what agents said and the person has not read. One with others under it has a board of those | File, drag to another state or place in the queue, read the worksite's agents beside it |
+| Walkthroughs | Every one by worksite, the newest first, with older ones of the same ticket folded, and how many comments the person has not read | Find one by its words |
+| Walkthrough | What an agent shows of its work, one stop at a time, and last the whole diff with the files that no stop shows. A newer one of the same ticket is named. It is opened from its ticket, from `W12` in any text, or from its section (decision 137) | Go from stop to stop, change between versions, go to what a letter stands at |
 | Agents | State, tickets and a Job's level | Open its session |
 | Session | The agent's tickets, branch and working copy, its conversation as it happens with tool calls folded, its terminal screen as plain text, a Foreman's notes, and for a Job the check that runs and what earlier ones did | Stop, restart, close, and press Enter, Escape or arrow keys at its terminal |
 | Settings | What `settings.json` says and which engines are ready, in tabs | Change it, but for the port (decision 78) |

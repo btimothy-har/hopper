@@ -5576,7 +5576,8 @@ export const walkthroughs = {
       "read_through": 3
     }
   ],
-  "more": false
+  "more": false,
+  "unread": 1
 } satisfies WalkthroughsResponse;
 
 export const walkthrough = {

@@ -46,7 +46,8 @@ const apart = (parts: CodeLine[][]): CodeLine[][] =>
 /** The lines that changed with a few around them, or all of a file where nothing did. */
 export function changedParts(lines: CodeLine[]): CodeLine[][] {
   const parts: CodeLine[][] = [];
-  let shown = -1;
+  // Not the line before the first one, which begins a part too.
+  let shown = Number.NEGATIVE_INFINITY;
   lines.forEach((line, index) => {
     const around = lines.slice(Math.max(0, index - AROUND), index + AROUND + 1);
     if (!around.some(({ sign }) => sign !== " ")) return;

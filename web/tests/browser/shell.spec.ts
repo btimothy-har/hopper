@@ -1,4 +1,4 @@
-import { expect, test } from "./stand";
+import { expect, expectToFit, test } from "./stand";
 import { OPERATOR } from "./workspace";
 
 test("every section opens and says which one it is", async ({ page }) => {
@@ -6,6 +6,7 @@ test("every section opens and says which one it is", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Board");
   for (const [link, title] of [
     ["Channels", "Channels"],
+    ["Walkthroughs", "Walkthroughs"],
     ["Agents", "Agents"],
     ["Settings", "Settings"],
     ["Board", "Board"],
@@ -54,6 +55,35 @@ test("the sections stand at the side, and on a phone along the bottom", async ({
     expect(nav.x).toBe(0);
     expect(nav.height).toBe(view.height);
   }
+});
+
+test("every section fits on a narrow phone with the largest text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() => localStorage.setItem("hopper:text", "larger"));
+  await page.goto("/");
+  await expect(page.locator(".sections a")).toHaveCount(5);
+  await expectToFit(page, "the board");
+  const words = await page.locator(".sections a > span").evaluateAll((all) =>
+    all.map((word) => {
+      const { left, right, top, bottom } = word.getBoundingClientRect();
+      const cut = word.scrollWidth - word.clientWidth;
+      return { name: word.textContent, left, right, top, bottom, cut };
+    }),
+  );
+  let past = 0;
+  for (const { name, left, right, cut } of words) {
+    expect(cut, `${name} is there as a whole`).toBeLessThanOrEqual(0);
+    expect(left, `${name} begins after the one before it`).toBeGreaterThanOrEqual(past);
+    past = right;
+  }
+  expect(past).toBeLessThanOrEqual(320);
+  const short = words.filter(({ name }) => name !== "Walkthroughs");
+  expect(new Set(short.map(({ bottom }) => bottom)).size, "they stand side by side").toBe(1);
+  const size = await page
+    .locator(".sections a")
+    .first()
+    .evaluate((one) => Number.parseFloat(getComputedStyle(one).lineHeight));
+  expect(short.map(({ top, bottom }) => Math.round(bottom - top))).toEqual(Array(4).fill(size));
 });
 
 test("an address that changes as soon as the page is there still opens", async ({ page }) => {
