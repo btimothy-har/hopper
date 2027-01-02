@@ -191,6 +191,13 @@ pub async fn serve(
         records::Records::new(folders.records()),
     )
     .map_err(|e| format!("take up what the last server left: {e}"))?;
+    let sending = outbox::sending::Sending::new(
+        &store,
+        Arc::clone(&crew.machine),
+        stopped.clone(),
+        Arc::new(now),
+    )
+    .map_err(|e| format!("take up the texts that the last server was sending: {e}"))?;
     // Otherwise they stay until the next change, and count for nobody until then.
     if let Err(why) = crew.tidy_settings(&file) {
         eprintln!(
@@ -203,7 +210,7 @@ pub async fn serve(
         move || crew.follow(&stopped)
     });
     let [clearing, folding, summing] = std::array::from_fn(|_| Arc::downgrade(&crew));
-    let (to_fold, to_sum) = (changed.subscribe(), changed.subscribe());
+    let [to_fold, to_sum, to_send] = [(); 3].map(|()| changed.subscribe());
     let attachments = Arc::new(attachments::Attachments::new(folders.attachments()));
     let records = Arc::clone(&crew.records);
     let app = App {
@@ -230,6 +237,7 @@ pub async fn serve(
     leftovers::keep_clearing(clearing, file, Arc::clone(&log), stopped.clone());
     summaries::keep_folding(folding, Arc::clone(&log), to_fold, stopped.clone());
     channel_summaries::keep_summing(summing, Arc::clone(&log), to_sum, stopped.clone());
+    outbox::sending::keep_sending(sending, Arc::clone(&log), to_send, stopped.clone());
 
     let mut told = stopped;
     let serving = axum::serve(listener, routes::router(app)).with_graceful_shutdown(async move {

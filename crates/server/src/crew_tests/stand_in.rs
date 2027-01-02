@@ -7,6 +7,7 @@ use crate::records::Records;
 use crate::waits::Times;
 use hopper_domain::blueprints::Used;
 use hopper_domain::fleet::SetupFailed;
+use hopper_domain::outbox::Outcome;
 use hopper_domain::routines::Zones;
 use hopper_domain::walkthroughs::NamedChange;
 use hopper_engine::wire::Reference;
@@ -172,8 +173,25 @@ pub(super) fn folder_of(files: &[File]) -> String {
 pub(super) type Play =
     Box<dyn FnOnce(&mut Memory) -> Result<serde_json::Value, EngineError> + Send>;
 
+/// What the command of a text does, given its command, its input and its environment.
+pub(super) type Sends = Box<dyn FnOnce(&Sent) -> Outcome + Send>;
+
+/// What one was run with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Sent {
+    pub(super) command: String,
+    pub(super) input: String,
+    pub(super) env: Vec<(String, String)>,
+}
+
 #[derive(Default)]
 pub(super) struct Memory {
+    /// What the person's shell sets up now, or why it does not answer, and what keeps its next answer waiting.
+    pub(super) shell: Option<Result<Vec<(String, String)>, String>>,
+    pub(super) hold_shell: Option<Receiver<()>>,
+    /// The commands of texts that ran, and what the next ones do. The others end well and say nothing.
+    pub(super) sent: Vec<Sent>,
+    pub(super) sends: VecDeque<Sends>,
     /// What the next check did, where that is not the same as always.
     pub(super) record: Option<Vec<Entry>>,
     /// Only what it says about models counts.
@@ -383,6 +401,27 @@ impl Machine for Shared {
 
     fn engine_afresh(&self, name: &str) -> Result<Ready, String> {
         Ok(self.scripted(name, true))
+    }
+
+    fn env_afresh(&self) -> Result<Vec<(String, String)>, String> {
+        self.0.wait_at(|memory| &mut memory.hold_shell);
+        let set = lock(&self.0.0).shell.clone();
+        set.unwrap_or_else(|| Ok(Vec::new()))
+    }
+
+    fn send(&self, command: &str, input: &str, env: &[(String, String)]) -> Outcome {
+        let sent = Sent {
+            command: command.to_owned(),
+            input: input.to_owned(),
+            env: env.to_vec(),
+        };
+        lock(&self.0.0).sent.push(sent.clone());
+        let next = lock(&self.0.0).sends.pop_front();
+        let ends = Outcome::Ended {
+            code: 0,
+            said: String::new(),
+        };
+        next.map_or(ends, |next| next(&sent))
     }
 
     fn engine_unasked(&self, name: &str) -> Option<Arc<dyn Engine>> {

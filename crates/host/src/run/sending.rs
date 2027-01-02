@@ -275,6 +275,20 @@ mod tests {
     }
 
     #[test]
+    fn a_program_beside_it_lives_on_whatever_its_name() {
+        // The same words as what the commands start, and the same parent as their shells.
+        let mut beside = Command::new("sleep").arg("40").spawn().expect("start it");
+        let left = sent("sleep 40 & echo sent", LONG);
+        let hangs = sent("sleep 40", Duration::from_millis(300));
+        let lives = beside.try_wait().expect("look").is_none();
+        beside.kill().expect("end it");
+        beside.wait().expect("wait");
+        assert_eq!(left, ended(0, "sent\n"));
+        assert!(matches!(hangs, Outcome::Lost { .. }), "{hangs:?}");
+        assert!(lives, "it was ended too");
+    }
+
+    #[test]
     fn of_very_much_only_the_end_is_held() {
         let Outcome::Ended { code: 0, said } = sent("yes | head -c 20000000; echo last", LONG)
         else {

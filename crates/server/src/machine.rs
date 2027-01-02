@@ -7,6 +7,7 @@ use crate::settings::SettingsFile;
 use crate::waits::Times;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed};
 use hopper_domain::leftovers::{Thing, Touch};
+use hopper_domain::outbox::Outcome;
 use hopper_domain::routines::Zones;
 use hopper_domain::walkthroughs::{Compared, FileChange, NamedChange};
 use hopper_domain::{FloorId, JobId, Refusal, SessionId, WorksiteKey};
@@ -15,7 +16,7 @@ use hopper_host::git::{
     self, Checkout, Cleared, Context, FloorFolder, GitError, Recording, Removed, Repository, Setup,
     WorkingCopy,
 };
-use hopper_host::run::SystemRunner;
+use hopper_host::run::{self, SystemRunner};
 use hopper_host::terminals::{
     Carries, Key, News, Session, Start, TerminalError, Terminals, core_socket,
 };
@@ -138,6 +139,10 @@ pub(crate) trait Machine: Send + Sync {
     /// The same in the environment that the person's shell sets up now. Whatever runs the engine asks
     /// for it: the start of an agent, a check and a summary.
     fn engine_afresh(&self, name: &str) -> Result<Ready, String>;
+    /// What the person's login shell sets up now, without what Hopper adds for an agent.
+    fn env_afresh(&self) -> Result<Vec<(String, String)>, String>;
+    /// Runs the command that sends a text, once and to its end, with this input and in this environment alone.
+    fn send(&self, command: &str, input: &str, env: &[(String, String)]) -> Outcome;
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
     /// An engine for what it can say of itself without the person's environment, which takes a shell to learn.
@@ -443,10 +448,18 @@ impl Machine for RealMachine {
     }
 
     fn engine_afresh(&self, name: &str) -> Result<Ready, String> {
+        self.make(name, self.env_afresh()?)
+    }
+
+    fn env_afresh(&self) -> Result<Vec<(String, String)>, String> {
         // Not under the lock, so that agents that start together do not wait for each other's shells.
         let env = Self::ask_shell()?;
         *self.env.lock().unwrap_or_else(PoisonError::into_inner) = Some(env.clone());
-        self.make(name, env)
+        Ok(env)
+    }
+
+    fn send(&self, command: &str, input: &str, env: &[(String, String)]) -> Outcome {
+        run::send(command, input, env)
     }
 
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String> {
