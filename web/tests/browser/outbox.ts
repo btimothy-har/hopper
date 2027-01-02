@@ -280,7 +280,8 @@ export class Outbox {
         if (!text && remarks.length === 0) {
           throw new Refused("invalid", "nothing is left of that text: say no to it instead");
         }
-        this.file(stored, HUMAN, { ...content, text, remarks });
+        const next = { ...content, text, remarks };
+        if (JSON.stringify(next) !== JSON.stringify(content)) this.file(stored, HUMAN, next);
         return;
       }
     }

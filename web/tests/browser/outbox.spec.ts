@@ -229,21 +229,21 @@ const ends: [name: string, stage: OutboxStage, says: string, buttons: string[], 
       "a command that failed",
       { state: "not_sent", at, told: command("HTTP 404") },
       "The command failed, so it was probably not sent. This is what it said:HTTP 404",
-      ["Send it again", "Don’t send"],
+      ["Send it again", "Edit", "Don’t send"],
       "Sending failed",
     ],
     [
       "a command that failed without a word",
       { state: "not_sent", at, told: command("") },
       "The command failed, so it was probably not sent. It said nothing.",
-      ["Send it again", "Don’t send"],
+      ["Send it again", "Edit", "Don’t send"],
       "Sending failed",
     ],
     [
       "what the person said was not sent",
       { state: "not_sent", at, told: { by: "person" } },
       "You said that it was not sent.",
-      ["Send it again", "Don’t send"],
+      ["Send it again", "Edit", "Don’t send"],
       "Not sent",
     ],
     [
@@ -257,7 +257,7 @@ const ends: [name: string, stage: OutboxStage, says: string, buttons: string[], 
       "what the agent has again",
       { state: "returned", at },
       "Back with kestrel. The new version comes here.",
-      ["Approve and send", "Don’t send"],
+      ["Approve and send", "Edit", "Don’t send"],
       "Back with kestrel",
     ],
     [
@@ -349,7 +349,7 @@ test("a yes to a version that is not the newest any more sends nothing", async (
   await expect(panel(page).getByRole("alert")).toHaveText(
     "version 2 is the newest now: read that one first",
   );
-  await expect(paper(page)).toContainText("The second.");
+  await expect(paper(page).locator("ins")).toHaveText("second.");
   expect(server.workspace.outbox.detail(REPO, number).text.standing.approvals).toBe(0);
 });
 
@@ -623,6 +623,178 @@ test("a numbered list counts on, as it will where it goes", async ({ page, serve
   expect(starts).toEqual([1, 2, 3]);
 });
 
+const field = (page: Page, name: string | RegExp) => panel(page).getByRole("textbox", { name });
+
+test("an edit makes the next version, and a remark that was emptied is left out", async ({
+  page,
+  server,
+}) => {
+  const remarks = [REMARK, { ...REMARK, first: 40, last: 40, text: "Drop this." }];
+  const number = put(server, { text: "Hello Mika.\n\nBye", remarks });
+  await page.goto(beside(number));
+  await button(page, "Edit").click();
+  await expect(field(page, "The text")).toHaveValue("Hello Mika.\n\nBye");
+  await field(page, "The text").fill("Hello Mika Sund.\n\nBye");
+  await field(page, /^Remark 2/).fill(" ");
+  await expectToFit(page, "a text that is being edited");
+  await button(page, "Save").click();
+  await expect(button(page, "Approve and send")).toBeVisible();
+  const { versions, text } = server.workspace.outbox.detail(REPO, number);
+  expect(text.standing).toMatchObject({ version: 2, stage: { state: "waiting" } });
+  expect(versions.at(-1)).toMatchObject({
+    author: { kind: "human" },
+    content: { text: "Hello Mika Sund.\n\nBye", remarks: [REMARK] },
+  });
+  await expect(panel(page)).toContainText("You changed it");
+  await expect(paper(page).getByText("[posted by an AI agent, after human edits]")).toBeVisible();
+});
+
+test("an edit that changes nothing makes no version, and Cancel drops the words", async ({
+  page,
+  server,
+}) => {
+  const number = put(server);
+  await page.goto(beside(number));
+  await button(page, "Edit").click();
+  await button(page, "Save").click();
+  await expect(button(page, "Approve and send")).toBeVisible();
+  await button(page, "Edit").click();
+  await field(page, "The text").fill("Something else.");
+  await button(page, "Cancel").click();
+  await expect(paper(page)).toContainText("Hello Mika.");
+  await button(page, "Edit").click();
+  await expect(field(page, "The text")).toHaveValue("Hello Mika.");
+  expect(server.workspace.outbox.detail(REPO, number).versions).toHaveLength(1);
+});
+
+test("a text that lost all its words is not saved, and says what to do", async ({
+  page,
+  server,
+}) => {
+  await page.goto(beside(put(server)));
+  await button(page, "Edit").click();
+  await field(page, "The text").fill("");
+  await button(page, "Save").click();
+  await expect(panel(page).getByRole("alert")).toContainText("say no to it instead");
+  await expect(field(page, "The text")).toBeVisible();
+});
+
+test("half an edit is still there when opened up, put back and loaded again", async ({
+  page,
+  server,
+}, { project }) => {
+  await page.goto(beside(put(server, { text: "Hello Mika.", remarks: [REMARK] })));
+  await button(page, "Edit").click();
+  await field(page, "The text").fill("Half a sen");
+  await field(page, /^Remark 1/).fill("Half a rem");
+  const isKept = async () => {
+    await expect(field(page, "The text")).toHaveValue("Half a sen");
+    await expect(field(page, /^Remark 1/)).toHaveValue("Half a rem");
+  };
+  if (project.name !== "phone") {
+    await panel(page).getByRole("link", { name: "Open up" }).click();
+    await expect(page).toHaveURL(/#\/outbox\//);
+    await isKept();
+    await panel(page).getByRole("link", { name: "Back to the side" }).click();
+    await expect(page).toHaveURL(/#\/board/);
+    await isKept();
+  }
+  await page.reload();
+  await isKept();
+});
+
+test("a version that comes while the person edits is read first, and their words go on", async ({
+  page,
+  server,
+}) => {
+  const other = { ...REMARK, first: 40, last: 40, text: "The other." };
+  const number = put(server, { text: "Hello Mika.", remarks: [REMARK, other] });
+  await page.goto(beside(number));
+  await button(page, "Edit").click();
+  await field(page, "The text").fill("My words.");
+  await field(page, /^Remark 2/).fill("My remark.");
+  const { outbox } = server.workspace;
+  outbox.rewrite(REPO, number, { text: "The agent's.", remarks: [other] });
+  await expect(news(page)).toContainText("Version 2 came while you were writing.");
+  await expect(field(page, "The text")).toHaveValue("My words.");
+  await expect(button(page, "Save")).toHaveCount(0);
+
+  await button(page, "Read version 2").click();
+  await expect(paper(page).locator("ins").first()).toHaveText("The agent's.");
+  await expect(news(page)).toHaveText("Your own words are kept. Edit goes on with them.");
+  await button(page, "Edit").click();
+  await expect(field(page, "The text")).toHaveValue("My words.");
+  await expect(field(page, /^Remark 1, at line 40/)).toHaveValue("My remark.");
+  await button(page, "Save").click();
+  await expect(button(page, "Approve and send")).toBeVisible();
+  expect(outbox.detail(REPO, number).versions.at(-1)?.content).toMatchObject({
+    text: "My words.",
+    remarks: [{ ...other, text: "My remark." }],
+  });
+});
+
+test("an edit whose answer got lost is not made twice", async ({ page, server }) => {
+  const number = put(server);
+  await page.goto(beside(number));
+  await button(page, "Edit").click();
+  await field(page, "The text").fill("My words.");
+  server.loseNextAnswer = true;
+  await button(page, "Save").click();
+  await expect(button(page, "Approve and send")).toBeVisible();
+  await expect(news(page)).toHaveText("");
+  expect(server.workspace.outbox.detail(REPO, number).versions).toHaveLength(2);
+});
+
+test("what changed since the version before is marked, until it is hidden", async ({
+  page,
+  server,
+}) => {
+  const gone = { ...REMARK, first: 40, last: 40, text: "Is gone." };
+  const added = { ...REMARK, first: 50, last: 50, text: "Is new." };
+  const number = put(server, {
+    text: "Hello Mika.\n\n1. Green tea\n2. Black tea\n\nGoes away.",
+    remarks: [REMARK, gone],
+  });
+  server.workspace.outbox.rewrite(REPO, number, {
+    text: "Hello Mika.\n\n1. Green tea\n2. Herbal tea\n\nSee [it](https://a.example).",
+    remarks: [{ ...REMARK, text: "Below six was right." }, added],
+    command: "another one",
+  });
+  await page.goto(beside(number));
+  const came = paper(page).locator("ins");
+  const went = paper(page).locator("del");
+  await expect(panel(page)).toContainText("New version");
+  await expect(panel(page)).toContainText("Also changed: the command.");
+  await expect(went).toHaveText(["Black", "Goes away.", "five", "Is gone."]);
+  await expect(came).toHaveText(["Herbal", "See [it](https://a.example).", "six", "Is new."]);
+  await expectToFit(page, "what changed");
+
+  // What came can be commented on as everything else.
+  await write(page, "Herbal", "Which one?");
+  await save(page);
+  expect(server.workspace.outbox.detail(REPO, number).comments).toMatchObject([
+    { version: 2, place: { on: "text", first: 4, last: 4 } },
+  ]);
+
+  await button(page, "Hide what changed").click();
+  await expect(came.or(went)).toHaveCount(0);
+  await expect(paper(page)).not.toContainText("Is gone.");
+  await expect(paper(page).getByRole("link", { name: "it", exact: true })).toBeVisible();
+  await button(page, "Show what changed").click();
+  await expect(came).toHaveCount(4);
+});
+
+test("what was sent is shown as it was sent", async ({ page, server }) => {
+  const number = put(server);
+  const { outbox } = server.workspace;
+  outbox.rewrite(REPO, number, { text: "Hi Mika." });
+  outbox.set(REPO, number, { state: "sent", at, told: command("") });
+  await page.goto(beside(number));
+  await expect(paper(page)).toContainText("Hi Mika.");
+  await expect(paper(page).locator("ins, del")).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: /what changed/ })).toHaveCount(0);
+});
+
 test("everything fits with the largest text in a wide font", async ({ page, server }) => {
   const long = "a-long-name-without-a-place-to-break".repeat(3);
   const number = put(server, {
@@ -641,4 +813,12 @@ test("everything fits with the largest text in a wide font", async ({ page, serv
   await row(page, "Reply about").click();
   await expect(news(page)).toContainText("Nobody knows");
   await expectToFit(page, "a text with large text");
+
+  server.workspace.outbox.set(REPO, number, { state: "waiting" });
+  server.workspace.outbox.rewrite(REPO, number, { text: `Hi ${long}`, command: "other" });
+  await expect(panel(page)).toContainText("New version");
+  await expectToFit(page, "what changed with large text");
+  await button(page, "Edit").click();
+  await expect(field(page, "The text")).toBeVisible();
+  await expectToFit(page, "an edit with large text");
 });

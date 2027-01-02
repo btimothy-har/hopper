@@ -1,10 +1,11 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { actOnText } from "../../data/outbox";
-import { agentName, linkIn } from "../../outbox";
+import { agentName, isOpen, linkIn } from "../../outbox";
 import { Failure, Field, FormDialog, useSending } from "../../ui/Dialog";
 import type { ActOnText, OutboxText, Told, Unsure } from "../../wire";
 import { clock } from "../../words";
+import type { Editing } from "./editing";
 
 const UNSURE: Record<Unsure, string> = {
   no_answer: "The command could not tell.",
@@ -14,7 +15,15 @@ const UNSURE: Record<Unsure, string> = {
 };
 
 /** What can be done with a text now, or what became of it. `version` is the one on the screen. */
-export function Foot({ text, version }: { text: OutboxText; version: number }) {
+export function Foot({
+  text,
+  version,
+  editing,
+}: {
+  text: OutboxText;
+  version: number;
+  editing: Editing;
+}) {
   const { worksite, number, standing } = text;
   const { stage, approvals } = standing;
   const agent = agentName(text.author);
@@ -36,6 +45,9 @@ export function Foot({ text, version }: { text: OutboxText; version: number }) {
           {name}
         </Press>
       )}
+      <button type="button" class="button" onClick={editing.begin}>
+        Edit
+      </button>
       <button type="button" class="button" onClick={() => setRefusing(true)}>
         Don’t send
       </button>
@@ -112,6 +124,9 @@ export function Foot({ text, version }: { text: OutboxText; version: number }) {
     <div class="out-foot">
       <div class="out-news" role="status">
         {news}
+        {buttons && editing.hasAside && isOpen(stage) && (
+          <p>Your own words are kept. Edit goes on with them.</p>
+        )}
       </div>
       {buttons && <div class="buttons">{buttons}</div>}
       {refusing && (
@@ -122,6 +137,44 @@ export function Foot({ text, version }: { text: OutboxText; version: number }) {
           onClose={() => setRefusing(false)}
         />
       )}
+    </div>
+  );
+}
+
+/** While the person edits. */
+export function EditFoot({ editing, newest }: { editing: Editing; newest: number }) {
+  const { isLate, putAside, drop, save } = editing;
+  const { sending, failure, send } = useSending(save);
+  return (
+    <div class="out-foot">
+      <div class="out-news" role="status">
+        {isLate && (
+          <p>
+            <strong>Version {newest} came while you were writing.</strong> Your words are kept. Read
+            it first, and then go on.
+          </p>
+        )}
+      </div>
+      {!isLate && <Failure message={failure} />}
+      <div class="buttons">
+        {isLate ? (
+          <button type="button" class="button strong" onClick={putAside}>
+            Read version {newest}
+          </button>
+        ) : (
+          <button
+            type="button"
+            class="button strong"
+            disabled={sending}
+            onClick={() => void send()}
+          >
+            Save
+          </button>
+        )}
+        <button type="button" class="button" disabled={sending} onClick={drop}>
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

@@ -54,6 +54,7 @@ test("every part knows its lines in the whole text", () => {
     ["```sh", "```", false],
     ["| a | b |", "| 1 | 2 |", false],
     ["See [the issue][57].", "See [the issue][57].", false],
+    ["[57]: https://git.example/57", "[57]: https://git.example/57", false],
     ["> Said", "> before", false],
     ["Bye", "Bye", false],
   ]);
@@ -96,6 +97,16 @@ const comment = (number: number, place: Written["place"]): Written => ({
   text: "",
   at: 0,
   sent_at: null,
+});
+
+test("the address of a link is no place to comment on", () => {
+  const content = {
+    ...version.content,
+    text: "See [it][1].\n\n[1]: https://a.example",
+    remarks: [],
+  };
+  const { places } = versionSubject({ ...version, content }, partsOf(content.text));
+  expect(places.map(({ key }) => key)).toEqual(["l1"]);
 });
 
 test("a press on a part is about its lines, and one on a remark about its number", () => {

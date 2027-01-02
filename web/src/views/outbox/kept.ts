@@ -23,7 +23,7 @@ export const keyOf = ({ worksite, number }: OpenText) => `${number}:${worksite}`
 
 /** From the outside in. The smaller they are, the less it matters that the page and the panel break lines elsewhere. */
 const STOPS =
-  ".out > *, .out .markdown > *, .out [data-place], .remark > *, .out .line, .out .comment";
+  ".out > *, .out .markdown > *, .out [data-place], .remark > *, .out .line, .out .comment, .paper-edit";
 
 /** Where the person is in a text, by what stands at the top: the page is wider than the panel, so its lines differ. */
 interface Spot {
