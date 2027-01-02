@@ -64,3 +64,25 @@ start.
 - What a killed engine had set running in sessions of its own can go on, as after any crash.
 - Whoever ends a Foreman with a signal has it back at once, but for an interrupt (`SIGINT`), which counts as quitting.
   Stop is the way to keep it down.
+
+### A real model, tried
+
+Tried on 3 January 2027 with Claude Sonnet 5.6 at low effort, and with no other model: 4 runs on Claude Code 2.1.358
+and 4 on omp 19.8.16. A Foreman and two Operators with a ticket each had been killed, and the person had stopped a third
+Operator. The Foreman got its real prompt and tools, and the texts that Hopper had sent after such a kill with the
+scripted engine. Recorded answers stood in for Hopper, and no Operator was behind them.
+
+| What the Foreman did | Claude Code | omp |
+| --- | --- | --- |
+| Read its updates, then looked at its Jobs | 4 of 4 | 4 of 4 |
+| Started both Operators again that had ended, each once | 4 of 4 | 4 of 4 |
+| Left the one alone that the person had stopped | 4 of 4 | 4 of 4 |
+| Told the person in `general`, unasked | 4 of 4 | 4 of 4 |
+
+One of them, on omp, told the person that a restart had stopped all three, which was wrong for the one that they had
+stopped themselves.
+
+- **Not shown:** that these words alone do it. The news that each Operator ended says to start it again too, and came
+  with them, as it does in Hopper.
+- **Not tried:** another model, a long conversation, a turn of the Foreman's own that was cut off, so whether it checks
+  what that had done, and an Operator that had ended with nothing left to do.
