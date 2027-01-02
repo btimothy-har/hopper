@@ -50,6 +50,9 @@ const AS_COMMITTED: &[&str] = &[
     // It says which tree and which parents a commit has, and git does not check that against the commit.
     "-c",
     "core.commitGraph=false",
+    // It says where each object is, and git does not check that what is there is the one.
+    "-c",
+    "core.multiPackIndex=false",
     // [`read_exec`] names an empty grafts file, and git would remark on that each time.
     "-c",
     "advice.graftFileDeprecated=false",

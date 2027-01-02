@@ -37,12 +37,14 @@ on main? so idk the diff could be a PR/series of commits from main".
 All working copies of a repository share its `.git` folder, so any agent in one could have Hopper show the person other
 code beside a real commit's id: with `git replace`, it did in a test. So git reads commits, for a walkthrough and for a
 remark of the outbox (decision 140), without what a repository can set to change what they hold or which lines are
-marked: replacements, grafts, the commit-graph file, patterns in paths, and its own diff algorithm and rename limit.
+marked: replacements, grafts, the commit-graph file, the multi-pack index, patterns in paths, and its own diff algorithm
+and rename limit.
 
 What can still mislead, since Hopper does not close it:
 
 - **A file of git's object store that somebody wrote over.** Git does not check an object against its id when it reads
   it. `git fsck` does, and reading through it would mean hashing every object that is shown.
+  The same holds for a file that somebody added there, such as a pack with an index that lies.
 - **A `shallow` file** makes a commit look as if it had no parents. The change is then compared with something else.
   Ignoring the file would break reading in a clone that really is shallow.
 - **Attributes and `core.bigFileThreshold`** can make a text pass for a binary file. Its lines are then not shown, and

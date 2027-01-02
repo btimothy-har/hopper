@@ -282,3 +282,49 @@ fn a_rename_limit_of_a_repository_does_not_make_a_moved_file_new() {
     repo.git(&["config", "diff.renameLimit", "1"]);
     assert_eq!(read(&repo, &to), expected);
 }
+
+#[test]
+fn a_multi_pack_index_that_gives_another_object_is_not_believed() {
+    let repo = Repository::new("midx");
+    repo.commit("b.txt", "forged\n");
+    let other = repo.git(&["rev-parse", "HEAD:b.txt"]);
+    let to = repo.commit("a.txt", "one\ntwo\n");
+    let real = repo.git(&["rev-parse", "HEAD:a.txt"]);
+    let expected = read(&repo, &to);
+    repo.git(&["repack", "-q", "-a", "-d"]);
+    repo.git(&["multi-pack-index", "write"]);
+
+    let path = repo.0.0.join(".git/objects/pack/multi-pack-index");
+    let mut index = std::fs::read(&path).expect("read");
+    let number = |bytes: &[u8]| {
+        bytes
+            .iter()
+            .fold(0, |all, byte| all << 8 | usize::from(*byte))
+    };
+    // A header of 12 bytes, whose seventh says how many chunks there are, then the name and the start of each.
+    let chunks: Vec<(Vec<u8>, usize)> = index[12..]
+        .chunks(12)
+        .take(usize::from(index[6]))
+        .map(|chunk| (chunk[..4].to_vec(), number(&chunk[4..])))
+        .collect();
+    let chunk = |name: &[u8]| {
+        let found = chunks.iter().find(|(id, _)| id == name);
+        found.expect("the chunk").1
+    };
+    let (ids, offsets) = (chunk(b"OIDL"), chunk(b"OOFF"));
+    // The ids are in order, and each has 8 bytes that say where its object is.
+    let place = |id: &str| {
+        let mut all = index[ids..].chunks(20);
+        let at = all.position(|bytes| {
+            let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+            hex == id
+        });
+        offsets + 8 * at.expect("the object")
+    };
+    let (real, other) = (place(&real), place(&other));
+    index.copy_within(other..other + 8, real);
+    std::fs::remove_file(&path).expect("remove");
+    std::fs::write(&path, index).expect("write");
+
+    assert_eq!(read(&repo, &to), expected);
+}
