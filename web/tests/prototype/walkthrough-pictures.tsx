@@ -102,32 +102,75 @@ export const PayAfter = () => (
     <text x="32" y="119" font-size="14" fill="#2d4f2d">
       Kept for you for 14 minutes
     </text>
-    <Letter x={276} y={98}>
-      A
-    </Letter>
     <Order y={164} />
     <CardFields y={232} />
     <ShopButton y={342}>Pay 18.00</ShopButton>
-    <Letter x={276} y={344}>
-      B
-    </Letter>
   </ShopPage>
 );
 
-const Product = ({ children }: { children?: ComponentChildren }) => (
+const Product = ({
+  children,
+  tea = "Spring oolong",
+  size = "100 g · 12.50",
+}: {
+  children?: ComponentChildren;
+  tea?: string;
+  size?: string;
+}) => (
   <>
     <rect x="20" y="62" width="260" height="140" rx="6" fill="#dfe6d0" />
     <ellipse cx="150" cy="140" rx="62" ry="30" fill="#fff" />
     <ellipse cx="150" cy="133" rx="52" ry="20" fill="#c89a4b" />
     <path d="M211 128c26-4 26 28-4 24" fill="none" stroke="#fff" stroke-width="8" />
     <text x="20" y="234" font-size="20" font-weight="700" fill={INK}>
-      Spring oolong
+      {tea}
     </text>
     <text x="20" y="258" font-size="14" fill={SOFT}>
-      100 g · 12.50
+      {size}
     </text>
     {children}
   </>
+);
+
+/** Ben finds the last packet, in both versions: at 10:20 Ana's hold is over. */
+export const BenBuys = () => (
+  <ShopPage name="The product page for Ben: one packet left">
+    <Product tea="Silver needle" size="50 g · 18.00">
+      <text x="20" y="288" font-size="15" fill="#2d4f2d">
+        1 packet left
+      </text>
+    </Product>
+    <ShopButton y={314}>Put in the basket</ShopButton>
+  </ShopPage>
+);
+
+const Said = ({ title, lines }: { title: string; lines: string[] }) => (
+  <>
+    <text x="20" y="92" font-size="21" font-weight="700" fill={INK}>
+      {title}
+    </text>
+    {lines.map((line, index) => (
+      <text key={line} x="20" y={126 + index * 23} font-size="15" fill={INK}>
+        {line}
+      </text>
+    ))}
+  </>
+);
+
+export const PaidForNothing = () => (
+  <ShopPage name="Before: Ana is thanked for her payment">
+    <Said title="Thank you" lines={["Paid 18.00.", "Your tea leaves today."]} />
+  </ShopPage>
+);
+
+export const TooLate = () => (
+  <ShopPage name="Now: Ana is told that it took too long and that nothing was charged">
+    <Said
+      title="That took a while"
+      lines={["We kept your tea for 15 minutes.", "Nothing was charged."]}
+    />
+    <ShopButton y={178}>Back to the basket</ShopButton>
+  </ShopPage>
 );
 
 export const ProductBefore = () => (
@@ -143,7 +186,7 @@ export const ProductAfter = () => (
       <text x="20" y="288" font-size="15" fill="#2d4f2d">
         With you on <tspan font-weight="700">Thursday 14 January</tspan>
       </text>
-      <Letter x={276} y={283}>
+      <Letter x={282} y={264}>
         A
       </Letter>
     </Product>

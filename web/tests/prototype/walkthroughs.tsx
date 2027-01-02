@@ -1,13 +1,17 @@
 import { change, type Walkthrough } from "../../src/walkthrough";
+import { payPage } from "./walkthrough-pay-page";
 import {
+  BenBuys,
   LastPacketBefore,
   LastPacketNow,
   MailWay,
+  PaidForNothing,
   PayAfter,
   PayBefore,
   ProductAfter,
   ProductBefore,
   ReceiptMail,
+  TooLate,
   WeekEarly,
   WeekLate,
 } from "./walkthrough-pictures";
@@ -21,6 +25,14 @@ const HOLD: Walkthrough = {
   guide: "plover",
   number: "#18",
   channel: "checkout",
+  begun: [
+    {
+      place: { file: "src/stock/holds.ts", line: "n7", to: "n8" },
+      text: "Can one person keep the last packet all day like this?",
+      answer:
+        "Yes, by opening the page again and again. I can stop after three holds for an order. Shall I?",
+    },
+  ],
   stops: [
     {
       id: "why",
@@ -45,7 +57,9 @@ const HOLD: Walkthrough = {
       id: "hold",
       title: "A hold ends by itself",
       words: [
-        { text: "A hold is a row with an order, a tea and the time it ends." },
+        {
+          text: "A hold is a row with an order, a tea and the time it ends. While Ana pays, the shop says that none is free.",
+        },
         {
           mark: "A",
           text: "What is free is now the stock less what is held. A hold that is over no longer counts, so nothing has to run on time to free it.",
@@ -60,6 +74,23 @@ const HOLD: Walkthrough = {
         },
       ],
       shows: [
+        {
+          kind: "output",
+          from: "Run at 14:47",
+          command: "curl localhost:3000/api/teas/silver-needle",
+          before: `{
+  "tea": "silver-needle",
+  "price": 1800,
+  "stock": 1,
+  "free": 1
+}`,
+          now: `{
+  "tea": "silver-needle",
+  "price": 1800,
+  "stock": 1,
+  "free": 0
+}`,
+        },
         { kind: "file", path: "src/stock/count.ts" },
         { kind: "file", path: "src/stock/holds.ts" },
         { kind: "file", path: "migrations/0007_holds.sql", folded: true },
@@ -73,13 +104,24 @@ const HOLD: Walkthrough = {
           mark: "A",
           text: "The card is charged only while the hold lasts. Whoever comes back after an hour is told, and pays nothing.",
         },
-        { mark: "B", text: "A declined card gives the packets back at once." },
+        { mark: "B", text: "The second declined card gives the packets back." },
         {
           mark: "C",
           text: "After a payment the stock goes down and the hold goes, both or neither.",
         },
       ],
-      shows: [{ kind: "file", path: "src/checkout/pay.ts" }],
+      shows: [
+        {
+          kind: "pictures",
+          from: "Pictures from 14:50",
+          steps: [
+            { caption: "10:00 Ana opens Pay", before: <PayBefore />, now: <PayAfter /> },
+            { caption: "10:20 Ben buys the packet", before: <BenBuys />, now: <BenBuys /> },
+            { caption: "11:00 Ana pays", before: <PaidForNothing />, now: <TooLate /> },
+          ],
+        },
+        { kind: "file", path: "src/checkout/pay.ts" },
+      ],
     },
     {
       id: "page",
@@ -90,9 +132,10 @@ const HOLD: Walkthrough = {
           text: "The buyer sees how long the tea is kept. It counts in whole minutes, so that nobody feels hurried.",
         },
         { mark: "B", text: "The button has the amount. That was not in the ticket." },
+        { text: "Any card number works. One that starts with 4000 is declined." },
       ],
       shows: [
-        { kind: "before-after", before: <PayBefore />, after: <PayAfter /> },
+        { kind: "running", name: "Pay page", before: payPage(false), now: payPage(true) },
         { kind: "file", path: "src/checkout/PayPage.tsx", folded: true },
       ],
     },
@@ -171,9 +214,11 @@ const HOLD: Walkthrough = {
 +  expect(startPaying(ben)).toEqual({ soldOut: silverNeedle });
 +});
 +
-+test("a declined card frees the packet", async () => {
++test("the second declined card frees the packet", async () => {
 +  stock(silverNeedle, 1);
 +  startPaying(ana);
++  await pay(ana, declinedCard);
++  expect(freeOf(silverNeedle)).toBe(0);
 +  await pay(ana, declinedCard);
 +  expect(freeOf(silverNeedle)).toBe(1);
 +});
@@ -198,6 +243,7 @@ const HOLD: Walkthrough = {
       `
 @@ 1 1
  import { db } from "../db";
++import { TRIES_BEFORE_TRANSFER } from "../settings";
 +import { hold, isHeld, release } from "../stock/holds";
  import { takeFromStock } from "../stock/take";
  import { provider } from "./provider";
@@ -213,7 +259,7 @@ const HOLD: Walkthrough = {
    const answer = await provider.charge(order.total, card, { once: order.id });
 -  if (!answer.ok) return { ok: false, why: answer.reason };
 +  if (!answer.ok) {
-+    release(order.id);  ⟦B⟧
++    if (answer.tries >= TRIES_BEFORE_TRANSFER) release(order.id);  ⟦B⟧
 +    return { ok: false, why: answer.reason };
 +  }
  
@@ -414,7 +460,13 @@ const DELIVERY: Walkthrough = {
         { text: "Robin writes that people ask for this by mail about ten times a week." },
       ],
       shows: [
-        { kind: "before-after", before: <ProductBefore />, after: <ProductAfter /> },
+        {
+          kind: "pictures",
+          from: "Pictures from 14:36",
+          steps: [
+            { caption: "The product page", before: <ProductBefore />, now: <ProductAfter /> },
+          ],
+        },
         { kind: "file", path: "src/product/ProductPage.tsx" },
       ],
     },

@@ -1,6 +1,8 @@
 // Plays the Foremen of the sample data: they come online, read what was written to them, and answer.
 const STEP = 500;
 const START = 2000;
+/** What the page of a walkthrough says in the channel. Its notes are answered where they stand. */
+const FROM_A_WALK = /^(Go: |\d+ notes? on )/;
 const TURN = 2500;
 const ANSWER = "I have read this. I am only played here, so I say the same to everything.";
 
@@ -37,7 +39,9 @@ export function playForemen(workspace) {
             workspace.take(conversation, post.id, person);
           }
         }
-        reading.set(id, found);
+        const asked = found.filter(({ posts }) => !FROM_A_WALK.test(posts.at(-1).text));
+        if (asked.length === 0) continue;
+        reading.set(id, asked);
         workspace.setState(id, { state: "working" });
       }
       if (state === "working" && reading.has(id) && now - since > TURN) {

@@ -20,6 +20,11 @@
   color: var(--text);
 }
 
+.walk-page .tabs .unread {
+  display: inline-block;
+  margin-left: calc(0.375rem * var(--room));
+}
+
 .walk-count {
   margin-left: calc(0.375rem * var(--room));
   color: var(--muted);
@@ -230,18 +235,6 @@
   background: var(--surface);
 }
 
-.walk-panels.pictures figure {
-  max-width: calc(21rem * var(--text-scale));
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.walk-panels.pictures svg {
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-}
-
 .walk-panels svg {
   display: block;
   width: 100%;
@@ -310,6 +303,110 @@
 
 .walk-lines .arrow.bad {
   stroke: var(--minus-ink);
+}
+
+/* One thing in two versions. */
+.walk-versions {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+}
+
+.walk-versions > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.25rem * var(--room)) calc(0.75rem * var(--room));
+  padding: calc(0.375rem * var(--room)) calc(0.5rem * var(--room));
+  border-bottom: 1px solid var(--border);
+}
+
+.walk-versions > header .quiet {
+  flex: 1;
+  font-size: var(--text-detail);
+}
+
+.walk-running {
+  display: block;
+  width: 100%;
+  height: min(calc(28rem * var(--text-scale)), 75dvh);
+  border: 0;
+}
+
+.walk-running[hidden] {
+  display: none;
+}
+
+/* A version of the app in a tab of its own. */
+.walk-alone {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* Steps stand side by side. Where they do not fit, the next one peeks in and is pushed along. */
+.walk-strip {
+  display: flex;
+  gap: calc(0.875rem * var(--room));
+  margin: 0;
+  padding: calc(0.875rem * var(--room));
+  overflow-x: auto;
+  list-style: none;
+  scroll-padding: calc(0.875rem * var(--room));
+  scroll-snap-type: x mandatory;
+}
+
+.walk-strip li {
+  flex: 1 0 calc(13rem * var(--text-scale));
+  max-width: calc(19rem * var(--text-scale));
+  scroll-snap-align: start;
+}
+
+.walk-strip.single {
+  justify-content: center;
+}
+
+.walk-strip svg {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.walk-strip span {
+  display: block;
+  margin-top: calc(0.375rem * var(--room));
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+
+.walk-output {
+  margin: 0;
+  padding: calc(0.5rem * var(--room)) 0;
+  font:
+    var(--text-detail) ui-monospace,
+    monospace;
+  line-height: var(--line);
+}
+
+.walk-output code {
+  display: block;
+  padding: 0 calc(0.875rem * var(--room));
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.walk-output .added {
+  background: var(--plus);
+}
+
+.walk-output .removed {
+  background: var(--minus);
 }
 
 /* What an agent made itself. Its height is its own, so that it never scrolls inside the page. */
@@ -454,9 +551,20 @@
   user-select: none;
 }
 
-.walk-line:hover,
-.walk-line.chosen {
+.walk-line:hover {
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Lines that are chosen read as one block. */
+.walk-line.chosen {
+  box-shadow:
+    inset 0.25rem 0 var(--accent),
+    inset 0 0 0 99rem color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.walk-line.noted .walk-line-number {
+  background: var(--selected);
+  color: var(--text);
 }
 
 .walk-line.marked::before {
@@ -525,6 +633,29 @@
 
 .walk-file .walk-note .walk-editor {
   margin-inline: 0;
+}
+
+/* Several lines to choose: how many, and one more at either end. */
+.walk-range {
+  display: flex;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
+  margin-bottom: calc(0.5rem * var(--room));
+  font-size: var(--text-detail);
+}
+
+.walk-range strong {
+  flex: 1;
+}
+
+.walk-answer {
+  margin: calc(0.5rem * var(--room)) 0;
+  padding-left: calc(0.75rem * var(--room));
+  border-left: 3px solid var(--accent);
+}
+
+.walk-answer.own {
+  border-color: var(--border);
 }
 
 .walk-by {
@@ -612,10 +743,15 @@
   font-weight: 600;
 }
 
-.walk-line.alone {
+.walk-quote {
+  overflow: hidden;
   margin: calc(0.25rem * var(--room)) 0 calc(0.5rem * var(--room));
-  padding: calc(0.125rem * var(--room)) calc(0.5rem * var(--room));
   border-radius: 0.25rem;
+  font-size: var(--text-detail);
+}
+
+.walk-line.alone {
+  padding: 0 calc(0.5rem * var(--room));
   cursor: auto;
 }
 
