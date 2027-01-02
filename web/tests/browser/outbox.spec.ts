@@ -102,6 +102,24 @@ test("beside a panel the buttons are icons, and the head stays one row", async (
   }
 });
 
+test("with large text the heads stay as high as their buttons in every narrow window", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name === "phone", "the widths are set here");
+  put(server);
+  for (const path of ["/#/board", "/#/channels/1"]) {
+    await page.goto(path);
+    await addStyle(page, ":root { --text-scale: 1.4; }");
+    await expect(toggle(page)).toContainText("1");
+    for (const width of [600, 641, 667, 767]) {
+      await page.setViewportSize({ width, height: 800 });
+      const head = await page.locator(".page-head", { has: toggle(page) }).boundingBox();
+      expect(head?.height, `${path} at ${width} px`).toBeLessThan(85);
+    }
+  }
+});
+
 test("an empty outbox says what comes here", async ({ page, server }) => {
   server.workspace.addWorksite(REPO);
   await page.goto("/#/board?outbox=list");
@@ -773,6 +791,35 @@ test("what the person did not touch is as the version has it that came meanwhile
     text: "It is 7 euros.",
     remarks: [{ text: "My remark." }, { text: "The second, again." }],
   });
+});
+
+test("words for a remark follow it to other lines, and are still there to be read when it is gone", async ({
+  page,
+  server,
+}) => {
+  const second = { ...REMARK, first: 40, last: 40, code: ["+other();"], text: "The second." };
+  const number = put(server, { text: "Hello Mika.", remarks: [REMARK, second] });
+  await page.goto(beside(number));
+  await button(page, "Edit").click();
+  await field(page, /^Remark 1/).fill("My long own words.");
+  await field(page, /^Remark 2/).fill("Mine for the second.");
+  const { outbox } = server.workspace;
+  const moved = { ...REMARK, first: 30, last: 30, text: "Reworded by the agent." };
+  outbox.rewrite(REPO, number, { remarks: [moved] });
+  await button(page, "Read version 2").click();
+  await button(page, "Edit").click();
+  await expect(field(page, /^Remark 1, at line 30/)).toHaveValue("My long own words.");
+  const gone = panel(page).getByRole("region", { name: "Your words for a remark that is gone" });
+  await expect(gone).toContainText("src/stock.ts, line 40");
+  await expect(gone).toContainText("Mine for the second.");
+  await expectToFit(page, "words for a remark that is gone");
+  await page.reload();
+  await expect(gone).toContainText("Mine for the second.");
+  await button(page, "Save").click();
+  await expect(button(page, "Approve and send")).toBeVisible();
+  expect(outbox.detail(REPO, number).versions.at(-1)?.content.remarks).toMatchObject([
+    { first: 30, text: "My long own words." },
+  ]);
 });
 
 test("an edit whose answer got lost is not made twice", async ({ page, server }) => {

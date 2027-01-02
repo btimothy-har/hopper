@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   alike,
+  goingOnFrom,
   othersChanged,
   partsChanged,
   type Row,
@@ -31,6 +32,12 @@ test.each([
   ],
   ["a line break", "One\nTwo", "One Two", "One[↵\n]{ }Two"],
   ["marks that came with a word", "Two cups", "Two **red** cups", "Two {**red** }cups"],
+  [
+    "a mark that moved to the next word",
+    "Two *red* cups",
+    "Two red *cups*",
+    "Two [*red* cups]{red *cups*}",
+  ],
   ["a sign in code", "```\n2 ** 3\n```", "```\n2 + 3\n```", "```\n2 [**]{+} 3\n```"],
   ["a sign that only looks like a mark", "2 ** 3", "2 + 3", "2 [**]{+} 3"],
   ["all of it", "", "Hello there", "{Hello there}"],
@@ -38,6 +45,21 @@ test.each([
   ["a point that went", "2. One less", "", "[One less]"],
 ])("what changed is shown where it is %s", (_case, before, now, pieces) => {
   expect(shown(before, now)).toBe(pieces);
+});
+
+test("whatever is another in the marks or the words is to be seen, and what is the same is not", () => {
+  const words = ["a", "*a*", "**a**", "`a`", "b", "*b", "b*"];
+  const all = words.flatMap((x) => words.flatMap((y) => words.map((z) => `${x} ${y} ${z}`)));
+  const unseen: string[] = [];
+  for (const before of all) {
+    for (const now of all) {
+      const pieces = wordsChanged(before, now);
+      const of = (is: string) => pieces.filter((one) => one.is === is).map(({ text }) => text);
+      const isSeen = of("gone").join("|") !== of("new").join("|");
+      if (isSeen !== (before !== now)) unseen.push(`${before} > ${now}`);
+    }
+  }
+  expect(unseen).toEqual([]);
 });
 
 const rows = (all: Row<{ text: string }>[]) =>
@@ -106,6 +128,19 @@ test("remarks are known again by their place, or by what they answer", () => {
 test("two remarks at one place are kept apart by their order", () => {
   const before = [remark(1, "a"), remark(1, "b")];
   expect(rows(remarksChanged(before, [remark(1, "a"), remark(1, "c")]))).toEqual(["a", "b > c"]);
+});
+
+test("the words for a remark go on with it where the agent put it at other lines", () => {
+  const at = (first: number, text: string, code: string) => ({
+    ...remark(first, text),
+    code: [code],
+  });
+  const before = [at(1, "a", "+x"), at(5, "b", "+y"), at(9, "c", "+z")];
+  const now = [at(3, "aa", "+x"), at(7, "b", "+yy"), at(20, "new", "+n")];
+  expect(goingOnFrom(now, before).map((one) => one?.text)).toEqual(["a", "b", undefined]);
+  // One is taken once, and the one at the same place comes first.
+  const twins = [at(1, "a", "+x"), at(2, "b", "+x")];
+  expect(goingOnFrom([at(3, "c", "+x"), at(1, "d", "+x")], twins)).toEqual([twins[1], twins[0]]);
 });
 
 test("another command and another place to go are named", () => {

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useMemo } from "preact/hooks";
+import { useMemo, useRef } from "preact/hooks";
 import { partsChanged, type Row, remarksChanged, wordsChanged } from "../../changes";
 import { Markdown } from "../../markdown";
 import { lastLine, linesOf } from "../../outbox";
@@ -107,11 +107,14 @@ export function Paper({
 
 /** The same with a field for everything that the person can word anew. */
 export function EditedPaper({ editing: { words, version, write } }: { editing: Editing }) {
+  // The field stays while it is emptied, also where the agent took the text out meanwhile.
+  const hasText = useRef(false);
   if (!words) return null;
   const { text, remarks } = version.content;
+  if (text || words.text) hasText.current = true;
   return (
     <article class="paper" aria-label="The text">
-      {text && (
+      {hasText.current && (
         <WordsField label="The text" value={words.text} onWrite={(text) => write({ text })} />
       )}
       {remarks.map((remark, index) => (
@@ -126,6 +129,15 @@ export function EditedPaper({ editing: { words, version, write } }: { editing: E
             }
           />
         </RemarkFrame>
+      ))}
+      {words.homeless?.map(({ where, text }, index) => (
+        <section key={index} class="remark part" aria-label="Your words for a remark that is gone">
+          <p class="quiet">
+            Your words at {where}. The agent took that remark out, so they are not saved with the
+            text:
+          </p>
+          <p class="changes">{text}</p>
+        </section>
       ))}
     </article>
   );

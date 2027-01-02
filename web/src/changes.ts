@@ -72,6 +72,13 @@ const MARK = /(?<=\S)\*\*|\*\*(?=\S)|`|(?<![\w*])\*(?=[^\s*])|(?<=[^\s*])\*(?![\
 /** Without the marks that say how words look. */
 const plain = (text: string) => text.replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1").replace(MARK, "");
 const marksIn = (text: string) => (text.match(MARK) ?? []).join("");
+/** Whether both have the same marks, and every word that is in both has its own. */
+function isMarkedAlike(gone: string, fresh: string): boolean {
+  if (marksIn(gone) !== marksIn(fresh) || plain(gone) === plain(fresh)) return false;
+  const words = (text: string) => text.match(/\S+/g) ?? [];
+  const marked = new Map(words(gone).map((word) => [plain(word), word]));
+  return words(fresh).every((word) => (marked.get(plain(word)) ?? word) === word);
+}
 /** There a mark is a sign like any other. */
 const IS_CODE = /^(?:`{3}|~{3}| {4}|\t)/;
 
@@ -114,7 +121,7 @@ export function wordsChanged(before: string, now: string): Piece[] {
   for (const [index, { same, gone, fresh }] of [...runs, run].entries()) {
     add("same", worded(index === 0 ? same.replace(BLOCK_MARK, "") : same));
     const isMarks =
-      (!isWhole && marksIn(gone) !== marksIn(fresh)) || ADDRESS.test(gone) || ADDRESS.test(fresh);
+      (!isWhole && !isMarkedAlike(gone, fresh)) || ADDRESS.test(gone) || ADDRESS.test(fresh);
     // A line break is to be seen too.
     const shown = (text: string) =>
       (isMarks ? text : worded(text)).replace(/^\n+$/, (all) => `↵${all}`);
@@ -206,6 +213,25 @@ export function matching(remarks: Remark[], others: Remark[]): (Remark | undefin
     const found = left.findIndex((other) => placeOf(other) === placeOf(remark));
     return found < 0 ? undefined : left.splice(found, 1)[0];
   });
+}
+
+/**
+ * For each remark the one that it goes on from in a version before. An agent can have put it at other lines: then it is
+ * known by its code, or by its words.
+ */
+export function goingOnFrom(remarks: Remark[], others: Remark[]): (Remark | undefined)[] {
+  const found = matching(remarks, others);
+  const ways = [
+    ({ path, code }: Remark) => `${path}\n${code.join("\n")}`,
+    ({ path, text }: Remark) => `${path}\n${text}`,
+    ({ text }: Remark) => text,
+  ];
+  for (const way of ways) {
+    for (const [index, remark] of remarks.entries()) {
+      found[index] ??= others.find((one) => !found.includes(one) && way(one) === way(remark));
+    }
+  }
+  return found;
 }
 
 /** The remarks as they are now, with what each one was. Those that went stand where they were. */

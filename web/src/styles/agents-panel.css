@@ -134,7 +134,7 @@
   container: page / inline-size;
 }
 
-@container page (max-width: 40rem) {
+@container page (max-width: 47.99rem) {
   .agents-word {
     position: absolute;
     width: 1px;

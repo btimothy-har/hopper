@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "preact/hooks";
-import { matching } from "../../changes";
+import { goingOnFrom } from "../../changes";
 import { actOnText } from "../../data/outbox";
 import { useDraft } from "../../drafts";
 import { isOpen } from "../../outbox";
@@ -12,6 +12,8 @@ interface Words {
   text: string;
   /** In the order of its remarks. One without words is left out. */
   remarks: string[];
+  /** What they have for remarks that are not in this version any more, to take the words from. */
+  homeless?: { where: string; text: string }[];
   /** Put aside to read the version that came meanwhile. */
   isAside?: boolean;
 }
@@ -35,10 +37,16 @@ export interface Editing {
 /** Nobody but this page writes it, but what a browser stored can be from before an upgrade. */
 function readWords(stored: string): Words | null {
   try {
-    const { on, text, remarks, isAside } = JSON.parse(stored) as Partial<Words>;
+    const { on, text, remarks, homeless, isAside } = JSON.parse(stored) as Partial<Words>;
     if (typeof on !== "number" || typeof text !== "string" || !Array.isArray(remarks)) return null;
     if (!remarks.every((one) => typeof one === "string")) return null;
-    return { on, text, remarks, isAside: isAside === true };
+    return {
+      on,
+      text,
+      remarks,
+      isAside: isAside === true,
+      homeless: Array.isArray(homeless) ? homeless : [],
+    };
   } catch {
     return null;
   }
@@ -94,15 +102,20 @@ export function useEditing({ text, versions }: OutboxDetail, newest: TextVersion
       if (!words || !on) return put(wordsOf(newest));
       // What the person worded goes on, on the version that they have read by now. The rest is as that one has it.
       const { content } = on;
-      const same = matching(newest.content.remarks, content.remarks);
+      const same = goingOnFrom(newest.content.remarks, content.remarks);
+      const own = new Map(
+        reworded(content, words).map(({ number, text }) => [content.remarks[number - 1], text]),
+      );
+      const homeless = [...own].flatMap(([remark, text]) =>
+        !remark || same.includes(remark) || !text.trim()
+          ? []
+          : [{ where: `${remark.path}, line ${remark.first}`, text }],
+      );
       put({
         on: newest.number,
         text: words.text.trim() === content.text ? newest.content.text : words.text,
-        remarks: newest.content.remarks.map(({ text }, index) => {
-          const old = same[index];
-          const mine = old && words.remarks[content.remarks.indexOf(old)];
-          return mine === undefined || mine.trim() === old?.text ? text : mine;
-        }),
+        remarks: newest.content.remarks.map(({ text }, index) => own.get(same[index]) ?? text),
+        homeless: [...(words.homeless ?? []), ...homeless],
       });
     },
     write: (next) => words && put({ ...words, ...next }),
