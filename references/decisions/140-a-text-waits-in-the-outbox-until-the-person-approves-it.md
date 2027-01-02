@@ -69,7 +69,8 @@ agents and the sending alike.
 - **One post in the ticket says what came of it,** and one brings comments, in the transaction that changes the text.
   The agent that filed the text hears of it, and once its Job is closed the Foreman alone, as with walkthroughs
   (decision 136). What the command printed stays with the text.
-- **An agent that files the next version has answered the comments.** It is not reminded to write in the ticket.
+- **An agent that files the next version or takes the text back has answered the comments.** It is not reminded to write
+  in the ticket. When it had taken the text back before they came, only words are an answer, and it is reminded.
 - **Nothing is approved or sent in an inactive worksite.** What was approved before can still be stopped.
 - **On another machine nothing goes on.** What was being sent when the worksite was exported is "not known" there, and
   what was only approved waits for a new yes. Otherwise both machines could send it. An import holds each text against

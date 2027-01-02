@@ -958,27 +958,37 @@ fn a_comment_that_is_kept_again_is_there_once_and_not_too_many_wait() {
     assert_eq!(refused(kept(O1, "k-last")), RefusalKind::Conflict);
 }
 
-/// The next version is the answer. Without one the agent is told of its silence, as in every ticket.
+/// What the agent does with the text is the answer. Without that it is told of its silence, as in every ticket.
 #[test]
-fn an_agent_that_files_the_next_version_has_answered() {
-    for answers in [true, false] {
+fn an_agent_answers_comments_by_what_it_does_with_the_text() {
+    let file_next =
+        |store: &Store| drop(next(store, &operator(1), 1, "Thanks.", None).expect("filed"));
+    let take_back = |store: &Store, now| {
+        let back = store.take_back_text(&operator(1), &repo(), O1, now);
+        drop(back.expect("taken back"));
+    };
+    let silent_after = |before: &dyn Fn(&Store), after: &dyn Fn(&Store)| {
         let (folder, store, _) = waiting();
         let maker = run(&store, &AgentId::mint(1), 1);
         pushed(&store, &maker);
         keep(&store, line(1), "Shorter.");
-        decided(&store, O1, &ActOnText::SendBack, 41).expect("sent back");
+        before(&store);
+        decided(&store, O1, &ActOnText::SendBack, 41).expect("sent");
         let heard = pushed(&store, &maker);
-        if answers {
-            next(&store, &operator(1), 1, "Thanks.", None).expect("filed");
-        }
+        after(&store);
         let ended = Ended {
             posts: &[&heard[0].mark],
             how: Ending::Finished,
         };
         store.end_turn(&maker, &ended, 60).expect("ends");
-        let told = count(&folder, "posts WHERE text LIKE '%without a word%'");
-        assert_eq!(told, usize::from(!answers));
-    }
+        count(&folder, "posts WHERE text LIKE '%without a word%'")
+    };
+    let nothing = |_: &Store| ();
+    assert_eq!(silent_after(&nothing, &nothing), 1);
+    assert_eq!(silent_after(&nothing, &file_next), 0);
+    assert_eq!(silent_after(&nothing, &|store| take_back(store, 42)), 0);
+    // It can do nothing more with that text, so only words are an answer.
+    assert_eq!(silent_after(&|store| take_back(store, 40), &nothing), 1);
 }
 
 #[test]
