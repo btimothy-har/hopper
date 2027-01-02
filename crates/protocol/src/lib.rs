@@ -21,8 +21,8 @@ pub use blueprints::{ActOnBlueprint, Blueprint, BlueprintsResponse, CheckAccount
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
     Attachment, ChannelSummary, ChannelSummaryResponse, Conversation, ConversationKind,
-    ConversationsResponse, EditChannel, MarkRead, OpenChannel, Post, PostsResponse, Progress,
-    Receipt, WritePost,
+    ConversationsResponse, EditChannel, ListedChannel, MarkRead, OpenChannel, Post, PostsResponse,
+    Progress, Receipt, WritePost,
 };
 pub use people::{JobRef, Person};
 pub use routines::{EditRoutine, Routine, RoutinesResponse};

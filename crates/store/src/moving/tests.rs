@@ -3,6 +3,7 @@ use super::*;
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::{AttachmentId, RefusalKind};
 use hopper_protocol::{AddWorksite, WritePost};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -61,7 +62,28 @@ fn written(folder: &Folder, limits: Limits, change: fn(&mut Head)) -> Result<Vec
     change(&mut head);
     let mut out = Vec::new();
     store.read(|db| export_with(db, &key, &head, |_| Some(vec![0; 100]), &mut out, limits))?;
-    Ok(out)
+    Ok(as_of_then(&out))
+}
+
+/// The file without what no store had at version 22, which is what the head says, and with its sum put right.
+fn as_of_then(file: &[u8]) -> Vec<u8> {
+    let gone = b",\"description\":\"\"";
+    let end = file[..file.len() - 1]
+        .iter()
+        .rposition(|byte| *byte == b'\n');
+    let mut rest = &file[..=end.expect("lines before the end")];
+    let mut kept = Vec::new();
+    while let Some(at) = rest.windows(gone.len()).position(|part| part == gone) {
+        kept.extend_from_slice(&rest[..at]);
+        rest = &rest[at + gone.len()..];
+    }
+    kept.extend_from_slice(rest);
+    let sum: String = Sha256::digest(&kept)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    kept.extend_from_slice(format!("{{\"end\":\"{sum}\"}}\n").as_bytes());
+    kept
 }
 
 fn read(file: &[u8], migrations: &[&str], limits: Limits) -> Result<Unpacked> {

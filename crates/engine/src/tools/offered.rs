@@ -184,8 +184,8 @@ pub fn of(role: Role) -> Vec<Tool> {
     if runs_the_board {
         tools.push(tool(
             LIST_CHANNELS,
-            "Lists this worksite's channels by name. Call it before each post in a channel, to find the one whose name \
-             fits: general is for what fits no other.",
+            "Lists this worksite's channels by name, some with a description that says what belongs there. Call it \
+             before each post in a channel, to find the one that fits: general is for what fits no other.",
             json!({}),
             &[],
             true,

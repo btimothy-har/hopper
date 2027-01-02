@@ -800,6 +800,7 @@ fn a_new_floor_hears_of_what_no_foreman_has_read_in_the_channels() {
     let wanted = OpenChannel {
         worksite: other(),
         name: "release".into(),
+        description: String::new(),
     };
     let release = store.open_channel(&Caller::Human, &wanted, 5);
     let release = release.expect("open").id;

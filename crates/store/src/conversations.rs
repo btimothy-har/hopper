@@ -11,13 +11,14 @@ use crate::worksites::INACTIVE;
 use crate::{Result, Store, attachments, changes, deliveries, fleet, news, worksites};
 use hopper_domain::attachments::{check_files, may_send};
 use hopper_domain::conversations::{
-    self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_change_channels,
-    may_mark_read, may_take_part, page,
+    self as rules, Topic, channel_description, channel_name, check_may_archive, check_may_rename,
+    check_takes_posts, may_change_channels, may_mark_read, may_take_part, page,
 };
 use hopper_domain::deliveries::{News, Origin, Way};
 use hopper_domain::{AgentId, Caller, Refusal, WorksiteKey};
 use hopper_protocol::{
-    ChangeBody, Conversation, ConversationKind, OpenChannel, Post, PostsResponse, WritePost,
+    ChangeBody, Conversation, ConversationKind, EditChannel, ListedChannel, OpenChannel, Post,
+    PostsResponse, WritePost,
 };
 use read::{post, posts, select, topic};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -26,11 +27,12 @@ pub(crate) fn open_channel(
     tx: &Transaction<'_>,
     worksite: &WorksiteKey,
     name: &str,
+    description: &str,
     now: i64,
 ) -> Result<i64> {
     tx.execute(
-        "INSERT INTO conversations (worksite, channel, created_at) VALUES (?1, ?2, ?3)",
-        params![worksite.as_str(), name, now],
+        "INSERT INTO conversations (worksite, channel, description, created_at) VALUES (?1, ?2, ?3, ?4)",
+        params![worksite.as_str(), name, description, now],
     )?;
     Ok(tx.last_insert_rowid())
 }
@@ -104,6 +106,26 @@ pub(crate) fn no_such_channel() -> Refusal {
     Refusal::not_found("there is no such channel in this worksite: list_channels shows them")
 }
 
+/// A name is one channel's in a worksite, and an archived channel keeps its own.
+fn check_is_free(db: &Connection, worksite: &WorksiteKey, name: &str) -> Result<()> {
+    let archived: Option<bool> = db
+        .prepare_cached(
+            "SELECT archived_at IS NOT NULL FROM conversations WHERE worksite = ?1 AND channel = ?2",
+        )?
+        .query_row(params![worksite.as_str(), name], |r| r.get(0))
+        .optional()?;
+    match archived {
+        None => Ok(()),
+        Some(false) => {
+            Err(Refusal::conflict("another channel has that name: choose another one").into())
+        }
+        Some(true) => Err(Refusal::conflict(
+            "an archived channel has that name: choose another one, or rename that one first",
+        )
+        .into()),
+    }
+}
+
 pub(crate) fn direct_line(db: &Connection, agent: &AgentId) -> Result<i64> {
     Ok(db
         .prepare_cached("SELECT id FROM conversations WHERE agent_id = ?1")?
@@ -141,7 +163,7 @@ impl Store {
         })
     }
 
-    /// Opens a channel. Opening one that is open answers with it.
+    /// Opens a channel. Opening one that is open answers with it, and its description stays.
     pub fn open_channel(
         &self,
         caller: &Caller,
@@ -150,6 +172,7 @@ impl Store {
     ) -> Result<Conversation> {
         may_change_channels(caller)?;
         let name = channel_name(&wanted.name)?;
+        let description = channel_description(&wanted.description)?;
         self.write(|tx| {
             worksites::check_exists(tx, &wanted.worksite)?;
             let known = select(
@@ -172,7 +195,8 @@ impl Store {
                 .into()),
                 Some(open) => Ok(open),
                 None => {
-                    let conversation_id = open_channel(tx, &wanted.worksite, &name, now)?;
+                    let conversation_id =
+                        open_channel(tx, &wanted.worksite, &name, &description, now)?;
                     let body = ChangeBody::ChannelChanged { conversation_id };
                     changes::record(tx, now, &wanted.worksite, &body)?;
                     find(tx, caller, conversation_id)
@@ -181,16 +205,25 @@ impl Store {
         })
     }
 
-    /// The names of a worksite's open channels, in the order of the alphabet.
-    pub fn open_channels(&self, caller: &Caller, worksite: &WorksiteKey) -> Result<Vec<String>> {
+    /// A worksite's open channels, in the order of the alphabet.
+    pub fn open_channels(
+        &self,
+        caller: &Caller,
+        worksite: &WorksiteKey,
+    ) -> Result<Vec<ListedChannel>> {
         may_take_part(caller, worksite, Topic::Channel)?;
         self.read(|db| {
             Ok(db
                 .prepare_cached(
-                    "SELECT channel FROM conversations
+                    "SELECT channel, description FROM conversations
                      WHERE worksite = ?1 AND channel IS NOT NULL AND archived_at IS NULL ORDER BY channel",
                 )?
-                .query_map([worksite.as_str()], |r| r.get(0))?
+                .query_map([worksite.as_str()], |r| {
+                    Ok(ListedChannel {
+                        name: r.get(0)?,
+                        description: r.get(1)?,
+                    })
+                })?
                 .collect::<rusqlite::Result<_>>()?)
         })
     }
@@ -207,7 +240,7 @@ impl Store {
         })
     }
 
-    /// Archives a channel or brings it back, and with it what no foreman has read there.
+    /// Archives a channel or brings it back.
     pub fn archive_channel(
         &self,
         caller: &Caller,
@@ -215,24 +248,63 @@ impl Store {
         archived: bool,
         now: i64,
     ) -> Result<Conversation> {
+        let wanted = EditChannel {
+            archived: Some(archived),
+            name: None,
+            description: None,
+        };
+        self.edit_channel(caller, id, &wanted, now)
+    }
+
+    /// Changes what is asked for of a channel, all of it or nothing. One that comes back brings with it what no
+    /// foreman has read there.
+    pub fn edit_channel(
+        &self,
+        caller: &Caller,
+        id: i64,
+        wanted: &EditChannel,
+        now: i64,
+    ) -> Result<Conversation> {
         may_change_channels(caller)?;
+        let new_name = wanted.name.as_deref().map(channel_name).transpose()?;
+        let description = wanted.description.as_deref().map(channel_description);
+        let description = description.transpose()?;
         self.write(|tx| {
             let found = find(tx, caller, id)?;
-            let ConversationKind::Channel { name, archived_at } = &found.about else {
+            let ConversationKind::Channel {
+                name,
+                description: old,
+                archived_at,
+            } = &found.about
+            else {
                 return Err(Refusal::not_found("there is no such channel").into());
             };
-            if archived == archived_at.is_some() {
+            let name_to = new_name.as_ref().filter(|to| *to != name);
+            let description_to = description.as_ref().filter(|to| *to != old);
+            let archived_to = wanted.archived.filter(|to| *to != archived_at.is_some());
+            if name_to.is_none() && description_to.is_none() && archived_to.is_none() {
                 return Ok(found);
             }
-            if archived {
+            if let Some(to) = name_to {
+                check_may_rename(name, to)?;
+                check_is_free(tx, &found.worksite, to)?;
+            }
+            if archived_to == Some(true) {
                 check_may_archive(name)?;
             }
             tx.execute(
-                "UPDATE conversations SET archived_at = ?2 WHERE id = ?1",
-                params![id, archived.then_some(now)],
+                "UPDATE conversations SET channel = COALESCE(?2, channel), description = COALESCE(?3, description)
+                 WHERE id = ?1",
+                params![id, name_to, description_to],
             )?;
-            if !archived && let Some(foreman) = fleet::foreman_of(tx, found.worksite.as_str())? {
-                catch_up(tx, &found.worksite, &foreman, now)?;
+            if let Some(archived) = archived_to {
+                tx.execute(
+                    "UPDATE conversations SET archived_at = ?2 WHERE id = ?1",
+                    params![id, archived.then_some(now)],
+                )?;
+                if !archived && let Some(foreman) = fleet::foreman_of(tx, found.worksite.as_str())? {
+                    catch_up(tx, &found.worksite, &foreman, now)?;
+                }
             }
             let body = ChangeBody::ChannelChanged {
                 conversation_id: id,

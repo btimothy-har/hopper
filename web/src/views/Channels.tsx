@@ -240,13 +240,18 @@ function WorksiteGroup({
 
 function OpenChannelDialog({ worksite, onClose }: { worksite: Worksite; onClose: () => void }) {
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   return (
     <FormDialog
       title={`Open a channel in ${worksite.label}`}
       submit="Open"
       onClose={onClose}
       onSubmit={async () => {
-        const channel = await api.openChannel({ worksite: worksite.key, name });
+        const channel = await api.openChannel({
+          worksite: worksite.key,
+          name,
+          description,
+        });
         go({ view: "channels", conversation: channel.id });
       }}
     >
@@ -256,6 +261,13 @@ function OpenChannelDialog({ worksite, onClose }: { worksite: Worksite; onClose:
           value={name}
           autocomplete="off"
           onInput={(event) => setName(event.currentTarget.value)}
+        />
+      </Field>
+      <Field label="Description">
+        <input
+          value={description}
+          autocomplete="off"
+          onInput={(event) => setDescription(event.currentTarget.value)}
         />
       </Field>
     </FormDialog>
@@ -318,7 +330,7 @@ function Channel({
   /** Stands at the right end of the bar. */
   tools: ComponentChildren;
 }) {
-  const { id, name } = conversation;
+  const { id, name, description } = conversation;
   const archived = conversation.archived_at !== null;
   const opening = useSending(async () => {
     await api.editChannel(id, { archived: false });
@@ -381,6 +393,7 @@ function Channel({
       }
     >
       <div class="channel-body">
+        {description && <p class="channel-about">{description}</p>}
         <SummaryBanner id={id} answer={summary} />
         <FromTheEnd>
           <Posts

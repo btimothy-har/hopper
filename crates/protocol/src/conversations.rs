@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub enum ConversationKind {
     Channel {
         name: String,
+        /// One line about what belongs here. Empty where nobody has said.
+        description: String,
         archived_at: Option<i64>,
     },
     Ticket {
@@ -125,12 +127,29 @@ pub struct ChannelSummaryResponse {
 pub struct OpenChannel {
     pub worksite: WorksiteKey,
     pub name: String,
+    #[serde(default)]
+    pub description: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EditChannel {
-    pub archived: bool,
+    /// What is absent stays as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// An empty one takes the description away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// A channel as a Foreman is told of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListedChannel {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

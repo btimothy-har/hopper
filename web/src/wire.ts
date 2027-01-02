@@ -438,7 +438,13 @@ export interface LabelsResponse {
 // Conversations
 
 export type ConversationKind =
-  | { kind: "channel"; name: string; archived_at: Millis | null }
+  | {
+      kind: "channel";
+      name: string;
+      /** One line about what belongs here. Empty where nobody has said. */
+      description: string;
+      archived_at: Millis | null;
+    }
   | {
       kind: "ticket";
       number: TicketNumber;
@@ -579,10 +585,15 @@ export interface EditRoutine {
 export interface OpenChannel {
   worksite: WorksiteKey;
   name: string;
+  description?: string;
 }
 
+/** What is absent stays as it is. */
 export interface EditChannel {
-  archived: boolean;
+  archived?: boolean;
+  name?: string;
+  /** An empty one takes the description away. */
+  description?: string;
 }
 
 export interface WritePost {

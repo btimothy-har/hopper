@@ -87,6 +87,7 @@ fn a_conversation_says_what_it_is_about() {
         worksite: WorksiteKey::parse("/work/repo").expect("a worksite"),
         about: ConversationKind::Channel {
             name: "general".into(),
+            description: String::new(),
             archived_at: None,
         },
         unread: 2,

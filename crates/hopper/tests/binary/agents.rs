@@ -668,7 +668,15 @@ fn a_foreman_finds_the_channel_to_post_in() {
     assert!(!worked && why.contains("list_channels"), "{why}");
     let (worked, names) = crew.tool(&server, "l", "list_channels", json!({}));
     assert!(worked, "{names}");
-    assert_eq!(names, r#"["formats","general"]"#);
+    assert_eq!(names, r#"[{"name":"formats"},{"name":"general"}]"#);
+    let general = format!("/api/v1/channels/{}", general["id"]);
+    let words = json!({"description": "The rest"});
+    assert_eq!(server.ask("PATCH", &general, Some(&words)).status, 200);
+    let (_, names) = crew.tool(&server, "l2", "list_channels", json!({}));
+    assert_eq!(
+        names,
+        r#"[{"name":"formats"},{"name":"general","description":"The rest"}]"#
+    );
     assert!(post("p2", "formats").0);
 }
 

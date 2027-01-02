@@ -5,6 +5,7 @@ use crate::{AgentId, Caller, Refusal, WorksiteKey, text as length};
 
 pub const MAX_POST: usize = 8000;
 pub const MAX_CHANNEL_NAME: usize = 40;
+pub const MAX_CHANNEL_DESCRIPTION: usize = 200;
 pub const MAX_KEY: usize = 64;
 /// How many posts one read answers with, unless it asks for fewer or more.
 pub const DEFAULT_PAGE: usize = 50;
@@ -44,6 +45,20 @@ pub fn channel_name(raw: &str) -> Result<String, Refusal> {
         )));
     }
     Ok(name.to_ascii_lowercase())
+}
+
+/// What belongs in a channel: one line of plain text, or nothing.
+pub fn channel_description(raw: &str) -> Result<String, Refusal> {
+    let refusal = || {
+        format!(
+            "a channel's description is one line of at most {MAX_CHANNEL_DESCRIPTION} characters"
+        )
+    };
+    let text = length::at_most(raw, MAX_CHANNEL_DESCRIPTION, refusal)?;
+    if text.chars().any(length::breaks_a_line) {
+        return Err(Refusal::invalid(refusal()));
+    }
+    Ok(text)
 }
 
 /// The key a client gives a write so that sending it twice writes it once.
@@ -95,7 +110,7 @@ pub fn may_change_channels(caller: &Caller) -> Result<(), Refusal> {
     match caller {
         Caller::Human => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only the person opens and archives channels: post in one that is there",
+            "only the person opens, edits and archives channels: post in one that is there",
         )),
     }
 }
@@ -121,6 +136,16 @@ pub fn check_may_archive(name: &str) -> Result<(), Refusal> {
     if name == GENERAL {
         return Err(Refusal::conflict(format!(
             "every worksite keeps its #{GENERAL} channel"
+        )));
+    }
+    Ok(())
+}
+
+/// Agents fall back on `general` by its name, so it keeps that. `from` and `to` are channel names.
+pub fn check_may_rename(from: &str, to: &str) -> Result<(), Refusal> {
+    if from == GENERAL && to != GENERAL {
+        return Err(Refusal::conflict(format!(
+            "#{GENERAL} keeps its name: change its description, or open another channel"
         )));
     }
     Ok(())
@@ -196,7 +221,29 @@ mod tests {
     }
 
     #[test]
+    fn a_description_is_one_short_line_or_nothing() {
+        assert_eq!(
+            channel_description("  What ships, and when "),
+            Ok("What ships, and when".into())
+        );
+        assert_eq!(channel_description("  "), Ok(String::new()));
+        let most = "é".repeat(200);
+        assert_eq!(channel_description(&most), Ok(most.clone()));
+        for bad in [
+            format!("{most}é"),
+            "a\nb".into(),
+            "a\u{2028}b".into(),
+            "a\tb".into(),
+        ] {
+            assert!(channel_description(&bad).is_err(), "description={bad:?}");
+        }
+    }
+
+    #[test]
     fn general_stays() {
+        assert!(check_may_rename("general", "general").is_ok());
+        assert!(check_may_rename("general", "talk").is_err());
+        assert!(check_may_rename("talk", "chat").is_ok());
         assert!(check_may_archive("general").is_err());
         assert!(check_may_archive("release").is_ok());
         assert!(check_takes_posts(false).is_ok() && check_takes_posts(true).is_err());

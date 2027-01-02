@@ -159,6 +159,7 @@ const WRITES: &[Work] = &[
         let new = OpenChannel {
             worksite: repo(),
             name: "x".into(),
+            description: String::new(),
         };
         s.open_channel(&Human, &new, 50).map(drop)
     }),

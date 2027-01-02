@@ -118,6 +118,7 @@ fn a_short_channel_and_an_archived_one_get_none() {
     let wanted = OpenChannel {
         worksite: channel.world.worksite(),
         name: "release".into(),
+        description: String::new(),
     };
     let release = store.open_channel(&Caller::Human, &wanted, 0);
     channel.id = release.expect("a channel").id;
@@ -196,6 +197,7 @@ fn a_channel_whose_run_fails_holds_up_no_other() {
     let wanted = OpenChannel {
         worksite: channel.world.worksite(),
         name: "release".into(),
+        description: String::new(),
     };
     let release = channel.world.store.open_channel(&Caller::Human, &wanted, 0);
     channel.id = release.expect("a channel").id;

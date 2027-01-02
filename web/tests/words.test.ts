@@ -49,6 +49,7 @@ test("general comes first in its category, whatever the other channels are calle
     id,
     kind: "channel",
     name,
+    description: "",
     archived_at: null,
   });
   const direct: Conversation = { ...held, id: 4, kind: "direct", agent: OPERATOR };

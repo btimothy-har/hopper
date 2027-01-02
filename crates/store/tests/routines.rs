@@ -176,6 +176,7 @@ fn what_cannot_be_is_refused() {
     let open = |name: &str| OpenChannel {
         worksite: repo(),
         name: name.into(),
+        description: String::new(),
     };
     let old = store.open_channel(&Human, &open("old"), 1).expect("one").id;
     store.archive_channel(&Human, old, true, 1).expect("away");
@@ -328,6 +329,7 @@ fn an_archived_channel_is_said_and_every_change_is_announced() {
     let open = OpenChannel {
         worksite: repo(),
         name: "mornings".into(),
+        description: String::new(),
     };
     let channel = store.open_channel(&Human, &open, 1).expect("one").id;
     let cursor = |store: &Store| store.changes_after(None).expect("reads").cursor;

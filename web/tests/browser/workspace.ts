@@ -14,6 +14,7 @@ import type {
   ChannelSummary,
   CheckAccount,
   Conversation,
+  EditChannel,
   EditRoutine,
   EditSettings,
   EditTicket,
@@ -26,6 +27,7 @@ import type {
   Import,
   JobLevel,
   LookAtFolder,
+  OpenChannel,
   Person,
   Post,
   PostsResponse,
@@ -72,7 +74,10 @@ const idOf = (person: Person | null) =>
 interface StoredConversation {
   id: number;
   worksite: string;
-  about: { channel: string; archived_at: number | null } | { ticket: number } | { direct: Person };
+  about:
+    | { channel: string; description: string; archived_at: number | null }
+    | { ticket: number }
+    | { direct: Person };
   posts: Post[];
   read_through: number;
 }
@@ -208,13 +213,13 @@ export class Workspace {
     if (known) return known;
     const worksite = { key, label, former: [] };
     this.worksites.push(worksite);
-    this.converse(key, { channel: "general", archived_at: null });
+    this.converse(key, { channel: "general", description: "", archived_at: null });
     this.tell({ type: "worksite_added", worksite: key });
     return worksite;
   }
 
-  addChannel(worksite: string, name: string): number {
-    return this.converse(worksite, { channel: name, archived_at: null }).id;
+  addChannel(worksite: string, name: string, description = ""): number {
+    return this.converse(worksite, { channel: name, description, archived_at: null }).id;
   }
 
   addRoutine(worksite: string, name: string, more: Partial<Routine> = {}): number {
@@ -754,8 +759,8 @@ export class Workspace {
         });
       }
       case "POST channels": {
-        const { worksite: where, name } = body as { worksite: string; name: string };
-        const made = this.converse(where, { channel: name, archived_at: null });
+        const { worksite: where, name, description = "" } = body as OpenChannel;
+        const made = this.converse(where, { channel: name, description, archived_at: null });
         this.tell({ type: "channel_changed", conversation_id: made.id, worksite: where });
         return answer(this.about(made));
       }
@@ -764,8 +769,21 @@ export class Workspace {
       case "PATCH channels/id": {
         const found = this.conversation(number);
         if ("channel" in found.about) {
-          const { archived } = body as { archived: boolean };
-          found.about.archived_at = archived ? Date.now() : null;
+          const { about } = found;
+          const { archived, name, description } = body as EditChannel;
+          const taken = this.conversations.some(
+            (one) =>
+              one !== found &&
+              one.worksite === found.worksite &&
+              "channel" in one.about &&
+              one.about.channel === name,
+          );
+          if (taken) {
+            throw new Refused("conflict", "another channel has that name: choose another one");
+          }
+          if (name !== undefined) about.channel = name;
+          if (description !== undefined) about.description = description;
+          if (archived !== undefined) about.archived_at = archived ? Date.now() : null;
         }
         this.tell({ type: "channel_changed", conversation_id: number, worksite: found.worksite });
         return answer(this.about(found));
@@ -912,7 +930,8 @@ export class Workspace {
       unanswered: 0,
     };
     if ("channel" in about) {
-      return { ...shared, kind: "channel", name: about.channel, archived_at: about.archived_at };
+      const { channel: name, description, archived_at } = about;
+      return { ...shared, kind: "channel", name, description, archived_at };
     }
     if ("direct" in about) return { ...shared, kind: "direct", agent: about.direct };
     const { number, title, state, parent } = this.ticket(worksite, about.ticket);

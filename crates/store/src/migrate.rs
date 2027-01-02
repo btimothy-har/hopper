@@ -33,6 +33,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0023_inactive_worksites.sql"),
     include_str!("../migrations/0024_former_folders.sql"),
     include_str!("../migrations/0025_unwritten_engines.sql"),
+    include_str!("../migrations/0026_channel_descriptions.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -526,5 +527,22 @@ mod tests {
         let mut other = Connection::open_in_memory().expect("open");
         other.execute_batch("CREATE TABLE b (x)").expect("create");
         assert!(migrate_with(&mut other, &[ONE]).is_err());
+    }
+
+    /// 0.6.0 had the first 25.
+    #[test]
+    fn the_channels_of_0_6_0_start_without_a_description() {
+        let mut db = Connection::open_in_memory().expect("open");
+        migrate_with(&mut db, &MIGRATIONS[..25]).expect("0.6.0");
+        db.execute_batch(
+            "INSERT INTO worksites (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+             INSERT INTO conversations (worksite, channel, created_at) VALUES ('/work/repo', 'general', 1);",
+        )
+        .expect("insert");
+        migrate_with(&mut db, MIGRATIONS).expect("after");
+        let description: String = db
+            .query_row("SELECT description FROM conversations", [], |r| r.get(0))
+            .expect("the channel");
+        assert_eq!(description, "");
     }
 }

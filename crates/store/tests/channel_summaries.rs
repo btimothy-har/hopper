@@ -178,6 +178,7 @@ fn an_archived_channel_keeps_its_summary_and_gets_the_next_one_when_it_is_back()
     let wanted = OpenChannel {
         worksite: repo(),
         name: "release".into(),
+        description: String::new(),
     };
     let release = channel.store.open_channel(&Human, &wanted, 1);
     let release = Channel {

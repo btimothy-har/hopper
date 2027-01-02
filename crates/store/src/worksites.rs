@@ -189,7 +189,7 @@ impl Store {
                  VALUES (?1, ?2, ?3, lower(hex(randomblob(16))))",
                 params![wanted.key.as_str(), label, now],
             )?;
-            conversations::open_channel(tx, &wanted.key, GENERAL, now)?;
+            conversations::open_channel(tx, &wanted.key, GENERAL, "", now)?;
             changes::record(tx, now, &wanted.key, &ChangeBody::WorksiteAdded)?;
             let added = find(tx, &wanted.key)?.ok_or_else(|| unreadable("a worksite"))?;
             last()?;

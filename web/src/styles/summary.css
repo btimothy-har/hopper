@@ -5,6 +5,23 @@
   height: 100%;
 }
 
+/* What belongs in the channel, under its name. */
+.channel-about {
+  flex: none;
+  margin: 0;
+  padding: calc(0.25rem * var(--room)) calc(1.25rem * var(--room));
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 47.99rem) {
+  .channel-about {
+    padding-inline: calc(1rem * var(--room));
+  }
+}
+
 .channel-body > .from-the-end {
   flex: 1;
   height: auto;

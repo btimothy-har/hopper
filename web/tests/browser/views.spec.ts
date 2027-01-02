@@ -505,7 +505,9 @@ test("a channel is opened, archived and opened again", async ({ page, server }) 
   await expect(page.getByRole("button", { name: /Archive/ })).toHaveCount(0);
   const channel = page.url();
   await page.goto("/#/channels");
-  await expect(page.getByRole("button", { name: "More for #general" })).toHaveCount(0);
+  // Every worksite keeps its general channel.
+  await page.getByRole("button", { name: "More for #general" }).click();
+  await expect(page.getByRole("button", { name: "Archive #general" })).toHaveCount(0);
   await page.getByRole("button", { name: "More for #release" }).click();
   await expect(page.getByText("You can open it again.")).toBeVisible();
   await page.getByRole("button", { name: "Archive #release" }).click();

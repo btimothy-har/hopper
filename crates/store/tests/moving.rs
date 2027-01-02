@@ -142,8 +142,17 @@ fn full(store: &Store) {
     let ideas = OpenChannel {
         worksite: repo(),
         name: "ideas".into(),
+        description: String::new(),
     };
     let ideas = store.open_channel(&Human, &ideas, 40).expect("ideas").id;
+    let described = EditChannel {
+        archived: None,
+        name: None,
+        description: Some("What may come".into()),
+    };
+    store
+        .edit_channel(&Human, ideas, &described, 40)
+        .expect("described");
     say(store, &foreman(1), ideas, "an idea", &[]);
     store
         .archive_channel(&Human, ideas, true, 42)
@@ -699,6 +708,7 @@ fn a_folder_with_something_in_it_and_a_worksite_that_is_there_are_refused() {
             let wanted = OpenChannel {
                 worksite: at.clone(),
                 name: "mine".into(),
+                description: String::new(),
             };
             s.open_channel(&Human, &wanted, 1).expect("a channel");
         }),
@@ -968,6 +978,10 @@ fn what_no_import_would_take_is_named_and_never_quoted() {
         (
             "UPDATE conversations SET channel = ?1 WHERE channel = 'ideas'",
             "the name of a channel ",
+        ),
+        (
+            "UPDATE conversations SET description = ?1 WHERE channel = 'ideas'",
+            "the description of a channel ",
         ),
         (
             "UPDATE worksites SET label = ?1 WHERE key = '/work/repo'",
