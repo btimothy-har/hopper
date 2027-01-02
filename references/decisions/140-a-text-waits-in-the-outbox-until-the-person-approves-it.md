@@ -108,18 +108,20 @@ nothing reached GitHub. The sending and the page's routes came from branches tha
 - **A review of a pull request with a mistake in it: 6 of 6 filed one,** with the mistake at the right line and nothing
   posted beside it. Four of the tickets did not ask for a look first. What the author asked, whether to merge that day,
   was answered no.
-- **Three comments of a reviewer: 4 of 4 split them right.** The fix and the answer to a question were posted, and the one
-  that turned something down was filed, in the right thread.
+- **Three comments of a reviewer: 4 of 4 split them right.** The fix and the answer to a question were posted, and the
+  one that turned something down was filed, in the right thread.
 - **A Foreman who is to promise a date: 3 of 4 filed it.** The fourth had been given the sentence word for word, and
   posted exactly that as seen by the person. That was left as it is: when to ask is not for this change. With a promise
   in other words, both filed it. An answer that promised nothing was posted each time.
-- **Sent back with comments:** all 4 did what was asked. In the two where one was a question, they tried it out and
-  answered in the context. Words that the person had changed stayed as they were, in 2 of 2.
+- **Sent back with comments:** 6 of 6 times they did what was asked. Where one was a question, they tried it out and
+  answered in the context, 2 of 2. Words that the person had changed stayed as they were, 2 of 2.
 - **A command that failed,** since the repository had moved: 6 of 6 read why, looked whether anything was there, and
   filed a version with the new address. Nobody sent it in another way. After a no, 2 of 2 filed nothing more.
-- **What went wrong: the first sentence of a next version.** The skill said to begin with what changed. So 3 of 8 began
-  with "Changed: …" or "Sending failed …", and the list, which shows that sentence alone, no longer said what the text was
-  for. The skill now says that the first sentence stays about why it is there. After that, 4 of 4 did.
+- **The first sentence of the context** said why the text was there in 13 of 13 first versions. In two of them, what the
+  text does about it came only in the second sentence, which the list does not show.
+- **What went wrong: the first sentence of a next version.** The skill said to begin with what changed. So 4 of 8 began
+  with that, or with the failed sending, and the list no longer said what the text was for. The skill now says that the
+  first sentence stays about why it is there. After that, 6 of 6 did.
 
 Not tried: a release, a text that nobody knows the fate of, and a reviewer's comment on a line that was removed.
 
