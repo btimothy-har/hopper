@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import type { FileChange, Stop } from "../../src/wire";
 import { readSample, sampleNames, tidy } from "../prototype/walkthroughs";
 import { expect, type Page, test } from "./stand";
@@ -67,6 +68,149 @@ for (const name of sampleNames()) {
   });
 }
 
+const PICTURE = (colour: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="${colour}"/></svg>`;
+const wholeFile = (path: string, lines: string[]): FileChange => ({
+  path,
+  was: null,
+  kind: "changed",
+  added: 1,
+  removed: 0,
+  cut: null,
+  parts: [{ now: 1, before: 1, lines }],
+});
+
+/** Of every kind what it was and what it is now, and what is seen of each. `A` stands at a place of the second. */
+const KINDS: {
+  kind: string;
+  was: object;
+  now: object;
+  sees: (shown: Locator) => [was: Locator, now: Locator];
+  /** Where a letter leads to, if not to the letter itself. */
+  leads?: string;
+  /** A link has no places. */
+  at?: string;
+}[] = [
+  {
+    kind: "code",
+    was: { file: "src/old.py" },
+    now: { file: "src/new.py" },
+    sees: (shown) => [
+      shown.locator(".line.added", { hasText: "take_one()" }),
+      shown.locator(".line.added", { hasText: "take_two()" }),
+    ],
+    at: "take_two()",
+  },
+  {
+    kind: "text",
+    was: { text: "took one" },
+    now: { text: "took two" },
+    sees: (shown) => [shown.getByText("took one"), shown.getByText("took two")],
+    at: "took two",
+  },
+  {
+    kind: "table",
+    was: { text: "day,sold\nMon,1" },
+    now: { text: "day,sold\nTue,2" },
+    sees: (shown) => [
+      shown.getByRole("row", { name: "Mon 1" }),
+      shown.getByRole("row", { name: "Tue" }),
+    ],
+    at: "Tue",
+  },
+  {
+    kind: "chart",
+    was: { text: "day,sold\nMon,1" },
+    now: { text: "day,sold\nTue,2" },
+    sees: (shown) => [
+      shown.locator("svg.chart").getByText("Mon"),
+      shown.locator("svg.chart").getByText("Tue"),
+    ],
+    at: "Tue",
+  },
+  {
+    kind: "diagram",
+    was: { text: "flowchart TD\n  a[Load]" },
+    now: { text: "flowchart TD\n  a[Sort]" },
+    sees: (shown) => [
+      shown.locator(".diagram svg").getByText("Load"),
+      shown.locator(".diagram svg").getByText("Sort"),
+    ],
+    at: "Sort",
+  },
+  {
+    kind: "pictures",
+    was: { steps: [{ file: "was.svg", text: "Full" }] },
+    now: { steps: [{ file: "now.svg", text: "Empty" }] },
+    sees: (shown) => [
+      shown.getByRole("img", { name: "Full" }),
+      shown.getByRole("img", { name: "Empty" }),
+    ],
+    at: "Empty",
+  },
+  {
+    kind: "link",
+    was: { url: "http://localhost:4100/shop" },
+    now: { url: "http://localhost:4200/shop" },
+    sees: (shown) => [
+      shown.locator('a[href="http://localhost:4100/shop"]'),
+      shown.locator('a[href="http://localhost:4200/shop"]'),
+    ],
+  },
+  {
+    kind: "page",
+    was: { text: "<button>Old one</button>" },
+    now: { text: '<button data-place="New one">New one</button>' },
+    sees: (shown) => [
+      shown.frameLocator("iframe >> nth=0").getByRole("button", { name: "Old one" }),
+      shown.frameLocator("iframe >> nth=1").getByRole("button", { name: "New one" }),
+    ],
+    at: "New one",
+    leads: "iframe >> nth=1",
+  },
+];
+
+for (const { kind, was, now, sees, at, leads } of KINDS) {
+  test(`${kind} has a switch between its versions, and a letter leads into it by keyboard`, async ({
+    page,
+    server,
+  }) => {
+    const points = at ? { A: at } : {};
+    const versions = [
+      { name: "Before", ...was },
+      { name: "Now", ...now, points },
+    ];
+    const stop = stopOf([{ kind, name: "Both", versions }]);
+    const files = ["was", "now"].map((name) => ({
+      name: `${name}.svg`,
+      type: "image/svg+xml" as const,
+      content: PICTURE(name === "was" ? "red" : "green"),
+    }));
+    const changes = [
+      wholeFile("src/old.py", [" start()", "+take_one()"]),
+      wholeFile("src/new.py", [" start()", "+take_two()"]),
+    ];
+    await page.goto(make(server, { title: stop.title, stops: [stop], files, changes })(1));
+    const shown = page.getByRole("region", { name: /^Both/ });
+    const [before, after] = sees(shown);
+    await expect(after).toBeVisible();
+    await expect(before).toBeHidden();
+    await shown.getByRole("button", { name: "Before" }).click();
+    await expect(before).toBeVisible();
+    await expect(after).toBeHidden();
+    if (kind === "pictures") {
+      const width = (one: SVGElement | HTMLElement) => (one as HTMLImageElement).naturalWidth;
+      await expect.poll(() => before.evaluate(width)).toBe(40);
+    }
+
+    if (!at) return;
+    await page.getByRole("button", { name: `Letter A, at ${at}` }).focus();
+    await page.keyboard.press("Enter");
+    await expect(after).toBeVisible();
+    await expect(shown.locator(leads ?? '[data-letter="A"]')).toBeFocused();
+  });
+}
+
 test("a switch shows one version after the other, and what differs is marked", async ({
   page,
   server,
@@ -124,17 +268,8 @@ test("code is shown where it changed and where a letter stands", async ({ page, 
     { length: 40 },
     (_, index) => `${index === 9 ? "+" : " "}step_${index + 1}()`,
   );
-  const file: FileChange = {
-    path: "src/steps.py",
-    was: null,
-    kind: "changed",
-    added: 1,
-    removed: 0,
-    cut: null,
-    parts: [{ now: 1, before: 1, lines }],
-  };
   const show = [{ kind: "code" as const, file: "src/steps.py", points: { A: "step_30()" } }];
-  await draw(page, server, stopOf(show), [file]);
+  await draw(page, server, stopOf(show), [wholeFile("src/steps.py", lines)]);
   const code = thing(page, "src/steps.py");
   await expect(code.locator(".line-number").first()).toHaveText("7");
   await expect(code.locator(".line.added")).toContainText("step_10()");

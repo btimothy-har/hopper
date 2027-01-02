@@ -1,34 +1,67 @@
-import { queries, useQuery } from "../../data";
+import { useMemo } from "preact/hooks";
+import { queries, useQueries, useQuery } from "../../data";
 import { Loaded } from "../../ui/Loaded";
-import type { Version } from "../../wire";
+import { codePlaces, linesIn } from "../../walkthrough/code";
+import type { FileChange } from "../../wire";
 import { CodeFile } from "./CodeFile";
+import { type Of, Shown } from "./Shown";
 import { useFrom } from "./source";
 
-/** Code that an agent named. It says only which, and the lines are as git had them. */
-export function CodeThing({
-  id,
-  name,
-  version: { name: versionName, file, lines, points },
-}: {
+interface Props {
   id: string;
-  name: string;
-  version: Version<{ file: string; lines: string | null }>;
-}) {
+  thing: Of<"code">;
+}
+
+/** Code that an agent named. It says only which, and the lines are as git had them. */
+export const CodeThing = (props: Props) =>
+  props.thing.versions.length > 1 ? <Versions {...props} /> : <OneFile {...props} />;
+
+/** A file has a frame of its own, which folds, so that one alone needs none around it. */
+function OneFile({ id, thing: { name, versions } }: Props) {
   const { worksite, number } = useFrom();
+  const [{ file, lines, points } = { file: "", lines: null, points: {} }] = versions;
   const answer = useQuery(queries.walkthroughDiff(worksite, number, file));
   return (
     <Loaded answer={answer}>
       {({ files: [found] }) =>
-        found && (
-          <CodeFile
-            file={found}
-            name={[name, versionName].filter(Boolean).join(", ")}
-            asked={lines}
-            points={points}
-            id={id}
-          />
-        )
+        found && <CodeFile id={id} file={found} name={name} asked={lines} points={points} />
       }
     </Loaded>
   );
+}
+
+function Versions({ id, thing }: Props) {
+  const { worksite, number } = useFrom();
+  const answers = useQueries(
+    thing.versions.map(({ file }) => queries.walkthroughDiff(worksite, number, file)),
+  );
+  const files = answers.map(({ data, error }) => data?.files[0] ?? (error ? null : undefined));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the files themselves are what it hangs on
+  const places = useMemo(
+    () =>
+      files.includes(undefined)
+        ? null
+        : files.map((file) => (file ? codePlaces(linesIn(file)) : [])),
+    [...files],
+  );
+  if (!places) return <p class="loading">Loading…</p>;
+  return (
+    <Shown id={id} thing={thing} places={places}>
+      {({ at }) => <Version id={`${id}/${at}`} file={files[at]} version={thing.versions[at]} />}
+    </Shown>
+  );
+}
+
+function Version({
+  id,
+  file,
+  version,
+}: {
+  id: string;
+  file: FileChange | null | undefined;
+  version: Of<"code">["versions"][number] | undefined;
+}) {
+  if (!version) return null;
+  if (!file) return <p class="code-cut">{version.file} could not be read.</p>;
+  return <CodeFile id={id} file={file} asked={version.lines} points={version.points} />;
 }

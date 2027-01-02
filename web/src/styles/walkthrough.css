@@ -331,6 +331,13 @@
   font-size: var(--text-detail);
 }
 
+/* In a thing with versions, whose frame is enough. */
+.thing > .code-file {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
 .code-file.open > header {
   border-bottom: 1px solid var(--border);
 }

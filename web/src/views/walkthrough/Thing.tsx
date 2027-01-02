@@ -18,13 +18,7 @@ import { TextThing } from "./TextThing";
 export function ThingView({ id, thing }: { id: string; thing: Thing }) {
   switch (thing.kind) {
     case "code":
-      return (
-        <>
-          {thing.versions.map((version, index) => (
-            <CodeThing key={index} id={`${id}/${index}`} name={thing.name} version={version} />
-          ))}
-        </>
-      );
+      return <CodeThing id={id} thing={thing} />;
     case "pictures":
       return <PicturesView id={id} thing={thing} />;
     case "link":

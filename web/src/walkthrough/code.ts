@@ -73,7 +73,7 @@ function askedParts(lines: CodeLine[], asked: string): CodeLine[][] {
 }
 
 /** The places in lines of code. What is there now comes first, since that is what an agent reads. */
-function codePlaces(lines: CodeLine[]): Place[] {
+export function codePlaces(lines: CodeLine[]): Place[] {
   const now = lines.filter(({ sign }) => sign !== "-");
   const gone = lines.filter(({ sign }) => sign === "-");
   // The number of a line that is gone would be taken for one that is there.

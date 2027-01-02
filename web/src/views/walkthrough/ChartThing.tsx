@@ -183,7 +183,8 @@ function Drawn({
                 role="img"
                 aria-label={`Letter ${letter}: ${row[0]}`}
                 data-letter={letter}
-                tabIndex={-1}
+                // As SVG spells it. With a capital it takes no focus.
+                tabindex={-1}
               >
                 <circle cx={middle(index) + count * 20} cy={12} r="10" />
                 <text x={middle(index) + count * 20} y={16} text-anchor="middle">
