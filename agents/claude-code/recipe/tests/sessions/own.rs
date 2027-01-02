@@ -1529,11 +1529,40 @@ fn an_operator_works_before_the_server_has_answered_and_gets_its_rules_late() {
     assert_eq!(each.max(), Some(1));
 }
 
+/// Puts a moment that is over in no time where a test can meet it: the session runs the adapter with this in the place of
+/// that.
+fn change_adapter(rig: &Rig, that: &str, this: &str) {
+    let path = rig
+        .folder
+        .join("files/claude-code/adapter/hooks/adapter.ts");
+    let adapter = std::fs::read_to_string(&path).expect("the adapter");
+    assert_eq!(adapter.matches(that).count(), 1, "the adapter has: {that}");
+    std::fs::write(path, adapter.replace(that, this)).expect("a file");
+}
+
+/// Has the adapter register each tool a second after the server has answered.
+fn slow_registering(rig: &Rig) {
+    let register = "$.tool.register({ name, description";
+    let slowed = format!("pause($, 1000).then(() => {register}");
+    change_adapter(rig, register, &slowed);
+    change_adapter(rig, "isDeferred: false });", "isDeferred: false }));");
+}
+
+/// When a line is typed after a late answer.
+#[derive(Clone, Copy, PartialEq)]
+enum Line {
+    OnceRegistered,
+    WhileRegistering,
+}
+
 /// Starts Claude Code while the server is away, for longer than it waits, and types this. The server is back this long
 /// after the model was asked, with a post, or first with a line that is typed once it has answered. For each of these
 /// that came, whether the first request that has it has Hopper's tools.
-fn reads_with_our_tools(typed: &Script, after: Duration, line: Option<&str>) -> Option<Vec<bool>> {
+fn reads_with_our_tools(typed: &Script, after: Duration, line: Option<Line>) -> Option<Vec<bool>> {
     let (mut rig, model) = support::set_up(&json!({}))?;
+    if line == Some(Line::WhileRegistering) {
+        slow_registering(&rig);
+    }
     rig.patience = Duration::from_secs(90);
     let server = StandIn::start();
     server.set_down(true);
@@ -1556,17 +1585,19 @@ fn reads_with_our_tools(typed: &Script, after: Duration, line: Option<&str>) -> 
         };
         model.requests().into_iter().find(reads)
     };
-    if let Some(line) = line {
+    if let Some(when) = line {
         until(&run, "the late answer", || !run.server.heard().is_empty());
-        std::thread::sleep(Duration::from_secs(2));
-        run.terminal.press(&Script::say(line).words());
-        std::thread::sleep(Duration::from_secs(1));
-        run.terminal.press("\r");
-        until(&run, "a turn of the line", || first_with(line).is_some());
+        if when == Line::OnceRegistered {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        run.types(&Script::say("Line two.").words());
+        until(&run, "a turn of the line", || {
+            first_with("Line two.").is_some()
+        });
     }
     let post = run.server.post(&Script::say("Read it.").words());
     assert_eq!(run.end_of(&post).answer.as_deref(), Some("Read it."));
-    let read = line.into_iter().chain(["Read it."]);
+    let read = line.map(|_| "Line two.").into_iter().chain(["Read it."]);
     let has = |words| has_our_tools(&first_with(words).expect("a request with it"));
     Some(read.map(has).collect())
 }
@@ -1595,7 +1626,18 @@ fn a_post_that_starts_a_turn_after_a_late_answer_is_read_with_the_tools() {
 #[test]
 fn a_line_typed_after_a_late_answer_and_the_post_after_it_are_read_with_the_tools() {
     let typed = Script::say("Typed.");
-    if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(3), Some("Line two.")) {
+    if let Some(has) =
+        reads_with_our_tools(&typed, Duration::from_secs(3), Some(Line::OnceRegistered))
+    {
+        assert_eq!(has, [true; 2], "the line, the post");
+    }
+}
+
+#[test]
+fn a_line_typed_while_tools_are_registered_after_a_late_answer_is_read_with_them() {
+    let typed = Script::say("Typed.");
+    let line = Some(Line::WhileRegistering);
+    if let Some(has) = reads_with_our_tools(&typed, Duration::from_secs(3), line) {
         assert_eq!(has, [true; 2], "the line, the post");
     }
 }
@@ -1610,8 +1652,9 @@ fn a_post_that_joins_the_turn_of_a_late_answer_is_read_with_the_tools() {
 
 /// A conversation begins without one of Hopper's tools, as an older version would have it, and goes on once the program
 /// is ended. Then a line is typed, or a post comes. The tools that the first request after that lacks.
-fn lacks_after_going_on(typed: bool) -> Option<Vec<String>> {
+fn lacks_after_going_on(typed: bool, prepare: impl Fn(&Rig)) -> Option<Vec<String>> {
     let (rig, model) = support::set_up(&json!({}))?;
+    prepare(&rig);
     let server = StandIn::start();
     server.lacks(&["read_ticket"]);
     let mut run = rig.run(server, None);
@@ -1637,6 +1680,11 @@ fn lacks_after_going_on(typed: bool) -> Option<Vec<String>> {
     } else {
         run.server.post(&Script::say("Two.").words());
     }
+    Some(lacked_by_two(&run, &model, asked))
+}
+
+/// The tools that the first request with "Two." in it lacks, of those after so many.
+fn lacked_by_two(run: &Run, model: &Model, asked: usize) -> Vec<String> {
     // The request for a title has the words too, and no tools at all.
     let turn = || {
         let reads = |request: &Value| {
@@ -1644,25 +1692,74 @@ fn lacks_after_going_on(typed: bool) -> Option<Vec<String>> {
         };
         model.requests().into_iter().skip(asked).find(reads)
     };
-    until(&run, "a turn of the session that goes on", || {
-        turn().is_some()
-    });
+    until(run, "a turn with the words", || turn().is_some());
     let request = &turn().expect("its request");
     let ours = hopper_engine::tools::of(Role::Foreman).into_iter();
     let lacked = ours.filter(|tool| !has_tool(request, &format!("mcp__hopper__{}", tool.name)));
-    Some(lacked.map(|tool| tool.name).collect())
+    lacked.map(|tool| tool.name).collect()
+}
+
+/// The server has a new tool, and somebody types `/clear`. A line is typed, or a post comes, while the tools are being
+/// registered. The tools that its request lacks.
+fn lacks_after_clear(typed: bool) -> Option<Vec<String>> {
+    let (rig, model) = support::set_up(&json!({}))?;
+    slow_registering(&rig);
+    let server = StandIn::start();
+    server.lacks(&["read_ticket"]);
+    let mut run = rig.run(server, None);
+    let first = run.server.post(&Script::say("One.").words());
+    run.end_of(&first);
+    run.server.lacks(&[]);
+    let asked = model.requests().len();
+    run.types("/clear");
+    until(&run, "the new conversation", || {
+        let heard = run.server.heard();
+        let opened = heard.iter().filter(|one| matches!(one, Heard::Opened(_)));
+        opened.count() == 2
+    });
+    let words = Script::say("Two.").words();
+    if typed {
+        run.types(&words);
+    } else {
+        run.server.post(&words);
+    }
+    Some(lacked_by_two(&run, &model, asked))
+}
+
+#[test]
+fn a_post_right_after_clear_is_read_with_the_tools_that_came_since() {
+    if let Some(lacked) = lacks_after_clear(false) {
+        assert_eq!(lacked, Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_line_typed_right_after_clear_is_read_with_the_tools_that_came_since() {
+    if let Some(lacked) = lacks_after_clear(true) {
+        assert_eq!(lacked, Vec::<String>::new());
+    }
 }
 
 #[test]
 fn a_line_typed_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since() {
-    if let Some(lacked) = lacks_after_going_on(true) {
+    if let Some(lacked) = lacks_after_going_on(true, |_| {}) {
         assert_eq!(lacked, Vec::<String>::new());
     }
 }
 
 #[test]
 fn a_post_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since() {
-    if let Some(lacked) = lacks_after_going_on(false) {
+    if let Some(lacked) = lacks_after_going_on(false, |_| {}) {
+        assert_eq!(lacked, Vec::<String>::new());
+    }
+}
+
+/// Claude Code waits for none of the adapter's calls to ask again, so those of a turn's start can come too late for it.
+#[test]
+fn a_tool_that_was_held_back_is_read_also_when_the_turn_asks_for_it_too_late() {
+    let ask = r#"if (heldBack.size > 0) $.ui.invalidate("tool.offer");"#;
+    let late = r#"if (heldBack.size > 0) pause($, 500).then(() => $.ui.invalidate("tool.offer"));"#;
+    if let Some(lacked) = lacks_after_going_on(false, |rig| change_adapter(rig, ask, late)) {
         assert_eq!(lacked, Vec::<String>::new());
     }
 }
