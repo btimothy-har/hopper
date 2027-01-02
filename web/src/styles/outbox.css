@@ -183,7 +183,8 @@
 .out-foot {
   display: grid;
   gap: calc(0.5rem * var(--room));
-  max-width: var(--reading-width);
+  /* As wide as what stands above it, without the room at its sides. */
+  max-width: calc(var(--reading-width) - 2.5rem * var(--room));
   margin: 0 auto;
 }
 

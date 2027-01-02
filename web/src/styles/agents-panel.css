@@ -24,8 +24,9 @@
   max-width: calc(100% - 4.75rem * var(--text-scale));
 }
 
-/* Beside an open ticket the Board is narrow. */
-.board-tools {
+/* Beside an open ticket or a panel there is little room. */
+.board-tools,
+.channel-tools {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -165,8 +166,8 @@
   }
 }
 
-/* Narrower still, the Foreman's state is its dot, and only a screen reader gets the word. */
-@media (max-width: 23.99rem) {
+/* On most phones the Foreman's state is its dot, and only a screen reader gets the word. */
+@media (max-width: 26.99rem) {
   /* A dot alone is too small to tap, so the room around it counts, without moving anything. */
   .channel-tools a.presence {
     margin: calc(-1rem * var(--room)) calc(-0.5rem * var(--room));

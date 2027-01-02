@@ -423,8 +423,12 @@ test("on a phone the channel's name stays whole beside the toggle", async ({ pag
   await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
   await expect(toggle(page)).toContainText("1");
   await expect(page.getByRole("link", { name: "Foreman · Working" })).toBeVisible();
-  const bar = await page.locator(".page-head").first().boundingBox();
-  expect(bar?.height).toBeLessThan(70);
+  // At 320 pixels the two toggles have no room beside the name, and stand under it.
+  for (const width of [360, 393, 430]) {
+    await page.setViewportSize({ width, height: 700 });
+    const bar = await page.locator(".page-head").first().boundingBox();
+    expect(bar?.height, `at ${width} px`).toBeLessThan(70);
+  }
   await page.addInitScript(() => {
     localStorage.setItem("hopper:text", "larger");
     localStorage.setItem("hopper:spacing", "roomy");
