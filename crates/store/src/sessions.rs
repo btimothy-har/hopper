@@ -1,7 +1,7 @@
 //! An agent's runs. Each is one session, with a credential of its own that ends with it.
 
 use crate::tokens::{self, NewToken};
-use crate::{Result, Store, agents, fleet, stored, unreadable, worksites};
+use crate::{Result, Store, agents, comebacks, fleet, stored, unreadable, worksites};
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::{AgentId, Refusal, SessionId, WorksiteKey};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -115,6 +115,7 @@ impl Store {
                 params![session.as_str(), reference],
             )?;
             if first > 0 {
+                comebacks::is_back(tx, &agent, now)?;
                 agents::changed(tx, &agent, now)?;
             }
             Ok(goes_on)

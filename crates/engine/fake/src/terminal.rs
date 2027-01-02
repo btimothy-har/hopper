@@ -7,9 +7,10 @@ use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
+use std::time::{Duration, Instant};
 
 pub struct Terminal {
     child: Child,
@@ -148,6 +149,18 @@ impl Terminal {
 
     pub fn is_running(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// How the engine ended, if it does within this time.
+    pub fn end_within(&mut self, limit: Duration) -> Option<ExitStatus> {
+        let begun = Instant::now();
+        loop {
+            let ended = self.child.try_wait().expect("look");
+            if ended.is_some() || begun.elapsed() >= limit {
+                return ended;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 
     /// Ends the engine and all it started, at once.

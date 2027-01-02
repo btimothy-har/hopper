@@ -376,6 +376,46 @@ fn the_persons_version_has_other_words_and_nothing_else() {
 }
 
 #[test]
+fn an_edit_is_known_by_what_it_cannot_change() {
+    let old = content();
+    for (text, remarks) in [
+        ("Hello", vec![]),
+        ("", vec![(1, "")]),
+        ("Hello", vec![(2, "")]),
+        (old.text.as_str(), vec![(1, "Not yet."), (2, "Nor this.")]),
+        ("Alone", vec![(1, ""), (2, "")]),
+    ] {
+        let remarks: Vec<_> = remarks
+            .into_iter()
+            .map(|(n, t)| (n, t.to_owned()))
+            .collect();
+        let new = edited(&old, text, &remarks)
+            .expect("is taken")
+            .expect("is new");
+        assert!(is_edit_of(&new, &old), "{text:?}, {remarks:?}");
+    }
+
+    assert!(!is_edit_of(&old, &old));
+    let others: [fn(&mut Content); 9] = [
+        |one| one.title.push('!'),
+        |one| one.to.push('!'),
+        |one| one.context.push('!'),
+        |one| one.evidence = Some("- another run".into()),
+        |one| one.command.push('!'),
+        |one| one.last_line = !one.last_line,
+        |one| one.remarks[0].code[0].push('!'),
+        |one| one.remarks.swap(0, 1),
+        |one| one.remarks.push(one.remarks[0].clone()),
+    ];
+    for (n, change) in others.iter().enumerate() {
+        let mut new = old.clone();
+        new.text = "Hello".into();
+        change(&mut new);
+        assert!(!is_edit_of(&new, &old), "{n}");
+    }
+}
+
+#[test]
 fn the_last_line_says_what_is_true_of_the_version() {
     let both = content();
     let out = going_out(&both, false);
@@ -586,7 +626,10 @@ fn from_each_state_only_this_can_follow() {
         for (called, by, action) in actions() {
             let waiting = unsent(&action);
             match decide(&text, waiting, by, action, NOW) {
-                Ok(next) if next == text => assert_eq!(called, "interrupt", "{from}"),
+                Ok(next) if next == text => assert!(
+                    called == "interrupt" || (from, called) == ("taken back", "send back"),
+                    "{from}, {called}"
+                ),
                 Ok(next) => {
                     assert!(next.is_sound(), "{from}, {called}: {next:?}");
                     found.push((called, name(&next.stage)));
@@ -760,6 +803,29 @@ fn comments_that_wait_go_with_a_no_and_an_agent_never_hears_of_them() {
     assert!(ask(By::Maker, Action::Change { on: 2 }).is_ok());
     let none = decide(&waiting, 0, By::Person, Action::SendBack, NOW);
     assert!(refused(none).contains("write one first"));
+}
+
+#[test]
+fn comments_that_wait_on_a_text_that_was_taken_back_can_be_sent_and_nothing_else_is_done_with_it() {
+    let text = standing(Stage::TakenBack { at: 1 });
+    for (called, by, action) in actions() {
+        let next = decide(&text, 1, by, action, NOW);
+        let is_taken = matches!(called, "send back" | "interrupt");
+        assert_eq!(next.ok(), is_taken.then(|| text.clone()), "{called}");
+    }
+}
+
+#[test]
+fn an_approval_too_many_is_refused() {
+    let text = Standing {
+        approvals: u32::MAX,
+        ..standing(Stage::Waiting)
+    };
+    let yes = Action::Approve {
+        version: 2,
+        approvals: u32::MAX,
+    };
+    assert!(refused(decide(&text, 0, By::Person, yes, NOW)).contains("file it as a new text"));
 }
 
 #[test]

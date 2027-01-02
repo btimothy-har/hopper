@@ -257,7 +257,8 @@ fn told_of_silence(post: i64, agent: &AgentId) -> String {
 }
 
 /// The post with its ticket, when the agent read it and wrote nothing there since, the ticket is open, and somebody may
-/// wait for an answer. Comments on a text are answered by what the agent does with the text.
+/// wait for an answer. Comments on a text are answered by what the agent does with the text, unless it had taken it back
+/// before they came.
 fn left_in_ticket(tx: &Transaction<'_>, agent: &AgentId, mark: &str) -> Result<Option<(i64, u32)>> {
     // Without `taken`, which comes first, there is nothing to answer.
     let found: Option<(i64, u32, Option<Named>)> = tx
@@ -268,7 +269,9 @@ fn left_in_ticket(tx: &Transaction<'_>, agent: &AgentId, mark: &str) -> Result<O
              WHERE d.mark = ?1 AND d.agent_id = ?2 AND d.taken_at IS NOT NULL AND d.answer IS NULL
                AND t.state <> 'closed'
                AND NOT EXISTS (SELECT 1 FROM outbox_comments m JOIN outbox_texts x ON x.id = m.text_id
-                               WHERE m.post_id = s.id AND x.standing ->> '$.stage.state' <> 'returned')",
+                               WHERE m.post_id = s.id AND x.standing ->> '$.stage.state' <> 'returned'
+                                 AND NOT (x.standing ->> '$.stage.state' = 'taken_back'
+                                          AND x.standing ->> '$.stage.at' <= s.at))",
         )?
         .query_row(params![mark, agent.as_str()], |r| {
             Ok((r.get(0)?, r.get(1)?, Named::from_row(r, 2)?))

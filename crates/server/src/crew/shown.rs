@@ -3,11 +3,12 @@
 use super::{Crew, Sight, lock, session_of, since};
 use crate::answer::ApiError;
 use hopper_domain::blueprints::Stage;
+use hopper_domain::comeback::starting_line;
 use hopper_domain::fleet::{SETTING_UP_LINE, Standing, Status, waits_for_person};
 use hopper_domain::{AgentId, WorksiteKey, printable_line};
 use hopper_engine::Role;
 use hopper_host::terminals::{State, Wait};
-use hopper_protocol::{Agent, AgentState, Copy, Person, WaitingResponse, WaitsFor};
+use hopper_protocol::{Agent, AgentState, Copy, Person, TryAgain, WaitingResponse, WaitsFor};
 use hopper_store::{AgentRecord, Run};
 
 fn state(state: State) -> AgentState {
@@ -60,7 +61,11 @@ impl Crew {
             }
             Run::Preparing => {
                 let is_setting_up = lock(&self.setting_up).contains(&record.id);
-                let line = is_setting_up.then(|| SETTING_UP_LINE.to_owned());
+                let tries = record.comeback.map_or(0, |it| it.tries);
+                let line = match is_setting_up {
+                    true => Some(SETTING_UP_LINE.to_owned()),
+                    false => (tries > 0).then(|| starting_line(tries)),
+                };
                 (AgentState::Starting { line }, None)
             }
             // A question at the first start would otherwise look like a slow one.
@@ -76,7 +81,13 @@ impl Crew {
                 (AgentState::Starting { line: None }, Some(started_at))
             }
             Run::Running { .. } => (doing, known_since),
-            Run::Ended { why, at } => (AgentState::Ended { why }, Some(at)),
+            Run::Ended { why, at } => {
+                let again = record.comeback.and_then(|it| {
+                    let (tries, at) = (it.tries, it.due_at?);
+                    Some(TryAgain { tries, at })
+                });
+                (AgentState::Ended { why, again }, Some(at))
+            }
             Run::Stopped { at } => (AgentState::Stopped, Some(at)),
             Run::Closed { note, at } => (AgentState::Closed { note }, Some(at)),
         };

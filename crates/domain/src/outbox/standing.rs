@@ -145,7 +145,7 @@ pub enum Action {
     },
     /// Takes an approval back before the command starts.
     Stop,
-    /// Sends the comments that wait to the agent.
+    /// Sends the comments that wait to the agent, also when it took the text back.
     SendBack,
     /// Says no for good. Comments that wait go along.
     Refuse {
@@ -211,7 +211,7 @@ impl Stage {
         )
     }
 
-    /// Whether nothing can happen to it any more.
+    /// Whether it stays as it stands.
     pub fn is_over(&self) -> bool {
         matches!(
             self,
@@ -383,8 +383,11 @@ pub fn decide(
                     "you have comments on that text that were not sent: send it back with them, or remove them first",
                 ));
             }
+            let approvals = text.approvals.checked_add(1).ok_or_else(|| {
+                Refusal::conflict("that text was approved too often: file it as a new text")
+            })?;
             Standing {
-                approvals: text.approvals + 1,
+                approvals,
                 ..to(Stage::Approved { at: now })
             }
         }
@@ -401,6 +404,8 @@ pub fn decide(
                 ));
             }
         },
+        // The agent could not know that comments wait. They still reach it, and the text stays as it is.
+        Action::SendBack if unsent > 0 && matches!(stage, Stage::TakenBack { .. }) => text.clone(),
         Action::SendBack => {
             stage.check_open()?;
             if unsent == 0 {

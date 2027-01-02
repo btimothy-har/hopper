@@ -497,3 +497,20 @@ pub fn edited(
     let next = next.fitting()?;
     Ok((next != *content).then_some(next))
 }
+
+/// Whether [`edited`] can have made `next` of `content`.
+pub fn is_edit_of(next: &Content, content: &Content) -> bool {
+    let mut left = next.remarks.iter().peekable();
+    let words = (1..).zip(&content.remarks).map(|(number, was)| {
+        let kept = left.next_if(|one| {
+            let text = was.text.clone();
+            Remark {
+                text,
+                ..(*one).clone()
+            } == *was
+        });
+        (number, kept.map(|one| one.text.clone()).unwrap_or_default())
+    });
+    let words: Vec<_> = words.collect();
+    edited(content, &next.text, &words).is_ok_and(|made| made.as_ref() == Some(next))
+}

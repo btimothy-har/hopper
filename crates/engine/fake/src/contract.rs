@@ -76,6 +76,16 @@ pub struct Run {
     pub rig: Rig,
 }
 
+/// How a person ends an engine at its terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quit {
+    Exit,
+    CtrlC,
+    /// Without waiting for what the last one did, so that one can come while the engine leaves.
+    CtrlCInHaste,
+    CtrlD,
+}
+
 impl Rig {
     pub fn run(self, server: StandIn, resume: Option<Reference>) -> Run {
         let command = self.engine.command(&Launch {
@@ -109,6 +119,40 @@ impl Run {
         // Keys that come all at once are taken for something pasted.
         std::thread::sleep(Duration::from_millis(300));
         self.terminal.press("\r");
+    }
+
+    /// Quits as a person at the terminal does, after a turn or in the middle of one, and says with which exit code it
+    /// ended. A key is pressed again until it ends: an engine can ask for that, and the first can go to the turn.
+    pub fn quit(&mut self, how: Quit, in_a_turn: bool) -> Option<i32> {
+        let first = self.server.post(&Script::say("One.").words());
+        self.end_of(&first);
+        std::thread::sleep(Duration::from_secs(1));
+        if in_a_turn {
+            let wait = Script::then_say([Step::Wait(6000)], "Two.");
+            let second = self.server.post(&wait.words());
+            self.until_taken(&second);
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        let key = match how {
+            Quit::Exit => {
+                self.types("/exit");
+                let end = self.terminal.end_within(self.rig.patience);
+                return end.and_then(|end| end.code());
+            }
+            Quit::CtrlC | Quit::CtrlCInHaste => "\u{3}",
+            Quit::CtrlD => "\u{4}",
+        };
+        // An engine may take two as quitting only when they come within half a second.
+        let gap = Duration::from_millis(if how == Quit::CtrlCInHaste { 100 } else { 300 });
+        for _ in 0..5 {
+            self.terminal.press(key);
+            if let Some(end) = self.terminal.end_within(gap) {
+                return end.code();
+            }
+        }
+        // It can take a moment to leave.
+        let end = self.terminal.end_within(self.rig.patience);
+        end.and_then(|end| end.code())
     }
 
     /// Waits for something to be heard.

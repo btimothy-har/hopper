@@ -136,6 +136,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 138. [Agents have four tools and a skill for walkthroughs, and decide themselves when to make one](138-agents-have-four-tools-and-a-skill-for-walkthroughs.md)
 - 139. [A walkthrough shows work in progress, or a change that its maker names by commits](139-a-walkthrough-names-its-change-by-commits.md)
 - 140. [A text that needs the person's review waits in the outbox, and is never sent twice by itself](140-a-text-waits-in-the-outbox-until-the-person-approves-it.md)
+- 141. [A Foreman whose program crashed is started again, for as long as it takes, and told](141-a-foreman-whose-program-crashed-is-started-again-and-told.md)
 
 ### crates/domain/src/tickets
 
@@ -316,6 +317,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 138. [Agents have four tools and a skill for walkthroughs, and decide themselves when to make one](138-agents-have-four-tools-and-a-skill-for-walkthroughs.md)
 - 139. [A walkthrough shows work in progress, or a change that its maker names by commits](139-a-walkthrough-names-its-change-by-commits.md)
 - 140. [A text that needs the person's review waits in the outbox, and is never sent twice by itself](140-a-text-waits-in-the-outbox-until-the-person-approves-it.md)
+- 141. [A Foreman whose program crashed is started again, for as long as it takes, and told](141-a-foreman-whose-program-crashed-is-started-again-and-told.md)
 
 ### crates/store
 
@@ -346,6 +348,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 - 139. [A walkthrough shows work in progress, or a change that its maker names by commits](139-a-walkthrough-names-its-change-by-commits.md)
 - 140. [A text that needs the person's review waits in the outbox, and is never sent twice by itself](140-a-text-waits-in-the-outbox-until-the-person-approves-it.md)
+- 141. [A Foreman whose program crashed is started again, for as long as it takes, and told](141-a-foreman-whose-program-crashed-is-started-again-and-told.md)
 
 ### scripts
 
@@ -379,6 +382,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 - 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 - 137. [What an agent made is shown closed off from Hopper, and walkthroughs have a section of their own](137-what-an-agent-made-is-shown-closed-off.md)
+- 141. [A Foreman whose program crashed is started again, for as long as it takes, and told](141-a-foreman-whose-program-crashed-is-started-again-and-told.md)
 
 ### No one area
 
