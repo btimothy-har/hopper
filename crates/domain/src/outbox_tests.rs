@@ -264,6 +264,264 @@ fn what_is_refused_says_where_it_is_and_what_to_do() {
     assert!(refused(check(&large, &found)).contains("At most 512 KB"));
 }
 
+/// Each field of words that an agent writes, by its name in a refusal. The command is not among them.
+type Field = (&'static str, fn(&mut Draft, &str));
+
+fn fields() -> Vec<Field> {
+    fn second(draft: &mut Draft) -> &mut DraftRemark {
+        &mut draft.remarks.as_mut().expect("remarks")[1]
+    }
+    fn answers(draft: &mut Draft) -> &mut DraftAnswered {
+        second(draft).answers.as_mut().expect("answers")
+    }
+    vec![
+        ("the `title` of a text", |d, raw| d.title = words(raw)),
+        ("the `to` of a text", |d, raw| d.to = words(raw)),
+        ("the `context`", |d, raw| d.context = words(raw)),
+        ("the `text`", |d, raw| d.text = words(raw)),
+        ("the `evidence`", |d, raw| d.evidence = words(raw)),
+        ("remark 2: its `path`", |d, raw| second(d).path = words(raw)),
+        ("remark 2: its `text`", |d, raw| second(d).text = words(raw)),
+        ("remark 2: `id` in `answers`", |d, raw| {
+            answers(d).id = words(raw)
+        }),
+        ("remark 2: `who` in `answers`", |d, raw| {
+            answers(d).who = words(raw)
+        }),
+        ("remark 2: `text` in `answers`", |d, raw| {
+            answers(d).text = words(raw)
+        }),
+    ]
+}
+
+/// What is taken of a draft with these words in one field.
+fn with(set: fn(&mut Draft, &str), raw: &str) -> Result<Content, Refusal> {
+    let (mut draft, found) = with_remarks();
+    set(&mut draft, raw);
+    check(&draft, &found)
+}
+
+/// Nobody sees these, whatever is beside them.
+const UNSEEN: &[char] = &[
+    '\0',
+    '\u{1b}',
+    '\u{7f}',
+    '\u{9b}',
+    '\u{ad}',
+    '\u{34f}',
+    '\u{115f}',
+    '\u{1160}',
+    '\u{17b4}',
+    '\u{180b}',
+    '\u{180e}',
+    '\u{200b}',
+    '\u{2028}',
+    '\u{202a}',
+    '\u{202e}',
+    '\u{2060}',
+    '\u{2063}',
+    '\u{2066}',
+    '\u{2069}',
+    '\u{2800}',
+    '\u{3164}',
+    '\u{e000}',
+    '\u{fe00}',
+    '\u{feff}',
+    '\u{ffa0}',
+    '\u{fffb}',
+    '\u{1d159}',
+    '\u{1d173}',
+    '\u{e0100}',
+    '\u{e0101}',
+    '\u{e01ef}',
+];
+
+#[test]
+fn what_nobody_can_see_is_refused_in_every_field_with_its_place() {
+    let tags = ('\u{e0000}'..='\u{e007f}').filter(|c| u32::from(*c) % 16 == 1);
+    // Behind a letter these two do nothing.
+    let others = ['\u{200d}', '\u{fe0f}'].into_iter().chain(tags);
+    let unseen: Vec<char> = UNSEEN.iter().copied().chain(others).collect();
+    let mut all = fields();
+    all.push(("the `command`", |d, raw| d.command = words(raw)));
+    for (field, set) in all {
+        for c in &unseen {
+            let is_path = field.contains("path");
+            let first = if is_path { "" } else { "kestrel\n" };
+            let refusal = refused(with(set, &format!("{first}kest{c}rel")));
+            let line = if is_path { 1 } else { 2 };
+            let wanted = format!(
+                "{field} has U+{:04X} at line {line}, character 5,",
+                u32::from(*c)
+            );
+            assert!(refusal.starts_with(&wanted), "{refusal}");
+            assert!(!refusal.contains("kest"), "{refusal}");
+        }
+    }
+}
+
+/// A selector, a joiner, a mark of direction or a tag where it does nothing could spell a message.
+#[test]
+fn what_changes_nothing_beside_it_is_refused() {
+    for raw in [
+        "a\u{fe0f}b",
+        "1\u{fe0f}",
+        "❤\u{fe0f}\u{fe0f}",
+        "😀\u{e0101}",
+        "a\u{200d}b",
+        "a\u{200c}b",
+        "😀\u{200d}",
+        "😀\u{200d}b",
+        "می\u{200c}\u{200c}شود",
+        "a\u{200e}b",
+        "a\u{200f}b",
+        "שלום\na\u{200f}",
+        "שלום\u{200f}\u{200e}",
+        "שלום\u{202e}",
+        "🏴\u{e0068}\u{e0069}\u{e007f}",
+        "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}",
+        "😀\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+    ] {
+        let refusal = refused(with(|d, raw| d.text = words(raw), raw));
+        assert!(
+            refusal.starts_with("the `text` has U+"),
+            "{raw:?}: {refusal}"
+        );
+        let refusal = refused(with(|d, raw| d.command = words(raw), raw));
+        assert!(
+            refusal.starts_with("the `command` has U+"),
+            "{raw:?}: {refusal}"
+        );
+    }
+}
+
+/// Honest words with characters that nobody sees by themselves.
+const HONEST: &[&str] = &[
+    "Plain, with “quotes”, a – dash and é, and a mark of its own: e\u{301}.",
+    "👩\u{200d}👩\u{200d}👧\u{200d}👦 👩🏽\u{200d}⚕\u{fe0f} ❤\u{fe0f}\u{200d}🔥 🙂\u{200d}↔\u{fe0f} 👍🏿 ☎\u{fe0e} 1\u{fe0f}\u{20e3}",
+    "🇯🇵🇧🇷 🏳\u{fe0f}\u{200d}🌈 🏴\u{200d}☠\u{fe0f}",
+    "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}\
+     🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}\
+     🏴\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}",
+    "این را نمی\u{200c}خواهیم، PDF\u{200c}ها در سال ۱۴۰۵ ه\u{200d}. ش.",
+    "السلام عليكم، شكرًا لك ۝",
+    "क\u{94d}\u{200d}ष और क\u{94d}\u{200c}ष, नमस्ते",
+    "ශ\u{dca}\u{200d}රී ලංකා",
+    "葛飾区の件、ありがとうございます。「はい」",
+    "한국어, Ελληνικά, Русский, ไทย, ខ្មែរ, አማርኛ",
+];
+
+/// The same, which only somebody who reads needs.
+const HONEST_TO_READ: &[&str] = &[
+    "אני כותב C++\u{200e} ו־C#\u{200e}!\u{200f}",
+    "Vraiment\u{202f}? «\u{a0}Oui\u{a0}»",
+    "東京\u{3000}大阪",
+];
+
+#[test]
+fn honest_words_of_any_language_are_taken_as_they_are() {
+    for raw in HONEST.iter().chain(HONEST_TO_READ) {
+        // What is one line has plain spaces.
+        let plain = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        for (field, set) in fields() {
+            let made = with(set, raw).unwrap_or_else(|no| panic!("{field}: {}", no.message));
+            assert!(is_sound(&made), "{field}: {raw}");
+            let kept = [
+                &made.title,
+                &made.to,
+                &made.context,
+                &made.text,
+                &made.remarks[1].path,
+                &made.remarks[1].text,
+            ];
+            let answers = made.remarks[1].answers.as_ref().expect("answers");
+            let theirs = [&answers.id, &answers.who, &answers.text];
+            let mut all = kept.into_iter().chain(theirs).chain(&made.evidence);
+            assert!(all.any(|one| one == raw || *one == plain), "{field}: {raw}");
+        }
+    }
+}
+
+#[test]
+fn a_command_holds_words_of_any_language_but_no_blank_that_a_shell_does_not_know() {
+    let set: fn(&mut Draft, &str) = |d, raw| d.command = words(raw);
+    for raw in HONEST {
+        let command = format!("set -eu\n\tgit commit -m '{raw}'");
+        let made = with(set, &command).expect("is taken");
+        assert_eq!(made.command, command);
+        assert!(is_sound(&made), "{raw}");
+    }
+    for raw in HONEST_TO_READ {
+        assert!(refused(with(set, raw)).starts_with("the `command` has U+"));
+    }
+    let refusal = refused(with(set, "send\u{a0}--to 63"));
+    assert!(
+        refusal.contains("U+00A0 at line 1, character 5"),
+        "{refusal}"
+    );
+    assert!(refusal.contains("write a plain space"), "{refusal}");
+}
+
+#[test]
+fn what_the_person_pasted_without_seeing_it_is_left_out() {
+    let old = content();
+    for c in UNSEEN.iter().chain(&['\u{e0041}', '\u{200d}', '\u{fe0f}']) {
+        // The end of a line in other programs stays one.
+        let instead = if *c == '\u{2028}' { "\n" } else { "" };
+        let pasted = format!("No{c}t this{c} year.");
+        let wanted = format!("No{instead}t this{instead} year.");
+        let new = edited(&old, &pasted, &[(2, pasted.clone())]);
+        let new = new.expect("is taken").expect("is new");
+        assert_eq!((&new.text, &new.remarks[1].text), (&wanted, &wanted));
+        assert!(is_sound(&new), "{c:?}");
+        let same = edited(&old, &format!("{c}{}{c}", old.text), &[]);
+        assert_eq!(same, Ok(None), "{c:?}");
+    }
+    for raw in HONEST.iter().chain(HONEST_TO_READ) {
+        let new = edited(&old, raw, &[]).expect("is taken").expect("is new");
+        assert_eq!(new.text, *raw);
+    }
+    // What is left is whole, also where something stood between two that belong together.
+    for raw in [
+        "😀\u{200b}\u{200d}😀",
+        "ا\u{200c}\u{200b}\u{200c}ب",
+        "🏴\u{e0067}\u{200b}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+        "x\n[posted by an\u{200b} AI agent, x]",
+    ] {
+        let new = edited(&old, raw, &[]).expect("is taken").expect("is new");
+        assert!(is_sound(&new), "{raw:?}: {:?}", new.text);
+        assert!(!new.text.contains("posted"), "{:?}", new.text);
+    }
+}
+
+/// A review may be about just such a line, and who files it cannot change what a commit holds.
+#[test]
+fn a_line_of_code_shows_that_it_has_something_that_nobody_can_see() {
+    let (draft, mut found) = with_remarks();
+    let long = format!("-{}👩\u{200d}👩 more", "x".repeat(496));
+    for (line, wanted) in [
+        (
+            "-if a\u{202e}b\u{2066} {",
+            "-if a\u{fffd}b\u{fffd} {".to_owned(),
+        ),
+        ("-\t\u{1b}[8m", "-\t\u{fffd}[8m".to_owned()),
+        (
+            "-'می\u{200c}شود' ❤\u{fe0f}",
+            "-'می\u{200c}شود' ❤\u{fe0f}".to_owned(),
+        ),
+        // It is cut behind the joiner, which then joins nothing.
+        (long.as_str(), format!("-{}👩\u{fffd}…", "x".repeat(496))),
+    ] {
+        found[1] = Ok(Found {
+            commit: commit("b"),
+            code: vec![line.to_owned()],
+        });
+        let made = check(&draft, &found).expect("is taken");
+        assert_eq!(made.remarks[1].code, [wanted]);
+        assert!(is_sound(&made), "{line:?}");
+    }
+}
+
 #[test]
 fn remarks_that_answer_nobody_are_at_one_commit() {
     let (mut draft, found) = with_remarks();
@@ -663,6 +921,32 @@ fn nobody_does_what_is_for_somebody_else() {
 }
 
 #[test]
+fn whoever_comes_too_late_is_told_so_in_words_for_them() {
+    for stage in stages() {
+        let to_person = stage.check_open(By::Person);
+        let to_agent = stage.check_open(By::Maker);
+        assert_eq!(to_person.is_ok(), stage.is_open());
+        assert_eq!(to_agent.is_ok(), stage.is_open());
+        if stage.is_open() {
+            continue;
+        }
+        let (to_person, to_agent) = (refused(to_person), refused(to_agent));
+        for for_an_agent in ["the person", "they", "file "] {
+            assert!(!to_person.contains(for_an_agent), "{to_person}");
+        }
+        assert!(!to_agent.contains("you said"), "{to_agent}");
+        let action = Action::Approve {
+            version: 2,
+            approvals: 3,
+        };
+        if !matches!(stage, Stage::Unknown { .. }) {
+            let refusal = refused(decide(&standing(stage), 0, By::Person, action, NOW));
+            assert_eq!(refusal, to_person);
+        }
+    }
+}
+
+#[test]
 fn an_approval_is_of_what_the_person_saw() {
     let waiting = standing(Stage::Waiting);
     let approve = |text: &Standing, version, approvals, unsent| {
@@ -866,7 +1150,7 @@ fn a_ticket_is_told_what_came_of_a_text_and_not_what_goes_on() {
     for (stage, starts) in [
         (
             told(Told::Command { said: said() }),
-            "O3 could not be sent.",
+            "The command of O3 failed, which is no proof that nothing was sent.",
         ),
         (told(Told::Person), "O3 was not sent."),
         (
@@ -881,6 +1165,8 @@ fn a_ticket_is_told_what_came_of_a_text_and_not_what_goes_on() {
         let words = stage.told(OutboxNumber(3)).expect("words");
         assert!(words.starts_with(starts), "{words}");
         assert!(!words.contains("kestrel"), "{words}");
+        // The person can still have it sent, and it would arrive twice.
+        assert!(words.contains("Do not send it in another way"), "{words}");
         assert!(stage.needs_person());
     }
 }

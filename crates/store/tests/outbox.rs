@@ -435,7 +435,8 @@ fn ways() -> Vec<Way> {
     vec![
         ("O1 was sent.", |s| sends(s, ended(0))),
         (
-            "O1 could not be sent. What its command printed is with the text.",
+            "The command of O1 failed, which is no proof that nothing was sent. Do not send it in another way: file its next \
+             version if the command was wrong, or leave it to the person. What the command printed is with the text.",
             |s| sends(s, ended(1)),
         ),
         (
@@ -493,7 +494,13 @@ fn once_its_job_is_closed_the_foreman_alone_hears_what_came_of_it() {
 
 #[test]
 fn the_persons_word_settles_what_nobody_knew() {
-    for (was_sent, words) in [(true, "O1 was sent."), (false, "O1 was not sent.")] {
+    for (was_sent, words) in [
+        (true, "O1 was sent."),
+        (
+            false,
+            "O1 was not sent. Do not send it in another way: the person can still have it sent.",
+        ),
+    ] {
         let (folder, store, _) = waiting();
         decided(&store, O1, &YES, 100).expect("approved");
         let (text, approval, _) = start(&store, 100 + STOP_FOR);

@@ -8,6 +8,7 @@ mod draft;
 mod going_out;
 mod places;
 mod reading;
+mod seen;
 mod standing;
 
 pub use draft::{

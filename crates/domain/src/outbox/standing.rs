@@ -53,7 +53,7 @@ pub enum Stage {
         at: i64,
         told: Told,
     },
-    /// It could not be sent.
+    /// Its command failed, which is no proof that nothing was sent, or the person says that it was not.
     NotSent {
         at: i64,
         told: Told,
@@ -108,7 +108,7 @@ words!(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// It ended by itself. 0 says that it has sent the text, [`NOT_KNOWN`] that it cannot say, and anything else that it
-    /// has not.
+    /// failed.
     Ended {
         code: i32,
         said: String,
@@ -240,10 +240,16 @@ impl Stage {
             Self::NotSent {
                 told: Told::Command { .. },
                 ..
-            } => format!("{text} could not be sent. What its command printed is with the text."),
+            } => format!(
+                "The command of {text} failed, which is no proof that nothing was sent. Do not send it in another way: \
+                 file its next version if the command was wrong, or leave it to the person. What the command printed is \
+                 with the text."
+            ),
             Self::NotSent {
                 told: Told::Person, ..
-            } => format!("{text} was not sent."),
+            } => format!(
+                "{text} was not sent. Do not send it in another way: the person can still have it sent."
+            ),
             Self::Unknown { .. } => format!(
                 "Nobody knows whether {text} was sent. Do not send it in another way: the person looks there first."
             ),
@@ -252,22 +258,38 @@ impl Stage {
         })
     }
 
-    /// For whoever wants to comment on it or change it.
-    pub fn check_open(&self) -> Result<(), Refusal> {
+    /// For whoever wants to comment on it or change it, in words for them.
+    pub fn check_open(&self, by: By) -> Result<(), Refusal> {
+        let is_person = by == By::Person;
         let why = match self {
             Self::Waiting | Self::Returned { .. } | Self::NotSent { .. } => return Ok(()),
+            Self::Approved { .. } if is_person => {
+                "you approved that text and it is about to be sent: stop it first"
+            }
             Self::Approved { .. } => {
                 "the person approved that text and it is about to be sent: only they can stop it"
             }
             Self::Sending { .. } => {
                 "that text is being sent: wait until it is known what came of it"
             }
+            Self::Sent { .. } if is_person => {
+                "that text was sent and stays as it is: say in its ticket what should follow"
+            }
             Self::Sent { .. } => "that text was sent and stays as it is: file another one",
+            Self::Unknown { .. } if is_person => {
+                "nobody knows whether that text was sent: look there first, and say whether it was"
+            }
             Self::Unknown { .. } => {
                 "nobody knows whether that text was sent: the person has to look there first, and say whether it was"
             }
+            Self::Refused { .. } if is_person => {
+                "you said no to that text: say in its ticket if you want another one"
+            }
             Self::Refused { .. } => {
                 "the person said no to that text: ask them in the ticket before you file another one"
+            }
+            Self::TakenBack { .. } if is_person => {
+                "the agent took that text back: say in its ticket if you want another one"
             }
             Self::TakenBack { .. } => "that text was taken back: file another one",
         };
@@ -374,7 +396,7 @@ pub fn decide(
     Ok(match action {
         Action::Approve { version, approvals } => {
             if !matches!(stage, Stage::Unknown { .. }) {
-                stage.check_open()?;
+                stage.check_open(by)?;
             }
             is_newest(version, text.version)?;
             seen_before(approvals, text.approvals)?;
@@ -402,7 +424,7 @@ pub fn decide(
             }
         },
         Action::SendBack => {
-            stage.check_open()?;
+            stage.check_open(by)?;
             if unsent == 0 {
                 return Err(Refusal::conflict(
                     "there is no comment to send back: write one first, so that the agent knows what to change",
@@ -411,7 +433,7 @@ pub fn decide(
             to(Stage::Returned { at: now })
         }
         Action::Refuse { why } => {
-            stage.check_open()?;
+            stage.check_open(by)?;
             let why = at_most(&why, MAX_WHY, || {
                 format!("why you say no has at most {MAX_WHY} characters")
             })?;
@@ -435,7 +457,7 @@ pub fn decide(
             })
         }
         Action::Change { on } => {
-            stage.check_open()?;
+            stage.check_open(by)?;
             is_newest(on, text.version)?;
             Standing {
                 version: text.version + 1,
@@ -443,7 +465,7 @@ pub fn decide(
             }
         }
         Action::TakeBack => {
-            stage.check_open()?;
+            stage.check_open(by)?;
             to(Stage::TakenBack { at: now })
         }
         Action::Start { approval } => {
