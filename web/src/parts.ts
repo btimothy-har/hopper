@@ -1,4 +1,4 @@
-import { lexer, type Tokens } from "marked";
+import { lexer, type Token, type Tokens } from "marked";
 import type { About, Subject } from "./walkthrough/comments";
 import type { TextVersion } from "./wire";
 
@@ -10,6 +10,8 @@ export interface Part {
   /** What to draw it from. An address that links name only by a word may stand elsewhere in the text. */
   drawn: string;
   isPoint: boolean;
+  /** The number that a point of a numbered list has for its readers, whatever its Markdown says. */
+  count?: number | undefined;
   /** Its lines in the whole text, from 1. */
   first: number;
   last: number;
@@ -17,32 +19,46 @@ export interface Part {
 
 const breaksIn = (text: string) => text.split("\n").length - 1;
 
+function tokensOf(text: string): Token[] {
+  try {
+    return lexer(text, { gfm: true, breaks: true });
+  } catch {
+    // Nested too deeply to take apart, so it is one part.
+    return [{ type: "text", raw: text, text }];
+  }
+}
+
 export function partsOf(text: string): Part[] {
   const parts: Omit<Part, "drawn">[] = [];
   const addresses: string[] = [];
   let line = 1;
   /** Takes what stands at the line that is next, and goes on behind it. */
-  const take = (raw: string, isPoint: boolean) => {
+  const take = (raw: string, isPoint: boolean, count?: number) => {
     const own = raw.replace(/^(?:[ \t]*\n)+/, "");
     const first = line + breaksIn(raw) - breaksIn(own);
     const words = own.trimEnd();
     if (words) {
-      parts.push({ key: `l${first}`, text: words, isPoint, first, last: first + breaksIn(words) });
+      const last = first + breaksIn(words);
+      parts.push({ key: `l${first}`, text: words, isPoint, count, first, last });
     }
     line += breaksIn(raw);
   };
-  for (const token of lexer(text, { gfm: true, breaks: true })) {
+  for (const token of tokensOf(text)) {
     if (token.type === "def") addresses.push(token.raw.trim());
     if (token.type === "space" || token.type === "def") {
       line += breaksIn(token.raw);
     } else if (token.type === "list") {
       const after = line + breaksIn(token.raw);
-      for (const { raw } of (token as Tokens.List).items) take(raw, true);
+      const { items, ordered, start } = token as Tokens.List;
+      items.forEach(({ raw }, index) => {
+        take(raw, true, ordered ? Number(start || 0) + index : undefined);
+      });
       line = after;
     } else take(token.raw, false);
   }
   const all = addresses.join("\n");
-  return parts.map((part) => ({ ...part, drawn: all ? `${part.text}\n\n${all}` : part.text }));
+  // Before it: what is open at its end, such as a block of code, would take them in.
+  return parts.map((part) => ({ ...part, drawn: all ? `${all}\n\n${part.text}` : part.text }));
 }
 
 export const remarkKey = (number: number) => `r${number}`;

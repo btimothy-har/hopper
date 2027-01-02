@@ -186,9 +186,17 @@ function renderTable(table: Tokens.Table, at: At): JSX.Element {
   );
 }
 
-function renderText(text: string, at: Omit<At, "depth">): ComponentChildren {
+function renderText(
+  text: string,
+  at: Omit<At, "depth">,
+  from: number | undefined,
+): ComponentChildren {
   try {
-    return renderAll(lexer(text, { gfm: true, breaks: true }), { depth: 0, ...at });
+    const tokens = lexer(text, { gfm: true, breaks: true });
+    for (const token of tokens) {
+      if (from !== undefined && token.type === "list" && token.ordered) token.start = from;
+    }
+    return renderAll(tokens, { depth: 0, ...at });
   } catch {
     // Nested too deeply to take apart. The words still matter more than their look.
     return <p class="plain">{text}</p>;
@@ -199,11 +207,17 @@ export function Markdown({
   text,
   worksite = null,
   letter,
+  from,
 }: {
   text: string;
   worksite?: WorksiteKey | null;
   letter?: DrawLetter;
+  /** The number that its list begins with, where it is a piece of a longer one. */
+  from?: number | undefined;
 }) {
-  const content = useMemo(() => renderText(text, { worksite, letter }), [text, worksite, letter]);
+  const content = useMemo(
+    () => renderText(text, { worksite, letter }, from),
+    [text, worksite, letter, from],
+  );
   return <div class="markdown">{content}</div>;
 }

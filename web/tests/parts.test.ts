@@ -71,7 +71,15 @@ test.each([
 
 test("a part takes along the address that it names by a word", () => {
   const issue = partsOf(TEXT).find(({ text }) => text.startsWith("See"));
-  expect(issue?.drawn).toBe("See [the issue][57].\n\n[57]: https://git.example/57");
+  expect(issue?.drawn).toBe("[57]: https://git.example/57\n\nSee [the issue][57].");
+});
+
+test("the points of a list are counted as its readers see them", () => {
+  const counts = (text: string) => partsOf(text).map(({ count }) => count);
+  expect(counts("1. a\n1. b\n1. c")).toEqual([1, 2, 3]);
+  expect(counts("4. a\n9. b\n\nBye")).toEqual([4, 5, undefined]);
+  expect(counts("0. a\n1. b")).toEqual([0, 1]);
+  expect(counts("- a\n- b")).toEqual([undefined, undefined]);
 });
 
 const remark = { path: "a.ts", text: "Why?" } as Remark;

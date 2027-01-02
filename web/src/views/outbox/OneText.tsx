@@ -143,7 +143,7 @@ function Paper({ version, open }: { version: TextVersion; open: boolean }) {
       <Places subject={subject}>
         {parts.map((part, index) => (
           <PartRow key={part.key} name={part.key} open={open} isFirst={index === 0} part={part}>
-            <Markdown text={part.drawn} />
+            <Markdown text={part.drawn} from={part.count} />
           </PartRow>
         ))}
         {text && last}

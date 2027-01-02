@@ -566,6 +566,63 @@ test("the line at the top stays there when a text is opened up and put back", as
   await expect.poll(fromTop).toBeLessThan(3);
 });
 
+test("whoever is at the beginning stays there, also with a comment begun further down", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name === "phone", "there a text fills the screen already");
+  const lines = Array.from({ length: 60 }, (_, index) => `Line ${index + 1} of the text.`);
+  await page.goto(beside(put(server, { text: lines.join("\n\n") })));
+  await write(page, "Line 40 of", "Half a sen");
+  const body = panel(page).locator(".page-body");
+  const scrolled = () => body.evaluate((one) => one.scrollTop);
+  await body.evaluate((one) => one.scrollTo(0, 0));
+  await panel(page).getByRole("link", { name: "Open up" }).click();
+  await expect(comment(page)).toHaveValue("Half a sen");
+  expect(await scrolled()).toBe(0);
+  await panel(page).getByRole("link", { name: "Back to the side" }).click();
+  await expect(panel(page).getByRole("link", { name: "Open up" })).toBeVisible();
+  expect(await scrolled()).toBe(0);
+});
+
+test("a line of code under which something is said stays at the top too", async ({ page, server }, {
+  project,
+}) => {
+  test.skip(project.name === "phone", "there a text fills the screen already");
+  const words = "and some more words so that it takes more than a line in the panel ".repeat(6);
+  const text = Array.from({ length: 12 }, () => words).join("\n\n");
+  const remarks = Array.from({ length: 12 }, (_, one) => ({
+    ...REMARK,
+    code: [1, 2, 3].map((line) => `+code ${one + 1}.${line};`),
+    text: words,
+  }));
+  await page.goto(beside(put(server, { text, remarks })));
+  for (const name of ["code 1.2;", "code 7.3;"]) {
+    const line = paper(page).locator(".line", { hasText: name });
+    await line.evaluate((one) => one.scrollIntoView({ block: "start" }));
+    const fromTop = () =>
+      line.evaluate((one) => {
+        const top = one.closest(".page-body")?.getBoundingClientRect().top ?? 0;
+        return Math.abs(one.getBoundingClientRect().top - top);
+      });
+    await panel(page).getByRole("link", { name: "Open up" }).click();
+    await expect(panel(page).getByRole("link", { name: "Back to the side" })).toBeVisible();
+    expect(await fromTop(), `${name} opened up`).toBeLessThan(3);
+    await panel(page).getByRole("link", { name: "Back to the side" }).click();
+    await expect(panel(page).getByRole("link", { name: "Open up" })).toBeVisible();
+    expect(await fromTop(), `${name} back at the side`).toBeLessThan(3);
+  }
+});
+
+test("a numbered list counts on, as it will where it goes", async ({ page, server }) => {
+  await page.goto(beside(put(server, { text: "1. Alpha\n1. Beta\n1. Gamma" })));
+  await expect(paper(page).locator("ol")).toHaveCount(3);
+  const starts = await paper(page)
+    .locator("ol")
+    .evaluateAll((all) => all.map((one) => (one as HTMLOListElement).start));
+  expect(starts).toEqual([1, 2, 3]);
+});
+
 test("everything fits with the largest text in a wide font", async ({ page, server }) => {
   const long = "a-long-name-without-a-place-to-break".repeat(3);
   const number = put(server, {
