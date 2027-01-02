@@ -19,6 +19,8 @@ something that the person, the Foreman and the Operators all look things up in.
   that is not there, and one that stands there more than once, where the first counts.
 - **Reading gives the contents when a stop is named.** A table can have thousands of rows, and most who read one want to
   know first what there is. Long answers come in pages, since an engine may cut one without saying so.
+- **Whoever did the work makes it.** A Foreman has the tool for a plan of its own. It did not see the work of a Job, and
+  has no diff of it, so its prompt sends it to the Operator.
 - **The Foreman holds a merge back for a walkthrough that the person asked for,** and not for one that an agent made by
   itself. Its prompt says so, and no gate does.
 
