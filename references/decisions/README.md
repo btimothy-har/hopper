@@ -131,6 +131,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
+- 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 
 ### crates/domain/src/tickets
 
@@ -151,12 +152,12 @@ date. When a choice is reversed, the old file keeps its words:
 - 93. [An Operator starts with a message, not with a prompt](093-an-operator-starts-with-a-message-not-with-a-prompt.md)
 - 95. [A Foreman reaches an Operator with a message, and never cuts it off](095-a-foreman-reaches-an-operator-with-a-message-and-never-cuts.md)
 - 96. [A Checker answers for every criterion, and makes no suggestions](096-a-checker-answers-for-every-criterion-and-makes.md)
-- 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 107. [What agents are told says where to put something, and explains no plumbing](107-what-agents-are-told-says-where-to-put-something.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 125. [Nothing refuses or remarks on where an agent changes a file](125-nothing-refuses-or-remarks-on-where-an-agent-changes.md)
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 - 130. [Agents get the file of a conversation, and no search inside Hopper](130-agents-get-the-file-of-a-conversation-and-no-search.md)
+- 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 
 ### crates/engine/prompts
 
@@ -236,6 +237,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 11. [The live feed always says where it stands first](011-the-live-feed-always-says-where-it-stands-first.md)
 - 34. [A mention is an agent's id and never its name](034-a-mention-is-an-agents-id-and-never-its-name.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
+- 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 
 ### crates/server
 
@@ -299,6 +301,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 - 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
+- 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 
 ### crates/store
 
@@ -316,7 +319,6 @@ date. When a choice is reversed, the old file keeps its words:
 - 67. [A post in a channel waits its turn, and stays open until it is answered](067-a-post-in-a-channel-waits-its-turn-and-stays-open-until.md)
 - 88. [A file with a post is kept beside the store, and an agent opens it by its path](088-a-file-with-a-post-is-kept-beside-the-store-and-an-agent.md)
 - 91. [Older posts of a channel are folded into one running summary](091-older-posts-of-a-channel-are-folded-into-one-running-summary.md)
-- 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 117. [Stop ends the agent's program, and only the person undoes it](117-stop-ends-the-agents-program-and-only-the-person-undoes-it.md)
 - 118. [A step's check runs inside `end_step`](118-a-steps-check-runs-inside-end-step.md)
 - 127. [The summary on top of a channel is a paragraph or two about now](127-the-summary-on-top-of-a-channel-is-a-paragraph-about-now.md)
@@ -326,6 +328,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 - 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
+- 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 
 ### scripts
 
@@ -356,6 +359,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 131. [A worksite is made inactive, and never deleted](131-a-worksite-is-made-inactive-and-never-deleted.md)
 - 132. [A worksite's folder changes everywhere in one step](132-a-worksites-folder-changes-everywhere-in-one-step.md)
 - 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
+- 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 
 ### No one area
 
@@ -367,6 +371,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 44. [The next words of whoever is asked answer a question](044-the-next-words-of-whoever-is-asked-answer-a-question.md)
 - 48. [Questions are answered where they are listed, one card for each conversation](048-questions-are-answered-where-they-are-listed-one-card.md)
 - 52. [A Float plan has a page of its own, and an agent's page leads to it](052-a-float-plan-has-a-page-of-its-own-and-an-agents-page-leads.md)
+- 103. [A Foreman asks which channels there are](103-a-foreman-asks-which-channels-there-are.md)
 - 116. [A channel has a summary for the person, written by a run of its own](116-a-channel-has-a-summary-for-the-person.md)
 - 122. [A guarded agent writes nothing before the server has answered](122-a-guarded-agent-writes-nothing-before-the-server-has.md)
 - 123. [The guard on omp judges the files that omp says a call changes](123-the-guard-on-omp-judges-the-files-that-omp-says-a-call.md)

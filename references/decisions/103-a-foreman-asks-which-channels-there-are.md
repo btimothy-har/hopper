@@ -1,6 +1,7 @@
 ---
-status: active
+status: superseded
 areas: [crates/engine, crates/store]
+superseded_by: 135
 ---
 
 ## 103. A Foreman asks which channels there are
