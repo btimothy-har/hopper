@@ -1,4 +1,4 @@
-import { numberIn, readTable, type TableData } from "./table";
+import { numberIn, type TableData } from "./table";
 
 /** More colours than these cannot be told apart. The others are in the numbers. */
 const MOST_SERIES = 5;
@@ -31,14 +31,14 @@ export function ticksFor(low: number, high: number): number[] {
  * Reads what a chart draws from its table, or nothing where there is no number in it. All versions share one scale, or
  * the switch between them would lie.
  */
-export function chartOf(table: TableData, versions: string[]): ChartData | null {
+export function chartOf(table: TableData, versions: TableData[]): ChartData | null {
   const series = table.head
     .map((name, column) => ({ name, column }))
     .filter(({ column }) => column > 0 && table.rows.some((row) => numberIn(row[column]) !== null))
     .slice(0, MOST_SERIES);
   if (series.length === 0) return null;
   const values = versions
-    .flatMap((text) => readTable(text).rows)
+    .flatMap(({ rows }) => rows)
     .flatMap((row) => series.map(({ column }) => numberIn(row[column]) ?? 0));
   return { series, ticks: ticksFor(Math.min(0, ...values), Math.max(0, ...values)) };
 }

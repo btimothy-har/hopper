@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { findPlace, type Place } from "../../walkthrough/places";
 import { useLettering } from "./letters";
+import { type Of, Shown } from "./Shown";
 
 /** An empty page that the server sends with a policy of its own: `web/public/closed-page.html`. */
 const CLOSED_PAGE = "/closed-page.html";
@@ -57,7 +58,7 @@ function readMessage(data: unknown): { height?: number; places?: Place[] } {
  * reaches neither the app, nor the sign-in, nor the network. Two things come out: its height, and what its parts are
  * called.
  */
-export function OwnPage({
+function OwnPage({
   name,
   html,
   points,
@@ -116,5 +117,36 @@ export function OwnPage({
       style={{ height: `${height}px` }}
       onLoad={open}
     />
+  );
+}
+
+/** All versions stay there behind the switch, so that each is as the person left it. */
+export function OwnPageThing({
+  id,
+  thing,
+  texts,
+}: {
+  id: string;
+  thing: Of<"page">;
+  texts: string[];
+}) {
+  /** What the parts are called, which only the pages know. */
+  const [told, setTold] = useState<Record<number, Place[]>>({});
+  const places = useMemo(() => texts.map((_, index) => told[index] ?? []), [texts, told]);
+  return (
+    <Shown id={id} thing={thing} places={places}>
+      {({ at }) =>
+        thing.versions.map(({ name, points }, index) => (
+          <OwnPage
+            key={index}
+            name={[thing.name, name].filter(Boolean).join(", ")}
+            html={texts[index] ?? ""}
+            points={points}
+            hidden={index !== at}
+            onPlaces={(places) => setTold((all) => ({ ...all, [index]: places }))}
+          />
+        ))
+      }
+    </Shown>
   );
 }

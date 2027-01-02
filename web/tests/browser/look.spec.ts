@@ -1,6 +1,6 @@
 import { NOTHING } from "../../src/views/areas";
 import { fill } from "../prototype/sample";
-import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 
 const SHOP = "/work/tea-shop";
 const TEXT = { Small: 1, Normal: 1.1, Large: 1.25, Larger: 1.4 };
@@ -145,7 +145,7 @@ for (const spacing of ["tight", "normal", "roomy"]) {
     }, spacing);
 
     await page.goto("/#/channels");
-    await page.addStyleTag({ content: WIDE_FONT });
+    await addStyle(page, WIDE_FONT);
     // A count stays on the corner of its icon: no taller than it, and clear of most of it.
     const badged = page.locator(".sections a:has(.unread)");
     await expect(badged.first()).toBeVisible();
@@ -180,7 +180,7 @@ for (const spacing of ["tight", "normal", "roomy"]) {
     await expectToFit(page, "channels");
 
     await page.goto("/#/board");
-    await page.addStyleTag({ content: WIDE_FONT });
+    await addStyle(page, WIDE_FONT);
     await expect(page.locator(".card").first()).toBeVisible();
     const over = await page
       .locator(".board")
@@ -190,11 +190,11 @@ for (const spacing of ["tight", "normal", "roomy"]) {
 
     for (const hash of ["channels/1", `tickets/2?worksite=${encodeURIComponent(SHOP)}`]) {
       await page.goto(`/#/${hash}`);
-      await page.addStyleTag({ content: WIDE_FONT });
+      await addStyle(page, WIDE_FONT);
       await expectToFit(page, hash);
     }
     await page.goto("/#/settings/look");
-    await page.addStyleTag({ content: WIDE_FONT });
+    await addStyle(page, WIDE_FONT);
     await expect(page.getByRole("heading", { name: "Look" })).toBeVisible();
     await expectToFit(page, "look");
     await tab(page, "Agents").click();
@@ -246,7 +246,7 @@ for (const [what, chosen] of [
       "agents/ag_2",
     ]) {
       await page.goto(`/#/${hash}`);
-      await page.addStyleTag({ content: WIDE_FONT });
+      await addStyle(page, WIDE_FONT);
       await expect(page.locator(".page-head h1, .sidebar-title").first()).toBeAttached();
       await expect(page.locator(".loading")).toHaveCount(0);
       for (const width of [320, 393, 768, 800, 900, 1089, 1280]) {
@@ -291,7 +291,7 @@ for (const [what, chosen, namesWhole] of [
       for (const [name, value] of Object.entries(held)) localStorage.setItem(name, value);
     }, chosen);
     await page.goto("/#/board");
-    await page.addStyleTag({ content: WIDE_FONT });
+    await addStyle(page, WIDE_FONT);
     await expect(page.locator(".card")).toHaveCount(2);
     for (const width of [768, 1024, 1280]) {
       await page.setViewportSize({ width, height: 800 });
@@ -350,7 +350,7 @@ test("on a phone, a picker with nothing chosen shows that whole at the largest t
   for (const width of [320, 393]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/#/settings/agents");
-    await page.addStyleTag({ content: WIDE_FONT });
+    await addStyle(page, WIDE_FONT);
     await expect(page.getByRole("group", { name: "Jobs" })).toBeVisible();
     const agents = await pickers();
     expect(agents.count).toBeGreaterThan(5);

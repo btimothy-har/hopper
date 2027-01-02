@@ -1,25 +1,51 @@
+import type { FileChange } from "../wire";
 import { type Found, findPlace, type Place, rangeIn } from "./places";
 
 /** A line of a file as it is now, or with `-` one that was removed and has the number that it had. */
 export interface CodeLine {
+  /** Stays the same wherever the file is drawn: `n14` is line 14 as it is now, `o12` was line 12 before. */
+  key: string;
   sign: "+" | "-" | " ";
   number: number;
   text: string;
+  /** Lines that were cut out of the file would come before it. */
+  afterCut: boolean;
 }
-
-/** A line and its key, which stays the same wherever the file is drawn: `n14` is there now, `o12` was before. */
-export type KeyedLine = CodeLine & { key: string };
 
 /** How many lines are shown around a change, and around a letter that is far from what is shown. */
 const AROUND = 3;
 const AROUND_LETTER = 2;
 
-export const keyed = (lines: CodeLine[]): KeyedLine[] =>
-  lines.map((line) => ({ ...line, key: `${line.sign === "-" ? "o" : "n"}${line.number}` }));
+/** The lines that the server sent of a file, each with its number. */
+export function linesIn({ parts }: FileChange): CodeLine[] {
+  return parts.flatMap((part, at) => {
+    let { now, before } = part;
+    return part.lines.map((line, index): CodeLine => {
+      const sign = line.startsWith("+") ? "+" : line.startsWith("-") ? "-" : " ";
+      const number = sign === "-" ? before : now;
+      if (sign !== "+") before += 1;
+      if (sign !== "-") now += 1;
+      return {
+        key: `${sign === "-" ? "o" : "n"}${number}`,
+        sign,
+        number,
+        text: line.slice(1),
+        afterCut: at > 0 && index === 0,
+      };
+    });
+  });
+}
+
+/** Parts that go over lines that were cut out fall into two there. */
+const apart = (parts: CodeLine[][]): CodeLine[][] =>
+  parts.flatMap((lines) => {
+    const cuts = lines.flatMap(({ afterCut }, index) => (afterCut && index > 0 ? [index] : []));
+    return [0, ...cuts].map((from, index) => lines.slice(from, cuts[index]));
+  });
 
 /** The lines that changed with a few around them, or all of a file where nothing did. */
-export function changedParts(lines: KeyedLine[]): KeyedLine[][] {
-  const parts: KeyedLine[][] = [];
+export function changedParts(lines: CodeLine[]): CodeLine[][] {
+  const parts: CodeLine[][] = [];
   let shown = -1;
   lines.forEach((line, index) => {
     const around = lines.slice(Math.max(0, index - AROUND), index + AROUND + 1);
@@ -32,11 +58,11 @@ export function changedParts(lines: KeyedLine[]): KeyedLine[][] {
 }
 
 /** The lines that an agent asked for, such as `10-32, 40`, with those that were removed among them. */
-function askedParts(lines: KeyedLine[], asked: string): KeyedLine[][] {
+function askedParts(lines: CodeLine[], asked: string): CodeLine[][] {
   return asked.split(",").flatMap((one) => {
     const range = rangeIn(one);
     if (!range) return [];
-    const isIn = ({ sign, number }: KeyedLine) =>
+    const isIn = ({ sign, number }: CodeLine) =>
       sign !== "-" && number >= range[0] && number <= range[1];
     let from = lines.findIndex(isIn);
     if (from < 0) return [];
@@ -47,7 +73,7 @@ function askedParts(lines: KeyedLine[], asked: string): KeyedLine[][] {
 }
 
 /** The places in lines of code. What is there now comes first, since that is what an agent reads. */
-function codePlaces(lines: KeyedLine[]): Place[] {
+function codePlaces(lines: CodeLine[]): Place[] {
   const now = lines.filter(({ sign }) => sign !== "-");
   const gone = lines.filter(({ sign }) => sign === "-");
   // The number of a line that is gone would be taken for one that is there.
@@ -55,7 +81,7 @@ function codePlaces(lines: KeyedLine[]): Place[] {
 }
 
 export interface ShownCode {
-  parts: KeyedLine[][];
+  parts: CodeLine[][];
   /** What each letter means, in all of the file. */
   letters: Map<string, Found>;
 }
@@ -65,8 +91,8 @@ export interface ShownCode {
  * which an agent may have left out of what it asked for.
  */
 export function shownCode(
-  lines: KeyedLine[],
-  asked: string | undefined,
+  lines: CodeLine[],
+  asked: string | null | undefined,
   points: Record<string, string>,
 ): ShownCode {
   const wanted = asked ? askedParts(lines, asked) : [];
@@ -81,5 +107,5 @@ export function shownCode(
     const until = first + found.places.length + AROUND_LETTER;
     parts.push(lines.slice(Math.max(0, first - AROUND_LETTER), until));
   }
-  return { parts, letters };
+  return { parts: apart(parts), letters };
 }

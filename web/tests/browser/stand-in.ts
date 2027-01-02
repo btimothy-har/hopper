@@ -5,7 +5,6 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { extname, join, normalize } from "node:path";
 import type { ChangeBody, ErrorKind, SignIn, SignInByLink } from "../../src/wire";
-import type { Bench } from "../bench/samples";
 import { Workspace } from "./workspace";
 
 const FILES = join(import.meta.dirname, "../../.test");
@@ -14,13 +13,12 @@ const TYPES: Record<string, string> = {
   ".js": "text/javascript",
   ".css": "text/css",
   ".svg": "image/svg+xml",
-  ".png": "image/png",
 };
 
 const SERVED = readFileSync(join(import.meta.dirname, "../../../crates/server/src/web.rs"), "utf8");
 
 /** What the server says a page may do, as its source has it. */
-function policy(name: "POLICY" | "CLOSED_POLICY"): string {
+export function policy(name: "POLICY" | "CLOSED_POLICY"): string {
   const [, text] = new RegExp(`const ${name}: &str = "([^"]+)";`).exec(SERVED) ?? [];
   if (!text) throw new Error(`There is no ${name} in web.rs.`);
   return text.replace(/\\\n\s*/g, "");
@@ -63,8 +61,6 @@ export class StandIn {
    * send the write again by itself.
    */
   loseNextAnswer = false;
-  /** What is drawn on the bench, by the name in its address. */
-  readonly benches = new Map<string, Bench>();
   private readonly sessions = new Set<string>();
   private server: Server | null = null;
   private port = 0;
@@ -131,7 +127,6 @@ export class StandIn {
   private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? "/", this.url);
     if (url.pathname === "/sign-in") return this.file("/", response);
-    if (url.pathname.startsWith("/bench/")) return this.bench(url.pathname, response);
     if (!url.pathname.startsWith("/api/")) return this.file(url.pathname, response);
 
     const method = request.method ?? "GET";
@@ -145,6 +140,13 @@ export class StandIn {
     const session = /hopper_session=([^;]+)/.exec(request.headers.cookie ?? "")?.[1];
     if (!session || !this.sessions.has(session)) {
       throw new Refused("unauthorized", "sign in first");
+    }
+    const walked = this.workspace.walkthroughs.file(url.pathname, url.searchParams);
+    if (walked) {
+      const { type, content } = walked;
+      const headers = { "Content-Type": type, "X-Content-Type-Options": "nosniff" };
+      response.writeHead(200, { ...headers, "Cache-Control": "no-store" }).end(content);
+      return;
     }
     if (url.pathname === "/api/v1/changes") return this.feed(request, response);
 
@@ -217,18 +219,6 @@ export class StandIn {
       throw new Refused("forbidden", "that link was used already or is too old: make a new one");
     }
     response.writeHead(204, { "Set-Cookie": this.cookie() }).end();
-  }
-
-  private async bench(path: string, response: ServerResponse): Promise<void> {
-    const [, , name = "", file] = decodeURIComponent(path).split("/");
-    const bench = this.benches.get(name);
-    if (!bench) throw new Refused("not_found", "there is no such bench");
-    if (!file) return this.json(response, 200, { ...bench, files: {} });
-    const content = bench.files[file];
-    if (content === undefined) throw new Refused("not_found", "there is no such file");
-    const type = /^image/.exec(TYPES[extname(file)] ?? "") ? TYPES[extname(file)] : "text/plain";
-    response.writeHead(200, { "Content-Type": type, "X-Content-Type-Options": "nosniff" });
-    response.end(content);
   }
 
   private async file(path: string, response: ServerResponse): Promise<void> {

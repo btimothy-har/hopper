@@ -10,7 +10,7 @@ const loader = await createServer({
   logLevel: "warn",
   server: { middlewareMode: true, hmr: false, ws: false, watch: null },
 });
-const { StandIn } = await loader.ssrLoadModule("/tests/browser/stand-in.ts");
+const { StandIn, policy } = await loader.ssrLoadModule("/tests/browser/stand-in.ts");
 const { fill } = await loader.ssrLoadModule("/tests/prototype/sample.ts");
 await loader.close();
 
@@ -21,7 +21,18 @@ await standIn.start();
 
 // Signed in here and not in the browser, so the cookie of a real Hopper on this machine is left alone.
 const headers = { cookie: `hopper_session=${standIn.newSession()}` };
+// Vite sends no policy, and without its own an agent's page would reach whatever it likes.
+const closed = {
+  name: "closed-page",
+  configureServer: ({ middlewares }) => {
+    middlewares.use("/closed-page.html", (_request, response, next) => {
+      response.setHeader("Content-Security-Policy", policy("CLOSED_POLICY"));
+      next();
+    });
+  },
+};
 const vite = await createServer({
+  plugins: [closed],
   server: {
     host: "127.0.0.1",
     port,

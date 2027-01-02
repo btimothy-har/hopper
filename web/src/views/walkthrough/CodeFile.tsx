@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { FoldIcon } from "../../ui/icons";
-import { type CodeLine, keyed, shownCode } from "../../walkthrough/code";
+import { linesIn, shownCode } from "../../walkthrough/code";
+import type { ChangeKind, Cut, FileChange } from "../../wire";
 import { coloured } from "./colours";
 import { LineRow } from "./LineRow";
 import { useLettering, usePointed } from "./letters";
 
-/** A file of the repository, whole, with what the work did to it. */
-export interface RepositoryFile {
-  path: string;
-  state: "new" | "changed" | "removed" | "unchanged";
-  added: number;
-  removed: number;
-  lines: CodeLine[];
-}
-
-const STATES = { new: "New", changed: null, removed: "Removed", unchanged: "Unchanged" };
+const KINDS: Record<ChangeKind, string | null> = {
+  new: "New",
+  changed: null,
+  removed: "Removed",
+  unchanged: "Unchanged",
+};
+const CUTS: Record<Cut, string> = {
+  parts: "Only what changed is here: the file is too large.",
+  binary: "Not a text.",
+  too_large: "Too large to show.",
+};
 const LOOKS = { "+": "added", "-": "removed", " ": undefined };
 const NO_POINTS = {};
 
@@ -30,23 +32,23 @@ export function CodeFile({
   name,
   asked,
   points = NO_POINTS,
-  thing,
+  id,
   folded = false,
 }: {
-  file: RepositoryFile;
+  file: FileChange;
   /** What the agent calls it. */
   name?: string;
   /** The lines to show. Without them it is what changed. */
-  asked?: string | undefined;
+  asked?: string | null;
   points?: Record<string, string>;
-  /** Its number in the stop. */
-  thing: number;
+  /** Tells it from the others on the page. */
+  id: string;
   folded?: boolean;
 }) {
   const { tell } = useLettering();
   const [open, setOpen] = useState(!folded);
   const { parts, letters } = useMemo(
-    () => shownCode(keyed(file.lines), asked, points),
+    () => shownCode(linesIn(file), asked, points),
     [file, asked, points],
   );
   const marks = useMemo(() => {
@@ -64,13 +66,9 @@ export function CodeFile({
   );
   useEffect(() => {
     const found = [...letters].filter(([, { places }]) => places.length > 0);
-    tell(
-      thing,
-      new Map(found.map(([letter, { places }]) => [letter, places[0]?.text.trim() ?? ""])),
-    );
-  }, [thing, letters, tell]);
+    tell(id, new Map(found.map(([letter, { places }]) => [letter, places[0]?.text.trim() ?? ""])));
+  }, [id, letters, tell]);
   const root = usePointed(
-    thing,
     (letter) => letter in points,
     () => setOpen(true),
   );
@@ -85,11 +83,13 @@ export function CodeFile({
             {isNamed && <strong class="file-name">{name}</strong>}
             <span class="quiet">{file.path.slice(0, -last.length)}</span>
             <strong>{last}</strong>
+            {file.was && <span class="quiet"> was {file.was}</span>}
           </span>
-          {STATES[file.state] && <span class="quiet">{STATES[file.state]}</span>}
-          {file.state !== "unchanged" && <Size added={file.added} removed={file.removed} />}
+          {KINDS[file.kind] && <span class="quiet">{KINDS[file.kind]}</span>}
+          {file.kind !== "unchanged" && <Size added={file.added} removed={file.removed} />}
         </button>
       </header>
+      {open && file.cut && <p class="code-cut">{CUTS[file.cut]}</p>}
       {open &&
         parts.map((lines, index) => (
           <div key={`${index} ${lines[0]?.key}`} class="lines">

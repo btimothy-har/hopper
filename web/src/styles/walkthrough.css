@@ -1,4 +1,4 @@
-/* The things that a walkthrough shows, and the letters that lead to places in them. */
+/* The page of a walkthrough: its stops, the things that they show, and the letters that lead to places in those. */
 :root {
   --series-1: light-dark(#257de0, #338ced);
   --series-2: light-dark(#f47230, #e76624);
@@ -52,6 +52,115 @@
   }
 }
 
+/* The stops with the words of the open one, over their foot, and beside them what they speak of. */
+.walkthrough {
+  height: 100%;
+}
+
+.stops {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / var(--story-width) minmax(0, 1fr);
+  height: 100%;
+}
+
+.stops-scroll {
+  display: contents;
+}
+
+.stops-story {
+  overflow-y: auto;
+  padding: calc(1rem * var(--room));
+  border-right: 1px solid var(--border);
+}
+
+.stops-story ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stops-about {
+  margin: 0 calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  font-size: var(--text-detail);
+}
+
+.stop-title {
+  display: flex;
+  align-items: center;
+  gap: calc(0.625rem * var(--room));
+  min-height: calc(2.5rem * var(--control-room));
+  padding: calc(0.25rem * var(--room)) calc(0.5rem * var(--room));
+  border-radius: 0.5rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.stop-title:not([aria-current]):hover {
+  background: var(--hover);
+}
+
+.stop-title h2 {
+  margin: 0;
+  font-size: var(--text-lead);
+  line-height: 1.3;
+}
+
+.stop-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(1.625rem * var(--text-scale));
+  height: calc(1.625rem * var(--text-scale));
+  border: 1px solid var(--control);
+  border-radius: 50%;
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+
+.stop-title[aria-current] .stop-number {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.stop-things {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  overflow-y: auto;
+  padding: calc(1rem * var(--room)) calc(1.25rem * var(--room)) calc(2rem * var(--room));
+  background: var(--list);
+}
+
+.stops-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(0.5rem * var(--room));
+  padding: calc(0.625rem * var(--room)) calc(1rem * var(--room));
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+
+.stops-foot > :first-child,
+.stops-foot > :last-child {
+  min-width: calc(5rem * var(--text-scale));
+  justify-content: center;
+}
+
+/* On a wide screen the list is there already, and this only says where one is. */
+.stops-where {
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.stops-where .icon {
+  display: none;
+}
+
 /* The words of a stop. */
 .stop-paragraph {
   margin: calc(0.5rem * var(--room)) 0;
@@ -62,7 +171,10 @@
 }
 
 .stop-words {
-  padding-left: calc(1.25rem * var(--text-scale) + 0.625rem * var(--room));
+  margin-bottom: calc(0.75rem * var(--room));
+  padding-right: calc(0.5rem * var(--room));
+  /* Under the title, whose number leaves the room that the letters take. */
+  padding-left: calc(1.625rem * var(--text-scale) + 1.125rem * var(--room));
 }
 
 .stop-words button.letter {
@@ -212,6 +324,13 @@
 }
 
 /* Files of the repository. */
+.code-cut {
+  margin: 0;
+  padding: calc(0.5rem * var(--room)) calc(0.875rem * var(--room));
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
 .code-file.open > header {
   border-bottom: 1px solid var(--border);
 }
@@ -501,4 +620,73 @@
 
 .own-page[hidden] {
   display: none;
+}
+
+@media (max-width: 47.99rem) {
+  /* A page to read: the arrow leads out of it, and the sections give it their room. */
+  .shell:has(.walkthrough) .sections {
+    display: none;
+  }
+
+  .stops {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .stops-scroll {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--list);
+  }
+
+  .stops-story {
+    overflow: visible;
+    padding: calc(0.75rem * var(--room)) calc(0.5rem * var(--room)) calc(0.25rem * var(--room));
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .stop-things {
+    overflow: visible;
+    padding: calc(0.75rem * var(--room)) calc(0.5rem * var(--room)) calc(1.5rem * var(--room));
+  }
+
+  /* One stop at a time, until the list is asked for. */
+  .stops:not(.listing) .stops-story li:not(.open) {
+    display: none;
+  }
+
+  .stops:not(.listing) .stops-story:not(:has(li:first-child.open)) .stops-about {
+    display: none;
+  }
+
+  .listing :is(.stop-words, .stop-things) {
+    display: none;
+  }
+
+  .stop-title {
+    min-height: calc(2.75rem * var(--control-room));
+  }
+
+  .stops-foot {
+    padding-bottom: calc(0.625rem * var(--room) + var(--safe-bottom));
+    border-right: 0;
+  }
+
+  .stops-where {
+    min-height: calc(2.75rem * var(--control-room));
+    pointer-events: auto;
+  }
+
+  .stops-where .icon {
+    display: block;
+    transform: rotate(180deg);
+  }
+
+  .line-number {
+    width: calc(2rem * var(--text-scale));
+  }
 }

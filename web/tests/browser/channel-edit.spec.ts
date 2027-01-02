@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import { FOREMAN } from "./workspace";
 
 const REPO = "/work/repo";
@@ -31,7 +31,7 @@ test("a channel is renamed and described, and says so where the person is in it"
   await expect(page).toHaveURL(new RegExp(`channels/${id}$`));
   await expect(page.getByRole("heading", { name: "#releases" })).toBeVisible();
   await expect(page.getByText(LONG)).toBeVisible();
-  await page.addStyleTag({ content: WIDE_FONT });
+  await addStyle(page, WIDE_FONT);
   await expectToFit(page, "a channel with a description");
 });
 

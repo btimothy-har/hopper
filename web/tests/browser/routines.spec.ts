@@ -1,4 +1,4 @@
-import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import { FOREMAN } from "./workspace";
 
 const REPO = "/work/repo";
@@ -136,7 +136,7 @@ test("long names and words stay within the page", async ({ page, server }) => {
   });
   await page.addInitScript(() => localStorage.setItem("hopper:text", "larger"));
   await page.goto("/#/settings/worksites");
-  await page.addStyleTag({ content: WIDE_FONT });
+  await addStyle(page, WIDE_FONT);
   await page.getByRole("switch").scrollIntoViewIfNeeded();
   await expect(page.getByRole("switch")).toBeInViewport({ ratio: 1 });
   await expectToFit(page, "routines");

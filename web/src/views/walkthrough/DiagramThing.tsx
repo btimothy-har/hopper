@@ -1,7 +1,9 @@
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { Drawing } from "../../walkthrough/diagram";
-import type { Marks } from "../../walkthrough/places";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { type Drawing, drawDiagram } from "../../walkthrough/diagram";
+import { linesOf, type Marks } from "../../walkthrough/places";
 import { Letters } from "./letters";
+import { type Of, Shown, useWidth } from "./Shown";
+import { TextThing } from "./TextThing";
 
 interface Spot {
   key: string;
@@ -13,7 +15,56 @@ interface Spot {
 /** Smaller than this its words cannot be read, so then it is pushed along. */
 const LEAST = 0.72;
 
-export function DiagramThing({ drawing, marks }: { drawing: Drawing; marks: Marks }) {
+/** The drawings of all versions. Nothing until all are here, and `null` for one that cannot be drawn. */
+function useDrawings(texts: string[], width: number): (Drawing | null)[] | null {
+  const [drawings, setDrawings] = useState<(Drawing | null)[] | null>(null);
+  // Only the first width counts: a drawing that turned around under the person's hand would be worse than one that is
+  // pushed along.
+  const [first, setFirst] = useState(0);
+  if (first === 0 && width > 0) setFirst(width);
+  useEffect(() => {
+    if (first === 0) return;
+    let isGone = false;
+    Promise.all(texts.map((text) => drawDiagram(text, first))).then(
+      (drawn) => !isGone && setDrawings(drawn),
+    );
+    return () => {
+      isGone = true;
+    };
+  }, [texts, first]);
+  return drawings;
+}
+
+/** Mermaid, or its text where it cannot be drawn. */
+export function DiagramThing({
+  id,
+  thing,
+  texts,
+}: {
+  id: string;
+  thing: Of<"diagram">;
+  texts: string[];
+}) {
+  const { frame, width } = useWidth();
+  const drawings = useDrawings(texts, width);
+  const places = useMemo(
+    () => drawings?.map((drawing, index) => drawing?.places ?? linesOf(texts[index] ?? "")) ?? null,
+    [drawings, texts],
+  );
+  return (
+    <div ref={frame}>
+      <Shown id={id} thing={thing} places={places}>
+        {({ at, places, marks }) => {
+          const drawing = drawings?.[at];
+          if (drawing) return <Diagram drawing={drawing} marks={marks} />;
+          return <TextThing places={places} marks={marks} other={undefined} />;
+        }}
+      </Shown>
+    </div>
+  );
+}
+
+function Diagram({ drawing, marks }: { drawing: Drawing; marks: Marks }) {
   const holder = useRef<HTMLDivElement>(null);
   const [spots, setSpots] = useState<Spot[]>([]);
   useLayoutEffect(() => {

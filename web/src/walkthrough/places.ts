@@ -79,7 +79,7 @@ function bySeveral(places: Place[], wanted: string): Found | null {
   const last = lines.at(-1);
   if (first === undefined || last === undefined || lines.length < 2) return null;
   const start = findPlace(places, first);
-  const from = places.findIndex((place) => place === start.places[0]);
+  const from = places.indexOf(start.places[0] as Place);
   if (from < 0) return null;
   const rest = places.slice(from);
   const until = rest.indexOf(findPlace(rest, last).places[0] as Place);

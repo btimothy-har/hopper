@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from "preact/hooks";
-import type { AgentId, TicketNumber, WorksiteKey } from "./wire";
+import type { AgentId, TicketNumber, WalkthroughNumber, WorksiteKey } from "./wire";
 
 // Addresses live after the `#`, so the server only ever has to answer `/`, and a sign-in that ends there works too.
 
@@ -38,6 +38,8 @@ export type Route =
     }
   /** Beside the board, or on a page of its own with `alone`. */
   | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber; alone?: true }
+  /** `stop` counts from 1. Without it, it is the first one. */
+  | { view: "walkthrough"; worksite: WorksiteKey; number: WalkthroughNumber; stop?: number }
   | { view: "file"; worksite: WorksiteKey | null }
   | { view: "agents"; agent: AgentId | null }
   /** Without a tab it is the first one. */
@@ -67,9 +69,16 @@ const count = (text: string | undefined) =>
 export function parseRoute(hash: string): Route {
   const [path = "", search = ""] = hash.replace(/^#?\/?/, "").split(/\?(.*)/s);
   const [first = "", second, ...rest] = path.split("/");
-  if (rest.length > 0) return UNKNOWN;
   const query = new URLSearchParams(search);
   const worksite = query.get("worksite") || null;
+  if (first === "walkthroughs") {
+    const number = count(second);
+    const [at, ...more] = rest;
+    const stop = count(at);
+    if (!number || !worksite || more.length > 0 || (at !== undefined && !stop)) return UNKNOWN;
+    return { view: "walkthrough", worksite, number, ...(stop && { stop }) };
+  }
+  if (rest.length > 0) return UNKNOWN;
   const panel = query.get("agents");
   const shown = panel === "list" ? panel : agentIn(panel);
   const agents = shown ? { agents: shown } : {};
@@ -132,6 +141,9 @@ export function hrefTo(route: KnownRoute): string {
   }
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
   if (route.view === "settings" && route.tab) path = `settings/${route.tab}`;
+  if (route.view === "walkthrough") {
+    path = `walkthroughs/${route.number}${route.stop ? `/${route.stop}` : ""}`;
+  }
   if (route.view === "ticket") {
     path = `tickets/${route.number}`;
     if (route.alone) query.set("alone", "1");
@@ -185,6 +197,7 @@ export function swap(href: string): void {
 export function sectionOf(route: Route): Section | null {
   switch (route.view) {
     case "ticket":
+    case "walkthrough":
     case "file":
       return "board";
     case "unknown":

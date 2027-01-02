@@ -1,4 +1,4 @@
-import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import { FOREMAN, OPERATOR } from "./workspace";
 
 const OLD = "/Users/me/projects/customers/a-rather-long-name-of-a-customer/shop";
@@ -42,7 +42,7 @@ test("a worksite gets another name, and another folder after its repository was 
   workspace.addAgent(OLD, OPERATOR);
   workspace.file({ worksite: OLD, title: "Kept ticket", body: "Do it." });
   await page.goto("/#/settings/worksites");
-  await page.addStyleTag({ content: WIDE_FONT });
+  await addStyle(page, WIDE_FONT);
 
   await button(page, "Edit: shop").click();
   const edit = page.getByRole("dialog", { name: "Edit shop" });
@@ -79,7 +79,7 @@ test("another repository is taken without a question about it", async ({ page, s
   workspace.addAgent(OLD, FOREMAN);
   workspace.others.add(NEW);
   await page.goto("/#/settings/worksites");
-  await page.addStyleTag({ content: WIDE_FONT });
+  await addStyle(page, WIDE_FONT);
   await button(page, "Edit: shop").click();
   await page
     .getByRole("dialog")

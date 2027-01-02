@@ -1,16 +1,26 @@
 import { expect, test } from "vitest";
-import { type CodeLine, changedParts, keyed, shownCode } from "../src/walkthrough/code";
+import { changedParts, linesIn, shownCode } from "../src/walkthrough/code";
+import type { FileChange } from "../src/wire";
+
+const plain = (from: number, until: number) =>
+  Array.from({ length: until - from + 1 }, (_, index) => ` line ${from + index}.`);
+const fileOf = (...parts: FileChange["parts"]): FileChange => ({
+  path: "a.py",
+  was: null,
+  kind: "changed",
+  added: 1,
+  removed: 1,
+  cut: null,
+  parts,
+});
 
 /** Twenty lines, of which line 10 took the place of another. */
-const FILE = keyed(
-  Array.from({ length: 20 }, (_, index) => index + 1).flatMap((number): CodeLine[] =>
-    number === 10
-      ? [
-          { sign: "-", number, text: "was ten" },
-          { sign: "+", number, text: "is ten" },
-        ]
-      : [{ sign: " ", number, text: `line ${number}.` }],
-  ),
+const FILE = linesIn(
+  fileOf({
+    now: 1,
+    before: 1,
+    lines: [...plain(1, 9), "-was ten", "+is ten", ...plain(11, 20)],
+  }),
 );
 const keys = (parts: ReturnType<typeof changedParts>) =>
   parts.map((part) => `${part[0]?.key}-${part.at(-1)?.key}`);
@@ -49,4 +59,15 @@ test("a letter means a line that is there, and a removed one only by its words",
     ["B", ["o10"]],
     ["C", []],
   ]);
+});
+
+test("a file that was cut is shown in the parts that are there", () => {
+  const cut = linesIn(
+    fileOf(
+      { now: 8, before: 8, lines: [" line 8.", "+nine"] },
+      { now: 40, before: 39, lines: ["-was", " line 40."] },
+    ),
+  );
+  expect(keys(shownCode(cut, null, {}).parts)).toEqual(["n8-n9", "o39-n40"]);
+  expect(keys(shownCode(cut, "1-90", {}).parts)).toEqual(["n8-n9", "o39-n40"]);
 });

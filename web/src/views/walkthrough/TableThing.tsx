@@ -1,11 +1,11 @@
 import type { Marks, Place } from "../../walkthrough/places";
-import { numberIn, readTable, type TableData } from "../../walkthrough/table";
+import { numberIn, type TableData } from "../../walkthrough/table";
 import { Letters } from "./letters";
 
 /** Which cells are not as in the other version. A row is known by what it is called. */
-function differences({ rows }: TableData, other: string | undefined) {
+function differences({ rows }: TableData, other: TableData | undefined) {
   if (other === undefined) return () => false;
-  const before = new Map(readTable(other).rows.map((row) => [row[0], row]));
+  const before = new Map(other.rows.map((row) => [row[0], row]));
   const differs = (row: string[], column: number) =>
     column > 0 && (before.get(row[0])?.[column] ?? "") !== (row[column] ?? "");
   const changed = rows.filter((row) => row.some((_, column) => differs(row, column))).length;
@@ -22,7 +22,8 @@ export function TableThing({
   table: TableData;
   places: Place[];
   marks: Marks;
-  other?: string | undefined;
+  /** The version that it is compared with. */
+  other?: TableData | undefined;
 }) {
   const { head, rows } = table;
   const width = Math.max(head.length, ...rows.map((row) => row.length));

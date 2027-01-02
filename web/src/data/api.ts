@@ -15,6 +15,7 @@ import type {
   CheckAccount,
   Conversation,
   ConversationsResponse,
+  DiffResponse,
   EditChannel,
   EditRoutine,
   EditSettings,
@@ -49,6 +50,8 @@ import type {
   TicketState,
   TicketsResponse,
   TranscriptResponse,
+  WalkthroughDetail,
+  WalkthroughNumber,
   Worksite,
   WorksiteKey,
   WorksitesResponse,
@@ -99,12 +102,15 @@ async function failure(response: Response): Promise<ApiError> {
   return new ApiError("unreachable", `Hopper could not be reached (${response.status}).`);
 }
 
+/** What an answer is read as. */
+export type ReadAs = "json" | "text";
+
 /** One request. `onSignedOut` hears of every answer that says the sign-in is over. */
 export function createRequest(
   fetch: Fetch,
   onSignedOut: () => void,
-): <T>(method: string, path: string, body?: unknown) => Promise<T> {
-  return async <T>(method: string, path: string, body?: unknown) => {
+): <T>(method: string, path: string, body?: unknown, as?: ReadAs) => Promise<T> {
+  return async <T>(method: string, path: string, body?: unknown, as: ReadAs = "json") => {
     let response: Response;
     try {
       response = await fetch(path, {
@@ -127,6 +133,7 @@ export function createRequest(
     }
     if (response.status === 204) return undefined as T;
     try {
+      if (as === "text") return (await response.text()) as T;
       return (await response.json()) as T;
     } catch {
       throw new ApiError("unreachable", "The answer was cut short. Try again.");
@@ -148,6 +155,8 @@ export function withQuery(path: string, params: Params): string {
 /** Something to read, and which changes make it worth reading again. */
 export interface Query<T> {
   path: string;
+  /** JSON, if it does not say. */
+  as?: ReadAs;
   touchedBy: (change: Change, held: T) => boolean;
 }
 
@@ -159,6 +168,10 @@ const within = (worksite: WorksiteKey | null, change: Change) =>
  * that is made inactive or active, or has another folder.
  */
 const comes = ({ type }: Change) => type === "worksite_added" || type === "worksite_changed";
+
+/** Where a file is that came with a walkthrough. A picture is loaded from there by the browser. */
+export const walkthroughFile = (worksite: WorksiteKey, number: WalkthroughNumber, name: string) =>
+  withQuery(`/api/v1/walkthroughs/${number}/file`, { worksite, name });
 
 export const queries = {
   worksites: (): Query<WorksitesResponse> => ({
@@ -254,6 +267,39 @@ export const queries = {
     touchedBy: (change) =>
       (change.type === "summary_changed" || change.type === "posted") &&
       change.conversation_id === channel,
+  }),
+
+  walkthrough: (worksite: WorksiteKey, number: WalkthroughNumber): Query<WalkthroughDetail> => ({
+    path: withQuery(`/api/v1/walkthroughs/${number}`, { worksite }),
+    // One that is newer, and the ticket's title, are part of the answer.
+    touchedBy: (change, held) =>
+      change.worksite === worksite &&
+      (change.type === "walkthrough_changed"
+        ? change.number === number || change.ticket === held.walkthrough.ticket.number
+        : aboutTickets(change) &&
+          "number" in change &&
+          change.number === held.walkthrough.ticket.number),
+  }),
+
+  /** The text of a file that came with a walkthrough, which never changes. */
+  walkthroughFile: (
+    worksite: WorksiteKey,
+    number: WalkthroughNumber,
+    name: string,
+  ): Query<string> => ({
+    path: walkthroughFile(worksite, number, name),
+    as: "text",
+    touchedBy: () => false,
+  }),
+
+  /** The files of the repository with their lines, or only the one at `path`. They never change either. */
+  walkthroughDiff: (
+    worksite: WorksiteKey,
+    number: WalkthroughNumber,
+    path: string | null = null,
+  ): Query<DiffResponse> => ({
+    path: withQuery(`/api/v1/walkthroughs/${number}/diff`, { worksite, path }),
+    touchedBy: () => false,
   }),
 
   posts: (conversation: number): Query<PostsResponse> => ({

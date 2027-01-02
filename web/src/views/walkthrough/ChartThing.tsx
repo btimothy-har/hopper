@@ -2,6 +2,8 @@ import { useState } from "preact/hooks";
 import { type ChartData, chartOf, shortNumber } from "../../walkthrough/chart";
 import type { Marks, Place } from "../../walkthrough/places";
 import { numberIn, type TableData } from "../../walkthrough/table";
+import type { Draw } from "../../wire";
+import { useWidth } from "./Shown";
 import { TableThing } from "./TableThing";
 
 const HEIGHT = 220;
@@ -39,27 +41,26 @@ function layout({ series, ticks }: ChartData, rows: string[][], width: number) {
 /** A table that is drawn. Its rows are its places, and it can be read as a table too. */
 export function ChartThing({
   table,
-  versions,
-  draw = "bars",
-  width,
+  tables,
+  draw,
   places,
   marks,
 }: {
   table: TableData;
-  /** The texts of all versions. */
-  versions: string[];
-  draw?: "bars" | "lines" | undefined;
-  width: number;
+  /** Those of all versions. */
+  tables: TableData[];
+  draw: Draw;
   places: Place[];
   marks: Marks;
 }) {
+  const { frame, width } = useWidth();
   const [asTable, setAsTable] = useState(false);
   const [over, setOver] = useState<number | null>(null);
-  const chart = chartOf(table, versions);
+  const chart = chartOf(table, tables);
   if (!chart) return <TableThing table={table} places={places} marks={marks} />;
   const row = over === null ? undefined : table.rows[over];
   return (
-    <>
+    <div ref={frame}>
       <div class="chart-legend">
         {row && <strong>{row[0]}</strong>}
         {chart.series.map(({ name, column }, index) => (
@@ -79,7 +80,7 @@ export function ChartThing({
           <Drawn {...{ table, chart, draw, width, places, marks, over }} onOver={setOver} />
         )
       )}
-    </>
+    </div>
   );
 }
 
@@ -95,7 +96,7 @@ function Drawn({
 }: {
   table: TableData;
   chart: ChartData;
-  draw: "bars" | "lines";
+  draw: Draw;
   width: number;
   places: Place[];
   marks: Marks;
