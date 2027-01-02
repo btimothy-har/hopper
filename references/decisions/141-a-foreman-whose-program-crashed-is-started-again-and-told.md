@@ -12,9 +12,12 @@ foreman processes indefinitely. and when restarting we inform the foreman of the
 
 - **Only the Foreman.** It hears that an Operator ended, and starts it again with what it knows of the work. An
   Operator that is started blindly could repeat what ended it, which is why decision 42 left both down.
-- **What counts is how the program ended:** any exit code but 0, a signal, or a terminal that was lost. What starts an
-  engine passes a signal on as a code, such as 143, so no code but 0 can be told from a signal. 0 is somebody who quit
-  it at its terminal, and it stays down.
+- **What counts is how the program ended:** an exit code that is no quitting, a signal, or a terminal that was lost.
+  What starts an engine passes a signal on as a code, such as 143 for a kill and 129 for a window that was closed.
+- **Quitting is 0 or 130,** and then it stays down. Tried with Claude Code 2.1.358 and omp 19.8.16, with `/exit`,
+  Ctrl-C and Ctrl-D, at rest and in the middle of a turn. Both end with 0. Only omp ends with 130, when Ctrl-C is
+  pressed once more while it leaves, and on the signal that Ctrl-C stands for. Each engine's session tests hold that a
+  person's quitting is taken for that, since an update could bring another code.
 - **It never gives up.** The first try is at once. The pauses after that are 5 and 15 seconds, then 1, 2 and 5 minutes,
   and 5 minutes for all that follow. After 10 minutes without an end they begin anew, and so they do when the person
   presses Restart. Weighed: to stop after some tries, which would bring back what this is against.
@@ -59,4 +62,5 @@ start.
   sees that for itself.
 - Operators whose terminal was lost go on by themselves as before (decision 42), and nothing is noted of theirs.
 - What a killed engine had set running in sessions of its own can go on, as after any crash.
-- Whoever ends a Foreman with a signal has it back at once. Stop is the way to keep it down.
+- Whoever ends a Foreman with a signal has it back at once, but for an interrupt (`SIGINT`), which counts as quitting.
+  Stop is the way to keep it down.

@@ -172,10 +172,12 @@ fn a_start_that_fails_is_tried_again_only_while_it_is_to_come_back() {
 
 #[test]
 fn one_that_somebody_quit_or_stopped_or_closed_stays_down() {
-    let (world, foreman, session) = with_a_foreman();
-    falls(&world, &session, End::Exited(0));
-    world.ended(&foreman);
-    stays_down(&world, &foreman);
+    for code in [0, 130] {
+        let (world, foreman, session) = with_a_foreman();
+        falls(&world, &session, End::Exited(code));
+        world.ended(&foreman);
+        stays_down(&world, &foreman);
+    }
 
     let (world, foreman, _) = that_waits();
     world.memory().no_wake = Some("no core".into());

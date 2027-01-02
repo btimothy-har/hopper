@@ -13,6 +13,12 @@ pub enum ProgramEnd {
 }
 
 impl ProgramEnd {
+    /// Whether somebody quit it at its terminal. An engine can end with 130 when Ctrl-C is pressed once more while it
+    /// leaves, and nothing but an interrupt gives that.
+    pub fn is_quit(self) -> bool {
+        matches!(self, Self::Exited(0 | 130))
+    }
+
     /// The word that the store keeps.
     pub fn word(self) -> String {
         match self {
@@ -61,10 +67,8 @@ pub fn after(
     now: i64,
 ) -> Option<Comeback> {
     let before = before.unwrap_or_default();
-    match ending {
-        ProgramEnd::Exited(0) => return None,
-        ProgramEnd::NotStarted if !before.is_away => return None,
-        ProgramEnd::Exited(_) | ProgramEnd::Killed | ProgramEnd::Lost | ProgramEnd::NotStarted => {}
+    if ending.is_quit() || (ending == ProgramEnd::NotStarted && !before.is_away) {
+        return None;
     }
     let stayed_up = ran_for.is_some_and(|time| time >= STAYED_UP);
     let tries = if stayed_up { 0 } else { before.tries };
@@ -120,6 +124,7 @@ mod tests {
             |ending| after(ending, Some(5), None, 100).map(|next| (next.tries, next.due_at));
         for ending in [
             ProgramEnd::Exited(1),
+            ProgramEnd::Exited(129),
             ProgramEnd::Exited(143),
             ProgramEnd::Exited(137),
             ProgramEnd::Killed,
@@ -127,7 +132,9 @@ mod tests {
         ] {
             assert_eq!(first(ending), Some((0, Some(100))), "{ending:?}");
         }
-        assert_eq!(first(ProgramEnd::Exited(0)), None);
+        for quit in [0, 130] {
+            assert_eq!(first(ProgramEnd::Exited(quit)), None, "{quit}");
+        }
         assert_eq!(first(ProgramEnd::NotStarted), None);
     }
 
