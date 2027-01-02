@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [crates/domain, crates/protocol]
+areas: [crates/domain, crates/protocol, crates/server]
 ---
 
 ## 140. A text that needs the person's review waits in the outbox, and is never sent twice by itself
@@ -19,6 +19,10 @@ So nothing makes an agent use it, and nothing checks.
 - **The lines of code of a remark come from a commit,** and Hopper reads them. The person judges a remark by them, so
   the agent does not write them. Each remark can name its own change, since answers to two rounds of a review go out
   together. Remarks that answer nobody are at one commit: they are one review, and that is of one commit.
+- **A remark is at lines of the diff,** as a pull request shows it: compared from where the two parted, with three
+  lines around each change. A code host takes a remark nowhere else, so any other line is refused when the text is filed,
+  with the lines that the diff has, and not when it is sent. In a file too large to be read whole, the refusal says that
+  instead, and never that there is no such line.
 
 ### Versions
 
