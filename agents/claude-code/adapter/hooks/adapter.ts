@@ -225,8 +225,7 @@ let conversation = "";
 let fetching = false;
 /**
  * Done once Hopper's tools are registered, or after a while. When one of them changed, Claude Code lists none for a moment,
- * and a conversation whose turn starts in it goes on without them until a tool is called. So each prompt waits for this,
- * and a turn that runs waits at the end of a tool call.
+ * and a conversation whose turn starts in it goes on without them until a tool is called. So each prompt waits for this.
  */
 let registered: Promise<unknown> = Promise.resolve();
 let leftIsPutAway: Promise<unknown> = Promise.resolve();
@@ -916,8 +915,6 @@ export function register(on: On): void {
   on("tool.call", async ($, event, next) => {
     if (event.tool.startsWith(PREFIX)) return callTool($, event, next.signal);
     const done = await next(event);
-    // After a late answer a turn may be running. Claude Code lists the tools for its next request once this has returned.
-    await untilRegistered();
     const { backgroundTaskId, agentId, isAsync } = (done.result ?? {}) as {
       backgroundTaskId?: string;
       agentId?: string;

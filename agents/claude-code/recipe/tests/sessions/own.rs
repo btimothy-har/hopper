@@ -1650,42 +1650,6 @@ fn a_post_that_joins_the_turn_of_a_late_answer_is_read_with_the_tools() {
     }
 }
 
-#[test]
-fn a_turn_that_runs_while_tools_are_registered_asks_nothing_without_them() {
-    let Some((mut rig, model)) = support::set_up(&json!({})) else {
-        return;
-    };
-    slow_registering(&rig);
-    rig.patience = Duration::from_secs(90);
-    let server = StandIn::start();
-    server.set_down(true);
-    let mut run = rig.run(server, None);
-    assert!(run.server.until_missed(wire::SESSION, run.rig.patience));
-    // Each step is short, so that several fall into the second that the registering takes.
-    let steps = vec![Step::Wait(100); 40];
-    run.terminal
-        .press(&Script::then_say(steps, "Typed.").words());
-    let asked = || {
-        let requests = model.requests().into_iter();
-        requests
-            .filter(|one| !tools(one).is_empty())
-            .collect::<Vec<_>>()
-    };
-    let end = Instant::now() + run.rig.patience;
-    while asked().is_empty() {
-        assert!(Instant::now() < end, "Claude Code waits for ever");
-        std::thread::sleep(Duration::from_secs(1));
-        run.terminal.press("\r");
-    }
-    run.server.set_down(false);
-    until(&run, "the late answer", || !run.server.heard().is_empty());
-    // One more may have been on its way.
-    let before = asked().len() + 1;
-    until(&run, "more steps", || asked().len() >= before + 3);
-    let has: Vec<bool> = asked()[before..].iter().map(has_our_tools).collect();
-    assert!(has.iter().all(|has| *has), "{has:?}");
-}
-
 /// A conversation begins without one of Hopper's tools, as an older version would have it, and goes on once the program
 /// is ended. Then a line is typed, or a post comes. The tools that the first request after that lacks.
 fn lacks_after_going_on(typed: bool, prepare: impl Fn(&Rig)) -> Option<Vec<String>> {
