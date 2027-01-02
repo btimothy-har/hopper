@@ -20,6 +20,8 @@ import { type Call, Refused } from "./stand-in";
 
 /** What a walkthrough is made of. */
 export interface MadeWalkthrough {
+  /** When it was made, if not now. */
+  at?: number;
   title: string;
   stops: Stop[];
   files?: { name: string; type: FileType; content: Buffer | string }[];
@@ -78,8 +80,8 @@ export class Walkthroughs {
 
   add(worksite: string, ticket: number, author: Person, made: MadeWalkthrough): number {
     const number = this.all.filter((one) => one.worksite === worksite).length + 1;
-    const at = Date.now();
-    const stored = { files: [], changes: [], ...made, worksite, number, ticket, author, at };
+    const defaults = { files: [], changes: [], at: Date.now() };
+    const stored = { ...defaults, ...made, worksite, number, ticket, author };
     this.all.push({ ...stored, comments: [], last: 0, readThrough: 0 });
     return number;
   }

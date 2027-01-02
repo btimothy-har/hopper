@@ -1,4 +1,4 @@
-import type { StopAt } from "../../src/route";
+import type { WalkthroughAt } from "../../src/route";
 import type { StandIn } from "./stand-in";
 import type { MadeWalkthrough } from "./walkthroughs";
 import { OPERATOR } from "./workspace";
@@ -11,7 +11,7 @@ export function make(
   made: MadeWalkthrough,
   title = "Show it",
   worksite = REPO,
-): (stop: StopAt) => string {
+): (stop: WalkthroughAt) => string {
   if (!workspace.worksites.some(({ key }) => key === worksite)) workspace.addWorksite(worksite);
   const body = "So that it is seen.";
   const ticket = workspace.file({ worksite, title, body, key: title });
