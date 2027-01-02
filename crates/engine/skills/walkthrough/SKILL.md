@@ -55,7 +55,9 @@ Say nothing, and it shows your work in progress: the files of your working copy 
 {
   "title": "Thumbnails are made once",
   "change": { "name": "Pull request 12", "to": "7113638" },
-  "stops": []
+  "stops": [
+    { "title": "The second visit is fast", "words": "Each visit made every thumbnail again. Now a thumbnail is kept." }
+  ]
 }
 ```
 

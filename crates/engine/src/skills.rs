@@ -127,6 +127,7 @@ mod tests {
         let (_, rest) = rest.split_once("```json\n").expect("another example");
         let (example, _) = rest.split_once("```").expect("its end");
         let draft = hopper_protocol::read_draft(example).expect("a payload");
+        check(&draft, &[], &changes).expect("it is taken");
         let named = draft.change().expect("it is taken").expect("a change");
         assert_eq!(
             (named.name.as_str(), named.to.as_str()),
