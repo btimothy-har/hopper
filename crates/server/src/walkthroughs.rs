@@ -210,13 +210,6 @@ pub(crate) fn told(brought: Option<&Brought>) -> String {
 
 /// Makes a walkthrough of a payload, the files beside it, and the diff of the caller's work as it is now. It answers as
 /// the store does.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "agents have no tool for it yet, and this is what it will do"
-    )
-)]
 pub(crate) fn make(
     store: &Store,
     machine: &dyn Machine,

@@ -6,6 +6,7 @@
 mod changes;
 mod draft;
 mod files;
+mod finding;
 mod places;
 
 pub use changes::{
@@ -15,6 +16,7 @@ pub use draft::{
     Checked, Draft, DraftStep, DraftStop, DraftThing, DraftVersion, Words, check, told,
 };
 pub use files::{File, FileType, file_name};
+pub use finding::{About, CodeLine, lines_of, locate, shown_lines};
 pub use places::{Line, Place, Range, Spot, check_answer, check_place, label};
 
 use crate::tickets::words;
@@ -204,6 +206,23 @@ impl Shown {
             | Self::Page { versions } => names(versions),
             Self::Pictures { versions } => names(versions),
             Self::Link { versions } => names(versions),
+        }
+    }
+
+    /// The letters of each version, with the place that each points at.
+    fn points(&self) -> Vec<&BTreeMap<String, String>> {
+        fn points<T>(versions: &[Version<T>]) -> Vec<&BTreeMap<String, String>> {
+            versions.iter().map(|one| &one.points).collect()
+        }
+        match self {
+            Self::Code { versions } => points(versions),
+            Self::Text { versions }
+            | Self::Table { versions }
+            | Self::Chart { versions, .. }
+            | Self::Diagram { versions }
+            | Self::Page { versions } => points(versions),
+            Self::Pictures { versions } => points(versions),
+            Self::Link { versions } => points(versions),
         }
     }
 

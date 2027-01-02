@@ -11,10 +11,12 @@ use hopper_domain::blueprints::{Change, ItemId, NewStep};
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::routines::{Days, TimeOfDay};
 use hopper_domain::tickets::{BlueprintChoice, TicketNumber, TicketState};
+use hopper_domain::walkthroughs::WalkthroughNumber;
 use hopper_protocol::{ActOnTicket, EditTicket};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use std::path::PathBuf;
 
 /// A call that names a tool of this role and fits it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +55,51 @@ pub enum Call {
     ChangeBlueprint(Change),
     AnswerHold(AnswerHold),
     StopBlueprint(StopBlueprint),
+    MakeWalkthrough(MakeWalkthrough),
+    FindWalkthroughs(FindWalkthroughs),
+    ReadWalkthrough(ReadWalkthrough),
+    CommentOnWalkthrough(CommentOnWalkthrough),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MakeWalkthrough {
+    pub ticket: TicketNumber,
+    /// Has `walkthrough.json` in it.
+    pub folder: PathBuf,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct FindWalkthroughs {
+    pub words: Option<String>,
+    pub ticket: Option<TicketNumber>,
+    pub limit: Option<usize>,
+}
+
+/// Without a stop and a file, what there is to read.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadWalkthrough {
+    pub number: WalkthroughNumber,
+    pub stop: Option<u32>,
+    /// The path of a changed one.
+    pub file: Option<String>,
+    /// From 1, where an answer is too long for one.
+    pub page: Option<usize>,
+}
+
+/// It answers another comment, or else says what it is about, as in `hopper_domain::walkthroughs::About`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommentOnWalkthrough {
+    pub number: WalkthroughNumber,
+    pub text: String,
+    pub answers: Option<u32>,
+    pub stop: Option<u32>,
+    pub thing: Option<String>,
+    pub version: Option<String>,
+    pub place: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -304,6 +351,10 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         CHANGE_BLUEPRINT => fits(arguments).map(Call::ChangeBlueprint),
         ANSWER_HOLD => fits(arguments).map(Call::AnswerHold),
         STOP_BLUEPRINT => fits(arguments).map(Call::StopBlueprint),
+        MAKE_WALKTHROUGH => fits(arguments).map(Call::MakeWalkthrough),
+        FIND_WALKTHROUGHS => fits(arguments).map(Call::FindWalkthroughs),
+        READ_WALKTHROUGH => fits(arguments).map(Call::ReadWalkthrough),
+        COMMENT_ON_WALKTHROUGH => fits(arguments).map(Call::CommentOnWalkthrough),
         _ => unreachable!("every tool in the list is read above"),
     }
     .map_err(|why: String| format!("{} was not called: {why}", tool.name))
@@ -442,6 +493,10 @@ const END_STEP: &str = "end_step";
 const CHANGE_BLUEPRINT: &str = "change_blueprint";
 const ANSWER_HOLD: &str = "answer_hold";
 const STOP_BLUEPRINT: &str = "stop_blueprint";
+const MAKE_WALKTHROUGH: &str = "make_walkthrough";
+const FIND_WALKTHROUGHS: &str = "find_walkthroughs";
+const READ_WALKTHROUGH: &str = "read_walkthrough";
+const COMMENT_ON_WALKTHROUGH: &str = "comment_on_walkthrough";
 
 #[cfg(test)]
 mod tests {
@@ -673,6 +728,22 @@ mod tests {
             with[field] = wrong;
             let why = read(Role::Foreman, &call(SET_ROUTINE, with)).expect_err("refused");
             assert!(why.contains(says), "{why}");
+        }
+    }
+
+    /// Whoever did the work makes one, and anybody may say something about it. A note is a Foreman's own.
+    #[test]
+    fn a_foreman_and_an_operator_have_the_same_tools_for_walkthroughs() {
+        let about = |role| {
+            let tools = of(role).into_iter();
+            let found = tools.filter(|tool| tool.name.contains("walkthrough"));
+            found.collect::<Vec<Tool>>()
+        };
+        let all = about(Role::Foreman);
+        assert_eq!((all.len(), &all), (4, &about(Role::Operator)));
+        for tool in all {
+            let words = format!("{} {}", tool.description, tool.parameters).to_lowercase();
+            assert!(!words.contains("note"), "{words}");
         }
     }
 

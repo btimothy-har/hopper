@@ -1,16 +1,19 @@
-//! Walkthroughs on the built server, as a browser and as an agent meet them. Agents have no tool for them yet, so the
-//! tests write them into the store.
+//! Walkthroughs on the built server, as a browser and as an agent meet them. Where a test is not about making one, it
+//! writes it into the store.
 
-use crate::agents::{Crew, foreman, operator};
+use crate::agents::{Crew, foreman, operator, posts};
 use crate::files;
 use crate::machine::{Answer, Feed, Server, in_address, send};
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::walkthroughs::{ChangeKind, File, FileChange, Part};
-use hopper_domain::{AgentId, Caller};
+use hopper_domain::{AgentId, Caller, JobId};
 use hopper_protocol::read_draft;
 use hopper_server::now;
-use hopper_store::NewWalkthrough;
+use hopper_store::{CopyRecord, NewWalkthrough};
 use serde_json::{Value, json};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 const SVG: &[u8] = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>";
 const PAGE: &[u8] = b"<html><script>alert(1)</script></html>";
@@ -445,4 +448,290 @@ fn the_foreman_hears_of_comments_once_the_job_is_closed() {
     browser.good("POST", &w1(&server, "/send"), None);
     let (_, new) = crew.tool(&server, "new", "read_posts", json!({}));
     assert!(new.contains("1. README.md: Say more."), "{new}");
+}
+
+fn git(folder: &Path, args: &[&str]) {
+    let who = [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
+    ];
+    let mut git = Command::new("git");
+    git.args(who).args(args).current_dir(folder);
+    git.env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null");
+    let done = git.output().expect("git runs");
+    assert!(done.status.success(), "git {args:?}: {done:?}");
+}
+
+/// Gives the operator a working copy with a change in it, and writes a payload beside it. Answers with its folder.
+fn work(crew: &Crew) -> PathBuf {
+    let (main, copy) = (crew.home.path("repo"), crew.home.path("copy"));
+    fs::write(main.join("thumbs.py"), "def key(p):\n    return name\n").expect("write");
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "x"]);
+    let path = copy.display().to_string();
+    git(&main, &["worktree", "add", "-q", "-b", "job/x", &path]);
+    fs::write(
+        copy.join("thumbs.py"),
+        "def key(p):\n    return sha256(p)\n",
+    )
+    .expect("write");
+    let record = CopyRecord {
+        path,
+        branch: "job/x".into(),
+        base: "refs/heads/main".into(),
+        subfolder: None,
+    };
+    let kept = crew.store().keep_copy(&JobId::mint(3), &record, None, 2);
+    kept.expect("a copy");
+
+    let folder = crew.home.path("walk");
+    fs::create_dir(&folder).expect("a folder");
+    let rows: String = (1..=5000)
+        .map(|n| format!("visit {n},{}\n", n * 7))
+        .collect();
+    fs::write(folder.join("times.csv"), format!("visit,ms\n{rows}")).expect("write");
+    fs::write(folder.join("log.txt"), "made 40\nkept 40\nmade 0\n").expect("write");
+    let payload = json!({"title": "Thumbnails are made once", "stops": [
+        {"title": "The second visit is fast", "words": "Why.\n\n(A) Kept.\n\n(B) Nowhere.\n\n(C) Made.", "show": [
+            {"kind": "table", "name": "Times", "from": "Measured", "file": "times.csv", "points": {"A": "visit 2"}},
+            {"kind": "text", "name": "Two visits", "file": "log.txt", "points": {"C": "made"}},
+            {"kind": "code", "name": "The key", "file": "thumbs.py", "lines": "2"},
+        ]},
+        {"title": "Nothing else changed"},
+    ]});
+    fs::write(folder.join("walkthrough.json"), payload.to_string()).expect("write");
+    folder
+}
+
+#[test]
+fn an_agent_makes_one_and_hears_what_does_not_fit() {
+    let mut crew = Crew::new();
+    let folder = work(&crew);
+    crew.enlist(&operator());
+    let server = crew.home.serve();
+    let ticket = server.get(&format!("/api/v1/tickets/1?{}", inside(&server)));
+    let conversation = ticket["conversation_id"].as_i64().expect("an id");
+    let before = posts(&server, conversation);
+    let make = |call: &str, folder: &Value| {
+        let wanted = json!({"ticket": 1, "folder": folder});
+        crew.tool(&server, call, "make_walkthrough", wanted)
+    };
+
+    let (worked, why) = make("relative", &json!("walk"));
+    assert!(!worked && why.contains("the full path"), "{why}");
+    let log = folder.join("log.txt");
+    let content = fs::read(&log).expect("read");
+    fs::remove_file(&log).expect("remove");
+    let (worked, why) = make("missing", &json!(folder));
+    assert!(
+        !worked && why.contains("the file log.txt is not beside"),
+        "{why}"
+    );
+    fs::write(&log, content).expect("write");
+
+    let first = make("one", &json!(folder));
+    let (worked, said) = &first;
+    assert!(*worked && said.starts_with("Made as W1."), "{said}");
+    for wanted in [
+        "stop 1: (B) has no place",
+        "stop 1, thing 2: the place of (C) stands there 2 times, and the first one counts",
+    ] {
+        assert!(said.contains(wanted), "{said}");
+    }
+    assert!(!said.contains("(A)"), "{said}");
+    assert_eq!(make("one", &json!(folder)).1, *said, "it is the same call");
+    let found = crew.tool(&server, "find", "find_walkthroughs", json!({}));
+    assert_eq!(found.1.matches("\"walkthrough\":").count(), 1, "{found:?}");
+    assert_eq!(
+        posts(&server, conversation),
+        before,
+        "the agent tells of it itself"
+    );
+}
+
+#[test]
+fn another_agent_finds_it_and_reads_all_of_it() {
+    let mut crew = Crew::new();
+    let folder = work(&crew);
+    crew.enlist(&operator());
+    let server = crew.home.serve();
+    let wanted = json!({"ticket": 1, "folder": folder});
+    assert!(crew.tool(&server, "make", "make_walkthrough", wanted).0);
+    crew.enlist(&foreman());
+
+    let good = |name: &str, wanted: Value| {
+        let (worked, said) = crew.tool(&server, &wanted.to_string(), name, wanted);
+        assert!(worked, "{said}");
+        said
+    };
+    let found = good("find_walkthroughs", json!({"words": "thumbnale"}));
+    let found: Value = serde_json::from_str(&found).expect("JSON");
+    let one = &found["walkthroughs"][0];
+    assert_eq!(
+        (
+            &one["walkthrough"],
+            &one["title"],
+            &one["ticket"],
+            &one["made_by"]
+        ),
+        (
+            &json!("W1"),
+            &json!("Thumbnails are made once"),
+            &json!("#1 Work"),
+            &json!("the Operator of swift")
+        )
+    );
+    let none = good("find_walkthroughs", json!({"words": "harbour"}));
+    assert!(none.contains("No walkthrough here matches"), "{none}");
+
+    let read = |wanted: Value| good("read_walkthrough", wanted);
+    let whole = read(json!({"number": 1}));
+    for wanted in [
+        "## Stop 1: The second visit is fast\nWhy.",
+        "- \"Times\", table (from: Measured): 81 KB",
+        "- thumbs.py, changed, +1 -1, shown at stop 1",
+        "## Stop 2: Nothing else changed",
+    ] {
+        assert!(whole.contains(wanted), "{wanted}\n{whole}");
+    }
+    assert!(!whole.contains("visit 1,7"), "the contents only when asked");
+
+    let mut stop = String::new();
+    for page in 1.. {
+        let one = read(json!({"number": 1, "stop": 1, "page": page}));
+        stop.push_str(&one);
+        if one.ends_with("the last.)") {
+            break;
+        }
+        assert!(one.contains("Read on with"), "{one}");
+    }
+    for n in 1..=5000 {
+        assert!(stop.contains(&format!("visit {n},{}\n", n * 7)), "{n}");
+    }
+    assert!(stop.contains("made 40\nkept 40\nmade 0\n"));
+    let code = "      -    return name\n    2 +    return sha256(p)\n";
+    assert!(stop.contains(code), "the lines that are shown");
+    assert!(!stop.contains("def key(p)"), "and no others");
+
+    let file = read(json!({"number": 1, "file": "thumbs.py"}));
+    assert_eq!(
+        file,
+        format!("thumbs.py:\n    1  def key(p):\n{}", code.trim_end())
+    );
+    for wanted in [
+        json!({"number": 2}),
+        json!({"number": 1, "stop": 3}),
+        json!({"number": 1, "file": "other.py"}),
+        json!({"number": 1, "page": 2}),
+    ] {
+        let (worked, why) = crew.tool(&server, &wanted.to_string(), "read_walkthrough", wanted);
+        assert!(!worked, "{why}");
+    }
+}
+
+#[test]
+fn an_agent_comments_and_another_answers_at_the_same_place() {
+    let mut crew = Crew::new();
+    let folder = work(&crew);
+    crew.enlist(&operator());
+    let server = crew.home.serve();
+    let wanted = json!({"ticket": 1, "folder": folder});
+    assert!(crew.tool(&server, "make", "make_walkthrough", wanted).0);
+
+    crew.enlist(&foreman());
+    let comment = |crew: &Crew, call: &str, mut wanted: Value| {
+        wanted["number"] = json!(1);
+        crew.tool(&server, call, "comment_on_walkthrough", wanted)
+    };
+    for (n, (wanted, place)) in (1..).zip([
+        (json!({"stop": 2}), "Stop 2"),
+        (
+            json!({"stop": 1, "thing": "Times", "place": "visit 4321"}),
+            "Stop 1, \"Times\", row 4321 \"visit 4321\"",
+        ),
+        (
+            json!({"thing": "Two visits", "place": "2-3"}),
+            "Stop 1, \"Two visits\", lines 2-3 \"kept 40\" to \"made 0\"",
+        ),
+        (
+            json!({"thing": "thumbs.py", "place": "sha256"}),
+            "thumbs.py, line 2",
+        ),
+    ]) {
+        let mut wanted = wanted;
+        wanted["text"] = json!(format!("Question {n}"));
+        let said = comment(&crew, place, wanted.clone());
+        assert_eq!(
+            said,
+            (true, format!("Written as comment {n} on W1: {place}."))
+        );
+        assert_eq!(comment(&crew, place, wanted), said, "it is the same call");
+    }
+    for (wanted, says) in [
+        (json!({}), "say what it is about"),
+        (
+            json!({"stop": 1, "thing": "Times", "place": "harbour"}),
+            "is not there",
+        ),
+        (json!({"thing": "harbour"}), "read the walkthrough"),
+        (json!({"answers": 9}), "no comment with that number"),
+    ] {
+        let mut wanted = wanted;
+        wanted["text"] = json!("x");
+        let (worked, why) = comment(&crew, says, wanted);
+        assert!(!worked && why.contains(says), "{why}");
+        assert!(!why.contains("harbour"), "{why}");
+    }
+
+    // Its maker hears of them, and answers one where it stands.
+    crew.enlist(&operator());
+    let (_, new) = crew.tool(&server, "new", "read_posts", json!({}));
+    let question = "2. Stop 1, \"Times\", row 4321 \"visit 4321\": Question 2";
+    assert!(new.contains(question), "{new}");
+    let answer = json!({"answers": 2, "text": "It was cold.", "stop": 2});
+    let said = comment(&crew, "answer", answer);
+    assert_eq!(
+        said,
+        (
+            true,
+            "Written as comment 5 on W1: Answer to comment 2.".into()
+        )
+    );
+    let (_, whole) = crew.tool(&server, "read", "read_walkthrough", json!({"number": 1}));
+    let wanted = "5. the Operator of swift, Answer to comment 2: It was cold.";
+    assert!(whole.contains(wanted), "{whole}");
+}
+
+#[test]
+fn a_foreman_makes_one_of_a_plan_without_a_diff() {
+    let mut crew = Crew::new();
+    let folder = work(&crew);
+    crew.enlist(&foreman());
+    let server = crew.home.serve();
+    // What somebody left in the person's folder is no work of the Foreman's.
+    fs::write(crew.home.path("repo/thumbs.py"), "left here\n").expect("write");
+    let (worked, said) = crew.tool(
+        &server,
+        "make",
+        "make_walkthrough",
+        json!({"ticket": 1, "folder": folder}),
+    );
+    assert!(worked, "{said}");
+    let (_, whole) = crew.tool(&server, "read", "read_walkthrough", json!({"number": 1}));
+    assert!(whole.contains("made by the Foreman"), "{whole}");
+    assert!(
+        whole.contains("- thumbs.py, unchanged, shown at stop 1"),
+        "{whole}"
+    );
+    let file = json!({"number": 1, "file": "thumbs.py"});
+    let (_, file) = crew.tool(&server, "file", "read_walkthrough", file);
+    assert_eq!(
+        file,
+        "thumbs.py:\n    1  def key(p):\n    2      return name"
+    );
 }

@@ -321,35 +321,229 @@ fn a_letter_without_a_place_is_told_and_not_refused() {
     assert!(said[2].starts_with("stop 2: (D) has no place"));
 }
 
+/// How many places the words fit in a thing of this kind, with one version.
+fn fits(kind: &str, text: &str, place: &str) -> usize {
+    let (mut draft, files, changes) = whole();
+    let with = DraftThing {
+        text: words(text),
+        points: points(&[("A", place)]),
+        ..thing(kind)
+    };
+    only(&mut draft, with);
+    let checked = check(&draft, &files, &changes).expect("taken");
+    let shown = &checked.stops[0].show[0].shown;
+    super::finding::times(shown, 0, place, (&files, &changes))
+}
+
 #[test]
 fn places_are_found_by_words_and_by_numbers() {
-    use super::places::{is_in_code, is_there};
-    let text = "Hold  the `stock`\nthen pay\n";
-    for place in [
-        "hold the stock",
-        "then pay",
-        "2",
-        "line 1",
-        "1-2",
-        "Hold\nthen pay",
+    let text = "Hold  the `stock`\nthen pay\nhold on\nThen pay\n";
+    for (place, times) in [
+        ("hold the stock", 1),
+        ("then pay", 1),
+        ("THEN PAY", 2),
+        ("hold", 2),
+        ("2", 1),
+        ("line 1", 1),
+        ("1-2", 1),
+        ("Hold the stock\nthen pay", 1),
+        ("sell", 0),
+        ("line 5", 0),
+        ("2-1", 0),
+        ("0", 0),
     ] {
-        assert!(is_there(text, place), "{place:?}");
+        assert_eq!(fits("text", text, place), times, "{place:?}");
     }
-    for place in ["sell", "line 3", "2-1", "0"] {
-        assert!(!is_there(text, place), "{place:?}");
-    }
-    let mut code = change("a", &[" one", "-two", "+three"]);
-    for (place, is_in) in [
-        ("two", true),
-        ("lines 1-2", true),
-        ("line 3", false),
-        ("four", false),
+    let csv = "visit,ms\n\"first, cold\",812\n2,807\nthird,31\nthird,30\n";
+    for (place, times) in [
+        ("first, cold", 1),
+        // A row that is called so comes before the row with that number.
+        ("2", 1),
+        ("row 3", 1),
+        ("third", 2),
+        ("807", 1),
+        ("visit", 0),
     ] {
-        assert_eq!(is_in_code(&code, place), is_in, "{place:?}");
+        for kind in ["table", "chart"] {
+            assert_eq!(fits(kind, csv, place), times, "{place:?}");
+        }
+    }
+    let markdown = "| visit | ms |\n| --- | ---: |\n| first | 812 |";
+    assert_eq!(fits("table", markdown, "first"), 1);
+    assert_eq!(fits("diagram", "flowchart LR\n a[Hold] --> b", "hold"), 1);
+    assert_eq!(fits("diagram", "flowchart LR\n a[Hold] --> b", "2"), 0);
+}
+
+#[test]
+fn places_in_code_are_looked_for_where_it_is_shown() {
+    let lines = [
+        " save()", " one", " two", " three", "-save()", "+save()", " end",
+    ];
+    let mut code = change("a", &lines);
+    let times = |change: &FileChange, lines: Option<&str>, place: &str| {
+        let content = Code {
+            file: "a".into(),
+            lines: lines.map(str::to_owned),
+        };
+        let versions = vec![Version {
+            name: String::new(),
+            content,
+            points: BTreeMap::new(),
+        }];
+        let shown = Shown::Code { versions };
+        super::finding::times(&shown, 0, place, (&[], std::slice::from_ref(change)))
+    };
+    for (lines, place, wanted) in [
+        // The line that was removed is no second place.
+        (None, "save()", 1),
+        (Some("5"), "save()", 1),
+        (Some("1-6"), "save()", 2),
+        (Some("5-6"), "two", 1),
+        (None, "lines 1-2", 1),
+        (None, "line 7", 0),
+        (None, "four", 0),
+    ] {
+        assert_eq!(times(&code, lines, place), wanted, "{lines:?} {place:?}");
     }
     // Nobody can tell what is in the lines that were left out.
     code.cut = Some(Cut::Parts);
-    assert!(is_in_code(&code, "four"));
+    assert_eq!(times(&code, None, "four"), 1);
+}
+
+#[test]
+fn a_place_that_stands_there_twice_is_told() {
+    let (mut draft, files, changes) = whole();
+    first_thing(&mut draft).versions = Some(vec![
+        version("Before", "visit,ms\nsecond,807"),
+        version("Now", "visit,ms\nsecond,31\nsecond,30\nsecond,29"),
+    ]);
+    let checked = check(&draft, &files, &changes).expect("taken");
+    let said = told(&checked, &files, &changes);
+    assert_eq!(
+        said,
+        [
+            "stop 1, thing 1: the place of (A) stands there 3 times, and the first one counts. When you mean another, take \
+          more words or its number"
+        ]
+    );
+}
+
+#[test]
+fn an_agent_names_what_it_comments_on_in_words() {
+    let (draft, files, changes) = whole();
+    let stops = check(&draft, &files, &changes).expect("taken").stops;
+    let find = |stop: Option<u32>, thing: &str, version: &str, place: &str| {
+        let some = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+        let about = About {
+            stop,
+            thing: some(thing),
+            version: some(version),
+            place: some(place),
+        };
+        let place = locate(&about, &stops, (&files, &changes))?;
+        // What is found can be kept as it is.
+        assert_eq!(
+            check_place(place.clone(), &stops, &changes),
+            Ok(place.clone())
+        );
+        Ok::<_, Refusal>(label(&place, &stops))
+    };
+    for ((stop, thing, version, place), wanted) in [
+        ((Some(2), "", "", ""), "Stop 2"),
+        (
+            (Some(1), "time for one page", "", "second"),
+            "", // Three things there have that name.
+        ),
+        ((None, "src/thumbs.py", "", ""), "Stop 1, src/thumbs.py"),
+        (
+            (Some(1), "src/thumbs.py", "", "key = name"),
+            "Stop 1, src/thumbs.py, removed line 2",
+        ),
+        (
+            (None, "src/thumbs.py", "", "2-3"),
+            "Stop 1, src/thumbs.py, lines 2-3",
+        ),
+        ((None, "other.py", "", ""), ""),
+        ((Some(3), "", "", ""), ""),
+        ((Some(1), "", "", "second"), ""),
+        ((None, "", "", "second"), ""),
+    ] {
+        match find(stop, thing, version, place) {
+            Ok(said) => assert_eq!(said, wanted),
+            Err(refusal) => assert_eq!(wanted, "", "{refusal}"),
+        }
+    }
+
+    // With a name of its own for each thing.
+    let mut stops = stops;
+    for (n, thing) in (1..).zip(stops.iter_mut().flat_map(|stop| &mut stop.show)) {
+        thing.name = format!("Thing {n}");
+    }
+    let find = |thing: &str, version: Option<&str>, place: Option<&str>| {
+        let about = About {
+            stop: None,
+            thing: Some(thing.into()),
+            version: version.map(str::to_owned),
+            place: place.map(str::to_owned),
+        };
+        locate(&about, &stops, (&files, &changes)).map(|place| label(&place, &stops))
+    };
+    for (thing, version, place, wanted) in [
+        // What came after is what one sees first.
+        ("Thing 1", None, None, "Stop 1, \"Thing 1\", Now"),
+        (
+            "Thing 1",
+            None,
+            Some("second"),
+            "Stop 1, \"Thing 1\", Now, row 2 \"second\"",
+        ),
+        (
+            "Thing 1",
+            None,
+            Some("812"),
+            "Stop 1, \"Thing 1\", Before, row 1 \"first\"",
+        ),
+        (
+            "Thing 1",
+            Some("before"),
+            Some("1-2"),
+            "Stop 1, \"Thing 1\", Before, rows 1-2 \"first\" to \"second\"",
+        ),
+        (
+            "Thing 3",
+            None,
+            Some("two"),
+            "Stop 1, \"Thing 3\", line 2 \"two\"",
+        ),
+        (
+            "Thing 5",
+            None,
+            Some("hold the stock"),
+            "Stop 2, \"Thing 5\", \"hold the stock\"",
+        ),
+        (
+            "Thing 6",
+            None,
+            Some("step 2"),
+            "Stop 2, \"Thing 6\", step 2",
+        ),
+        (
+            "Thing 8",
+            None,
+            Some("Retry delay"),
+            "Stop 2, \"Thing 8\", \"Retry delay\"",
+        ),
+    ] {
+        assert_eq!(find(thing, version, place).as_deref(), Ok(wanted));
+    }
+    for (thing, version, place) in [
+        ("Thing 1", Some("Later"), None),
+        ("Thing 1", None, Some("third")),
+        ("Thing 7", None, Some("Pay")),
+    ] {
+        let refusal = find(thing, version, place).expect_err("refused").message;
+        assert!(!refusal.contains("third"), "{refusal}");
+    }
 }
 
 fn spot(words: &str, number: Option<u32>) -> Spot {
