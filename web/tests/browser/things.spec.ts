@@ -1,31 +1,18 @@
+import { createSocket } from "node:dgram";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Locator } from "@playwright/test";
 import type { FileChange, Stop } from "../../src/wire";
 import { readSample, sampleNames, tidy } from "../prototype/walkthroughs";
+import { make } from "./make-walkthrough";
 import { expect, type Page, test } from "./stand";
 import type { StandIn } from "./stand-in";
-import type { MadeWalkthrough } from "./walkthroughs";
-import { OPERATOR } from "./workspace";
 
-const REPO = "/work/repo";
 const stopOf = (show: unknown[], words = "(A) Here."): Stop => ({
   title: "A stop",
   words,
   show: show.map(tidy),
 });
-
-/** Makes a walkthrough for a ticket of its own, and says where its stops are. */
-function make(server: StandIn, made: MadeWalkthrough): (stop: number) => string {
-  const { workspace } = server;
-  if (workspace.worksites.length === 0) workspace.addWorksite(REPO);
-  const ticket = workspace.file({
-    worksite: REPO,
-    title: "Show it",
-    body: "So that it is seen.",
-    key: made.title,
-  });
-  const number = workspace.walkthroughs.add(REPO, ticket.number, OPERATOR, made);
-  return (stop) => `/#/walkthroughs/${number}/${stop}?worksite=${encodeURIComponent(REPO)}`;
-}
 
 async function draw(page: Page, server: StandIn, stop: Stop, changes: FileChange[] = []) {
   await page.goto(make(server, { title: stop.title, stops: [stop], changes })(1));
@@ -511,6 +498,24 @@ test.describe("an agent's own page", () => {
     expect(got?.replace('"beacon: queued"', "")).toBe("tried all. got []");
     expect(asked).toEqual([]);
     expect(server.calls).not.toContain("GET /api/v1/settings");
+  });
+
+  test("sends nothing out by WebRTC, also not from a frame of its own", async ({
+    page,
+    server,
+  }) => {
+    const outside = createSocket("udp4");
+    let arrived = 0;
+    outside.on("message", () => {
+      arrived += 1;
+    });
+    await new Promise<void>((ready) => outside.bind(0, "127.0.0.1", ready));
+    const html = readFileSync(join(import.meta.dirname, "way-out.html"), "utf8");
+    await draw(page, server, own(html.replaceAll("PORT", `${outside.address().port}`)));
+    await expect(inside(page).locator("pre")).toHaveText(/^tried all/);
+    await expect(inside(page).locator("pre")).toHaveText("tried all. got []");
+    outside.close();
+    expect(arrived).toBe(0);
   });
 
   for (const [what, to] of [

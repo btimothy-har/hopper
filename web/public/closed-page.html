@@ -9,6 +9,29 @@
   <meta charset="utf-8" />
   <title>A page that an agent made</title>
   <script>
+    /**
+     * WebRTC is the one way out that the policy does not stop: a page could send what somebody types in it. So it is taken
+     * away, and with it every frame, since a frame has it anew and runs scripts of its own. A frame loads in a later
+     * task, so the observer is always there first. What it needs is taken before the page can put its own in the place.
+     */
+    function seal() {
+      for (const name of Object.getOwnPropertyNames(window)) {
+        if (/RTC/.test(name)) delete window[name];
+      }
+      const find = document.querySelector.bind(document, "iframe, frame");
+      const remove = Function.prototype.call.bind(Element.prototype.remove);
+      new MutationObserver(() => {
+        for (let frame = find(); frame; frame = find()) remove(frame);
+      }).observe(document, { childList: true, subtree: true });
+      // Nobody sees into a hidden tree.
+      delete Element.prototype.attachShadow;
+      for (const owner of [Element.prototype, ShadowRoot.prototype, Document]) {
+        for (const name of Object.getOwnPropertyNames(owner)) {
+          if (/HTMLUnsafe/.test(name)) delete owner[name];
+        }
+      }
+    }
+
     addEventListener("message", function open({ source, data, ports: [port] }) {
       if (source !== parent || !port) return;
       removeEventListener("message", open);
@@ -66,9 +89,14 @@
           ?.animate([{ scale: 2 }, { scale: 1 }], { duration: 600 });
       };
 
+      seal();
+      const write = document.write.bind(document);
+      const close = document.close.bind(document);
       document.open();
-      document.write(data.start + data.html);
-      document.close();
+      // It could write a hidden tree with a frame in it, or write one later.
+      for (const name of ["open", "write", "writeln"]) delete Document.prototype[name];
+      write(data.start + data.html.replace(/shadowrootmode/gi, "data-$&"));
+      close();
       // Nothing is left of a page that wrote no body, and a script may have taken it away.
       if (!document.body) return;
       tellPlaces();

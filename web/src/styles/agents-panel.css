@@ -18,7 +18,7 @@
 }
 
 /* A channel's name comes first: its tools move under it only when the name needs their room. */
-.page-head:has(.channel-tools) h1 {
+.page-head:has(.channel-tools, .board-tools) h1 {
   flex-basis: auto;
   /* What stands before the name stays beside it, however long it is. */
   max-width: calc(100% - 4.75rem * var(--text-scale));

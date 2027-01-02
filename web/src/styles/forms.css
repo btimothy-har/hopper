@@ -25,7 +25,8 @@
 }
 
 .field :is(input, select, textarea),
-.filters select {
+.filters select,
+.walkthroughs-search {
   min-width: 0;
   min-height: calc(2.25rem * var(--control-room));
   padding: calc(0.375rem * var(--room)) calc(0.625rem * var(--room));
@@ -81,7 +82,8 @@
   }
 
   .field :is(input, select, textarea),
-  .filters select {
+  .filters select,
+  .walkthroughs-search {
     min-height: calc(2.75rem * var(--control-room));
   }
 }

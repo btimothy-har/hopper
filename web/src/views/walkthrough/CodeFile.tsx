@@ -1,6 +1,8 @@
+import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { FoldIcon } from "../../ui/icons";
-import { linesIn, shownCode } from "../../walkthrough/code";
+import { type CodeLine, linesIn, shownCode } from "../../walkthrough/code";
+import type { Marks } from "../../walkthrough/places";
 import type { ChangeKind, Cut, FileChange } from "../../wire";
 import { coloured } from "./colours";
 import { LineRow } from "./LineRow";
@@ -26,6 +28,81 @@ const Size = ({ added, removed }: { added: number; removed: number }) => (
   </span>
 );
 
+/** What is said of a file before its lines, which the person can fold. */
+export function CodeFrame({
+  file,
+  name,
+  open,
+  onToggle,
+  root,
+  children,
+}: {
+  file: Omit<FileChange, "parts">;
+  /** What the agent calls it. */
+  name?: string | undefined;
+  open: boolean;
+  onToggle: () => void;
+  root?: RefObject<HTMLElement | null>;
+  children?: ComponentChildren;
+}) {
+  const last = file.path.slice(file.path.lastIndexOf("/") + 1);
+  const isNamed = name && name !== last && name !== file.path;
+  return (
+    <section class={open ? "code-file open" : "code-file"} aria-label={file.path} ref={root}>
+      <header>
+        <button type="button" aria-expanded={open} onClick={onToggle}>
+          <FoldIcon />
+          <span class="file-path">
+            {isNamed && <strong class="file-name">{name}</strong>}
+            <span class="quiet">{file.path.slice(0, -last.length)}</span>
+            <strong>{last}</strong>
+            {file.was && <span class="quiet"> was {file.was}</span>}
+          </span>
+          {KINDS[file.kind] && <span class="quiet">{KINDS[file.kind]}</span>}
+          {file.kind !== "unchanged" && <Size added={file.added} removed={file.removed} />}
+        </button>
+      </header>
+      {open && file.cut && <p class="code-cut">{CUTS[file.cut]}</p>}
+      {open && children}
+    </section>
+  );
+}
+
+const NO_MARKS: Marks = new Map();
+const NONE: ReadonlySet<string> = new Set();
+
+/** Parts of a file, with a line between two that are apart. */
+export const CodeLines = ({
+  parts,
+  marks = NO_MARKS,
+  lettered = NONE,
+}: {
+  parts: CodeLine[][];
+  marks?: Marks;
+  /** The lines that a letter is about, of which only the first has it. */
+  lettered?: ReadonlySet<string>;
+}) => (
+  <>
+    {parts.map((lines, index) => (
+      <div key={`${index} ${lines[0]?.key}`} class="lines">
+        {lines.map(({ key, number, sign, text }) => (
+          <LineRow
+            key={key}
+            place={key}
+            number={number}
+            sign={sign}
+            text={text}
+            look={[LOOKS[sign], lettered.has(key) && "lettered"].filter(Boolean).join(" ")}
+            letters={marks.get(key)}
+          >
+            {coloured(text)}
+          </LineRow>
+        ))}
+      </div>
+    ))}
+  </>
+);
+
 /** The lines of a file that are to be seen, as git has them: an agent only says which. */
 export function CodeFile({
   file,
@@ -33,7 +110,6 @@ export function CodeFile({
   asked,
   points = NO_POINTS,
   id,
-  folded = false,
 }: {
   file: FileChange;
   /** What the agent calls it. */
@@ -43,10 +119,9 @@ export function CodeFile({
   points?: Record<string, string>;
   /** Tells it from the others on the page. */
   id: string;
-  folded?: boolean;
 }) {
   const { tell } = useLettering();
-  const [open, setOpen] = useState(!folded);
+  const [open, setOpen] = useState(true);
   const { parts, letters } = useMemo(
     () => shownCode(linesIn(file), asked, points),
     [file, asked, points],
@@ -72,42 +147,9 @@ export function CodeFile({
     (letter) => letter in points,
     () => setOpen(true),
   );
-  const last = file.path.slice(file.path.lastIndexOf("/") + 1);
-  const isNamed = name && name !== last && name !== file.path;
   return (
-    <section class={open ? "code-file open" : "code-file"} aria-label={file.path} ref={root}>
-      <header>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <FoldIcon />
-          <span class="file-path">
-            {isNamed && <strong class="file-name">{name}</strong>}
-            <span class="quiet">{file.path.slice(0, -last.length)}</span>
-            <strong>{last}</strong>
-            {file.was && <span class="quiet"> was {file.was}</span>}
-          </span>
-          {KINDS[file.kind] && <span class="quiet">{KINDS[file.kind]}</span>}
-          {file.kind !== "unchanged" && <Size added={file.added} removed={file.removed} />}
-        </button>
-      </header>
-      {open && file.cut && <p class="code-cut">{CUTS[file.cut]}</p>}
-      {open &&
-        parts.map((lines, index) => (
-          <div key={`${index} ${lines[0]?.key}`} class="lines">
-            {lines.map(({ key, number, sign, text }) => (
-              <LineRow
-                key={key}
-                place={key}
-                number={number}
-                sign={sign}
-                text={text}
-                look={[LOOKS[sign], lettered.has(key) && "lettered"].filter(Boolean).join(" ")}
-                letters={marks.get(key)}
-              >
-                {coloured(text)}
-              </LineRow>
-            ))}
-          </div>
-        ))}
-    </section>
+    <CodeFrame file={file} name={name} open={open} onToggle={() => setOpen(!open)} root={root}>
+      <CodeLines parts={parts} marks={marks} lettered={lettered} />
+    </CodeFrame>
   );
 }

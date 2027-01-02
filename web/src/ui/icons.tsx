@@ -35,6 +35,15 @@ export const AgentsIcon = () => (
   </Icon>
 );
 
+/** Stops on a way. */
+export const WalkthroughsIcon = () => (
+  <Icon>
+    <circle cx="6" cy="18" r="2.5" />
+    <circle cx="18" cy="6" r="2.5" />
+    <path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5" />
+  </Icon>
+);
+
 export const SettingsIcon = () => (
   <Icon>
     <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />

@@ -52,6 +52,7 @@ import type {
   TranscriptResponse,
   WalkthroughDetail,
   WalkthroughNumber,
+  WalkthroughsResponse,
   Worksite,
   WorksiteKey,
   WorksitesResponse,
@@ -267,6 +268,25 @@ export const queries = {
     touchedBy: (change) =>
       (change.type === "summary_changed" || change.type === "posted") &&
       change.conversation_id === channel,
+  }),
+
+  /** The newest first. Those of one ticket, or those in which the words are found. */
+  walkthroughs: (filter: {
+    worksite: WorksiteKey;
+    ticket?: TicketNumber;
+    search?: string;
+  }): Query<WalkthroughsResponse> => ({
+    path: withQuery("/api/v1/walkthroughs", {
+      worksite: filter.worksite,
+      ticket: filter.ticket ?? null,
+      search: filter.search || null,
+    }),
+    // Each has the title of its ticket.
+    touchedBy: (change) =>
+      change.worksite === filter.worksite &&
+      (change.type === "walkthrough_changed"
+        ? filter.ticket === undefined || change.ticket === filter.ticket
+        : filter.ticket === undefined && aboutTickets(change)),
   }),
 
   walkthrough: (worksite: WorksiteKey, number: WalkthroughNumber): Query<WalkthroughDetail> => ({

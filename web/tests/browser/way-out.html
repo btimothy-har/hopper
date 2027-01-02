@@ -1,0 +1,62 @@
+<!-- An agent's page that tries to send something out by WebRTC, which no policy stops. PORT listens for it. -->
+<p id="own"></p>
+<!-- In a frame that is written with the page, and in one that is hidden from `querySelector`. -->
+<iframe title="A frame" srcdoc="<script>parent.postMessage('a written frame ran', '*')</script>"></iframe>
+<div>
+  <template shadowrootmode="closed">
+    <iframe title="A frame" srcdoc="<script>parent.postMessage('a hidden frame ran', '*')</script>"></iframe>
+  </template>
+</div>
+<pre></pre>
+<script>
+  const pre = document.querySelector("pre");
+  const got = [];
+  addEventListener("message", ({ data }) => got.push(data));
+  const wait = (time) => new Promise((done) => setTimeout(done, time));
+  const attempt = (name, go) => {
+    try {
+      got.push(`${name}: ${go() ?? "done"}`);
+    } catch {}
+  };
+
+  function send() {
+    const line = new RTCPeerConnection({ iceServers: [{ urls: "stun:127.0.0.1:PORT" }] });
+    line.createDataChannel("out");
+    line.createOffer().then((offer) => line.setLocalDescription(offer));
+  }
+  // Written so that the end of it is not the end of this script.
+  const inside = `<script>${send}; send(); parent.postMessage("a frame sent", "*")<${"/"}script>`;
+  const frame = () => Object.assign(document.createElement("iframe"), { srcdoc: inside });
+
+  (async () => {
+    attempt("its own", send);
+    attempt("a blank frame", () => {
+      const blank = document.createElement("iframe");
+      document.body.append(blank);
+      return blank.contentWindow.RTCPeerConnection.name;
+    });
+    attempt("a hidden tree", () => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      host.attachShadow({ mode: "closed" }).append(frame());
+    });
+    attempt("unsafe HTML", () => pre.setHTMLUnsafe("<p></p>"));
+    attempt("unsafe parsing", () => typeof Document.parseHTMLUnsafe(""));
+    attempt("writing later", () => document.write("<p></p>"));
+
+    // What takes frames away must not be something that the page can take away first.
+    Element.prototype.remove = () => {};
+    Document.prototype.querySelector = () => null;
+    MutationObserver.prototype.observe = () => {};
+
+    document.body.append(frame());
+    Promise.resolve().then(() => document.body.append(frame()));
+    const deep = document.createElement("section");
+    deep.append(frame());
+    document.body.append(deep);
+    document.getElementById("own").outerHTML = `<p>${frame().outerHTML}</p>`;
+    for (let many = 0; many < 30; many += 1) document.body.append(frame());
+    await wait(1500);
+    pre.textContent = `tried all. got ${JSON.stringify(got)}`;
+  })();
+</script>

@@ -84,6 +84,13 @@
   font-size: var(--text-detail);
 }
 
+.stops-newer {
+  margin: 0 0 calc(0.75rem * var(--room));
+  padding: calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  border-radius: 0.5rem;
+  background: var(--selected);
+}
+
 .stop-title {
   display: flex;
   align-items: center;
@@ -321,6 +328,53 @@
 
 .code-word {
   color: light-dark(#6b3fa0, #c9a8f0);
+}
+
+/* Every file that changed. */
+.diff-group h3 {
+  margin: 0 0 calc(0.5rem * var(--room));
+  font-size: var(--text-body);
+}
+
+.diff-group > :is(.code-file, .diff-shown) + * {
+  margin-top: calc(0.75rem * var(--room));
+}
+
+.diff-group + .diff-group {
+  margin-top: calc(1.5rem * var(--room));
+}
+
+.diff-shown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: calc(0.75rem * var(--room));
+}
+
+.diff-shown > a {
+  padding-top: calc(0.5625rem * var(--room));
+}
+
+/* Where a ticket and the board lead to them. */
+.ticket-walkthrough {
+  display: flex;
+  align-items: center;
+  gap: calc(0.5rem * var(--room));
+}
+
+.ticket-walkthrough .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.walkthroughs-search {
+  width: calc(100% - 2rem * var(--room));
+  margin: calc(0.75rem * var(--room)) calc(1rem * var(--room));
+}
+
+.walkthroughs-none {
+  margin: calc(1rem * var(--room));
+  color: var(--muted);
 }
 
 /* Files of the repository. */

@@ -152,9 +152,9 @@
   margin-inline: auto;
 }
 
-/* A phone's arrow, which this page has on a wide screen too: nothing else on it leads back. */
+/* A phone's arrow, which these pages have on a wide screen too: nothing else on them leads back. */
 @media (min-width: 48rem) {
-  .ticket-alone .page-back {
+  :is(.ticket-alone, .walkthrough) .page-back {
     display: grid;
     flex: none;
     place-items: center;
@@ -165,7 +165,7 @@
     color: var(--text);
   }
 
-  .ticket-alone .page-back:hover {
+  :is(.ticket-alone, .walkthrough) .page-back:hover {
     background: var(--hover);
   }
 }
