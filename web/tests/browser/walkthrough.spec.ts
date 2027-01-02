@@ -10,7 +10,13 @@ const open = (page: Page) => page.locator(".stops").getByRole("heading", { level
 const foot = (page: Page, name: string) =>
   page.locator(".stops-foot").getByRole("link", { name, exact: true });
 
-test("a walkthrough is read from the first stop to all that changed", async ({ page, server }) => {
+const bar = (page: Page, name: string | RegExp) =>
+  page.locator(".page-head .tabs").getByRole("button", { name });
+
+test("a walkthrough is read from the first stop to the last, and then all that changed", async ({
+  page,
+  server,
+}) => {
   make(server, SAMPLE, "Keep the tea");
   await page.goto(`/#/tickets/1?${AT}`);
   await page.getByRole("link", { name: "W1 Hold the stock while somebody pays" }).click();
@@ -18,10 +24,19 @@ test("a walkthrough is read from the first stop to all that changed", async ({ p
     await expect(open(page)).toHaveText(title);
     await expect(page.locator(".stop-things > *").first()).toBeVisible();
     await expectToFit(page, title);
-    await foot(page, title === TITLES.at(-1) ? "Diff" : "Next").click();
+    if (title !== TITLES.at(-1)) await foot(page, "Next").click();
   }
-  await expect(open(page)).toHaveText("Diff");
-  await expect(page.locator(".stop-words")).toHaveText("4 files aren't in any stop.");
+  // The last stop is the end. The diff is beside the stops, and has the whole width.
+  await expect(page.locator(".stops-foot").getByRole("link")).toHaveText(["Back"]);
+  await expect(page.locator(".stops-story li")).toHaveCount(TITLES.length);
+  await bar(page, "Diff").click();
+  await expect(page).toHaveURL(/#\/walkthroughs\/1\/diff\?/);
+  await expect(bar(page, "Diff")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("region", { name: "Stops" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "Not in any stop",
+    "In a stop",
+  ]);
   await expectToFit(page, "the diff");
 
   const missed = page.getByRole("region", { name: "Not in any stop" });
@@ -54,15 +69,90 @@ test("the keyboard alone goes through a walkthrough", async ({ page, server }) =
   // What is read next begins at the title.
   await expect(open(page)).toBeFocused();
   await expect(open(page)).toHaveText(TITLES[1] ?? "");
-  for (const title of [...TITLES.slice(2), "Diff"]) {
+  for (const title of TITLES.slice(2)) {
     await page.keyboard.press("ArrowRight");
     await expect(open(page)).toHaveText(title);
   }
   await page.keyboard.press("ArrowRight");
-  await expect(open(page)).toHaveText("Diff");
   await page.keyboard.press("ArrowLeft");
-  await expect(open(page)).toHaveText(TITLES.at(-1) ?? "");
+  await expect(open(page)).toHaveText(TITLES.at(-2) ?? "");
+  // The diff is none of the stops, and leads back to the one that was open.
+  await bar(page, "Diff").press("Enter");
+  await expect(page.getByRole("region", { name: "Not in any stop" })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page).toHaveURL(/\/diff\?/);
+  await bar(page, "Stops").press("Enter");
+  await expect(open(page)).toHaveText(TITLES.at(-2) ?? "");
 });
+
+test("on a phone the name of a file is on one line, with the rest under it", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name !== "phone", "A wide screen has room for all of it in one row.");
+  const address = make(server, SAMPLE);
+  for (const [at, path] of [
+    ["diff", "migrations/0007_holds.sql"],
+    [3, "src/checkout/pay.ts"],
+  ] as const) {
+    await page.goto(address(at));
+    const head = page.getByRole("region", { name: path }).first().locator("header");
+    const name = head.locator(".file-path");
+    await expect(name).toContainText(path);
+    const height = (part: HTMLElement) => part.getBoundingClientRect().height;
+    const line = (part: HTMLElement) => Number.parseFloat(getComputedStyle(part).lineHeight);
+    const lines = (await name.evaluate(height)) / (await name.evaluate(line));
+    // What the agent calls it may stand over the path.
+    const own = await name.locator(".file-name").count();
+    expect(Math.round(lines), path).toBe(1 + own);
+    const under = await name.evaluate((part) => part.getBoundingClientRect().bottom);
+    for (const rest of [".file-changed", ".comment-button"]) {
+      const top = await head.locator(rest).evaluate((part) => part.getBoundingClientRect().top);
+      expect(top, rest).toBeGreaterThanOrEqual(under);
+    }
+  }
+});
+
+test("a walkthrough in which no file changed has no diff", async ({ page, server }) => {
+  const kept = (SAMPLE.changes ?? []).map((file) => ({ ...file, kind: "unchanged" as const }));
+  const address = make(server, { ...SAMPLE, changes: kept });
+  await page.goto(address(1));
+  await expect(page.locator(".page-head .tabs button")).toHaveText(["Stops", /^Comments/]);
+  await page.goto(address("diff"));
+  await expect(page.getByText("No file changed here")).toBeVisible();
+  await page.getByRole("link", { name: "Open the first stop" }).click();
+  await expect(open(page)).toHaveText(TITLES[0] ?? "");
+});
+
+for (const [font, style] of [
+  ["its own font", ""],
+  ["a wide font", WIDE_FONT],
+] as const) {
+  test(`the bar and the foot fit on a narrow phone with the largest text in ${font}`, async ({
+    page,
+    server,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript(() => localStorage.setItem("hopper:text", "larger"));
+    const address = make(server, SAMPLE);
+    server.workspace.walkthroughs.say(REPO, 1, OPERATOR, { on: "stop", stop: 2 }, "See here.");
+    await page.goto(address(5));
+    await expect(bar(page, "Comments 1 new")).toBeVisible();
+    await addStyle(page, style);
+    await expectToFit(page, "the last stop");
+    await page.getByRole("button", { name: "Comment on stop 5" }).click();
+    await page.getByRole("textbox", { name: "Comment on stop 5" }).fill("Good");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(foot(page, "Comments")).toBeVisible();
+    await expectToFit(page, "the last stop with something to send");
+    for (const name of ["Stops", "Diff", /^Comments/]) {
+      await bar(page, name).click();
+      await expect(bar(page, name)).toBeInViewport({ ratio: 1 });
+      const isCut = (button: HTMLElement) => button.scrollWidth > button.clientWidth;
+      expect(await bar(page, name).evaluate(isCut), `${name} is cut`).toBe(false);
+    }
+  });
+}
 
 test("on a phone the list of stops opens from the foot", async ({ page, server }, { project }) => {
   test.skip(project.name !== "phone", "A wide screen shows the list at all times.");
@@ -75,7 +165,10 @@ test("on a phone the list of stops opens from the foot", async ({ page, server }
   await expect(page.getByRole("link", { name: "2 A hold ends by itself" })).toBeHidden();
 });
 
-test("an older walkthrough leads to the newest of its ticket", async ({ page, server }) => {
+test("a walkthrough leads to the newest of its ticket, which has both in its list", async ({
+  page,
+  server,
+}) => {
   const first = make(server, { ...SAMPLE, title: "A first look" }, "Keep the tea");
   await page.goto(first(2));
   await expect(open(page)).toBeVisible();
@@ -89,10 +182,53 @@ test("an older walkthrough leads to the newest of its ticket", async ({ page, se
 
   await page.goto(`/#/tickets/1?${AT}`);
   const list = page.getByRole("region", { name: "Walkthroughs" });
-  await expect(list.getByRole("link", { name: /^W2/ })).toBeVisible();
-  await expect(list.getByRole("link", { name: /^W1/ })).toBeHidden();
-  await list.getByText("Older walkthroughs").click();
-  await expect(list.getByRole("link", { name: /^W1/ })).toBeVisible();
+  await expect(list.getByRole("link")).toHaveText([/^W2 Hold the stock/, /^W1 A first look/]);
+});
+
+test("the five newest are shown, and the rest in place, in the section and at the ticket", async ({
+  page,
+  server,
+}) => {
+  for (let count = 1; count <= 7; count++) make(server, { ...SAMPLE, title: `Look ${count}` });
+  const place = { on: "stop", stop: 1 } as const;
+  for (const number of [1, 2, 2, 7]) {
+    server.workspace.walkthroughs.say(REPO, number, OPERATOR, place, "See here.");
+  }
+  for (const address of ["/#/walkthroughs", `/#/tickets/1?${AT}`]) {
+    await page.goto(address);
+    const entries = page.locator(".walkthrough-list a");
+    await expect(entries).toHaveCount(5);
+    await expect(entries.first()).toHaveText(/^W7 Look 7.*\d{2}:\d{2}.*1 new comments$/);
+    await expect(entries.last()).toHaveText(/^W3 /);
+    // What is hidden is not silent.
+    await page.getByRole("button", { name: "View more 3 new comments" }).press("Enter");
+    await expect(entries).toHaveCount(7);
+    await expect(entries.nth(5)).toBeFocused();
+    await expect(entries.nth(5)).toHaveText(/^W2 .*2 new comments$/);
+    await expect(page.getByRole("button", { name: /^View more/ })).toHaveCount(0);
+  }
+  await page.goto("/#/walkthroughs");
+  await page.reload();
+  await expect(page.locator(".walkthrough-list a")).toHaveCount(5);
+  await page.getByRole("searchbox").fill("packet");
+  await expect(page.locator(".walkthrough-list a")).toHaveCount(7);
+});
+
+test("there is more space between two walkthroughs than within one", async ({ page, server }) => {
+  for (const title of ["One", "Two"]) make(server, { ...SAMPLE, title });
+  await page.goto("/#/walkthroughs");
+  const titles = page.locator(".walkthrough-title");
+  await expect(titles).toHaveCount(2);
+  const top = async (part: string, at: number) => {
+    const box = await page.locator(part).nth(at).boundingBox();
+    if (!box) throw new Error(`${part} is not drawn`);
+    return { from: box.y, to: box.y + box.height };
+  };
+  const title = await top(".walkthrough-title", 0);
+  const time = await top(".walkthrough-time", 0);
+  const next = await top(".walkthrough-title", 1);
+  expect(time.from - title.to).toBeLessThan(4);
+  expect(next.from - time.to).toBeGreaterThan(20);
 });
 
 test("a number in a post leads to the walkthrough", async ({ page, server }) => {
@@ -123,18 +259,17 @@ test("the section has every worksite's walkthroughs, and finds one by a word", a
   await page.reload();
   // In the order of the worksites, and not of their walkthroughs. One that has none is left out.
   await expect(heads).toHaveText([/repo$/, /other$/]);
-  const found = page.locator(".walkthroughs a.row:visible");
-  const titles = [/^W3 Hold the stock/, /^W2 tidy asks/, /^W1 A sale/];
-  await expect(found).toHaveText(titles);
-  await page.getByText("Older walkthroughs").click();
-  await expect(found).toHaveText([/^W3 Hold/, /^W1 Hold the stock.*older than W3$/, /^W2/, /^W1/]);
+  const found = page.locator(".walkthrough-list a");
+  const titles = ["W3 Hold the stock while somebody pays", "W2 tidy asks before it renames"];
+  titles.push("W1 Hold the stock while somebody pays", "W1 A sale is counted once, on its own day");
+  // The title and the time, and nothing else.
+  await expect(found).toHaveText(titles.map((title) => new RegExp(`^${title} ?\\S.{8,40}$`)));
   await addStyle(page, WIDE_FONT);
   await expectToFit(page, "the list");
 
   const search = page.getByRole("searchbox");
   await search.fill("nowhere");
   await expect(page.getByText("Nothing found")).toBeVisible();
-  // What was looked for is not folded away.
   await search.fill("packet");
   await expect(found).toHaveText([/^W3/, /^W1/]);
   await search.fill("sale");
@@ -142,7 +277,7 @@ test("the section has every worksite's walkthroughs, and finds one by a word", a
   await found.click();
   await expect(open(page)).toHaveText(sales.stops[0]?.title ?? "");
   await page.goBack();
-  await expect(found).toHaveCount(3);
+  await expect(found).toHaveCount(4);
 });
 
 test("the entry of the section is marked and has the number of unread comments", async ({
@@ -165,12 +300,12 @@ test("the entry of the section is marked and has the number of unread comments",
     .locator("a", { hasText: "Walk" });
   await expect(entry).toHaveText("Walkthroughs3 unread");
   await expect(page.locator('.sections [aria-current="page"]')).toHaveText(/^Board/);
-  // No list is read for it.
-  expect(lists).toEqual(["?limit=1"]);
+  // No list is read for it. The count is read again when the live feed connects, which may be before or after this.
+  expect(new Set(lists)).toEqual(new Set(["?limit=1"]));
 
   await entry.click();
   await expect(entry).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: /^W1 .* 2 unread$/ }).click();
+  await page.getByRole("link", { name: /^W1 .* 2 new comments$/ }).click();
   await expect(open(page)).toBeVisible();
   // A phone has no room for the sections while one reads, and their mark is there all the same.
   await expect(entry).toBeVisible({ visible: project.name !== "phone" });

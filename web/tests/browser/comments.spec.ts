@@ -341,9 +341,11 @@ test("all comments are sent in one go, and an answer stands at its comment as ne
   walkthroughs.say(REPO, 1, OPERATOR, { on: "comment", number: 2 }, "There were three runs.");
   // Whoever is elsewhere sees it at the ticket and in the list.
   await page.goto("/#/walkthroughs");
-  await expect(page.locator(".walkthroughs").getByRole("link", { name: /1 unread/ })).toBeVisible();
+  await expect(
+    page.locator(".walkthroughs").getByRole("link", { name: /1 new comments/ }),
+  ).toBeVisible();
   await page.goto(`/#/tickets/1?worksite=${encodeURIComponent(REPO)}`);
-  await expect(page.locator(".ticket-walkthrough")).toContainText("1 new comments");
+  await expect(page.locator(".walkthrough-list")).toContainText("1 new comments");
   await page.getByRole("link", { name: "W1 Everything once" }).click();
   await page.getByRole("button", { name: "Comments 1 new" }).click();
   await page.getByRole("link", { name: /"Output"/ }).click();

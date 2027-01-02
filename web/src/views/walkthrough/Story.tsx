@@ -1,15 +1,14 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
-import { hrefTo, type StopAt } from "../../route";
+import { hrefTo } from "../../route";
 import type { WalkthroughDetail } from "../../wire";
 import { personName } from "../../words";
 
 export interface StoryOf {
   detail: WalkthroughDetail;
-  /** The one that is open. */
-  at: StopAt;
-  hasDiff: boolean;
-  hrefOf: (to: StopAt) => string;
+  /** The one that is open, counted from 1. */
+  at: number;
+  hrefOf: (to: number) => string;
   onChoose: () => void;
 }
 
@@ -17,7 +16,6 @@ export interface StoryOf {
 export function Story({
   detail: { walkthrough, stops },
   at,
-  hasDiff,
   hrefOf,
   onChoose,
   children,
@@ -28,7 +26,7 @@ export function Story({
     // Whoever turned to it from the one before goes on reading here.
     if (document.activeElement?.closest(".stops")) title.current?.focus({ preventScroll: true });
   }, []);
-  const entry = (to: StopAt, mark: string, name: string) => (
+  const entry = (to: number, name: string) => (
     <li key={to} class={to === at ? "open" : undefined}>
       <a
         class="stop-title"
@@ -36,7 +34,7 @@ export function Story({
         aria-current={to === at ? "step" : undefined}
         onClick={onChoose}
       >
-        <span class="stop-number">{mark}</span>
+        <span class="stop-number">{to}</span>
         {to === at ? (
           <h2 ref={title} tabIndex={-1}>
             {name}
@@ -62,10 +60,7 @@ export function Story({
           #{ticket.number}
         </a>
       </p>
-      <ol>
-        {stops.map((stop, index) => entry(index + 1, `${index + 1}`, stop.title))}
-        {hasDiff && entry("diff", "±", "Diff")}
-      </ol>
+      <ol>{stops.map((stop, index) => entry(index + 1, stop.title))}</ol>
     </section>
   );
 }
