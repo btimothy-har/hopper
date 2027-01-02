@@ -73,7 +73,7 @@ fn the_text_arrives_byte_for_byte_in_an_empty_folder_that_goes_afterwards() {
     let temporary = PrivateFolder::new().expect("a folder");
     let at = temporary.path();
     let script = "set -eu\nls -A > \"$TO/listed\"\npwd > \"$TO/where\"\ntouch left\n\
-                  if : < /dev/tty; then exit 9; fi 2> /dev/null\ncat > \"$TO/got\"";
+                  if (: < /dev/tty); then exit 9; fi 2> /dev/null\ncat > \"$TO/got\"";
     // More than a pipe holds, with what a shell or a reader of lines would change.
     let long = "a line\n".repeat(40_000);
     for text in [

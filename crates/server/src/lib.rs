@@ -194,6 +194,7 @@ pub async fn serve(
     let sending = outbox::sending::Sending::new(
         &store,
         Arc::clone(&crew.machine),
+        Arc::clone(&log),
         stopped.clone(),
         Arc::new(now),
     )
@@ -237,7 +238,7 @@ pub async fn serve(
     leftovers::keep_clearing(clearing, file, Arc::clone(&log), stopped.clone());
     summaries::keep_folding(folding, Arc::clone(&log), to_fold, stopped.clone());
     channel_summaries::keep_summing(summing, Arc::clone(&log), to_sum, stopped.clone());
-    outbox::sending::keep_sending(sending, Arc::clone(&log), to_send, stopped.clone());
+    outbox::sending::keep_sending(sending, to_send, stopped.clone());
 
     let mut told = stopped;
     let serving = axum::serve(listener, routes::router(app)).with_graceful_shutdown(async move {

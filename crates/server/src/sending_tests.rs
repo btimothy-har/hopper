@@ -1,11 +1,14 @@
 //! Sending the texts that the person approved, with a clock and commands that the tests play.
 
 use super::*;
+use crate::log::Log;
 use crate::outbox::sending::Sending;
 use hopper_domain::outbox::{Content, LATE, OutboxNumber, Outcome, STOP_FOR, Stage, Unsure};
 use hopper_domain::tickets::TicketNumber;
+use hopper_host::PrivateFolder;
 use hopper_protocol::ActOnText;
 use hopper_store::NewText;
+use std::fs;
 use std::sync::Barrier;
 use std::sync::atomic::AtomicI64;
 use std::sync::mpsc::channel;
@@ -25,6 +28,7 @@ struct Outbox {
     /// The conversation of the ticket.
     posts: i64,
     clock: Arc<AtomicI64>,
+    logs: PrivateFolder,
     sending: Sending,
 }
 
@@ -48,24 +52,27 @@ impl Outbox {
         let ticket = world.store.file_ticket(&Caller::Human, &wanted, 0, 1);
         let ticket = ticket.expect("a ticket");
         let clock = Arc::new(AtomicI64::new(AT));
-        let sending = Self::server(&world, &clock);
+        let logs = PrivateFolder::new().expect("a folder");
+        let sending = Self::server(&world, &logs, &clock);
         Self {
             job,
             floor,
             ticket: ticket.number,
             posts: ticket.conversation_id,
             clock,
+            logs,
             sending,
             world,
         }
     }
 
     /// What a server that starts does about the texts.
-    fn server(world: &World, clock: &Arc<AtomicI64>) -> Sending {
+    fn server(world: &World, logs: &PrivateFolder, clock: &Arc<AtomicI64>) -> Sending {
         let clock = Arc::clone(clock);
         Sending::new(
             &world.store,
             Arc::clone(&world.crew.machine),
+            Arc::new(Log::open(logs.path().to_owned(), || 2)),
             world.stop.subscribe(),
             Arc::new(move || clock.load(Ordering::SeqCst)),
         )
@@ -274,7 +281,7 @@ fn a_server_that_ends_between_the_yes_and_the_result_never_sends_twice() {
             }
         };
         // The next server starts, and whatever the old one still does comes too late.
-        outbox.sending = Outbox::server(&outbox.world, &outbox.clock);
+        outbox.sending = Outbox::server(&outbox.world, &outbox.logs, &outbox.clock);
         drop(go_on);
         started.into_iter().for_each(ends);
         assert_eq!(outbox.sends(DUE + 1), 0, "{point:?}");
@@ -405,17 +412,43 @@ fn of_a_command_over_which_hopper_fails_nobody_knows() {
 }
 
 #[test]
-fn a_result_that_the_store_did_not_take_is_offered_again() {
+fn a_server_that_is_told_to_stop_while_the_store_fails_runs_nothing() {
     let outbox = Outbox::new();
+    let text = outbox.approved("kite");
+    outbox.clock.store(DUE, Ordering::SeqCst);
+    let due = outbox.world.store.due_texts().expect("due").remove(0);
     let tries = AtomicUsize::new(0);
-    let answer = outbox.sending.sender.once_it_answers(|_| {
-        let n = tries.fetch_add(1, Ordering::SeqCst);
-        if n < 3 {
+    outbox.sending.sender.send_with(&due, |store| {
+        if tries.fetch_add(1, Ordering::SeqCst) == 0 {
+            outbox.world.stop.send_replace(true);
             return Err(StoreError::Broken("the disk is full".into()));
         }
-        Ok(n)
+        store.start_sending(due.text, due.approval, DUE)
     });
+    assert_eq!(outbox.ran(), Vec::<String>::new());
+    assert_eq!(outbox.stage(text), Stage::Approved { at: AT });
+}
+
+#[test]
+fn a_result_that_the_store_did_not_take_is_offered_again_and_the_log_says_so_once() {
+    let outbox = Outbox::new();
+    let tries = AtomicUsize::new(0);
+    let answer = outbox
+        .sending
+        .sender
+        .once_it_answers("what came of a text", |_| {
+            let n = tries.fetch_add(1, Ordering::SeqCst);
+            if n < 3 {
+                return Err(StoreError::Broken("the disk is full".into()));
+            }
+            Ok(n)
+        });
     assert_eq!(answer, Some(3));
+    let files = fs::read_dir(outbox.logs.path()).expect("the logs");
+    let logs = files.map(|file| fs::read_to_string(file.expect("a file").path()).expect("a log"));
+    let logs = logs.collect::<String>();
+    assert_eq!(logs.lines().count(), 1, "{logs}");
+    assert!(logs.contains("failed what came of a text") && logs.contains("the disk is full"));
 }
 
 #[test]

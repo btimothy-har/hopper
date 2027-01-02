@@ -4,7 +4,7 @@
 use crate::log::Log;
 use crate::machine::Machine;
 use hopper_domain::outbox::{Outcome, STOP_FOR, Unsure};
-use hopper_store::{DueText, Store, StoreError};
+use hopper_store::{DueText, Store, StoreError, ToSend};
 use std::collections::HashSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -26,10 +26,10 @@ type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 /// Sends whatever is due until the server stops. Each change in the store may have made something due.
 pub(crate) fn keep_sending(
     mut sending: Sending,
-    log: Arc<Log>,
     mut changed: watch::Receiver<u64>,
     stopping: watch::Receiver<bool>,
 ) {
+    let log = Arc::clone(&sending.sender.log);
     thread::spawn(move || {
         let mut is_behind = true;
         while !*stopping.borrow() {
@@ -63,6 +63,7 @@ pub(crate) struct Sending {
 pub(crate) struct Sender {
     store: Weak<Store>,
     machine: Arc<dyn Machine>,
+    log: Arc<Log>,
     stopping: watch::Receiver<bool>,
     clock: Clock,
 }
@@ -72,6 +73,7 @@ impl Sending {
     pub fn new(
         store: &Arc<Store>,
         machine: Arc<dyn Machine>,
+        log: Arc<Log>,
         stopping: watch::Receiver<bool>,
         clock: Clock,
     ) -> Result<Self, StoreError> {
@@ -80,6 +82,7 @@ impl Sending {
             sender: Sender {
                 store: Arc::downgrade(store),
                 machine,
+                log,
                 stopping,
                 clock,
             },
@@ -120,14 +123,27 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Sender {
     fn send(&self, due: &DueText) {
+        self.send_with(due, |store| {
+            store.start_sending(due.text, due.approval, (self.clock)())
+        });
+    }
+
+    /// Runs nothing unless `start` noted that it starts.
+    pub(crate) fn send_with(
+        &self,
+        due: &DueText,
+        start: impl Fn(&Store) -> Result<Option<ToSend>, StoreError>,
+    ) {
         // Before the start is noted: the shell may take seconds, and until then the person can stop the text, and a
         // server that ends has sent nothing.
         let env = self.machine.env_afresh();
-        if *self.stopping.borrow() {
-            return;
-        }
-        let start = |store: &Store| store.start_sending(due.text, due.approval, (self.clock)());
-        let Some(Some(what)) = self.once_it_answers(start) else {
+        // The store may have failed for a while, and a server that was told to stop meanwhile starts nothing any more.
+        let start = |store: &Store| {
+            // Read by itself, since holding on to it would hold up whoever tells the server to stop.
+            let is_stopping = *self.stopping.borrow();
+            if is_stopping { Ok(None) } else { start(store) }
+        };
+        let Some(Some(what)) = self.once_it_answers("the start of a text", start) else {
             return;
         };
         let outcome = match env {
@@ -141,7 +157,7 @@ impl Sender {
             }),
             Err(why) => Outcome::NotStarted { why },
         };
-        self.once_it_answers(|store| {
+        self.once_it_answers("what came of a text", |store| {
             store.end_sending(due.text, due.approval, outcome.clone(), (self.clock)())
         });
     }
@@ -149,13 +165,20 @@ impl Sender {
     /// Asks a store that fails again until it answers. Nothing when it refuses, or is there no more.
     pub(crate) fn once_it_answers<T>(
         &self,
+        what: &str,
         ask: impl Fn(&Store) -> Result<T, StoreError>,
     ) -> Option<T> {
+        let mut is_told = false;
         loop {
             match ask(&*self.store.upgrade()?) {
                 Ok(answer) => return Some(answer),
                 Err(StoreError::Refused(_)) => return None,
-                Err(StoreError::Broken(_)) => thread::sleep(PAUSE),
+                Err(why @ StoreError::Broken(_)) => {
+                    if !std::mem::replace(&mut is_told, true) {
+                        self.log.failed(what, &why.to_string());
+                    }
+                    thread::sleep(PAUSE);
+                }
             }
         }
     }

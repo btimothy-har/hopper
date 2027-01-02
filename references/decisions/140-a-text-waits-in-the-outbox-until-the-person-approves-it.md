@@ -73,8 +73,9 @@ The server runs it (`crates/server/src/outbox/sending.rs`, `crates/host/src/run/
   still stop the text in them. So a text goes out five seconds after the yes at the earliest, and later by as long as
   the shell takes. When the shell does not answer, nothing is sent, and the text says why.
 - **Its environment is that of the login shell and nothing else.** It does not inherit the server's, as git and a check
-  do. It does not get what Hopper adds for an agent either: the server's address, the session's key, the variables of
-  the engines and git's settings for recording.
+  do. It does not get what Hopper adds for an agent either: the server's address, the session's key and git's settings
+  for recording. A server that was itself started from an agent's session passes some variables of its engine on, since
+  the login shell inherits them. In real use the service starts the server, and there are none.
 - **How a command ended has words of its own.** The runner for git gives one number, where 124 is both "took too long"
   and a command that ended with 124 itself. Nobody knows whether the first was sent, and the second was not.
 - **When its shell ends, what still runs in its session is ended too,** and the exit code counts at once. What is left
