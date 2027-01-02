@@ -1,19 +1,23 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { queries, useQuery } from "../../data";
-import { cameFrom, go, hrefTo, retreat, type StopAt } from "../../route";
+import { cameFrom, go, hrefTo, retreat, type StopAt, type WalkthroughAt } from "../../route";
+import { Unread } from "../../ui/bits";
 import { FoldIcon } from "../../ui/icons";
 import { Loaded } from "../../ui/Loaded";
 import { Empty, Page } from "../../ui/Shell";
-import type { ChangedFile, Stop, WalkthroughDetail } from "../../wire";
+import type { ChangedFile, Stop, Thing, WalkthroughDetail } from "../../wire";
+import { AllComments } from "./AllComments";
+import { CommentingContext, useCommentingOn } from "./commenting";
 import { DiffFiles } from "./DiffFiles";
 import { LetteringContext, useLetteringOfStop } from "./letters";
+import { StopComments } from "./StopComments";
 import { StopWords } from "./StopWords";
 import { Story, type StoryOf } from "./Story";
-import { type From, FromContext } from "./source";
+import { type From, FromContext, WhereContext } from "./source";
 import { ThingView } from "./Thing";
 
 /** An agent leads the person through its work, one stop at a time. */
-export function WalkthroughView({ worksite, number, stop = 1 }: From & { stop?: StopAt }) {
+export function WalkthroughView({ worksite, number, stop = 1 }: From & { stop?: WalkthroughAt }) {
   const answer = useQuery(queries.walkthrough(worksite, number));
   const from = useMemo(() => ({ worksite, number }), [worksite, number]);
   // Turning to another stop, or to a newer one, is not leaving.
@@ -21,6 +25,9 @@ export function WalkthroughView({ worksite, number, stop = 1 }: From & { stop?: 
   const ticket = answer.data?.walkthrough.ticket.number;
   const back = came || (ticket ? hrefTo({ view: "ticket", worksite, number: ticket }) : "#/");
   const title = answer.data?.walkthrough.title;
+  /** The stop that was read last, which the comments lead back to. */
+  const last = useRef<StopAt>(1);
+  if (stop !== "comments") last.current = stop;
 
   /** Goes back in the history, so that the browser's own back button does not return here. */
   const backed = (event: MouseEvent) => {
@@ -36,11 +43,60 @@ export function WalkthroughView({ worksite, number, stop = 1 }: From & { stop?: 
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only changes how the way back inside goes */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: a key on a link is a click */}
       <div class="walkthrough" onClick={backed}>
-        <Page title={title ? `W${number} ${title}` : `W${number}`} back={back} scrolls={false}>
-          <Loaded answer={answer}>{(detail) => <Stops detail={detail} at={stop} />}</Loaded>
+        <Page
+          title={title ? `W${number} ${title}` : `W${number}`}
+          back={back}
+          scrolls={false}
+          tools={
+            answer.data && (
+              <Tabs detail={answer.data} isOnComments={stop === "comments"} last={last.current} />
+            )
+          }
+        >
+          <Loaded answer={answer}>{(detail) => <Opened detail={detail} at={stop} />}</Loaded>
         </Page>
       </div>
     </FromContext.Provider>
+  );
+}
+
+/** The stops, or all comments. */
+function Tabs({
+  detail: { walkthrough },
+  isOnComments,
+  last,
+}: {
+  detail: WalkthroughDetail;
+  isOnComments: boolean;
+  last: StopAt;
+}) {
+  const { worksite, number, unsent, unread } = walkthrough;
+  const turn = (stop: WalkthroughAt) => go({ view: "walkthrough", worksite, number, stop });
+  return (
+    <div class="tabs">
+      <button type="button" aria-pressed={!isOnComments} onClick={() => turn(last)}>
+        Stops
+      </button>
+      <button type="button" aria-pressed={isOnComments} onClick={() => turn("comments")}>
+        Comments <Count all={unsent} what="not sent" /> <Unread count={unread} what="new" />
+      </button>
+    </div>
+  );
+}
+
+const Count = ({ all, what }: { all: number; what: string }) =>
+  all > 0 ? (
+    <span class="comment-count">
+      {all}
+      <span class="hidden"> {what}</span>
+    </span>
+  ) : null;
+
+function Opened({ detail, at }: { detail: WalkthroughDetail; at: WalkthroughAt }) {
+  return (
+    <CommentingContext.Provider value={useCommentingOn(detail)}>
+      {at === "comments" ? <AllComments detail={detail} /> : <Stops detail={detail} at={at} />}
+    </CommentingContext.Provider>
   );
 }
 
@@ -91,8 +147,8 @@ function Stops({ detail, at }: { detail: WalkthroughDetail; at: StopAt }) {
   };
   return (
     <div class={isListing ? "stops listing" : "stops"}>
-      {stop ? (
-        <OpenStop key={at} stop={stop} story={story} />
+      {stop && at !== "diff" ? (
+        <OpenStop key={at} stop={stop} number={at} story={story} />
       ) : (
         <OpenDiff files={changed} story={story} />
       )}
@@ -118,6 +174,13 @@ function Stops({ detail, at }: { detail: WalkthroughDetail; at: StopAt }) {
           <a class="button strong" href={hrefOf(after)}>
             {after === "diff" ? "Diff" : "Next"}
           </a>
+        ) : walkthrough.unsent > 0 ? (
+          <a
+            class="button strong"
+            href={hrefTo({ view: "walkthrough", worksite, number, stop: "comments" })}
+          >
+            Comments
+          </a>
         ) : (
           <span />
         )}
@@ -126,7 +189,7 @@ function Stops({ detail, at }: { detail: WalkthroughDetail; at: StopAt }) {
   );
 }
 
-function OpenStop({ stop, story }: { stop: Stop; story: StoryOf }) {
+function OpenStop({ stop, number, story }: { stop: Stop; number: number; story: StoryOf }) {
   const { lettering, placeOf, onPoint } = useLetteringOfStop();
   const { worksite } = story.detail.walkthrough;
   return (
@@ -134,14 +197,24 @@ function OpenStop({ stop, story }: { stop: Stop; story: StoryOf }) {
       <div class="stops-scroll">
         <Story {...story}>
           <StopWords text={stop.words} worksite={worksite} placeOf={placeOf} onPoint={onPoint} />
+          <StopComments stop={number} />
         </Story>
         <div class="stop-things">
           {stop.show.map((thing, index) => (
-            <ThingView key={index} id={`${story.at}/${index}`} thing={thing} />
+            <ThingIn key={index} stop={number} at={index + 1} thing={thing} />
           ))}
         </div>
       </div>
     </LetteringContext.Provider>
+  );
+}
+
+function ThingIn({ stop, at, thing }: { stop: number; at: number; thing: Thing }) {
+  const where = useMemo(() => ({ stop, thing: at }), [stop, at]);
+  return (
+    <WhereContext.Provider value={where}>
+      <ThingView id={`${stop}/${at}`} thing={thing} />
+    </WhereContext.Provider>
   );
 }
 

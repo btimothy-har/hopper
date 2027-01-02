@@ -3,6 +3,7 @@ import { type ChartData, chartOf, shortNumber } from "../../walkthrough/chart";
 import type { Marks, Place } from "../../walkthrough/places";
 import { numberIn, type TableData } from "../../walkthrough/table";
 import type { Draw } from "../../wire";
+import { useChoosing } from "./Places";
 import { useWidth } from "./Shown";
 import { TableThing } from "./TableThing";
 
@@ -104,6 +105,7 @@ function Drawn({
   onOver: (row: number | null) => void;
 }) {
   const { left, each, down, thick, middle, y, named, barAt } = layout(chart, rows, width);
+  const { lookOf } = useChoosing();
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is no drawing
     <svg
@@ -122,6 +124,11 @@ function Drawn({
           </text>
         </g>
       ))}
+      {rows.map((_, index) => {
+        const look = lookOf(places[index]?.key ?? "");
+        const x = middle(index) - each / 2;
+        return look && <rect key={index} class={look} x={x} y={TOP} width={each} height={down} />;
+      })}
       {over !== null && (
         <rect class="over" x={middle(over) - each / 2} y={TOP} width={each} height={down} />
       )}

@@ -11,6 +11,7 @@
   --minus-ink: light-dark(#a3243b, #ff9aa8);
   --letter: #f4b860;
   --on-letter: #2b1d00;
+  --chosen: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 /* Letters. */
@@ -68,6 +69,7 @@
 }
 
 .stops-story {
+  position: relative;
   overflow-y: auto;
   padding: calc(1rem * var(--room));
   border-right: 1px solid var(--border);
@@ -130,7 +132,9 @@
   color: var(--on-accent);
 }
 
+/* What is placed in it by hand scrolls with it, and never makes the whole app scroll. */
 .stop-things {
+  position: relative;
   grid-row: 1 / 3;
   grid-column: 2;
   overflow-y: auto;
@@ -296,11 +300,16 @@
 
 .line-number {
   flex: none;
+  align-self: flex-start;
   width: calc(2.75rem * var(--text-scale));
-  padding-right: calc(0.375rem * var(--text-scale));
+  padding: 0 calc(0.375rem * var(--text-scale)) 0 0;
+  border: 0;
+  background: none;
   color: var(--muted);
+  font: inherit;
   text-align: right;
   user-select: none;
+  cursor: pointer;
 }
 
 .line-sign {
@@ -318,6 +327,46 @@
   right: calc(0.375rem * var(--room));
 }
 
+/* Output scrolls sideways in its frame. What one needs beside the lines stays in sight. */
+.lines.whole {
+  overflow-x: auto;
+  container-type: inline-size;
+}
+
+.whole-lines {
+  width: max-content;
+  min-width: 100%;
+}
+
+.whole .line code {
+  flex: none;
+  white-space: pre;
+}
+
+.whole .line-number {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  background: var(--surface);
+  box-shadow: inherit;
+}
+
+.whole .differs .line-number {
+  background: inherit;
+}
+
+.whole .line > .letters {
+  position: sticky;
+  flex: none;
+  margin-left: auto;
+}
+
+.whole-lines > :is(.comment, .comment-editor) {
+  position: sticky;
+  left: calc(0.75rem * var(--room));
+  width: calc(100cqi - 1.5rem * var(--room));
+}
+
 .code-comment {
   color: var(--muted);
 }
@@ -328,6 +377,209 @@
 
 .code-word {
   color: light-dark(#6b3fa0, #c9a8f0);
+}
+
+/* Places that are commented on, or are about to be. */
+.place-button:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .line:hover,
+  .thing-table tbody tr[data-place]:hover {
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  /* The number lies on top of its line, and has all of that edge but the side to the text. */
+  .whole .line:hover > .line-number {
+    box-shadow:
+      inset 1px 1px var(--accent),
+      inset 0 -1px var(--accent);
+  }
+}
+
+.line.chosen,
+.thing-table tr.chosen {
+  box-shadow:
+    inset 4px 0 var(--accent),
+    inset 0 0 0 99rem var(--chosen);
+}
+
+.line.commented > .line-number,
+.whole .line.commented > .line-number,
+.thing-table tr.commented th {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.chart .chosen,
+.chart .commented {
+  fill: var(--chosen);
+}
+
+.diagram-box {
+  position: absolute;
+  border: 2px solid var(--accent);
+  border-radius: 0.375rem;
+  pointer-events: none;
+}
+
+.pictures li.chosen img,
+.pictures li.commented img {
+  outline: 2px solid var(--accent);
+}
+
+.diagram [data-key],
+.pictures li,
+.chart .hit {
+  cursor: pointer;
+}
+
+/* Comments. */
+.comment,
+.comment-editor {
+  margin: calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  padding: calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.comment {
+  scroll-margin: calc(0.75rem * var(--room));
+}
+
+.comment .comment-editor {
+  margin: calc(0.25rem * var(--room)) 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Under the words of the stop. */
+.stop-comments {
+  margin-bottom: calc(0.75rem * var(--room));
+  padding-right: calc(0.5rem * var(--room));
+  padding-left: calc(1.625rem * var(--text-scale) + 1.125rem * var(--room));
+}
+
+.stop-comments :is(.comment, .comment-editor),
+.all-comments .comment {
+  margin-inline: 0;
+}
+
+.comment-where {
+  margin: 0 0 calc(0.25rem * var(--room));
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+
+.said-by {
+  display: flex;
+  align-items: center;
+  gap: calc(0.5rem * var(--room));
+  margin: 0;
+  font-size: var(--text-detail);
+}
+
+.said + .said {
+  margin-top: calc(0.5rem * var(--room));
+  padding-left: calc(0.75rem * var(--room));
+  border-left: 3px solid var(--border);
+}
+
+.said + .said.by-agent {
+  border-color: var(--accent);
+}
+
+.said-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(1rem * var(--room));
+  font-size: var(--text-detail);
+}
+
+.comment-editor :is(textarea, select) {
+  display: block;
+  width: 100%;
+  min-height: calc(2rem * var(--control-room));
+  padding: calc(0.375rem * var(--room)) calc(0.625rem * var(--room));
+  border: 1px solid var(--control);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.comment-editor textarea {
+  min-height: calc(3.5rem * var(--control-room));
+  max-height: 40dvh;
+  margin-bottom: calc(0.5rem * var(--room));
+  resize: none;
+  field-sizing: content;
+}
+
+.comment-editor .buttons {
+  justify-content: flex-start;
+  margin: 0;
+}
+
+.comment-range {
+  display: flex;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
+  margin-bottom: calc(0.5rem * var(--room));
+  font-size: var(--text-detail);
+}
+
+.comment-range strong {
+  flex: 1;
+}
+
+.comment-editor .comment-place {
+  margin-bottom: calc(0.5rem * var(--room));
+}
+
+.comment-button {
+  flex: none;
+}
+
+.comment-count {
+  margin-left: calc(0.375rem * var(--room));
+  color: var(--muted);
+}
+
+/* All of them in one list, over the button that sends what waits. */
+.all-comments {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.all-comments-list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: calc(0.75rem * var(--room)) max(1.25rem * var(--room), (100% - var(--reading-width)) / 2);
+}
+
+.all-comments-list h2 {
+  margin: calc(0.75rem * var(--room)) 0 0;
+  font-size: var(--text-heading);
+}
+
+.all-comments-list .comment {
+  border-color: var(--border);
+}
+
+.all-comments-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(0.5rem * var(--room));
+  padding: calc(0.625rem * var(--room)) calc(1.25rem * var(--room))
+    calc(0.625rem * var(--room) + var(--safe-bottom));
+  border-top: 1px solid var(--border);
 }
 
 /* Every file that changed. */
@@ -415,11 +667,18 @@
   border-bottom: 1px solid var(--border);
 }
 
-.code-file > header button {
+.code-file > header {
   display: flex;
   align-items: center;
+  padding-right: calc(0.5rem * var(--room));
+}
+
+.code-file > header button[aria-expanded] {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
   gap: calc(0.5rem * var(--room));
-  width: 100%;
   min-height: calc(2.5rem * var(--control-room));
   padding: calc(0.25rem * var(--room)) calc(0.625rem * var(--room));
   border: 0;
@@ -464,7 +723,40 @@
 
 /* Tables. */
 .thing-table {
+  container-type: inline-size;
   overflow-x: auto;
+}
+
+/* In sight also where the table is pushed along. */
+.row-comments > td > div {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
+}
+
+.thing-table .row-comments > td {
+  padding: 0;
+}
+
+/* A row is pressed anywhere. This is for the keyboard, and shows where it is. */
+.row-button {
+  position: absolute;
+  width: calc(1.25rem * var(--text-scale));
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 0.25rem;
+  background: var(--surface);
+  opacity: 0;
+  translate: -100%;
+  pointer-events: none;
+}
+
+.row-button::before {
+  content: "+";
+}
+
+.row-button:focus-visible {
+  opacity: 1;
 }
 
 .thing-table table {
@@ -768,5 +1060,17 @@
 
   .line-number {
     width: calc(2rem * var(--text-scale));
+  }
+
+  .said-tools .link {
+    min-height: calc(2.75rem * var(--control-room));
+  }
+
+  .walkthrough .page-head:has(.tabs) {
+    flex-wrap: wrap;
+  }
+
+  .walkthrough .page-head .page-tools {
+    width: 100%;
   }
 }

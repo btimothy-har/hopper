@@ -49,6 +49,7 @@ const TicketLine = ({ walkthrough }: { walkthrough: Walkthrough }) => (
     <a href={hrefOf(walkthrough)}>
       W{walkthrough.number} {walkthrough.title}
     </a>
+    <Unread count={walkthrough.unread} what="new comments" />
   </li>
 );
 

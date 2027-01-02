@@ -261,7 +261,7 @@ test("code is shown where it changed and where a letter stands", async ({ page, 
   await expect(code.locator(".line-number").first()).toHaveText("7");
   await expect(code.locator(".line.added")).toContainText("step_10()");
   await expect(code.locator(".line.lettered")).toContainText("step_30()");
-  await code.getByRole("button").click();
+  await code.getByRole("button", { expanded: true }).click();
   await expect(code.locator(".line")).toHaveCount(0);
   await page.getByRole("button", { name: "Letter A, at step_30()" }).click();
   await expect(letter(page, "src/steps.py")).toBeFocused();
@@ -281,7 +281,7 @@ test("a letter opens the version that it stands in, also where the code was fold
   ];
   const words = "(A) Now.\n\n(B) Before.";
   await draw(page, server, stopOf([{ kind: "code", name: "Both", versions }], words), changes);
-  await page.getByRole("button", { name: /new\.py/ }).click();
+  await page.getByRole("button", { name: /new\.py/, expanded: true }).click();
   await expect(page.locator(".line")).toHaveCount(0);
   await page.getByRole("button", { name: "Letter B, at take_one()" }).click();
   await expect(page.locator('[data-letter="B"]')).toBeFocused();
