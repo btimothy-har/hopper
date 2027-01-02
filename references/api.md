@@ -320,6 +320,26 @@ When the work changed, its agent makes another one, and `newer` names the newest
   never goes backwards.
 - The feed says `walkthrough_changed` for a new walkthrough and for everything about its comments.
 
+## Outbox
+
+A text that needs the person's review waits in the outbox until they approve it (decision 140). It belongs to a ticket
+and has a number in its worksite, written `O12`. All these routes are the person's alone: an agent's key gets `403`.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/outbox` | `worksite`, `ticket`, `limit` | `OutboxResponse` |
+| `GET /api/v1/outbox/{number}?worksite=` | | `OutboxDetail`: the text with all its versions and comments |
+| `POST /api/v1/outbox/{number}/act?worksite=` | `ActOnText` | `OutboxDetail`, as it is afterwards |
+
+- Without `worksite` the list has the texts of every worksite that is not inactive. `ticket` needs its `worksite`.
+  `limit` is 1 to 500, and 100 without it. Those that are not over come first. `waiting` counts those that need the
+  person (waiting, not sent, and not known), also those that the limit left out.
+- `approve` names the `version` and the number of `approvals` that were on the screen, and is refused with `409` when
+  either is old. The command runs 5 seconds later, until when `stop` takes the yes back. `approve` also sends again
+  what was not sent, or what nobody knows of, and `settle` says for the latter whether it was sent.
+- The feed says `outbox_changed` for a new text, for every version, and for every change in how one stands, the start
+  and the end of its sending too.
+
 ## Waiting on you
 
 `GET /api/v1/waiting` answers with `WaitingResponse`: the Blueprints that are held, and the agents that do not go on

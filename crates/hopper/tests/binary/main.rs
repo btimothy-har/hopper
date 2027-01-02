@@ -13,6 +13,7 @@ mod machine;
 mod moving;
 mod nginx;
 mod older;
+mod outbox;
 mod questions;
 mod summaries;
 mod walkthroughs;
