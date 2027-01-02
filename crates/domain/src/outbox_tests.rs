@@ -306,8 +306,11 @@ fn a_remark_whose_lines_were_not_read_is_refused_with_the_reason() {
             "remark 2: its `change` has no file with that `path`",
         ),
         (
-            Missing::Line,
-            "remark 2: its `lines` are not there on that `side`",
+            Missing::Line {
+                there: vec![(3, 9), (40, 40)],
+            },
+            "remark 2: its `lines` are not in the diff of its `change` on that `side`, and a remark can only be at \
+             lines that are. On that side it has of that file: 3-9, 40.",
         ),
         (Missing::Unread, "remark 2: its lines cannot be shown"),
     ] {

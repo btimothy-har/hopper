@@ -315,6 +315,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 137. [What an agent made is shown closed off from Hopper, and walkthroughs have a section of their own](137-what-an-agent-made-is-shown-closed-off.md)
 - 138. [Agents have four tools and a skill for walkthroughs, and decide themselves when to make one](138-agents-have-four-tools-and-a-skill-for-walkthroughs.md)
 - 139. [A walkthrough shows work in progress, or a change that its maker names by commits](139-a-walkthrough-names-its-change-by-commits.md)
+- 140. [A text that needs the person's review waits in the outbox, and is never sent twice by itself](140-a-text-waits-in-the-outbox-until-the-person-approves-it.md)
 
 ### crates/store
 

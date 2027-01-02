@@ -20,6 +20,7 @@ mod leftovers;
 mod log;
 mod machine;
 mod moving;
+mod outbox;
 mod records;
 mod routes;
 mod settings;

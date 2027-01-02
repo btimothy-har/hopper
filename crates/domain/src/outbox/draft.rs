@@ -75,12 +75,13 @@ pub struct Found {
 }
 
 /// Why there is nothing for a remark.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Missing {
     /// The change has no such file.
     File,
-    /// The file has no such line on that side.
-    Line,
+    /// The diff of the change does not have these lines on that side. `there` are those that it has of the file on that
+    /// side, each run by its first and last number.
+    Line { there: Vec<(u32, u32)> },
     /// The file is too large or no text, so nobody looked.
     Unread,
 }
@@ -225,15 +226,42 @@ fn is_code(code: &[String], wanted: &Wanted) -> bool {
         && code.iter().all(|line| line.starts_with(signs))
 }
 
-fn nothing_read(missing: Missing, at: &str) -> Refusal {
+/// The most runs of lines that a refusal names.
+const NAMED_RUNS: usize = 12;
+
+/// Which lines of a file a remark could be at, in words.
+fn lines_there(there: &[(u32, u32)]) -> String {
+    let mut runs: Vec<String> = there
+        .iter()
+        .take(NAMED_RUNS)
+        .map(|(first, last)| {
+            if first == last {
+                first.to_string()
+            } else {
+                format!("{first}-{last}")
+            }
+        })
+        .collect();
+    if runs.is_empty() {
+        return "On that side it has no line of that file".into();
+    }
+    if there.len() > NAMED_RUNS {
+        runs.push("more further down".into());
+    }
+    format!("On that side it has of that file: {}", runs.join(", "))
+}
+
+fn nothing_read(missing: &Missing, at: &str) -> Refusal {
     Refusal::invalid(match missing {
         Missing::File => format!(
             "{at}: its `change` has no file with that `path`: write the path from the top of the repository, as the \
              file is called at the end of the change"
         ),
-        Missing::Line => format!(
-            "{at}: its `lines` are not there on that `side`: take the numbers of the file after the change, or with \
-             `before` those of removed lines"
+        Missing::Line { there } => format!(
+            "{at}: its `lines` are not in the diff of its `change` on that `side`, and a remark can only be at lines \
+             that are. {}. `now` counts the file after the change, and `before` has removed lines only. Where the \
+             change has several commits, name in `from` what it is compared with",
+            lines_there(there)
         ),
         Missing::Unread => format!(
             "{at}: its lines cannot be shown, since the file is too large or no text: say it in the `text` instead"
@@ -250,9 +278,9 @@ fn remark(
 ) -> Result<Remark, Refusal> {
     let found = found
         .as_ref()
-        .map_err(|missing| nothing_read(*missing, at))?;
+        .map_err(|missing| nothing_read(missing, at))?;
     if !is_code(&found.code, &wanted) {
-        return Err(nothing_read(Missing::Line, at));
+        return Err(nothing_read(&Missing::Line { there: Vec::new() }, at));
     }
     let text = to_be_sent(&joined(raw.text.as_ref()), has_last_line);
     Ok(Remark {

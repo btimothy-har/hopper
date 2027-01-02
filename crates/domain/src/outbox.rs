@@ -7,6 +7,7 @@
 mod draft;
 mod going_out;
 mod places;
+mod reading;
 mod standing;
 
 pub use draft::{
@@ -14,6 +15,7 @@ pub use draft::{
 };
 pub use going_out::{AFTER_EDITS, AFTER_REVIEW, GoingOut, going_out};
 pub use places::{Place, check_place, label};
+pub use reading::lines_of;
 pub use standing::{
     Action, By, LATE, NOT_KNOWN, Outcome, STOP_FOR, Stage, Standing, Told, Unsure, by, decide,
 };
