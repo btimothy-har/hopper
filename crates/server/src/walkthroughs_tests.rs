@@ -1,17 +1,16 @@
 //! A walkthrough is made of a payload in a real working copy.
 
 use super::*;
-use crate::walkthroughs::make;
+use crate::walkthroughs::{Made, make};
 use hopper_domain::tickets::TicketNumber;
-use hopper_domain::walkthroughs::{ChangeKind, Cut, MAX_MADE, WalkthroughNumber};
-use hopper_protocol::Walkthrough;
+use hopper_domain::walkthroughs::{ChangeKind, Compared, Cut, MAX_MADE, WalkthroughNumber};
 use hopper_store::CopyRecord;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-fn git(folder: &Path, args: &[&str]) {
+fn git(folder: &Path, args: &[&str]) -> String {
     let done = Command::new("git")
         .args([
             "-c",
@@ -28,6 +27,10 @@ fn git(folder: &Path, args: &[&str]) {
         .output()
         .expect("git runs");
     assert!(done.status.success(), "git {args:?}: {done:?}");
+    String::from_utf8(done.stdout)
+        .expect("text")
+        .trim()
+        .to_owned()
 }
 
 /// A Job with a working copy of a real repository, and the folder that its payload is written to.
@@ -119,7 +122,7 @@ impl Bench {
         fs::write(self.beside.join("walkthrough.json"), payload.to_string()).expect("write");
     }
 
-    fn make(&self) -> Result<(Walkthrough, Vec<String>), String> {
+    fn make(&self) -> Result<Made, String> {
         let payload = self.beside.join("walkthrough.json");
         let wanted = (self.ticket, payload.as_path(), None);
         let machine = self.world.crew.machine.as_ref();
@@ -146,8 +149,13 @@ fn the_diff_is_of_the_work_as_it_is_and_outlives_the_working_copy() {
     fs::write(bench.beside.join("shots/one.svg"), "<svg/>").expect("write");
     fs::write(bench.beside.join("log.txt"), "31 ms\n").expect("write");
 
-    let (made, told) = bench.make().expect("made");
-    assert_eq!((made.number, told), (WalkthroughNumber(1), vec![]));
+    let made = bench.make().expect("made");
+    assert_eq!(
+        (made.walkthrough.number, made.told),
+        (WalkthroughNumber(1), vec![])
+    );
+    assert_eq!(made.changed, 6);
+    let made = made.walkthrough;
     let (store, worksite) = (&bench.world.store, bench.world.worksite());
     let read = || {
         let whole = store.walkthrough(&Caller::Human, &worksite, made.number);
@@ -238,4 +246,68 @@ fn what_cannot_be_made_is_refused_and_leaves_nothing() {
         },
     );
     assert!(all.expect("a list").walkthroughs.is_empty());
+}
+
+/// Main goes on, and the working copy stays behind with work of its own.
+#[test]
+fn a_named_change_is_shown_as_it_was_at_its_end_wherever_the_working_copy_is() {
+    let bench = Bench::new();
+    bench.work();
+    let main = bench.world.folder.join("main");
+    let before = git(&main, &["rev-parse", "HEAD"]);
+    let commit = |text: &str| {
+        fs::write(main.join("src/thumbs.py"), text).expect("write");
+        git(&main, &["commit", "-q", "-a", "-m", "x"]);
+        git(&main, &["rev-parse", "HEAD"])
+    };
+    let end = commit("def key(p):\n    return md5(p)\n");
+    commit("later\n");
+
+    let show = |change: Value| {
+        bench.write(
+            &json!({"title": "x", "change": change, "stops": [{"title": "One", "show": [
+                {"kind": "code", "file": "src/thumbs.py"},
+                {"kind": "code", "file": "still.txt"},
+            ]}]}),
+        );
+        let made = bench.make()?;
+        let (store, worksite) = (&bench.world.store, bench.world.worksite());
+        let number = made.walkthrough.number;
+        let whole = store
+            .walkthrough(&Caller::Human, &worksite, number)
+            .expect("whole");
+        let diff = store.walkthrough_diff(&Caller::Human, &worksite, number, None);
+        let files = diff.expect("a diff").files.into_iter().map(|file| {
+            let lines: Vec<String> = file.parts.into_iter().flat_map(|part| part.lines).collect();
+            (file.path, lines.join("\n"))
+        });
+        assert_eq!(whole.shows, made.shows);
+        Ok::<_, String>((made, files.collect::<Vec<_>>()))
+    };
+    let still = ("still.txt".to_owned(), " as it was".to_owned());
+    let thumbs = |text: &str| ("src/thumbs.py".to_owned(), text.to_owned());
+
+    let (made, files) = show(json!({"name": "Pull request 12", "to": end[..9]})).expect("made");
+    assert_eq!((made.changed, made.commits), (1, 1));
+    let shows = Compared::Commits {
+        name: "Pull request 12".into(),
+        from: Some(before),
+        to: end.clone(),
+    };
+    assert_eq!(made.shows, Some(shows));
+    let diff = thumbs(" def key(p):\n-    return name\n+    return md5(p)");
+    assert_eq!(files, [diff, still.clone()]);
+
+    let (made, files) = show(json!({"name": "How it is", "from": end, "to": end})).expect("made");
+    assert_eq!((made.changed, made.commits), (0, 0));
+    assert_eq!(files, [thumbs(" def key(p):\n     return md5(p)"), still]);
+
+    for (to, said) in [
+        ("main", "has to be the id of a commit"),
+        ("--output=x", "has to be the id of a commit"),
+        ("0123456789", "names no commit"),
+    ] {
+        let why = show(json!({"name": "x", "to": to})).expect_err("refused");
+        assert!(why.contains(said) && !why.contains(to), "{why}");
+    }
 }

@@ -2,7 +2,7 @@
 
 use crate::answer::{ApiError, Asked, Body, Number};
 use crate::attachments::{harmless, named};
-use crate::machine::Machine;
+use crate::machine::{Machine, NoComparison};
 use crate::sign_in::Human;
 use crate::{App, now};
 use axum::Json;
@@ -11,7 +11,9 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{MethodRouter, get, patch, post};
 use hopper_domain::tickets::TicketNumber;
-use hopper_domain::walkthroughs::{File, FileType, MAX_MADE, WalkthroughNumber};
+use hopper_domain::walkthroughs::{
+    ChangeKind, Compared, File, FileType, MAX_MADE, WalkthroughNumber,
+};
 use hopper_domain::{Caller, Refusal, WorksiteKey, attachments::size_words, printable_line};
 use hopper_protocol::{
     Comment, CommentsResponse, DiffResponse, EditComment, KeepComment, ReadComments, Walkthrough,
@@ -209,20 +211,33 @@ pub(crate) fn told(brought: Option<&Brought>) -> String {
     said
 }
 
-/// Makes a walkthrough of a payload, the files beside it, and the diff of the caller's work as it is now. It answers as
-/// the store does.
+/// A walkthrough that was just made.
+#[derive(Debug)]
+pub(crate) struct Made {
+    pub walkthrough: Walkthrough,
+    /// What does not fit in it.
+    pub told: Vec<String>,
+    /// How many files the change has.
+    pub changed: usize,
+    pub commits: u32,
+    pub shows: Option<Compared>,
+}
+
+/// Makes a walkthrough of a payload, the files beside it, and the diff of the change that it names, or else of the
+/// caller's work as it is now.
 pub(crate) fn make(
     store: &Store,
     machine: &dyn Machine,
     caller: &Caller,
     (ticket, payload, key): (TicketNumber, &Path, Option<&str>),
-) -> Result<(Walkthrough, Vec<String>), ApiError> {
+) -> Result<Made, ApiError> {
     let raw = read_beside(payload, "walkthrough.json", MAX_MADE)?.ok_or_else(|| {
         Refusal::invalid("there is no walkthrough.json in that folder: write it first, or give the folder that it is in")
     })?;
     let raw = String::from_utf8(raw)
         .map_err(|_| Refusal::invalid("walkthrough.json is not text in UTF-8: write it again"))?;
     let draft = read_draft(&raw)?;
+    let named = draft.change()?;
 
     let folder = payload.parent().unwrap_or(Path::new("/"));
     let mut files = Vec::new();
@@ -239,17 +254,30 @@ pub(crate) fn make(
         return Err(Refusal::forbidden("only an agent makes a walkthrough").into());
     };
     let record = store.agent(agent)?;
-    let changes = machine
-        .changes(&record, &draft.code())
-        .map_err(|why| ApiError::invalid(format!("git did not give the diff: {why}")))?;
+    let found = machine.compare(&record, named.as_ref(), &draft.code());
+    let found = found.map_err(|why| match why {
+        NoComparison::Refused(refusal) => refusal.into(),
+        NoComparison::Git(why) => ApiError::invalid(format!("git did not give the diff: {why}")),
+    })?;
+    let changed = found.files.iter();
+    let changed = changed.filter(|file| file.kind != ChangeKind::Unchanged);
+    let changed = changed.count();
     let new = NewWalkthrough {
         ticket,
         draft: &draft,
         files: &files,
-        changes,
+        changes: found.files,
+        shows: found.shows.clone(),
         key,
     };
-    Ok(store.make_walkthrough(caller, new, now())?)
+    let (walkthrough, told) = store.make_walkthrough(caller, new, now())?;
+    Ok(Made {
+        walkthrough,
+        told,
+        changed,
+        commits: found.commits,
+        shows: found.shows,
+    })
 }
 
 /// What is in a file that an agent wrote, or nothing when there is none. `left` is how much there is room for.

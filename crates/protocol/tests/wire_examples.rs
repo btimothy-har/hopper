@@ -15,8 +15,8 @@ use hopper_domain::tickets::{
     BlueprintChoice, CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
 use hopper_domain::walkthroughs::{
-    self, ChangeKind, Code, Cut, Draw, FileChange, FileType, Line, Part, Pictures, Place, Range,
-    Shown, Side, Source, Spot, Stop, Thing, Version, WalkthroughNumber,
+    self, ChangeKind, Code, Compared, Cut, Draw, FileChange, FileType, Line, Part, Pictures, Place,
+    Range, Shown, Side, Source, Spot, Stop, Thing, Version, WalkthroughNumber,
 };
 use hopper_domain::{AgentId, AttachmentId, FloorId, JobId, SessionId, WorksiteKey};
 use hopper_protocol::*;
@@ -693,6 +693,11 @@ fn walkthrough_detail() -> WalkthroughDetail {
     };
     WalkthroughDetail {
         walkthrough: walkthrough(),
+        shows: Some(Compared::Commits {
+            name: "Pull request 12".into(),
+            from: Some("5".repeat(40)),
+            to: "7".repeat(40),
+        }),
         stops: vec![Stop {
             title: "The second visit is fast".into(),
             words: "(A) Now a thumbnail is kept.".into(),

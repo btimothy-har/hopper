@@ -2,13 +2,13 @@
 
 use super::*;
 use crate::engines::Runs;
-use crate::machine::{Ready, Recognised, Watching, changes_in};
+use crate::machine::{Comparison, NoComparison, Ready, Recognised, Watching, named_in, work_in};
 use crate::records::Records;
 use crate::waits::Times;
 use hopper_domain::blueprints::Used;
 use hopper_domain::fleet::SetupFailed;
 use hopper_domain::routines::Zones;
-use hopper_domain::walkthroughs::FileChange;
+use hopper_domain::walkthroughs::NamedChange;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
     Answered, Can, Carried, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel,
@@ -598,12 +598,17 @@ impl Machine for Shared {
     }
 
     /// Of the real repository that a test put there.
-    fn changes(
+    fn compare(
         &self,
         agent: &AgentRecord,
+        named: Option<&NamedChange>,
         shown: &BTreeSet<String>,
-    ) -> Result<Vec<FileChange>, String> {
-        changes_in(agent.copy.as_ref().ok_or("no copy")?, shown)
+    ) -> Result<Comparison, NoComparison> {
+        let copy = agent.copy.as_ref().expect("a copy");
+        match named {
+            Some(change) => named_in(Path::new(&copy.path), change, shown),
+            None => work_in(copy, shown),
+        }
     }
 
     fn wake(&self) -> Result<(), String> {

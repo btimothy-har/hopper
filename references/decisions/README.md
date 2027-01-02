@@ -134,6 +134,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 - 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 - 138. [Agents have four tools and a skill for walkthroughs, and decide themselves when to make one](138-agents-have-four-tools-and-a-skill-for-walkthroughs.md)
+- 139. [A walkthrough shows work in progress, or a change that its maker names by commits](139-a-walkthrough-names-its-change-by-commits.md)
 
 ### crates/domain/src/tickets
 
@@ -203,6 +204,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 119. [A leash starts before its program](119-a-leash-starts-before-its-program.md)
 - 128. [A routine is a message of Hopper's at a time on the person's clock](128-a-routine-is-a-message-of-hoppers-at-a-time-on-the.md)
 - 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
+- 139. [A walkthrough shows work in progress, or a change that its maker names by commits](139-a-walkthrough-names-its-change-by-commits.md)
 
 ### crates/host/rig
 
@@ -310,6 +312,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
 - 137. [What an agent made is shown closed off from Hopper, and walkthroughs have a section of their own](137-what-an-agent-made-is-shown-closed-off.md)
 - 138. [Agents have four tools and a skill for walkthroughs, and decide themselves when to make one](138-agents-have-four-tools-and-a-skill-for-walkthroughs.md)
+- 139. [A walkthrough shows work in progress, or a change that its maker names by commits](139-a-walkthrough-names-its-change-by-commits.md)
 
 ### crates/store
 
@@ -338,6 +341,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 134. [Claude Code is the default, and each worksite keeps the engines it was added with](134-claude-code-is-the-default-and-an-upgraded-hopper-keeps-omp.md)
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 - 136. [A walkthrough is kept whole in the store, pictures too, and never changes](136-a-walkthrough-is-kept-whole-in-the-store.md)
+- 139. [A walkthrough shows work in progress, or a change that its maker names by commits](139-a-walkthrough-names-its-change-by-commits.md)
 
 ### scripts
 

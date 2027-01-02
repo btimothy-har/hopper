@@ -35,6 +35,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0025_unwritten_engines.sql"),
     include_str!("../migrations/0026_channel_descriptions.sql"),
     include_str!("../migrations/0027_walkthroughs.sql"),
+    include_str!("../migrations/0028_what_a_walkthrough_shows.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -582,5 +583,29 @@ mod tests {
              SELECT key, last_walkthrough, 1, 'ag_1', 2, 'a title', '[]' FROM worksites;",
         )
         .expect("a walkthrough");
+    }
+
+    #[test]
+    fn a_walkthrough_from_before_says_nothing_of_what_it_shows() {
+        let mut db = Connection::open_in_memory().expect("open");
+        migrate_with(&mut db, &MIGRATIONS[..27]).expect("before");
+        db.execute_batch(
+            "INSERT INTO worksites (key, label, added_at, last_ticket) VALUES ('/work/repo', 'repo', 1, 1);
+             INSERT INTO floors (id, worksite, created_at) VALUES ('fl_1', '/work/repo', 1);
+             INSERT INTO agents (id, kind, floor_id, created_at) VALUES ('ag_1', 'foreman', 'fl_1', 1);
+             INSERT INTO tickets (worksite, number, title, body, state, author_kind, created_at, updated_at)
+             VALUES ('/work/repo', 1, 'a ticket', 'Do it.', 'new', 'human', 1, 1);
+             INSERT INTO walkthroughs (worksite, number, ticket_id, author_agent, at, title, stops)
+             VALUES ('/work/repo', 1, 1, 'ag_1', 2, 'a title', '[{\"title\":\"One\",\"words\":\"\",\"show\":[]}]');",
+        )
+        .expect("insert");
+        migrate_with(&mut db, MIGRATIONS).expect("after");
+        let sql = "SELECT id, shows FROM walkthroughs";
+        let kept: (i64, Option<String>) = db
+            .query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .expect("the walkthrough");
+        assert_eq!(kept.1, None);
+        // An import of it asks this.
+        assert!(crate::walkthroughs::is_as_made(&db, kept.0).expect("read"));
     }
 }

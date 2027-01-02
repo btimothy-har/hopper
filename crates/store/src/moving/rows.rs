@@ -398,6 +398,7 @@ pub(super) const GOES: &[Table] = &[
             ("last_comment", Number),
             ("read_through", Number),
             ("stops", Same),
+            ("shows", Same),
         ],
     },
     Table {

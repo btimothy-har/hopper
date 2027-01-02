@@ -1667,6 +1667,42 @@ fn a_post_in_a_conversation_that_goes_on_is_read_with_the_tools_that_came_since(
     }
 }
 
+/// Claude Code asks the adapter for the prompt again, and sends the copy that it stored instead. Another version may not.
+#[test]
+fn a_restart_keeps_the_old_prompt_until_the_conversation_is_summed_up() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let (mut run, ..) = play(rig, &Script::say("One."));
+    let conversation = run.conversation();
+    run.terminal.kill();
+    let prompt = run.rig.folder.join("files/claude-code/foreman-prompt.md");
+    std::fs::write(prompt, "You are the Foreman, as a newer version has it.").expect("a file");
+    let Run { server, rig, .. } = run;
+    let mut run = rig.run(server, Some(conversation));
+    let system_of = |words: &str| {
+        let requests = model.requests();
+        let turn = requests.iter().find(|request| {
+            !tools(request).is_empty() && request["messages"].to_string().contains(words)
+        });
+        turn.expect("its request")["system"].to_string()
+    };
+
+    let post = run.server.post(&Script::say("Two.").words());
+    run.end_of(&post);
+    let restarted = system_of("Two.");
+    run.types("/compact");
+    run.until("a summary", |heard| {
+        heard.contains(&Heard::Compacted).then_some(())
+    });
+    let post = run.server.post(&Script::say("Three.").words());
+    run.end_of(&post);
+    let summed_up = system_of("Three.");
+
+    assert!(!restarted.contains("a newer version"), "{restarted}");
+    assert!(summed_up.contains("a newer version"), "{summed_up}");
+}
+
 #[test]
 fn what_a_subagent_left_is_saved_at_a_start_before_the_server_has_answered() {
     let Some((mut rig, model)) = support::set_up(&json!({})) else {

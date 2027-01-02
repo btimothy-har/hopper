@@ -8,8 +8,8 @@ use crate::waits::Times;
 use hopper_domain::fleet::{Finding, LeftBehind, SetupFailed};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::routines::Zones;
-use hopper_domain::walkthroughs::FileChange;
-use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
+use hopper_domain::walkthroughs::{Compared, FileChange, NamedChange};
+use hopper_domain::{FloorId, JobId, Refusal, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
 use hopper_host::git::{
     self, Checkout, Cleared, Context, FloorFolder, GitError, Recording, Removed, Repository, Setup,
@@ -29,18 +29,61 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::watch;
 
+/// What git says of the change that a walkthrough shows.
+pub(crate) struct Comparison {
+    /// Each changed file, and those that a stop shows beside them.
+    pub files: Vec<FileChange>,
+    /// `None` when there is nothing that could have changed.
+    pub shows: Option<Compared>,
+    /// How many commits a named change has.
+    pub commits: u32,
+}
+
+/// Why there is none.
+pub(crate) enum NoComparison {
+    /// What the agent named cannot be compared.
+    Refused(Refusal),
+    Git(String),
+}
+
+impl From<git::GitError> for NoComparison {
+    fn from(e: git::GitError) -> Self {
+        Self::Git(e.message)
+    }
+}
+
 /// What the work in a working copy changes, as its files are now.
-pub(crate) fn changes_in(
+pub(crate) fn work_in(
     copy: &CopyRecord,
     shown: &BTreeSet<String>,
-) -> Result<Vec<FileChange>, String> {
+) -> Result<Comparison, NoComparison> {
     let folder = Path::new(&copy.path);
-    git::base_commit(folder, &copy.base, &SystemRunner)
-        .and_then(|from| {
-            let to = git::capture_tree(folder, &SystemRunner)?;
-            git::changes(folder, (&from, &to), shown, &SystemRunner)
-        })
-        .map_err(|e| e.message)
+    let from = git::base_commit(folder, &copy.base, &SystemRunner)?;
+    let to = git::capture_tree(folder, &SystemRunner)?;
+    Ok(Comparison {
+        files: git::changes(folder, (&from, &to), shown, &SystemRunner)?,
+        shows: Some(Compared::Work { from }),
+        commits: 0,
+    })
+}
+
+/// A change that an agent named, in any checkout of the repository.
+pub(crate) fn named_in(
+    folder: &Path,
+    change: &NamedChange,
+    shown: &BTreeSet<String>,
+) -> Result<Comparison, NoComparison> {
+    let ends = git::ends(folder, change.from.as_ref(), &change.to, &SystemRunner)?
+        .map_err(NoComparison::Refused)?;
+    Ok(Comparison {
+        files: git::changes(folder, (&ends.base, &ends.to), shown, &SystemRunner)?,
+        shows: Some(Compared::Commits {
+            name: change.name.clone(),
+            from: ends.from,
+            to: ends.to,
+        }),
+        commits: ends.commits,
+    })
 }
 
 /// An engine, and the environment its sessions run in.
@@ -176,13 +219,14 @@ pub(crate) trait Machine: Send + Sync {
     fn base(&self, copy: &CopyRecord) -> Result<String, String>;
     /// The files that differ between two trees.
     fn changed(&self, copy: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String>;
-    /// What an agent's work changes, line by line, as its files are now, and the files of `shown` that it leaves alone. A
-    /// foreman changes nothing.
-    fn changes(
+    /// A change line by line, and the files of `shown` that it leaves alone: the one that is named, or else the agent's
+    /// work as its files are now. A foreman has none.
+    fn compare(
         &self,
         agent: &AgentRecord,
+        named: Option<&NamedChange>,
         shown: &BTreeSet<String>,
-    ) -> Result<Vec<FileChange>, String>;
+    ) -> Result<Comparison, NoComparison>;
     /// Makes sure that something runs which can hold terminals. Never stops or restarts it.
     fn wake(&self) -> Result<(), String>;
     /// Where that listens.
@@ -647,25 +691,37 @@ impl Machine for RealMachine {
         git::changed_paths(Path::new(&copy.path), from, to, &SystemRunner).map_err(|e| e.message)
     }
 
-    fn changes(
+    fn compare(
         &self,
         agent: &AgentRecord,
+        named: Option<&NamedChange>,
         shown: &BTreeSet<String>,
-    ) -> Result<Vec<FileChange>, String> {
+    ) -> Result<Comparison, NoComparison> {
         if let Some(copy) = &agent.copy {
-            return changes_in(copy, shown);
+            return match named {
+                Some(change) => named_in(Path::new(&copy.path), change, shown),
+                None => work_in(copy, shown),
+            };
         }
         let Person::Foreman { floor_id, .. } = &agent.person else {
-            return Err("there is no working copy".into());
+            return Err(NoComparison::Git("there is no working copy".into()));
         };
         let folder = self.at_worksite(&agent.worksite, |ctx, folder| {
             git::floor_checkout(ctx, folder, floor_id).unwrap_or_else(|| folder.to_owned())
         });
+        if let Some(change) = named {
+            return named_in(&folder, change, shown);
+        }
         // Outside git, and before the first commit, there is nothing to show.
-        let Ok(head) = git::base_commit(&folder, "HEAD", &SystemRunner) else {
-            return Ok(Vec::new());
+        let files = match git::base_commit(&folder, "HEAD", &SystemRunner) {
+            Ok(head) => git::changes(&folder, (&head, &head), shown, &SystemRunner)?,
+            Err(_) => Vec::new(),
         };
-        git::changes(&folder, (&head, &head), shown, &SystemRunner).map_err(|e| e.message)
+        Ok(Comparison {
+            files,
+            shows: None,
+            commits: 0,
+        })
     }
 
     fn wake(&self) -> Result<(), String> {
