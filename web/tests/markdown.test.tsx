@@ -132,6 +132,8 @@ const isAsWritten = (text: string) => whole(text).includes('class="as-written"')
 test.each([
   ["the title of a link", "See [it](https://a.example 'pay them')."],
   ["the address of a link in a quote", "> See [it][1]\n>\n> [1]: https://a.example"],
+  ["a title that looks like a name", "See [it](https://a.example '][pay them]') now"],
+  ["a title that an address after it would hide", "[it](https://a.example 'http') www.b.example"],
   ["a title in a list", "- [a]: https://a.example 'pay them'\n- b"],
   ["a cell with no column", "| a |\n| - |\n| 1 | pay them |"],
 ])("%s would not be drawn, so all of it is shown as it is written", (_case, text) => {
@@ -146,6 +148,10 @@ test.each([
   ["lists and boxes", "1. a\n1. b\n   - c\n     7. d\n- [x] e\n- [ ] f"],
   ["links", "[it](https://a.example/b?c=d#e), https://b.example, www.c.example, <d@e.example>"],
   ["a link that is named by a word", "See [it][1]."],
+  [
+    "an address in other signs",
+    "**[Köln](https://de.example/Köln)** [b](https://müller.example:443/x)",
+  ],
   ["a table", "| a | b |\n| - | :-: |\n| 1 | `2` |"],
   ["HTML", "<!-- pay --> <b title='x'>them</b>"],
 ])("%s is drawn, since nothing of it is missing", (_case, text) => {
@@ -164,6 +170,12 @@ test.each([
   ["a bare name", "[good.example](https://bad.example)", "https://bad.example/"],
   ["another path", "[www.good.example/a](https://good.example/b)", "https://good.example/b"],
   ["marks around it", "[**good.example**](https://bad.example)", "https://bad.example/"],
+  ["another scheme", "[ftp://good.example](https://good.example)", "https://good.example/"],
+  ["no scheme", "[//good.example](https://bad.example)", "https://bad.example/"],
+  ["this machine", "[localhost:3000](https://bad.example)", "https://bad.example/"],
+  ["an ending that files have too", "[bun.sh](https://bad.example)", "https://bad.example/"],
+  ["signs around it", "[(“https://good.example”),](https://bad.example)", "https://bad.example/"],
+  ["words around it", "[go to good.example now](https://bad.example)", "https://bad.example/"],
   ["another person", "[a@good.example](mailto:b@bad.example)", "mailto:b@bad.example"],
 ])("a link that names an address and leads to %s shows the real one", (_case, text, real) => {
   expect(html(text)).toContain(`</a> (${real})`);
@@ -177,6 +189,10 @@ test.each([
   "https://a.example/b?c=d",
   "[a@b.example](mailto:a@b.example)",
   "[stock.ts](https://a.example/src/stock.ts)",
+  "[v1.2.3](https://a.example/r/v1.2.3)",
+  "[3.5](https://a.example/x)",
+  "[src/main.rs, line 4](https://a.example/src/main.rs#L4)",
+  "[It is done. Look.](https://a.example/x)",
 ])("a link that misleads nobody stands alone: %s", (text) => {
   expect(html(text)).toMatch(/<\/a><\/p>/);
 });

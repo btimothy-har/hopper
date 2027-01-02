@@ -137,9 +137,17 @@
   margin: 0;
 }
 
-.part .as-written {
+.as-written {
   margin: 0;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/* Letters that run from right to left would turn around what stands between them: `a > b` would read as `b < a`. */
+.out-command,
+.remark .line code {
+  direction: ltr;
+  unicode-bidi: bidi-override;
 }
 
 /* A line that was broken or joined has nothing else to be seen by. */

@@ -852,6 +852,41 @@ test("what the person did not touch is as the version has it that came meanwhile
   });
 });
 
+test("letters that run from right to left turn nothing around in a command and in code", async ({
+  page,
+  server,
+}) => {
+  const line = "cat א > ב";
+  const number = put(server, { command: line, remarks: [{ ...REMARK, code: [`+${line}`] }] });
+  const isInOrder = (where: string) =>
+    panel(page)
+      .locator(where)
+      .first()
+      .evaluate((one) => {
+        const at = (letter: string) => {
+          const walker = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const index = node.textContent?.indexOf(letter) ?? -1;
+            if (index < 0) continue;
+            const range = document.createRange();
+            range.setStart(node, index);
+            range.setEnd(node, index + 1);
+            return range.getBoundingClientRect().left;
+          }
+          return Number.NaN;
+        };
+        return at("א") < at(">") && at(">") < at("ב");
+      });
+  await page.goto(beside(number));
+  await panel(page).getByText("The command that sends it").click();
+  await expect.poll(() => isInOrder(".out-command")).toBe(true);
+  expect(await isInOrder(".remark .line code")).toBe(true);
+
+  server.workspace.outbox.rewrite(REPO, number, { command: `${line} now` });
+  await expect(panel(page).locator(".out-command ins")).toHaveText("now");
+  expect(await isInOrder(".out-command")).toBe(true);
+});
+
 test("words for a remark follow it to other lines, and are still there to be read when it is gone", async ({
   page,
   server,
@@ -861,7 +896,7 @@ test("words for a remark follow it to other lines, and are still there to be rea
   await page.goto(beside(number));
   await button(page, "Edit").click();
   await field(page, /^Remark 1/).fill("My long own words.");
-  await field(page, /^Remark 2/).fill("Mine for the second.");
+  await field(page, /^Remark 2/).fill("Mine for the second.\nOn two lines.");
   const { outbox } = server.workspace;
   const moved = { ...REMARK, first: 30, last: 30, text: "Reworded by the agent." };
   outbox.rewrite(REPO, number, { remarks: [moved] });
@@ -871,6 +906,7 @@ test("words for a remark follow it to other lines, and are still there to be rea
   const gone = panel(page).getByRole("region", { name: "Your words for a remark that is gone" });
   await expect(gone).toContainText("src/stock.ts, line 40");
   await expect(gone).toContainText("Mine for the second.");
+  await expect(gone.locator("p").last()).toHaveCSS("white-space", "pre-wrap");
   await expectToFit(page, "words for a remark that is gone");
   await page.reload();
   await expect(gone).toContainText("Mine for the second.");
@@ -1015,7 +1051,6 @@ test("a version is compared with the one that the person read, and hiding that h
   await expect(news(page)).toContainText("Back with kestrel");
 
   outbox.rewrite(REPO, number, { text: "It costs 40 euros. Bye." });
-  await page.reload();
   await expect(panel(page)).toContainText("New version, compared with version 3");
   await expect(paper(page).locator("del")).toHaveText("50");
   await expect(button(page, "Hide what changed")).toBeVisible();

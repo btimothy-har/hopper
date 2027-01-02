@@ -14,7 +14,7 @@ import { useCommentingOnText } from "./commenting";
 import { useEditing } from "./editing";
 import { EditFoot, Foot } from "./Foot";
 import { keyOf, useArrival, useKept } from "./kept";
-import { EditedPaper, Paper } from "./Paper";
+import { Changes, EditedPaper, Paper } from "./Paper";
 
 /** One text: where it goes, how its readers will see it, and what the person says to it. */
 export function OneText({
@@ -129,7 +129,13 @@ function Judged({
           )}
           <Folded name={`${name} command`} title="The command that sends it">
             <pre>
-              <code>{command}</code>
+              <code class="out-command">
+                {compares && before && before.content.command !== command ? (
+                  <Changes was={before.content.command} now={command} />
+                ) : (
+                  command
+                )}
+              </code>
             </pre>
           </Folded>
         </div>

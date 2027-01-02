@@ -6,14 +6,14 @@ import type { OpenText } from "../../route";
 
 const kept = new Map<string, unknown>();
 
-/** As `useState`, and still there when the same text is drawn somewhere else. */
+/** As `useState`, and still there when the same text is drawn somewhere else. Another name has a value of its own. */
 export function useKept<T>(name: string, first: T): [T, (next: T) => void] {
-  const [value, setValue] = useState<T>(() => (kept.has(name) ? (kept.get(name) as T) : first));
+  const [, redraw] = useState({});
   return [
-    value,
+    kept.has(name) ? (kept.get(name) as T) : first,
     (next) => {
       kept.set(name, next);
-      setValue(next);
+      redraw({});
     },
   ];
 }

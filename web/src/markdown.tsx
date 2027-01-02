@@ -41,7 +41,15 @@ function decodeEntities(text: string): string {
   );
 }
 
-function Anchor({ href, children }: { href: string; children: ComponentChildren }) {
+function Anchor({
+  href,
+  children,
+}: {
+  href: string;
+  /** What its source says beside its words: the address, and the name that it has elsewhere in the text. */
+  source?: string;
+  children: ComponentChildren;
+}) {
   return (
     <a href={href} title={href} target="_blank" rel="noopener noreferrer">
       {children}
@@ -49,20 +57,38 @@ function Anchor({ href, children }: { href: string; children: ComponentChildren 
   );
 }
 
-/** What is at the end of a name that looks like one of the web, and is a file. */
-const FILE = /^[\w-]+\.(?:md|txt|lock|log|json|toml|ya?ml|[jt]sx?|mjs|css|html|rs|py|sh|go|rb)$/i;
-const LIKE_ADDRESS =
-  /^(?:https?:|mailto:|www\.)|^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?:[/:?#]|$)|^[^\s@]+@[^\s@]+$/iu;
+/** Where a link really leads, beside words that say something else. */
+const RealAddress = ({ href }: { href: string }) => <> ({href})</>;
+
+/** Endings of files that are no endings of addresses. Those that are both, such as `.sh` and `.md`, are not here. */
+const FILE = /\.(?:[jt]sx?|mjs|css|html|json|toml|ya?ml|txt|lock|log|rb|go)$/i;
+const HOST =
+  /^(?:[\p{L}\p{N}-]+\.)+(?:\p{L}{2,}|xn--[a-z\d-]+)\.?$|^\d+(?:\.\d+){3}$|^localhost$/iu;
+const SCHEME = /^(?:[a-z][a-z\d+.-]*:)?\/\/|^mailto:/i;
+/** What may stand around an address in a sentence. */
+const AROUND = /^[\s"'“”„‘’«»()[\]<>]+|[\s"'“”‘’«»()[\]<>.,;:!?]+$/g;
+
+/** The address that a word names, as the browser writes it, or `null` where it names none. */
+function addressIn(word: string): string | null {
+  const said = word.replace(AROUND, "");
+  const [host = ""] = said.split(/[/?#]|:(?=\d)/);
+  const isMail = /^[^\s@/]+@[^\s@/]+$/.test(said);
+  if (!SCHEME.test(said) && !isMail && (!HOST.test(host) || FILE.test(host))) return null;
+  const whole = said.startsWith("//") ? `https:${said}` : said;
+  try {
+    return new URL(SCHEME.test(whole) ? whole : `${isMail ? "mailto:" : "https://"}${said}`).href;
+  } catch {
+    return said;
+  }
+}
 
 /** Whether the words of a link name another address than the one that it leads to. */
 function isMisleading(words: string, href: string): boolean {
-  const said = words.trim();
-  if (!LIKE_ADDRESS.test(said) || FILE.test(said)) return false;
-  const bare = (text: string) =>
-    text.replace(/^(?:https?:\/\/|mailto:)/i, "").replace(/^www\.|\/$/gi, "");
-  // As the browser writes it, so that the same address in other signs is the same.
-  const named = safeHref(said) ?? safeHref(`${said.includes("@") ? "mailto:" : "https://"}${said}`);
-  return bare(named ?? said) !== bare(href);
+  const bare = (text: string) => text.replace(/^https?:\/\//i, "").replace(/^www\.|\/$/gi, "");
+  return words.split(/\s+/).some((word) => {
+    const named = addressIn(word);
+    return named !== null && bare(named) !== bare(href);
+  });
 }
 
 /**
@@ -161,8 +187,10 @@ function renderToken(token: Token, at: At): ComponentChildren {
       const words = renderAll(token.tokens, { ...at, inLink: true });
       return (
         <>
-          <Anchor href={href}>{words}</Anchor>
-          {isMisleading(wordsOf(words), href) && ` (${href})`}
+          <Anchor href={href} source={besideWords(token as Tokens.Link)}>
+            {words}
+          </Anchor>
+          {isMisleading(wordsOf(words), href) && <RealAddress href={href} />}
         </>
       );
     }
@@ -177,11 +205,26 @@ function renderToken(token: Token, at: At): ComponentChildren {
   }
 }
 
+/** An address that stands there by itself has nothing beside it. */
+const besideWords = ({ raw, href }: Tokens.Link) =>
+  raw.startsWith("[") ? `${href} ${/\]\[([^[\]]*)\]$/.exec(raw)?.[1] ?? ""}` : "";
+
+/** A point of a list. Its readers see a number that is counted anew. */
+const Point = ({
+  isTask,
+  children,
+}: {
+  isTask: boolean;
+  /** The number that it has in the source. */
+  source: string;
+  children: ComponentChildren;
+}) => <li class={isTask ? "task" : undefined}>{children}</li>;
+
 function renderList(list: Tokens.List, at: At): JSX.Element {
   const items = list.items.map((item, index) => (
-    <li key={index} class={item.task ? "task" : undefined}>
+    <Point key={index} isTask={item.task} source={/^\s*(\d+)[.)]/.exec(item.raw)?.[1] ?? ""}>
       {renderAll(item.tokens, at)}
-    </li>
+    </Point>
   ));
   return list.ordered ? (
     <ol start={list.start === "" ? 1 : list.start}>{items}</ol>
@@ -212,17 +255,16 @@ function renderTable(table: Tokens.Table, at: At): JSX.Element {
   );
 }
 
-/** What can be read of something that is drawn. */
+/** What can be read of something that is drawn, with what its source says of it beside that, in the order of the source. */
 function wordsOf(drawn: ComponentChildren): string {
   if (typeof drawn === "string" || typeof drawn === "number") return `${drawn}`;
   if (Array.isArray(drawn)) return drawn.map(wordsOf).join("");
   if (!drawn || typeof drawn !== "object" || !("props" in drawn)) return "";
-  const props = drawn.props as { children?: ComponentChildren; href?: string; checked?: boolean };
-  const words = wordsOf(props.children);
+  const props = drawn.props as { children?: ComponentChildren; source?: string; checked?: boolean };
   if (drawn.type === "input") return props.checked ? "x" : "";
-  // Where a link leads can be seen on it. Of an address that stands there itself, once is enough.
-  const href = drawn.type === Anchor ? (props.href ?? "") : "";
-  return lettersIn(words) === lettersIn(href) ? words : words + href;
+  const words = wordsOf(props.children);
+  if (drawn.type === Point) return `${props.source} ${words}`;
+  return drawn.type === Anchor ? `${words} ${props.source ?? ""}` : words;
 }
 
 /** Letters, numbers and pictures: what says something. Marks alone say how it looks. */
@@ -231,13 +273,9 @@ const lettersIn = (text: string) =>
 
 /** Whether all that a source says can be read in what is drawn of it, in its order. */
 function isAllDrawn(source: string, drawn: ComponentChildren): boolean {
-  // The number of a point is counted anew for its readers, and the name of an address stands with the address.
-  const said = decodeEntities(source)
-    .replace(/^([ \t>]*(?:[-*+][ \t]+)*)\d{1,9}[.)](?=\s)/gm, "$1")
-    .replace(/\]\[[^\]\n]*\]/g, "]");
   const seen = [...lettersIn(wordsOf(drawn))];
   let at = 0;
-  for (const letter of lettersIn(said)) {
+  for (const letter of lettersIn(decodeEntities(source))) {
     while (at < seen.length && seen[at] !== letter) at++;
     if (at++ >= seen.length) return false;
   }

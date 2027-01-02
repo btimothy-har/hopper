@@ -138,7 +138,7 @@ export function EditedPaper({ editing: { words, version, write } }: { editing: E
             Your words at {where}. The agent took that remark out, so they are not saved with the
             text:
           </p>
-          <p class="changes">{text}</p>
+          <AsWritten text={text} />
         </section>
       ))}
     </article>
@@ -278,10 +278,10 @@ const Question = ({ of: { who, text } }: { of: NonNullable<Remark["answers"]> })
   </blockquote>
 );
 
-function Changes({ was = "", now = "" }: WasAndNow) {
+export function Changes({ was = "", now = "" }: WasAndNow) {
   const pieces = useMemo(() => wordsChanged(was, now), [was, now]);
   return (
-    <p class="changes as-written">
+    <span class="changes as-written">
       {pieces.map(({ is, text }, index) => {
         if (is === "same") return text;
         const Mark = is === "gone" ? "del" : "ins";
@@ -291,7 +291,7 @@ function Changes({ was = "", now = "" }: WasAndNow) {
           </Mark>
         );
       })}
-    </p>
+    </span>
   );
 }
 
