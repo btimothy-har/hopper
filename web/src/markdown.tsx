@@ -49,6 +49,22 @@ function Anchor({ href, children }: { href: string; children: ComponentChildren 
   );
 }
 
+/** What is at the end of a name that looks like one of the web, and is a file. */
+const FILE = /^[\w-]+\.(?:md|txt|lock|log|json|toml|ya?ml|[jt]sx?|mjs|css|html|rs|py|sh|go|rb)$/i;
+const LIKE_ADDRESS =
+  /^(?:https?:|mailto:|www\.)|^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?:[/:?#]|$)|^[^\s@]+@[^\s@]+$/iu;
+
+/** Whether the words of a link name another address than the one that it leads to. */
+function isMisleading(words: string, href: string): boolean {
+  const said = words.trim();
+  if (!LIKE_ADDRESS.test(said) || FILE.test(said)) return false;
+  const bare = (text: string) =>
+    text.replace(/^(?:https?:\/\/|mailto:)/i, "").replace(/^www\.|\/$/gi, "");
+  // As the browser writes it, so that the same address in other signs is the same.
+  const named = safeHref(said) ?? safeHref(`${said.includes("@") ? "mailto:" : "https://"}${said}`);
+  return bare(named ?? said) !== bare(href);
+}
+
 /**
  * Where a text stands: how deep in other elements, and in which worksite, so that `#12` can lead to its ticket, `W12`
  * to its walkthrough and `O12` to its text in the outbox.
@@ -59,6 +75,8 @@ interface At {
   inLink?: boolean;
   /** Draws a letter in brackets, such as `(A)`, or leaves it as it is with nothing. */
   letter?: DrawLetter | undefined;
+  /** All that the source says has to be seen. */
+  isWhole?: boolean;
 }
 
 const VIEWS: Record<string, "ticket" | "walkthrough" | "outbox"> = {
@@ -125,6 +143,7 @@ function renderToken(token: Token, at: At): ComponentChildren {
     case "code":
       return (
         <pre>
+          {at.isWhole && token.lang && <span class="code-lang">{token.lang}</span>}
           <code>{token.text}</code>
         </pre>
       );
@@ -139,9 +158,16 @@ function renderToken(token: Token, at: At): ComponentChildren {
     case "link": {
       const href = safeHref(decodeEntities(token.href));
       if (!href) return token.raw;
-      return <Anchor href={href}>{renderAll(token.tokens, { ...at, inLink: true })}</Anchor>;
+      const words = renderAll(token.tokens, { ...at, inLink: true });
+      return (
+        <>
+          <Anchor href={href}>{words}</Anchor>
+          {isMisleading(wordsOf(words), href) && ` (${href})`}
+        </>
+      );
     }
     case "image": {
+      if (at.isWhole) return token.raw;
       // Loading a picture would tell its server that somebody is reading this.
       const href = safeHref(decodeEntities(token.href));
       return href ? <Anchor href={href}>{token.text || href}</Anchor> : token.raw;
@@ -186,6 +212,38 @@ function renderTable(table: Tokens.Table, at: At): JSX.Element {
   );
 }
 
+/** What can be read of something that is drawn. */
+function wordsOf(drawn: ComponentChildren): string {
+  if (typeof drawn === "string" || typeof drawn === "number") return `${drawn}`;
+  if (Array.isArray(drawn)) return drawn.map(wordsOf).join("");
+  if (!drawn || typeof drawn !== "object" || !("props" in drawn)) return "";
+  const props = drawn.props as { children?: ComponentChildren; href?: string; checked?: boolean };
+  const words = wordsOf(props.children);
+  if (drawn.type === "input") return props.checked ? "x" : "";
+  // Where a link leads can be seen on it. Of an address that stands there itself, once is enough.
+  const href = drawn.type === Anchor ? (props.href ?? "") : "";
+  return lettersIn(words) === lettersIn(href) ? words : words + href;
+}
+
+/** Letters, numbers and pictures: what says something. Marks alone say how it looks. */
+const lettersIn = (text: string) =>
+  (text.toLowerCase().match(/[\p{L}\p{N}\p{Extended_Pictographic}]/gu) ?? []).join("");
+
+/** Whether all that a source says can be read in what is drawn of it, in its order. */
+function isAllDrawn(source: string, drawn: ComponentChildren): boolean {
+  // The number of a point is counted anew for its readers, and the name of an address stands with the address.
+  const said = decodeEntities(source)
+    .replace(/^([ \t>]*(?:[-*+][ \t]+)*)\d{1,9}[.)](?=\s)/gm, "$1")
+    .replace(/\]\[[^\]\n]*\]/g, "]");
+  const seen = [...lettersIn(wordsOf(drawn))];
+  let at = 0;
+  for (const letter of lettersIn(said)) {
+    while (at < seen.length && seen[at] !== letter) at++;
+    if (at++ >= seen.length) return false;
+  }
+  return true;
+}
+
 function renderText(
   text: string,
   at: Omit<At, "depth">,
@@ -203,21 +261,31 @@ function renderText(
   }
 }
 
+/** Markdown with its marks. */
+export const AsWritten = ({ text }: { text: string }) => <p class="as-written">{text}</p>;
+
 export function Markdown({
   text,
   worksite = null,
   letter,
   from,
+  whole,
 }: {
   text: string;
   worksite?: WorksiteKey | null;
   letter?: DrawLetter;
   /** The number that its list begins with, where it is a piece of a longer one. */
   from?: number | undefined;
+  /**
+   * The Markdown of which nothing may stay out of sight, for somebody who answers for it. What would not be drawn, such
+   * as the title of a link, has all of it shown as it is written.
+   */
+  whole?: string;
 }) {
-  const content = useMemo(
-    () => renderText(text, { worksite, letter }, from),
-    [text, worksite, letter, from],
-  );
+  const content = useMemo(() => {
+    const isWhole = whole !== undefined;
+    const drawn = renderText(text, { worksite, letter, isWhole }, from);
+    return isWhole && !isAllDrawn(whole, drawn) ? <AsWritten text={whole} /> : drawn;
+  }, [text, worksite, letter, from, whole]);
   return <div class="markdown">{content}</div>;
 }

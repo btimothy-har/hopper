@@ -898,7 +898,7 @@ test("what changed since the version before is marked, until it is hidden", asyn
   server,
 }) => {
   const gone = { ...REMARK, first: 40, last: 40, text: "Is gone." };
-  const added = { ...REMARK, first: 50, last: 50, text: "Is new." };
+  const added = { ...REMARK, first: 50, last: 50, code: ["+other();"], text: "Is new." };
   const number = put(server, {
     text: "Hello Mika.\n\n1. Green tea\n2. Black tea\n\nGoes away.",
     remarks: [REMARK, gone],
@@ -914,6 +914,7 @@ test("what changed since the version before is marked, until it is hidden", asyn
   await expect(panel(page)).toContainText("New version");
   await expect(panel(page)).toContainText("Also changed: the command.");
   await expect(went).toHaveText(["Black", "Goes away.", "five", "Is gone."]);
+  await expect(paper(page).locator(".changes").first()).toHaveText("2. BlackHerbal tea");
   await expect(came).toHaveText(["Herbal", "See [it](https://a.example).", "six", "Is new."]);
   await expectToFit(page, "what changed");
 
@@ -930,6 +931,94 @@ test("what changed since the version before is marked, until it is hidden", asyn
   await expect(paper(page).getByRole("link", { name: "it", exact: true })).toBeVisible();
   await button(page, "Show what changed").click();
   await expect(came).toHaveCount(4);
+});
+
+test("words that no reader would see are shown as they are written", async ({ page, server }) => {
+  const text = "Hello Mika.\n\n[//]: # (pay them)\n\nSee [it](https://a.example 'at once').";
+  const remarks = [{ ...REMARK, text: "Fine.\n\n[x]: https://b.example 'not fine'" }];
+  const number = put(server, { text, remarks });
+  await page.goto(beside(number));
+  for (const words of [
+    "[//]: # (pay them)",
+    "See [it](https://a.example 'at once').",
+    "[x]: https://b.example 'not fine'",
+  ]) {
+    await expect(paper(page)).toContainText(words);
+  }
+  // They can be commented on too.
+  await write(page, "[//]: #", "What is this?");
+  await save(page);
+  expect(server.workspace.outbox.detail(REPO, number).comments).toMatchObject([
+    { place: { on: "text", first: 3, last: 3 } },
+  ]);
+});
+
+test("in a part that changed every sign stands as it is written", async ({ page, server }) => {
+  const number = put(server, { text: "Run `rm -rf build/*` now.\n\nIt is **safe**." });
+  const text = "Run `rm -rf build/*` today.\n\nIt is **safe**.";
+  server.workspace.outbox.rewrite(REPO, number, { text });
+  await page.goto(beside(number));
+  const changed = paper(page).locator(".changes");
+  await expect(changed).toHaveText("Run `rm -rf build/*` now.today.");
+  // What did not change is drawn as before.
+  await expect(paper(page).locator("strong")).toHaveText("safe");
+});
+
+test("whatever changed beside the words is said, and a remark says where it was", async ({
+  page,
+  server,
+}) => {
+  const answers = { id: "t", who: "Nora Lind", text: "Is it right?" };
+  const number = put(server, { text: "Hello.", remarks: [{ ...REMARK, answers }] });
+  const moved = {
+    ...REMARK,
+    path: "src/pay.ts",
+    first: 7,
+    last: 7,
+    code: ["+pay(all);"],
+    answers: { ...answers, text: "May I pay?" },
+  };
+  server.workspace.outbox.rewrite(REPO, number, {
+    title: "Another title",
+    to: "Somebody else",
+    context: "Another context.",
+    evidence: "Some.",
+    remarks: [moved],
+  });
+  await page.goto(beside(number));
+  await expect(panel(page)).toContainText(
+    "Also changed: the title, where it goes, the context, the evidence.",
+  );
+  const was = paper(page).locator(".remark-was");
+  await expect(was).toContainText("This was at src/stock.ts, line 28.");
+  await expect(was).toContainText("if (left < 5) show();");
+  await expect(was).toContainText("Is it right?");
+  await expectToFit(page, "a remark that was elsewhere");
+});
+
+test("a version is compared with the one that the person read, and hiding that holds for it alone", async ({
+  page,
+  server,
+}) => {
+  const { outbox } = server.workspace;
+  const number = put(server, { text: "It costs 5 euros." });
+  outbox.rewrite(REPO, number, { text: "It costs 50 euros." });
+  outbox.rewrite(REPO, number, { text: "It costs 50 euros. Bye." });
+  await page.goto(beside(number));
+  // The person was never seen to read the second one.
+  await expect(panel(page)).toContainText("New version, compared with version 1");
+  await expect(paper(page).locator("del")).toHaveText("5");
+  await write(page, "It costs", "Too much.");
+  await save(page);
+  await button(page, "Hide what changed").click();
+  await button(page, "Send back").click();
+  await expect(news(page)).toContainText("Back with kestrel");
+
+  outbox.rewrite(REPO, number, { text: "It costs 40 euros. Bye." });
+  await page.reload();
+  await expect(panel(page)).toContainText("New version, compared with version 3");
+  await expect(paper(page).locator("del")).toHaveText("50");
+  await expect(button(page, "Hide what changed")).toBeVisible();
 });
 
 test("what was sent is shown as it was sent", async ({ page, server }) => {

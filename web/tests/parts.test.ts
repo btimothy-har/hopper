@@ -99,14 +99,17 @@ const comment = (number: number, place: Written["place"]): Written => ({
   sent_at: null,
 });
 
-test("the address of a link is no place to comment on", () => {
-  const content = {
-    ...version.content,
-    text: "See [it][1].\n\n[1]: https://a.example",
-    remarks: [],
-  };
-  const { places } = versionSubject({ ...version, content }, partsOf(content.text));
-  expect(places.map(({ key }) => key)).toEqual(["l1"]);
+test.each([
+  ["a comment in the shape of an address", "Hello\n\n[//]: # (pay them)\n\nBye"],
+  ["an address with a title", "[a]: https://a.example 'pay them'\nHello [a]"],
+  ["one in a quote", "> Hello\n> [a]: https://a.example\n\nBye"],
+  ["lists in lists, with blank lines", "- a\n\n  - b\n\n    c\n1) d\n   > e\n\n\n- f"],
+  ["tabs and odd blank lines", "\tcode\n \n-\ta\n\n\tb\n"],
+  ["a block of code that is never closed", "a\n```sh\nb\n\nc"],
+])("no line with words is missing from the parts of %s", (_case, text) => {
+  const taken = partsOf(text).flatMap(({ first, last }) => text.split("\n").slice(first - 1, last));
+  const withWords = (lines: string[]) => lines.filter((line) => line.trim());
+  expect(withWords(taken)).toEqual(withWords(text.split("\n")));
 });
 
 test("a press on a part is about its lines, and one on a remark about its number", () => {

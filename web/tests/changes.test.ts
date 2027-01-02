@@ -1,15 +1,17 @@
 import { expect, test } from "vitest";
 import {
   alike,
+  comparedWith,
   goingOnFrom,
   othersChanged,
   partsChanged,
   type Row,
   remarksChanged,
+  surroundingsChanged,
   wordsChanged,
 } from "../src/changes";
 import { partsOf } from "../src/parts";
-import type { Remark, TextContent } from "../src/wire";
+import type { Remark, TextContent, TextVersion } from "../src/wire";
 
 /** As `[gone]` and `{new}`. */
 const shown = (before: string, now: string) =>
@@ -21,51 +23,48 @@ test.each([
   ["a word", "We ship on Monday.", "We ship on Friday.", "We ship on [Monday.]{Friday.}"],
   ["words side by side", "a red cup", "a large pot", "a [red cup]{large pot}"],
   ["words at the end", "Hello", "Hello Mika", "Hello{ Mika}"],
-  ["words among marks", "- **Two** `cups` left", "- **Two** `pots` left", "Two [cups]{pots} left"],
+  [
+    "a star beside words that stayed",
+    "rm -rf a/* now",
+    "rm -rf a/* then",
+    "rm -rf a/* [now]{then}",
+  ],
+  [
+    "words among marks",
+    "- **Two** `cups` left",
+    "- **Two** `pots` left",
+    "- **Two** [`cups`]{`pots`} left",
+  ],
   ["marks alone", "It is done.", "It is **done.**", "It is [done.]{**done.**}"],
   ["the level of a heading", "## News", "# News", "[##]{#} News"],
   [
     "the address of a link",
-    "See [it](https://a.example/1) now",
-    "See [it](https://a.example/2) now",
-    "See [[it](https://a.example/1)]{[it](https://a.example/2)} now",
+    "See [it](http://a) now",
+    "See [it](http://b) now",
+    "See [[it](http://a)]{[it](http://b)} now",
   ],
-  ["a line break", "One\nTwo", "One Two", "One[↵\n]{ }Two"],
-  ["marks that came with a word", "Two cups", "Two **red** cups", "Two {**red** }cups"],
-  [
-    "a mark that moved to the next word",
-    "Two *red* cups",
-    "Two red *cups*",
-    "Two [*red* cups]{red *cups*}",
-  ],
-  [
-    "marks over other words",
-    "Two **red cups** go",
-    "Two red **cups go**",
-    "Two [**red cups** go]{red **cups go**}",
-  ],
-  ["a sign in code", "```\n2 ** 3\n```", "```\n2 + 3\n```", "```\n2 [**]{+} 3\n```"],
-  ["a sign that only looks like a mark", "2 ** 3", "2 + 3", "2 [**]{+} 3"],
-  ["all of it", "", "Hello there", "{Hello there}"],
-  ["a point that came", "", "- One **more**", "{One more}"],
-  ["a point that went", "2. One less", "", "[One less]"],
+  ["a line break", "One\nTwo", "One Two", "One[\n]{ }Two"],
+  ["all of it", "", "- Hello **there**", "{- Hello **there**}"],
 ])("what changed is shown where it is %s", (_case, before, now, pieces) => {
   expect(shown(before, now)).toBe(pieces);
 });
 
-test("whatever is another in the marks or the words is to be seen, and what is the same is not", () => {
-  const words = ["a", "*a*", "**a**", "`a`", "b", "*b", "b*"];
+test("what is shown is exactly the words of both versions, and only what differs is marked", () => {
+  const words = ["a", "*a*", "**a**", "`a`", "a/*", "\n", "b"];
   const all = words.flatMap((x) => words.flatMap((y) => words.map((z) => `${x} ${y} ${z}`)));
-  const unseen: string[] = [];
+  const wrong: string[] = [];
   for (const before of all) {
     for (const now of all) {
       const pieces = wordsChanged(before, now);
-      const of = (is: string) => pieces.filter((one) => one.is === is).map(({ text }) => text);
-      const isSeen = of("gone").join("|") !== of("new").join("|");
-      if (isSeen !== (before !== now)) unseen.push(`${before} > ${now}`);
+      const without = (is: string) =>
+        pieces.flatMap((one) => (one.is === is ? [] : [one.text])).join("");
+      const isMarked = pieces.some(({ is }) => is !== "same");
+      if (without("gone") !== now || without("new") !== before || isMarked !== (before !== now)) {
+        wrong.push(`${before} > ${now}`);
+      }
     }
   }
-  expect(unseen).toEqual([]);
+  expect(wrong).toEqual([]);
 });
 
 const rows = (all: Row<{ text: string }>[]) =>
@@ -98,10 +97,15 @@ test("what went stands before what came in its place", () => {
 });
 
 test.each([
-  ["a point put into a numbered list leaves the others", "1. a\n2. b", "1. a\n2. x\n3. b", 1],
+  [
+    "a point put into a numbered list, with the number of the next",
+    "1. a\n2. b",
+    "1. a\n2. x\n3. b",
+    2,
+  ],
   ["a paragraph that begins with another number", "3.5 cups", "4.5 cups", 1],
   ["one that begins as a list would", "a\n\n12.50 euros", "a\n\n99.50 euros", 1],
-  ["a list that begins with another number", "1. a\n2. b", "3. a\n4. b", 1],
+  ["a list that begins with another number", "1. a\n2. b", "3. a\n4. b", 2],
   [
     "the address that a link names by a word",
     "[a][1]\n\n[1]: http://x",
@@ -125,10 +129,44 @@ const remark = (first: number, text: string, id?: string): Remark => ({
   answers: id ? { id, who: "Nora", text: "?" } : null,
 });
 
-test("remarks are known again by their place, or by what they answer", () => {
-  const before = [remark(1, "a"), remark(2, "b"), remark(3, "c"), remark(4, "d", "t")];
-  const now = [remark(1, "a"), remark(3, "cc"), remark(9, "d", "t"), remark(5, "e")];
+test("remarks are known again by what they answer, their code, their place or their words", () => {
+  const at = (first: number, text: string, code: string, id?: string): Remark => ({
+    ...remark(first, text, id),
+    code: [code],
+  });
+  const before = [at(1, "a", "+1"), at(2, "b", "+2"), at(3, "c", "+3"), at(4, "d", "+4", "t")];
+  const now = [at(1, "a", "+1"), at(8, "cc", "+3"), at(9, "d", "+9", "t"), at(5, "e", "+5")];
   expect(rows(remarksChanged(before, now))).toEqual(["a", "b > ", "c > cc", "d", " > e"]);
+});
+
+test.each([
+  ["nothing", {}, {}],
+  ["its words", { text: "other" }, {}],
+  ["its file", { path: "b.ts" }, { isMoved: true }],
+  ["its lines", { last: 4 }, { isMoved: true }],
+  ["its side", { side: "before" }, { isMoved: true }],
+  ["its code", { code: ["+y"] }, { hasOtherCode: true }],
+  ["what it answers", { answers: { id: "t", who: "Nora", text: "!" } }, { hasOtherQuestion: true }],
+] as const)("where %s is another, that is what a remark says", (_case, change, said) => {
+  const was = remark(1, "a", "t");
+  const same = { isMoved: false, hasOtherCode: false, hasOtherQuestion: false };
+  const now = { ...was, ...change } as Remark;
+  expect(surroundingsChanged(was, now)).toEqual({ ...same, ...said });
+});
+
+const by = (number: number, kind: "human" | "foreman") =>
+  ({ number, author: { kind } }) as unknown as TextVersion;
+
+test.each([
+  ["the first, where the person read none for sure", ["foreman", "foreman", "foreman"], [], 1],
+  ["the newest that they commented on", ["foreman", "foreman", "foreman"], [1, 2], 2],
+  ["the newest that they wrote", ["foreman", "human", "foreman", "foreman"], [1], 2],
+  ["none that is newer than that", ["foreman", "foreman"], [2], 1],
+  ["nothing, where there is only one", ["foreman"], [1], undefined],
+] as const)("a version is compared with %s", (_case, kinds, commented, number) => {
+  const versions = kinds.map((kind, index) => by(index + 1, kind));
+  const comments = commented.map((version) => ({ version }));
+  expect(comparedWith(versions, comments)?.number).toBe(number);
 });
 
 test("two remarks at one place are kept apart by their order", () => {
@@ -152,11 +190,24 @@ test("the words for a remark go on with it where the agent put it at other lines
   expect(goingOnFrom([at(3, "c", "+x"), at(1, "d", "+x")], twins)).toEqual([twins[1], twins[0]]);
 });
 
-test("another command and another place to go are named", () => {
-  const content = { to: "Mika", command: "send", last_line: true } as TextContent;
-  expect(othersChanged(content, { ...content, to: "Nora", command: "send 2" })).toEqual([
+test("whatever else is another in a version is named", () => {
+  const content = {
+    title: "Reply",
+    to: "Mika",
+    context: "Says no.",
+    evidence: null,
+    command: "send",
+    last_line: true,
+  } as TextContent;
+  expect(othersChanged(content, { ...content })).toEqual([]);
+  const other = { ...content, title: "a", to: "b", context: "c", evidence: "d", command: "e" };
+  expect(othersChanged(content, { ...other, last_line: false })).toEqual([
+    "the title",
     "where it goes",
+    "the context",
+    "the evidence",
     "the command",
+    "the last line",
   ]);
 });
 

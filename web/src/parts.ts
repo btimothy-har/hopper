@@ -10,7 +10,7 @@ export interface Part {
   /** What to draw it from. An address that links name only by a word may stand elsewhere in the text. */
   drawn: string;
   isPoint: boolean;
-  /** The address that links name by a word, which readers do not see. */
+  /** The address that links name by a word. Its readers do not see it, so it is shown as it is written. */
   isAddress?: true;
   /** The number that a point of a numbered list has for its readers, whatever its Markdown says. */
   count?: number | undefined;
@@ -61,6 +61,12 @@ export function partsOf(text: string): Part[] {
       line = after;
     } else take(token.raw, false);
   }
+  // Nothing of it may be missing, whatever the parser made of it.
+  const signs = (raw: string) => raw.replace(/\s+/g, "");
+  if (signs(parts.map((part) => part.text).join("")) !== signs(text)) {
+    const last = 1 + breaksIn(text.trimEnd());
+    return [{ key: "l1", text, drawn: text, isPoint: false, first: 1, last }];
+  }
   const all = addresses.join("\n");
   // Before it: what is open at its end, such as a block of code, would take them in.
   return parts.map((part) => ({ ...part, drawn: all ? `${all}\n\n${part.text}` : part.text }));
@@ -75,11 +81,7 @@ export function versionSubject({ number, content }: TextVersion, parts: Part[]):
     text,
     number: index + 1,
   }));
-  // An address has no place of its own that a reader sees.
-  const places = [
-    ...parts.filter(({ isAddress }) => !isAddress).map(({ key, text }) => ({ key, text })),
-    ...remarks,
-  ];
+  const places = [...parts.map(({ key, text }) => ({ key, text })), ...remarks];
   const has = (about: About) =>
     (about.on === "text" || about.on === "remark") && about.version === number;
   const aboutOf = (key: string | undefined): About => {
@@ -101,7 +103,7 @@ export function versionSubject({ number, content }: TextVersion, parts: Part[]):
       if (about.on === "text") {
         // An agent or another browser may have chosen other lines than these parts have.
         keys = parts
-          .filter((one) => !one.isAddress && one.first <= about.last && one.last >= about.first)
+          .filter(({ first, last }) => first <= about.last && last >= about.first)
           .map(({ key }) => key);
       }
       const first = places.find(({ key }) => key === keys[0]);

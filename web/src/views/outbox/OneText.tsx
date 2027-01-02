@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useRef } from "preact/hooks";
-import { othersChanged } from "../../changes";
+import { comparedWith, othersChanged } from "../../changes";
 import { queries, useQuery } from "../../data";
 import { Markdown } from "../../markdown";
 import { isOpen } from "../../outbox";
@@ -69,9 +69,9 @@ function Judged({
   const commenting = useCommentingOnText(detail);
   const editing = useEditing(detail, version);
   const name = keyOf(text);
-  const [compares, setCompares] = useKept(`${name} compares`, true);
+  const [compares, setCompares] = useKept(`${name} compares ${version.number}`, true);
   // What was sent is shown as it was sent.
-  const before = open ? detail.versions.at(-2) : undefined;
+  const before = open ? comparedWith(detail.versions, detail.comments) : undefined;
   const root = useRef<HTMLDivElement>(null);
   useArrival(name, root);
   // What waits on a version before this one goes along when it is sent back, so it is in sight.
@@ -111,6 +111,7 @@ function Judged({
             <>
               {before && (
                 <Again
+                  key={version.number}
                   before={before}
                   version={version}
                   compares={compares}
@@ -170,7 +171,10 @@ function Again({
   const others = othersChanged(before.content, version.content);
   return (
     <div class="out-again">
-      <strong>{version.author.kind === "human" ? "You changed it" : "New version"}</strong>
+      <span>
+        <strong>{version.author.kind === "human" ? "You changed it" : "New version"}</strong>
+        {compares && `, compared with version ${before.number}`}
+      </span>
       <button
         type="button"
         class="link"

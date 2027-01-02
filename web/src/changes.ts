@@ -1,5 +1,5 @@
 import type { Part } from "./parts";
-import type { Remark, TextContent } from "./wire";
+import type { Remark, TextComment, TextContent, TextVersion } from "./wire";
 
 // What is another in a version of a text than in the one before it.
 
@@ -68,88 +68,51 @@ function back(before: Int32Array[], n: number, m: number, start: number): [numbe
 
 export type Piece = { is: "same" | "new" | "gone"; text: string };
 
-const MARK = /(?<=\S)\*\*|\*\*(?=\S)|`|(?<![\w*])\*(?=[^\s*])|(?<=[^\s*])\*(?![\w*])/g;
-/** Without the marks that say how words look. */
-const plain = (text: string) => text.replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1").replace(MARK, "");
-const marksIn = (text: string) => (text.match(MARK) ?? []).join("");
-/** Whether both have the same marks, and every word that is in both has its own. */
-function isMarkedAlike(gone: string, fresh: string): boolean {
-  if (marksIn(gone) !== marksIn(fresh) || plain(gone) === plain(fresh)) return false;
-  const words = (text: string) => text.match(/\S+/g) ?? [];
-  const marked = new Map(words(gone).map((word) => [plain(word), word]));
-  return words(fresh).every((word) => (marked.get(plain(word)) ?? word) === word);
-}
-/** There a mark is a sign like any other. */
-const IS_CODE = /^(?:`{3}|~{3}| {4}|\t)/;
-
-const ADDRESS = /\]\(|\]:|:\/\//;
-const BLOCK_MARK = /^(?:#{1,6}|[-*+]|\d{1,9}[.)])[^\S\n]+/;
 const wordsIn = (text: string) => text.match(/\n|[^\S\n]+|\S+/g) ?? [];
 
 /**
- * Which words came and went. The marks of Markdown are left out, but for those that are what changed: then the two sides
- * have other ones, or an address is among them.
+ * Which words came and went, with all marks as they are written: what is the same and what is new are together exactly
+ * the words of now, and what is the same and what is gone are those of before.
  */
 export function wordsChanged(before: string, now: string): Piece[] {
-  // What came or went as a whole is drawn as what it is, without the mark that says so.
-  const isWhole = !before || !now;
-  const taken = (text: string) => wordsIn(isWhole ? text.replace(BLOCK_MARK, "") : text);
-  const [a, b] = [taken(before), taken(now)];
-  const runs: { same: string; gone: string; fresh: string }[] = [];
-  let run = { same: "", gone: "", fresh: "" };
+  const [a, b] = [wordsIn(before), wordsIn(now)];
+  const pieces: Piece[] = [];
+  let [same, gone, fresh] = ["", "", ""];
+  const flush = () => {
+    if (gone) pieces.push({ is: "gone", text: gone });
+    if (fresh) pieces.push({ is: "new", text: fresh });
+    [gone, fresh] = ["", ""];
+  };
   let [i, j] = [0, 0];
   for (const [x, y] of [...alike(a, b), [a.length, b.length] as const]) {
-    const [gone, fresh] = [a.slice(i, x).join(""), b.slice(j, y).join("")];
-    if (gone || fresh) {
+    const [left, came] = [a.slice(i, x).join(""), b.slice(j, y).join("")];
+    if (left || came) {
       // A space alone between two changes does not part them.
-      const last = runs.at(-1);
-      if (last && /^[^\S\n]*$/.test(run.same)) {
-        last.gone += run.same + gone;
-        last.fresh += run.same + fresh;
-      } else runs.push({ ...run, gone, fresh });
-      run = { same: "", gone: "", fresh: "" };
+      if ((gone || fresh) && /^[^\S\n]*$/.test(same)) {
+        gone += same;
+        fresh += same;
+      } else {
+        flush();
+        if (same) pieces.push({ is: "same", text: same });
+      }
+      same = "";
+      gone += left;
+      fresh += came;
     }
-    run.same += b[y] ?? "";
+    same += b[y] ?? "";
     [i, j] = [x + 1, y + 1];
   }
-  const isCode = IS_CODE.test(before) || IS_CODE.test(now);
-  const worded = (text: string) => (isCode ? text : plain(text));
-  const pieces: Piece[] = [];
-  const add = (is: Piece["is"], text: string) => {
-    if (text) pieces.push({ is, text });
-  };
-  for (const [index, { same, gone, fresh }] of [...runs, run].entries()) {
-    add("same", worded(index === 0 ? same.replace(BLOCK_MARK, "") : same));
-    const isMarks =
-      (!isWhole && !isMarkedAlike(gone, fresh)) || ADDRESS.test(gone) || ADDRESS.test(fresh);
-    // A line break is to be seen too.
-    const shown = (text: string) =>
-      (isMarks ? text : worded(text)).replace(/^\n+$/, (all) => `↵${all}`);
-    add("gone", shown(gone));
-    add("new", shown(fresh));
-  }
+  flush();
+  if (same) pieces.push({ is: "same", text: same });
   return pieces;
 }
 
 /** What stands at a place now and stood there before. One of the two is missing where it came or went. */
 export type Row<Of> = { now: Of; was?: Of } | { now?: never; was: Of };
 
-/** By what a part is known again. A point that only moved up or down in its list is the same. */
-const nameOf = (part: Part, index: number, all: Part[]) => {
-  const isNext = all[index - 1]?.count === (part.count ?? 0) - 1;
-  if (part.count === undefined) return part.text;
-  const number = isNext ? 1 : part.count;
-  return part.text.replace(/^\d+(?=[.)])/, `${number}`);
-};
-
 /** From 0 to 1. */
 function likeness(a: string, b: string): number {
-  const words = (text: string) =>
-    new Set(
-      plain(text)
-        .toLowerCase()
-        .match(/[\p{L}\p{N}]+/gu),
-    );
+  const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu));
   const [one, other] = [words(a), words(b)];
   const shared = [...one].filter((word) => other.has(word)).length;
   return shared / Math.max(1, Math.min(one.size, other.size));
@@ -159,7 +122,10 @@ function likeness(a: string, b: string): number {
 export function partsChanged(before: Part[], now: Part[]): Row<Part>[] {
   const rows: Row<Part>[] = [];
   let [i, j] = [0, 0];
-  const pairs = alike(before.map(nameOf), now.map(nameOf));
+  const pairs = alike(
+    before.map(({ text }) => text),
+    now.map(({ text }) => text),
+  );
   for (const [x, y] of [...pairs, [before.length, now.length] as const]) {
     rows.push(...reworded(before.slice(i, x), now.slice(j, y)));
     const same = now[y];
@@ -206,15 +172,6 @@ function reworded(before: Part[], now: Part[]): Row<Part>[] {
 const placeOf = ({ answers, path, side, first, last }: Remark) =>
   answers ? `answers ${answers.id}` : `${path} ${side} ${first}-${last}`;
 
-/** For each remark the one of the other version at its place. Of several there, the first stands for the first. */
-export function matching(remarks: Remark[], others: Remark[]): (Remark | undefined)[] {
-  const left = [...others];
-  return remarks.map((remark) => {
-    const found = left.findIndex((other) => placeOf(other) === placeOf(remark));
-    return found < 0 ? undefined : left.splice(found, 1)[0];
-  });
-}
-
 /**
  * For each remark the one that it goes on from in a version before. An agent can have put it at other lines: then it is
  * known by its code, or by its words.
@@ -240,7 +197,7 @@ export function goingOnFrom(remarks: Remark[], others: Remark[]): (Remark | unde
 
 /** The remarks as they are now, with what each one was. Those that went stand where they were. */
 export function remarksChanged(before: Remark[], now: Remark[]): Row<Remark>[] {
-  const was = matching(now, before);
+  const was = goingOnFrom(now, before);
   const rows: Row<Remark>[] = now.map((remark, index) => {
     const old = was[index];
     return old ? { now: remark, was: old } : { now: remark };
@@ -254,12 +211,45 @@ export function remarksChanged(before: Remark[], now: Remark[]): Row<Remark>[] {
   return rows;
 }
 
-/** What else is another, in words: the rest of the page does not show it. */
+/** The lines that a remark is at, in words. */
+export function whereIs({ path, side, first, last }: Remark): string {
+  const lines = first === last ? `line ${first}` : `lines ${first} to ${last}`;
+  return `${path}, ${lines}${side === "before" ? " of the code before the change" : ""}`;
+}
+
+/** What is another about a remark besides its words. */
+export function surroundingsChanged(was: Remark, now: Remark) {
+  const question = (one: Remark) => JSON.stringify([one.answers?.who, one.answers?.text]);
+  return {
+    isMoved: whereIs(was) !== whereIs(now),
+    hasOtherCode: was.code.join("\n") !== now.code.join("\n"),
+    hasOtherQuestion: question(was) !== question(now),
+  };
+}
+
+/** What else is another, in words: it is not marked where it stands. */
 export function othersChanged(before: TextContent, now: TextContent): string[] {
   const names: [keyof TextContent, string][] = [
+    ["title", "the title"],
     ["to", "where it goes"],
+    ["context", "the context"],
+    ["evidence", "the evidence"],
     ["command", "the command"],
     ["last_line", "the last line"],
   ];
   return names.flatMap(([key, name]) => (before[key] === now[key] ? [] : [name]));
+}
+
+/**
+ * What a version is compared with: the newest one before it that the person wrote or commented on, and so has read. With
+ * none it is the first, which marks too much rather than too little.
+ */
+export function comparedWith(
+  versions: TextVersion[],
+  comments: Pick<TextComment, "version">[],
+): TextVersion | undefined {
+  const earlier = versions.slice(0, -1);
+  const hasRead = ({ number, author }: TextVersion) =>
+    author.kind === "human" || comments.some(({ version }) => version === number);
+  return earlier.findLast(hasRead) ?? earlier[0];
 }

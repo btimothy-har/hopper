@@ -137,9 +137,32 @@
   margin: 0;
 }
 
-.part .changes {
+.part .as-written {
   margin: 0;
   white-space: pre-wrap;
+}
+
+/* A line that was broken or joined has nothing else to be seen by. */
+.changes .line-break::before {
+  content: "↵";
+}
+
+.code-lang {
+  display: block;
+  color: var(--muted);
+}
+
+/* Where a remark was. */
+.remark-was {
+  padding: calc(0.25rem * var(--room)) 0;
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.remark-was > p {
+  margin: 0;
+  padding: 0 calc(1rem * var(--room));
+  overflow-wrap: anywhere;
 }
 
 .changes ins {

@@ -1,7 +1,14 @@
 import type { ComponentChildren } from "preact";
 import { useMemo, useRef } from "preact/hooks";
-import { partsChanged, type Row, remarksChanged, wordsChanged } from "../../changes";
-import { Markdown } from "../../markdown";
+import {
+  partsChanged,
+  type Row,
+  remarksChanged,
+  surroundingsChanged,
+  whereIs,
+  wordsChanged,
+} from "../../changes";
+import { AsWritten, Markdown } from "../../markdown";
 import { lastLine, linesOf } from "../../outbox";
 import { type Part, partsOf, remarkKey, versionSubject } from "../../parts";
 import type { Remark, TextVersion } from "../../wire";
@@ -34,22 +41,16 @@ export function Paper({
   const remarkRows = before ? remarksChanged(before.content.remarks, remarks) : unchanged(remarks);
   const line = lastLine(version);
   const last = line && <p class="paper-last">{line}</p>;
-  const first = parts.find(({ isAddress }) => !isAddress);
   return (
     <article class={open ? "paper open" : "paper"} aria-label="The text">
       <Places subject={subject}>
         {textRows.map((row, index) => {
           const part = row.now ?? row.was;
-          const isSame = row.now?.text === row.was?.text;
-          if (part.isAddress && isSame) return null;
-          const words = isSame ? (
-            <Markdown text={part.drawn} from={part.count} />
-          ) : (
-            <ChangedPart part={part} was={row.was?.text} now={row.now?.text} />
-          );
-          if (!row.now || part.isAddress) {
+          const isPoint = part.isPoint && row.now === row.was;
+          const words = <PartWords part={part} was={row.was?.text} now={row.now?.text} />;
+          if (!row.now) {
             return (
-              <div key={`gone ${index}`} class={part.isPoint ? "part point" : "part"}>
+              <div key={`gone ${index}`} class="part">
                 {words}
               </div>
             );
@@ -60,8 +61,8 @@ export function Paper({
               name={part.key}
               about={`“${short(part.text)}”`}
               open={open}
-              isFirst={part === first}
-              isPoint={part.isPoint}
+              isFirst={part === parts[0]}
+              isPoint={isPoint}
             >
               {words}
             </PartRow>
@@ -74,7 +75,7 @@ export function Paper({
           const number = now ? remarks.indexOf(now) + 1 : 0;
           const words =
             now?.text === was?.text ? (
-              <Markdown text={remark.text} />
+              <Markdown text={remark.text} whole={remark.text} />
             ) : (
               <Changes was={was?.text} now={now?.text} />
             );
@@ -84,12 +85,13 @@ export function Paper({
               remark={remark}
               isNext={remark.path === (above?.now ?? above?.was)?.path}
             >
+              {now && was && now !== was && <Surroundings was={was} now={now} />}
               {now ? (
                 <PartRow
                   name={remarkKey(number)}
                   about={`remark ${number}`}
                   open={open}
-                  isFirst={!first && number === 1}
+                  isFirst={parts.length === 0 && number === 1}
                 >
                   {words}
                 </PartRow>
@@ -178,12 +180,7 @@ function RemarkFrame({
     <div class="remark">
       {!isNext && <h3>{remark.path}</h3>}
       <Lines remark={remark} />
-      {remark.answers && (
-        <blockquote class="remark-answers">
-          <strong>{remark.answers.who}</strong>
-          <Markdown text={remark.answers.text} />
-        </blockquote>
-      )}
+      {remark.answers && <Question of={remark.answers} />}
       {children}
     </div>
   );
@@ -242,26 +239,57 @@ interface WasAndNow {
   now: string | undefined;
 }
 
-/** A point keeps its dot or its number. */
-function ChangedPart({ part, was, now }: WasAndNow & { part: Part }) {
-  const changes = <Changes was={was} now={now} />;
-  if (!part.isPoint) return changes;
-  const point = <li>{changes}</li>;
+function PartWords({ part, was, now }: WasAndNow & { part: Part }) {
+  if (was !== now) return <Changes was={was} now={now} />;
+  if (part.isAddress) return <AsWritten text={part.text} />;
+  return <Markdown text={part.drawn} whole={part.text} from={part.count} />;
+}
+
+/** Where a remark was, and what it was about, if that is not as it is now. */
+function Surroundings({ was, now }: { was: Remark; now: Remark }) {
+  const { isMoved, hasOtherCode, hasOtherQuestion } = surroundingsChanged(was, now);
+  if (!isMoved && !hasOtherCode && !hasOtherQuestion) return null;
   return (
-    <div class="markdown">
-      {part.count === undefined ? <ul>{point}</ul> : <ol start={part.count}>{point}</ol>}
+    <div class="remark-was">
+      {isMoved && <p>This was at {whereIs(was)}.</p>}
+      {hasOtherCode && (
+        <>
+          <p>The code was:</p>
+          <Lines remark={was} />
+        </>
+      )}
+      {hasOtherQuestion &&
+        (was.answers ? (
+          <>
+            <p>It answered:</p>
+            <Question of={was.answers} />
+          </>
+        ) : (
+          <p>It answered nobody.</p>
+        ))}
     </div>
   );
 }
 
+const Question = ({ of: { who, text } }: { of: NonNullable<Remark["answers"]> }) => (
+  <blockquote class="remark-answers">
+    <strong>{who}</strong>
+    <Markdown text={text} whole={text} />
+  </blockquote>
+);
+
 function Changes({ was = "", now = "" }: WasAndNow) {
   const pieces = useMemo(() => wordsChanged(was, now), [was, now]);
   return (
-    <p class="changes">
+    <p class="changes as-written">
       {pieces.map(({ is, text }, index) => {
-        if (is === "gone") return <del key={index}>{text}</del>;
-        if (is === "new") return <ins key={index}>{text}</ins>;
-        return text;
+        if (is === "same") return text;
+        const Mark = is === "gone" ? "del" : "ins";
+        return (
+          <Mark key={index} class={/^\n+$/.test(text) ? "line-break" : undefined}>
+            {text}
+          </Mark>
+        );
       })}
     </p>
   );

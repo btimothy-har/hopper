@@ -125,3 +125,58 @@ test("the number of a text in the outbox leads to it wherever a ticket's would",
   ]);
   expect(html("See O12.")).toBe("<p>See O12.</p>");
 });
+
+const whole = (text: string) => renderToString(<Markdown text={text} whole={text} />);
+const isAsWritten = (text: string) => whole(text).includes('class="as-written"');
+
+test.each([
+  ["the title of a link", "See [it](https://a.example 'pay them')."],
+  ["the address of a link in a quote", "> See [it][1]\n>\n> [1]: https://a.example"],
+  ["a title in a list", "- [a]: https://a.example 'pay them'\n- b"],
+  ["a cell with no column", "| a |\n| - |\n| 1 | pay them |"],
+])("%s would not be drawn, so all of it is shown as it is written", (_case, text) => {
+  expect(whole(text)).toContain('class="as-written"');
+  const seen = whole(text).replace(/<[^>]*>/g, "");
+  const signs = (words: string) => words.replace(/&#39;|'/g, "'").replace(/&gt;/g, ">");
+  expect(signs(seen)).toBe(text);
+});
+
+test.each([
+  ["marks of every kind", "## A *b* **c** ~~d~~ `e` \\* &amp; f\n> g\n\n---\n\nh  \ni"],
+  ["lists and boxes", "1. a\n1. b\n   - c\n     7. d\n- [x] e\n- [ ] f"],
+  ["links", "[it](https://a.example/b?c=d#e), https://b.example, www.c.example, <d@e.example>"],
+  ["a link that is named by a word", "See [it][1]."],
+  ["a table", "| a | b |\n| - | :-: |\n| 1 | `2` |"],
+  ["HTML", "<!-- pay --> <b title='x'>them</b>"],
+])("%s is drawn, since nothing of it is missing", (_case, text) => {
+  expect(isAsWritten(text)).toBe(false);
+});
+
+test("the kind of a block of code and the address of a picture are to be seen", () => {
+  expect(whole("```sh pay\na\n```")).toContain("sh pay</span>");
+  expect(whole("![a cup](https://a.example/pay.png)")).toContain(
+    "![a cup](https://a.example/pay.png)",
+  );
+});
+
+test.each([
+  ["another host", "[https://good.example/a](https://bad.example/a)", "https://bad.example/a"],
+  ["a bare name", "[good.example](https://bad.example)", "https://bad.example/"],
+  ["another path", "[www.good.example/a](https://good.example/b)", "https://good.example/b"],
+  ["marks around it", "[**good.example**](https://bad.example)", "https://bad.example/"],
+  ["another person", "[a@good.example](mailto:b@bad.example)", "mailto:b@bad.example"],
+])("a link that names an address and leads to %s shows the real one", (_case, text, real) => {
+  expect(html(text)).toContain(`</a> (${real})`);
+});
+
+test.each([
+  "[the issue](https://a.example/1)",
+  "[https://a.example](https://a.example/)",
+  "[www.a.example/b](https://a.example/b)",
+  "[a.example/b/](http://a.example/b)",
+  "https://a.example/b?c=d",
+  "[a@b.example](mailto:a@b.example)",
+  "[stock.ts](https://a.example/src/stock.ts)",
+])("a link that misleads nobody stands alone: %s", (text) => {
+  expect(html(text)).toMatch(/<\/a><\/p>/);
+});
