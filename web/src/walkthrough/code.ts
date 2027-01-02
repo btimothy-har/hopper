@@ -46,7 +46,8 @@ const apart = (parts: CodeLine[][]): CodeLine[][] =>
 /** The lines that changed with a few around them, or all of a file where nothing did. */
 export function changedParts(lines: CodeLine[]): CodeLine[][] {
   const parts: CodeLine[][] = [];
-  let shown = -1;
+  // Not the line before the first one, which begins a part too.
+  let shown = Number.NEGATIVE_INFINITY;
   lines.forEach((line, index) => {
     const around = lines.slice(Math.max(0, index - AROUND), index + AROUND + 1);
     if (!around.some(({ sign }) => sign !== " ")) return;
@@ -94,6 +95,8 @@ export function shownCode(
   lines: CodeLine[],
   asked: string | null | undefined,
   points: Record<string, string>,
+  /** What else has to be there, by its keys: lines that somebody commented on. */
+  also: string[][] = [],
 ): ShownCode {
   const wanted = asked ? askedParts(lines, asked) : [];
   const parts = wanted.length > 0 ? wanted : changedParts(lines);
@@ -106,6 +109,12 @@ export function shownCode(
     if (near.times > 0 || first < 0) continue;
     const until = first + found.places.length + AROUND_LETTER;
     parts.push(lines.slice(Math.max(0, first - AROUND_LETTER), until));
+  }
+  for (const keys of also) {
+    const shown = new Set(parts.flat().map(({ key }) => key));
+    if (shown.has(keys.at(-1) ?? "")) continue;
+    parts.push(lines.filter(({ key }) => keys.includes(key) && !shown.has(key)));
+    parts.sort(([a], [b]) => lines.indexOf(a as CodeLine) - lines.indexOf(b as CodeLine));
   }
   return { parts: apart(parts), letters };
 }

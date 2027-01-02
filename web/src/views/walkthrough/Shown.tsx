@@ -1,8 +1,13 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { fileSubject, thingSubject } from "../../walkthrough/comments";
 import { type Lettered, type Place, putLetters } from "../../walkthrough/places";
 import type { Shown as Content, Thing } from "../../wire";
+import { CommentButton } from "./Comments";
+import { isWanted, useCommenting } from "./commenting";
 import { useLettering, usePointed } from "./letters";
+import { Places } from "./Places";
+import { useWhere } from "./source";
 
 /** A thing of one kind. */
 export type Of<Kind extends Content["kind"]> = Extract<Thing, { kind: Kind }>;
@@ -34,7 +39,24 @@ export function Shown({
 }) {
   const { versions } = thing;
   const { tell } = useLettering();
-  const [at, setAt] = useState(() => startsAt(versions));
+  const where = useWhere();
+  const commenting = useCommenting();
+  const subjects = useMemo(
+    () =>
+      thing.versions.map((version, index) =>
+        "file" in version && thing.kind === "code"
+          ? fileSubject({ ...where, version: index + 1 }, version.file ?? "", [])
+          : thingSubject(where, index + 1, thing, places?.[index] ?? []),
+      ),
+    [where, thing, places],
+  );
+  /** Another version than the one that is shown has what the person goes to. */
+  const wanted = subjects.findIndex((subject) => isWanted(commenting, subject));
+  const [at, setAt] = useState(() => (wanted >= 0 ? wanted : startsAt(versions)));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each comment that is sought
+  useEffect(() => {
+    if (commenting.sought && wanted >= 0) setAt(wanted);
+  }, [commenting.sought]);
   const drawn = useMemo(
     () =>
       places?.map((all, index) => ({
@@ -67,6 +89,10 @@ export function Shown({
   );
 
   const now = drawn?.[at];
+  const subject = subjects[at];
+  /** A file has places of its own, and its own button. */
+  const isFile = thing.kind === "code";
+  const content = now && children({ at, ...now });
   return (
     <section
       class="thing"
@@ -92,8 +118,9 @@ export function Shown({
             ))}
           </div>
         )}
+        {subject && !isFile && <CommentButton subject={subject} />}
       </header>
-      {now && children({ at, ...now })}
+      {content && subject && !isFile ? <Places subject={subject}>{content}</Places> : content}
     </section>
   );
 }

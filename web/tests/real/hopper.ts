@@ -8,6 +8,7 @@ import type { Readable, Writable } from "node:stream";
 import { promisify } from "node:util";
 import { test as base, type Page } from "@playwright/test";
 import type { AgentsResponse, Blueprint, BlueprintsResponse } from "../../src/wire";
+import { readSample, sampleFolder } from "../prototype/walkthroughs";
 import { Apart, CORE } from "./apart";
 import { claimPort, type Port } from "./port";
 
@@ -75,6 +76,9 @@ const BINARY = resolve(
 
 /** The same program with an engine in it that does what its posts say. */
 const WITH_FAKE_ENGINE = join(import.meta.dirname, "../../../target/debug/examples/fake-hopper");
+
+/** Writes what no browser can into a test's own store. */
+const WALK = join(import.meta.dirname, "../../../target/debug/examples/walk");
 
 const KEEPER = join(import.meta.dirname, "../../../crates/host/rig/keeper.sh");
 
@@ -212,6 +216,18 @@ export class Hopper {
   /** What a command of the program prints. */
   async run(...args: string[]): Promise<string> {
     return this.apart.run(this.program, args);
+  }
+
+  /** Has an agent make a walkthrough of ticket 1, from one of the samples. Agents have no tool for it yet. */
+  async walk(sample: string): Promise<void> {
+    const changes = join(this.home, "changes.json");
+    await writeFile(changes, JSON.stringify(readSample(sample).changes));
+    await this.apart.run(WALK, ["make", sampleFolder(sample), changes]);
+  }
+
+  /** Has that agent answer a comment on it. */
+  async answer(comment: number, words: string): Promise<void> {
+    await this.apart.run(WALK, ["answer", `${comment}`, words]);
   }
 
   /** What a run with a core has of its own: the folders, and the ids of the core, of the server and of all below them. */

@@ -19,6 +19,8 @@ export type OpenAgents = AgentId | "list";
 
 /** A stop of a walkthrough, counted from 1, or what comes after the last one: all that changed. */
 export type StopAt = number | "diff";
+/** What else a walkthrough has an address for: all comments on it. */
+export type WalkthroughAt = StopAt | "comments";
 
 export type Route =
   | {
@@ -44,7 +46,7 @@ export type Route =
   /** Beside the board, or on a page of its own with `alone`. */
   | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber; alone?: true }
   /** Without a `stop` it is the first one. */
-  | { view: "walkthrough"; worksite: WorksiteKey; number: WalkthroughNumber; stop?: StopAt }
+  | { view: "walkthrough"; worksite: WorksiteKey; number: WalkthroughNumber; stop?: WalkthroughAt }
   | { view: "file"; worksite: WorksiteKey | null }
   | { view: "agents"; agent: AgentId | null }
   /** Without a tab it is the first one. */
@@ -79,7 +81,7 @@ export function parseRoute(hash: string): Route {
   if (first === "walkthroughs") {
     const number = count(second);
     const [at, ...more] = rest;
-    const stop = at === "diff" ? at : count(at);
+    const stop = at === "diff" || at === "comments" ? at : count(at);
     if (!number || !worksite || more.length > 0 || (at !== undefined && !stop)) return UNKNOWN;
     return { view: "walkthrough", worksite, number, ...(stop && { stop }) };
   }

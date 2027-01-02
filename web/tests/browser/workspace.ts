@@ -92,8 +92,13 @@ export class Workspace {
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
-  readonly walkthroughs = new Walkthroughs((worksite, number) =>
-    this.refOf(this.ticket(worksite, number)),
+  readonly walkthroughs = new Walkthroughs(
+    (worksite, number) => this.refOf(this.ticket(worksite, number)),
+    ({ worksite, number, ticket }) =>
+      this.tell({ type: "walkthrough_changed", number, ticket, worksite }),
+    (worksite, ticket, text) => {
+      this.post(this.ticket(worksite, ticket).conversation_id, text, { kind: "human" });
+    },
   );
   routines: Omit<Routine, "channel_archived">[] = [];
   readonly blueprints: Blueprint[] = [];

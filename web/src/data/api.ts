@@ -13,10 +13,13 @@ import type {
   ChangeFolder,
   ChannelSummaryResponse,
   CheckAccount,
+  Comment,
+  CommentsResponse,
   Conversation,
   ConversationsResponse,
   DiffResponse,
   EditChannel,
+  EditComment,
   EditRoutine,
   EditSettings,
   EditTicket,
@@ -30,6 +33,7 @@ import type {
   FolderLook,
   FolderResponse,
   Import,
+  KeepComment,
   LookAtFolder,
   OpenChannel,
   Post,
@@ -341,6 +345,8 @@ export const queries = {
 export function createApi(request: ReturnType<typeof createRequest>) {
   const ticketPath = (worksite: WorksiteKey, number: TicketNumber, rest = "") =>
     withQuery(`/api/v1/tickets/${number}${rest}`, { worksite });
+  const walkthroughPath = (worksite: WorksiteKey, number: WalkthroughNumber, rest: string) =>
+    withQuery(`/api/v1/walkthroughs/${number}${rest}`, { worksite });
 
   return {
     signIn: (body: SignIn) => request<void>("POST", "/api/v1/sign-in", body),
@@ -400,6 +406,20 @@ export function createApi(request: ReturnType<typeof createRequest>) {
       request<Attachment>("POST", withQuery("/api/v1/attachments", { name: file.name }), file),
     writePost: (conversation: number, body: WritePost) =>
       request<Post>("POST", `/api/v1/conversations/${conversation}/posts`, body),
+    keepComment: (worksite: WorksiteKey, number: WalkthroughNumber, body: KeepComment) =>
+      request<Comment>("POST", walkthroughPath(worksite, number, "/comments"), body),
+    editComment: (
+      worksite: WorksiteKey,
+      number: WalkthroughNumber,
+      comment: number,
+      body: EditComment,
+    ) => request<Comment>("PATCH", walkthroughPath(worksite, number, `/comments/${comment}`), body),
+    removeComment: (worksite: WorksiteKey, number: WalkthroughNumber, comment: number) =>
+      request<void>("DELETE", walkthroughPath(worksite, number, `/comments/${comment}`)),
+    sendComments: (worksite: WorksiteKey, number: WalkthroughNumber) =>
+      request<CommentsResponse>("POST", walkthroughPath(worksite, number, "/send")),
+    readComments: (worksite: WorksiteKey, number: WalkthroughNumber, through: number) =>
+      request<void>("POST", walkthroughPath(worksite, number, "/read"), { through }),
     markRead: (conversation: number, through: number) =>
       request<void>("POST", `/api/v1/conversations/${conversation}/read`, { through }),
   };

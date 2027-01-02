@@ -2,11 +2,16 @@ import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { FoldIcon } from "../../ui/icons";
 import { type CodeLine, linesIn, shownCode } from "../../walkthrough/code";
+import { fileSubject, type Subject } from "../../walkthrough/comments";
 import type { Marks } from "../../walkthrough/places";
 import type { ChangeKind, Cut, FileChange } from "../../wire";
+import { CommentButton } from "./Comments";
 import { coloured } from "./colours";
+import { isWanted, useCommenting } from "./commenting";
 import { LineRow } from "./LineRow";
 import { useLettering, usePointed } from "./letters";
+import { Places } from "./Places";
+import { useWhere } from "./source";
 
 const KINDS: Record<ChangeKind, string | null> = {
   new: "New",
@@ -32,6 +37,7 @@ const Size = ({ added, removed }: { added: number; removed: number }) => (
 export function CodeFrame({
   file,
   name,
+  subject,
   open,
   onToggle,
   root,
@@ -40,6 +46,7 @@ export function CodeFrame({
   file: Omit<FileChange, "parts">;
   /** What the agent calls it. */
   name?: string | undefined;
+  subject: Subject;
   open: boolean;
   onToggle: () => void;
   root?: RefObject<HTMLElement | null>;
@@ -61,6 +68,7 @@ export function CodeFrame({
           {KINDS[file.kind] && <span class="quiet">{KINDS[file.kind]}</span>}
           {file.kind !== "unchanged" && <Size added={file.added} removed={file.removed} />}
         </button>
+        {open && <CommentButton subject={subject} />}
       </header>
       {open && file.cut && <p class="code-cut">{CUTS[file.cut]}</p>}
       {open && children}
@@ -85,10 +93,11 @@ export const CodeLines = ({
   <>
     {parts.map((lines, index) => (
       <div key={`${index} ${lines[0]?.key}`} class="lines">
-        {lines.map(({ key, number, sign, text }) => (
+        {lines.map(({ key, number, sign, text }, line) => (
           <LineRow
             key={key}
             place={key}
+            isFirst={index === 0 && line === 0}
             number={number}
             sign={sign}
             text={text}
@@ -103,6 +112,20 @@ export const CodeLines = ({
   </>
 );
 
+export const keysOf = (parts: CodeLine[][]) => parts.flat().map(({ key }) => key);
+
+/** Whether a file is unfolded, which it is as soon as the person goes to a comment in it. */
+export function useOpen(startsOpen: boolean, subject: Subject) {
+  const commenting = useCommenting();
+  const wanted = isWanted(commenting, subject);
+  const [open, setOpen] = useState(startsOpen || wanted);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each comment that is sought
+  useEffect(() => {
+    if (wanted) setOpen(true);
+  }, [commenting.sought]);
+  return [open, setOpen] as const;
+}
+
 /** The lines of a file that are to be seen, as git has them: an agent only says which. */
 export function CodeFile({
   file,
@@ -110,6 +133,7 @@ export function CodeFile({
   asked,
   points = NO_POINTS,
   id,
+  version = 1,
 }: {
   file: FileChange;
   /** What the agent calls it. */
@@ -119,13 +143,19 @@ export function CodeFile({
   points?: Record<string, string>;
   /** Tells it from the others on the page. */
   id: string;
+  /** Which version of the thing it is, from 1. */
+  version?: number;
 }) {
   const { tell } = useLettering();
-  const [open, setOpen] = useState(true);
-  const { parts, letters } = useMemo(
-    () => shownCode(linesIn(file), asked, points),
-    [file, asked, points],
+  const where = useWhere();
+  const lines = useMemo(() => linesIn(file), [file]);
+  const subject = useMemo(
+    () => fileSubject({ ...where, version }, file.path, lines),
+    [where, version, file, lines],
   );
+  const [open, setOpen] = useOpen(true, subject);
+  const { parts, letters } = useMemo(() => shownCode(lines, asked, points), [lines, asked, points]);
+  const shown = useMemo(() => keysOf(parts), [parts]);
   const marks = useMemo(() => {
     const at = new Map<string, string[]>();
     for (const [letter, { places }] of letters) {
@@ -148,8 +178,17 @@ export function CodeFile({
     () => setOpen(true),
   );
   return (
-    <CodeFrame file={file} name={name} open={open} onToggle={() => setOpen(!open)} root={root}>
-      <CodeLines parts={parts} marks={marks} lettered={lettered} />
+    <CodeFrame
+      file={file}
+      name={name}
+      subject={subject}
+      open={open}
+      onToggle={() => setOpen(!open)}
+      root={root}
+    >
+      <Places subject={subject} shown={shown}>
+        <CodeLines parts={parts} marks={marks} lettered={lettered} />
+      </Places>
     </CodeFrame>
   );
 }

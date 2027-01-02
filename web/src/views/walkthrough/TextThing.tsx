@@ -18,10 +18,11 @@ export function TextThing({
   const compares = same > places.length / 3;
   return (
     <div class="lines">
-      {places.map(({ key, number = 0, text }) => (
+      {places.map(({ key, number = 0, text }, index) => (
         <LineRow
           key={key}
           place={key}
+          isFirst={index === 0}
           number={number}
           text={text}
           look={compares && text.trim() && !others.has(text) ? "differs" : undefined}

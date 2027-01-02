@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { type Answer, queries, useQueries, useQuery } from "../data";
 import { hrefTo, retreat } from "../route";
-import { Time } from "../ui/bits";
+import { Time, Unread } from "../ui/bits";
 import { WalkthroughsIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
 import { PanelEdge } from "../ui/PanelEdge";
@@ -57,6 +57,7 @@ const TicketLine = ({ walkthrough }: { walkthrough: Walkthrough }) => (
     <a href={hrefOf(walkthrough)}>
       W{walkthrough.number} {walkthrough.title}
     </a>
+    <Unread count={walkthrough.unread} what="new comments" />
   </li>
 );
 
@@ -196,6 +197,7 @@ const PanelLine = ({ walkthrough }: { walkthrough: Walkthrough }) => {
             {newer !== null && `, older than W${newer}`}
           </span>
         </span>
+        <Unread count={walkthrough.unread} what="new comments" />
       </a>
     </li>
   );

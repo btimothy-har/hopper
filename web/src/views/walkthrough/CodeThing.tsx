@@ -57,7 +57,13 @@ function Versions({ id, thing }: Props) {
     <Shown id={id} thing={thing} places={places}>
       {({ at }) => (
         // Each one anew, so that it is open also where the one before it was folded.
-        <Version key={at} id={`${id}/${at}`} file={files[at]} version={thing.versions[at]} />
+        <Version
+          key={at}
+          id={`${id}/${at}`}
+          at={at}
+          file={files[at]}
+          version={thing.versions[at]}
+        />
       )}
     </Shown>
   );
@@ -65,14 +71,18 @@ function Versions({ id, thing }: Props) {
 
 function Version({
   id,
+  at,
   file,
   version,
 }: {
   id: string;
+  at: number;
   file: FileChange | null | undefined;
   version: Of<"code">["versions"][number] | undefined;
 }) {
   if (!version) return null;
   if (!file) return <p class="code-cut">{version.file} could not be read.</p>;
-  return <CodeFile id={id} file={file} asked={version.lines} points={version.points} />;
+  return (
+    <CodeFile id={id} file={file} asked={version.lines} points={version.points} version={at + 1} />
+  );
 }
