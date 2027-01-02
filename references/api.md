@@ -337,6 +337,8 @@ and has a number in its worksite, written `O12`. All these routes are the person
 - `approve` names the `version` and the number of `approvals` that were on the screen, and is refused with `409` when
   either is old. The command runs 5 seconds later, until when `stop` takes the yes back. `approve` also sends again
   what was not sent, or what nobody knows of, and `settle` says for the latter whether it was sent.
+- `edit` leaves out the characters that nobody can see, such as U+200B, and makes the ends of lines of other programs
+  plain. So the version in the answer may have fewer characters than were sent.
 - The feed says `outbox_changed` for a new text, for every version, and for every change in how one stands, the start
   and the end of its sending too.
 

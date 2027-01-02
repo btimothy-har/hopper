@@ -2,6 +2,7 @@
 //! answered, so every write here can come twice and happens once.
 
 use crate::conversations;
+use crate::outbox::{self, BroughtText};
 use crate::people::{Named, People};
 use crate::sessions::agent_of;
 use crate::walkthroughs::{self, Brought};
@@ -30,8 +31,10 @@ pub struct Handed {
     pub attachments: Vec<Attachment>,
     /// The comments on a walkthrough that it brought. The text only says their numbers.
     pub comments: Option<Brought>,
+    /// The same for the person's comments on a text in the outbox.
+    pub text_comments: Option<BroughtText>,
     /// Whether a running operator got it as well that is to answer it: the one that holds the ticket, or with comments
-    /// the one that made their walkthrough.
+    /// the one that made what they are about.
     pub operator_answers: bool,
 }
 
@@ -254,7 +257,7 @@ fn told_of_silence(post: i64, agent: &AgentId) -> String {
 }
 
 /// The post with its ticket, when the agent read it and wrote nothing there since, the ticket is open, and somebody may
-/// wait for an answer.
+/// wait for an answer. Comments on a text are answered by what the agent does with the text.
 fn left_in_ticket(tx: &Transaction<'_>, agent: &AgentId, mark: &str) -> Result<Option<(i64, u32)>> {
     // Without `taken`, which comes first, there is nothing to answer.
     let found: Option<(i64, u32, Option<Named>)> = tx
@@ -263,7 +266,9 @@ fn left_in_ticket(tx: &Transaction<'_>, agent: &AgentId, mark: &str) -> Result<O
              FROM deliveries d JOIN posts s ON s.id = d.post_id
              JOIN conversations c ON c.id = s.conversation_id JOIN tickets t ON t.id = c.ticket_id
              WHERE d.mark = ?1 AND d.agent_id = ?2 AND d.taken_at IS NOT NULL AND d.answer IS NULL
-               AND t.state <> 'closed'",
+               AND t.state <> 'closed'
+               AND NOT EXISTS (SELECT 1 FROM outbox_comments m JOIN outbox_texts x ON x.id = m.text_id
+                               WHERE m.post_id = s.id AND x.standing ->> '$.stage.state' <> 'returned')",
         )?
         .query_row(params![mark, agent.as_str()], |r| {
             Ok((r.get(0)?, r.get(1)?, Named::from_row(r, 2)?))
@@ -325,11 +330,12 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
             .remove(&post)
             .unwrap_or_default(),
         comments: walkthroughs::of_post(db, post)?,
+        text_comments: outbox::of_post(db, post)?,
         operator_answers: operator_answers(db, post)?,
     })
 }
 
-/// Whether a running operator got a post that holds its ticket, or that made the walkthrough of its comments. One that
+/// Whether a running operator got a post that holds its ticket, or that made what its comments are about. One that
 /// finished the ticket gets other posts too, and may be gone for good.
 fn operator_answers(db: &Connection, post: i64) -> Result<bool> {
     Ok(db
@@ -339,7 +345,9 @@ fn operator_answers(db: &Connection, post: i64) -> Result<bool> {
                  JOIN tickets t ON t.id = c.ticket_id
                  LEFT JOIN walkthrough_comments m ON m.post_id = p.id
                  LEFT JOIN walkthroughs w ON w.id = m.walkthrough_id
-                 JOIN agents a ON a.id = CASE WHEN w.id IS NULL THEN t.holder_agent ELSE w.author_agent END
+                 LEFT JOIN outbox_comments n ON n.post_id = p.id
+                 LEFT JOIN outbox_texts x ON x.id = n.text_id
+                 JOIN agents a ON a.id = COALESCE(w.author_agent, x.author_agent, t.holder_agent)
                      AND a.kind = 'operator'
                  JOIN deliveries d ON d.post_id = p.id AND d.agent_id = a.id
                  JOIN sessions s ON s.agent_id = a.id AND s.ended_at IS NULL

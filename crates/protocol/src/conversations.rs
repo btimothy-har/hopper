@@ -1,4 +1,4 @@
-use crate::{Person, SentComments};
+use crate::{Person, SentComments, SentTextComments};
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::tickets::{TicketNumber, TicketState, UpdateKind};
 use hopper_domain::{AgentId, AttachmentId, WorksiteKey};
@@ -63,6 +63,9 @@ pub struct Post {
     /// The comments on a walkthrough that it brought. Its text only says their numbers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comments: Option<SentComments>,
+    /// The same for the person's comments on a text in the outbox.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_comments: Option<SentTextComments>,
 }
 
 /// A file. It is sent before its post, and belongs to one post for good.

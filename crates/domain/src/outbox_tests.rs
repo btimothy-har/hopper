@@ -1221,8 +1221,8 @@ fn a_text_is_changed_by_the_agent_that_filed_it_or_a_foreman() {
     };
     let author = AgentId::mint(1);
     let (here, there) = ("/work/repo", "/work/other");
-    let key = |raw| WorksiteKey::parse(raw).expect("a worksite");
-    let by = |caller: &Caller, own: Option<&str>, author| {
+    let key = |raw: &str| WorksiteKey::parse(raw).expect("a worksite");
+    let by = |caller: &Caller, own: Option<&str>, author: &AgentId| {
         by(caller, own.map(key).as_ref(), (&key(here), author))
     };
     let foreman = Caller::Foreman {

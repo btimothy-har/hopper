@@ -1,10 +1,16 @@
 //! The outbox: texts that wait for the person, each with its versions. A version is written once and never changed. How a
 //! text stands is what `hopper_domain::outbox::decide` made of it, in the same transaction (decision 140).
 
+mod comments;
+mod holds;
 mod read;
 mod sending;
 
+pub use comments::BroughtText;
+pub(crate) use comments::{numbers_of_posts, of_post};
+pub(crate) use holds::is_as_kept;
 pub use read::OutboxFilter;
+pub(crate) use sending::interrupt_all;
 pub use sending::{DueText, ToSend};
 
 use crate::conversations::{self, key_taken};
@@ -12,7 +18,8 @@ use crate::{Result, Store, changes, fleet, people, stored, tickets, unreadable, 
 use hopper_domain::conversations::key;
 use hopper_domain::deliveries::{News, Origin};
 use hopper_domain::outbox::{
-    Action, By, Content, OutboxNumber, Standing, by, decide, edited, is_sound, may_file, told_maker,
+    Action, By, Content, OutboxNumber, Standing, by, decide, edited, is_sound, may_file,
+    sent_words, told_maker,
 };
 use hopper_domain::tickets::{TicketNumber, check_worksite};
 use hopper_domain::{Actor, AgentId, Caller, Refusal, WorksiteKey};
@@ -138,24 +145,37 @@ impl Found {
 
     /// Does what the rules make of an action, or nothing when they refuse it.
     fn act(&mut self, tx: &Transaction<'_>, by: By, action: Action, now: i64) -> Result<()> {
-        let unsent = read::unsent(tx, self.id)?;
+        let unsent = comments::unsent(tx, self.id)?.len();
         self.standing = decide(&self.standing, unsent, by, action, now)?;
         tx.prepare_cached("UPDATE outbox_texts SET standing = ?2 WHERE id = ?1")?
             .execute(params![self.id, json(&self.standing)?])?;
         self.announce(tx, now)
     }
 
-    /// Says in the ticket how the text stands now, for the agent that filed it.
+    /// Says in the ticket how the text stands now, for the agent that filed it. The comments that wait go along in the
+    /// same post when the person says it.
     fn tell(&self, tx: &Transaction<'_>, author: &Actor, now: i64) -> Result<()> {
-        let Some(words) = self.standing.stage.told(self.number) else {
+        let (origin, waiting) = match author {
+            Actor::Human => (Origin::Written, comments::unsent(tx, self.id)?),
+            Actor::Program | Actor::Agent(_) => (Origin::Told(News::Message), vec![]),
+        };
+        let brings = (!waiting.is_empty()).then(|| sent_words(self.number, &waiting));
+        let words: Vec<String> = self
+            .standing
+            .stage
+            .told(self.number)
+            .into_iter()
+            .chain(brings)
+            .collect();
+        if words.is_empty() {
             return Ok(());
-        };
-        let origin = match author {
-            Actor::Program => Origin::Told(News::Message),
-            Actor::Human | Actor::Agent(_) => Origin::Written,
-        };
+        }
+        let words = words.join("\n\n");
         let said = (author, origin, words.as_str());
-        conversations::say_to_maker(tx, self.conversation, &self.author, said, now)?;
+        let post = conversations::say_to_maker(tx, self.conversation, &self.author, said, now)?;
+        if !waiting.is_empty() {
+            comments::sent_with(tx, self.id, post)?;
+        }
         Ok(())
     }
 
@@ -349,7 +369,10 @@ impl Store {
                     found.act(tx, by, Action::Approve { version, approvals }, now)?;
                 }
                 ActOnText::Stop => found.act(tx, by, Action::Stop, now)?,
-                ActOnText::SendBack => found.act(tx, by, Action::SendBack, now)?,
+                ActOnText::SendBack => {
+                    found.act(tx, by, Action::SendBack, now)?;
+                    found.tell(tx, &caller.as_actor(), now)?;
+                }
                 ActOnText::Refuse { why } => {
                     found.act(tx, by, Action::Refuse { why }, now)?;
                     found.tell(tx, &caller.as_actor(), now)?;
@@ -393,7 +416,7 @@ fn edit(
     let stands = &found.standing;
     decide(stands, 0, By::Person, Action::Change { on }, now)?;
     let remarks: Vec<_> = remarks.into_iter().map(|r| (r.number, r.text)).collect();
-    let Some(next) = edited(&read::content(tx, found.id, on)?, text, &remarks)? else {
+    let Some(next) = edited(&read::find_content(tx, found.id, on)?, text, &remarks)? else {
         return Ok(());
     };
     found.act(tx, By::Person, Action::Change { on }, now)?;

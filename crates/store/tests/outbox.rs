@@ -4,17 +4,21 @@ mod common;
 
 use common::*;
 use hopper_domain::Caller::{self, Human};
+use hopper_domain::deliveries::Ending;
 use hopper_domain::outbox::{
-    Content, LATE, NOT_KNOWN, OutboxNumber, Outcome, STOP_FOR, Stage, Told, Unsure,
+    Content, LATE, NOT_KNOWN, OutboxNumber, Outcome, Place, STOP_FOR, Stage, Told, Unsure,
 };
+use hopper_domain::walkthroughs::MAX_UNSENT;
 use hopper_domain::{AgentId, RefusalKind, SessionId, TokenId, tickets::TicketNumber};
 use hopper_protocol::{
-    ActOnText, ChangeBody, FileTicket, OutboxText, Person, RemarkWords, TicketAction,
+    ActOnText, ChangeBody, FileTicket, KeepTextComment, OutboxText, Person, RemarkWords,
+    TextComment, TicketAction,
 };
 use hopper_store::{
-    Handed, NewText, NewToken, NewVersion, Next, OutboxFilter, Store, StoreError, ToSend,
+    Ended, Handed, NewText, NewToken, NewVersion, Next, OutboxFilter, Store, StoreError, ToSend,
 };
 use rusqlite::types::Value;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const O1: OutboxNumber = OutboxNumber(1);
 const YES: ActOnText = ActOnText::Approve {
@@ -103,9 +107,10 @@ fn run(store: &Store, agent: &AgentId, n: u64) -> SessionId {
 
 /// Everything that is pushed to an agent, each once.
 fn pushed(store: &Store, session: &SessionId) -> Vec<Handed> {
+    static MARKS: AtomicUsize = AtomicUsize::new(0);
     let mut found = Vec::new();
     loop {
-        let mark = format!("mark-{}-{}", session.as_str(), found.len());
+        let mark = format!("mark-{}", MARKS.fetch_add(1, Ordering::Relaxed));
         let Next::Post(post) = store.next_post(session, &[], &mark, 50).expect("next") else {
             return found;
         };
@@ -605,12 +610,12 @@ fn an_operator_hears_once_what_its_foreman_did_with_its_text() {
     }
     assert_eq!(
         heard(),
-        ["The Foreman filed version 3 of O1. Read it before you file another one."]
+        ["Version 3 of O1 is from the Foreman. Read it before you file another one."]
     );
     store
         .take_back_text(&foreman(1), &repo(), O1, 42)
         .expect("taken back");
-    assert_eq!(heard(), ["The Foreman took O1 back."]);
+    assert_eq!(heard(), ["O1 was taken back by the Foreman."]);
     assert_eq!(count(&folder, "posts"), posts + 2);
     assert!(pushed(&store, &other).is_empty());
 
@@ -787,4 +792,269 @@ fn the_list_has_what_is_not_over_first_and_counts_what_needs_the_person() {
         RefusalKind::Conflict
     );
     decided(&store, OutboxNumber(3), &ActOnText::Stop, 52).expect("stopped");
+}
+
+fn line(n: u32) -> Place {
+    Place::Text { first: n, last: n }
+}
+
+fn about_it(version: u32, place: Place, text: &str) -> KeepTextComment {
+    KeepTextComment {
+        version,
+        place,
+        text: text.into(),
+        key: None,
+    }
+}
+
+fn keep(store: &Store, place: Place, text: &str) -> TextComment {
+    store
+        .write_text_comment(&Human, &repo(), O1, &about_it(1, place, text), 40)
+        .expect("kept")
+}
+
+#[test]
+fn no_agent_hears_of_a_comment_before_it_is_sent_and_then_the_one_that_filed_it_does_once() {
+    let (folder, store, ticket) = waiting();
+    let release = TicketAction::Release { rank: None };
+    moved(&store, &operator(1), ticket, release);
+    let maker = run(&store, &AgentId::mint(1), 1);
+    let boss = run(&store, &floor_agent(1), 2);
+    pushed(&store, &maker);
+    store.take_new(&boss, "before", 40).expect("reads");
+    let line_of = || {
+        let ticket = store.ticket(&Human, &repo(), ticket).expect("a ticket");
+        ticket.ticket.conversation_id
+    };
+    let posts = |by: &Caller| store.posts(by, line_of(), None, None).expect("posts").posts;
+    let before = posts(&Human);
+
+    keep(&store, line(1), "Say what for.");
+    keep(&store, Place::Remark { number: 2 }, "Is that so?");
+    for agent in [operator(1), operator(3), foreman(1)] {
+        let seen = store.outbox_text(&agent, &repo(), O1, 50).expect("reads");
+        assert_eq!((seen.comments, seen.text.unsent), (vec![], 0));
+        let list = store
+            .outbox(&agent, &OutboxFilter::default(), 50)
+            .expect("lists");
+        assert_eq!(list.texts[0].unsent, 0);
+        assert_eq!(posts(&agent), before);
+    }
+    assert_eq!(pushed(&store, &maker), []);
+    assert_eq!(count(&folder, "changes WHERE body LIKE '%comment%'"), 0);
+    let there = folder.open().outbox_text(&Human, &repo(), O1, 50);
+    let there = there.expect("reads");
+    assert_eq!((there.comments.len(), there.text.unsent), (2, 2));
+
+    let back = decided(&store, O1, &ActOnText::SendBack, 41).expect("sent back");
+    assert_eq!(back.text.standing.stage, Stage::Returned { at: 41 });
+    assert!(back.comments.iter().all(|one| one.sent_at == Some(41)));
+    let again = decided(&store, O1, &ActOnText::SendBack, 42);
+    assert_eq!(refused(again), RefusalKind::Conflict);
+
+    let heard = pushed(&store, &maker);
+    let [post] = heard.as_slice() else {
+        panic!("not one post: {heard:?}");
+    };
+    assert_eq!(post.text, "Comments 1 and 2 on O1.");
+    assert!(post.operator_answers);
+    let brought = post.text_comments.as_ref().expect("its comments");
+    assert_eq!(brought.text, O1);
+    assert_eq!(brought.title, content("").title);
+    let said = brought.comments.iter();
+    let said: Vec<_> = said
+        .map(|one| (one.number, one.label.as_str(), one.text.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (1, r#"Version 1, line 1 "Thank you.""#, "Say what for."),
+            (
+                2,
+                "Version 1, remark 2 at src/thumbs.py, lines 2-4",
+                "Is that so?"
+            ),
+        ]
+    );
+    let (read, _) = store.take_new(&boss, "after", 50).expect("reads");
+    let of_it = read.iter().filter(|post| post.text_comments.is_some());
+    assert_eq!(of_it.count(), 1);
+    let posts = posts(&operator(1));
+    let named = posts.last().and_then(|post| post.text_comments.clone());
+    let named = named.expect("names them");
+    assert_eq!((named.text, named.comments), (O1, vec![1, 2]));
+    assert_eq!(count(&folder, "posts WHERE text LIKE '%Say what%'"), 0);
+}
+
+/// The person saw exactly those words, and may change their mind.
+#[test]
+fn a_text_that_was_sent_back_can_be_approved_as_it_is() {
+    let (_folder, store, _) = waiting();
+    keep(&store, line(1), "Too short?");
+    decided(&store, O1, &ActOnText::SendBack, 41).expect("sent back");
+    let one = decided(&store, O1, &YES, 42).expect("approved");
+    assert_eq!(one.text.standing.stage, Stage::Approved { at: 42 });
+    assert_eq!(one.versions.len(), 1);
+}
+
+#[test]
+fn once_its_job_is_closed_the_foreman_alone_hears_of_comments() {
+    let (folder, store, ticket) = waiting();
+    store
+        .close_agent(&Human, &AgentId::mint(1), Some("done"), 35)
+        .expect("closed");
+    moved(&store, &operator(2), ticket, TicketAction::Claim);
+    keep(&store, line(1), "Still there?");
+    decided(&store, O1, &ActOnText::SendBack, 41).expect("sent back");
+    let heard =
+        "SELECT agent_id FROM deliveries WHERE post_id = (SELECT post_id FROM outbox_comments)";
+    let boss = Value::Text(floor_agent(1).to_string());
+    assert_eq!(rows(&folder, heard), [[boss]]);
+}
+
+#[test]
+fn a_comment_is_changed_and_taken_back_by_the_person_until_it_is_sent() {
+    let (_folder, store, _) = waiting();
+    for place in [line(2), line(0), Place::Remark { number: 3 }] {
+        let nowhere = store.write_text_comment(&Human, &repo(), O1, &about_it(1, place, "x"), 40);
+        assert_eq!(refused(nowhere), RefusalKind::Invalid, "{place:?}");
+    }
+    let no_version = store.write_text_comment(&Human, &repo(), O1, &about_it(2, line(1), "x"), 40);
+    assert_eq!(refused(no_version), RefusalKind::NotFound);
+
+    assert_eq!(keep(&store, line(1), "frist").number, 1);
+    assert_eq!(keep(&store, line(1), "no").number, 2);
+    let edited = store.edit_text_comment(&Human, &repo(), (O1, 1), " first ", 41);
+    assert_eq!(edited.expect("changed").text, "first");
+    let gone = || store.take_back_text_comment(&Human, &repo(), (O1, 2), 41);
+    gone().expect("gone");
+    assert_eq!(refused(gone()), RefusalKind::NotFound);
+    for agent in [operator(1), foreman(1)] {
+        let wanted = about_it(1, line(1), "mine");
+        let by_agent = [
+            store
+                .write_text_comment(&agent, &repo(), O1, &wanted, 41)
+                .map(drop),
+            store
+                .edit_text_comment(&agent, &repo(), (O1, 1), "mine", 41)
+                .map(drop),
+            store.take_back_text_comment(&agent, &repo(), (O1, 1), 41),
+            store
+                .act_on_text(&agent, &repo(), O1, &ActOnText::SendBack, 41)
+                .map(drop),
+        ];
+        for result in by_agent {
+            assert_eq!(refused(result), RefusalKind::Forbidden);
+        }
+    }
+    decided(&store, O1, &ActOnText::SendBack, 42).expect("sent back");
+    let late = store.edit_text_comment(&Human, &repo(), (O1, 1), "other", 43);
+    assert_eq!(refused(late), RefusalKind::Conflict);
+    let late = store.take_back_text_comment(&Human, &repo(), (O1, 1), 43);
+    assert_eq!(refused(late), RefusalKind::Conflict);
+    assert_eq!(keep(&store, line(1), "more").number, 3);
+}
+
+#[test]
+fn comments_that_wait_hold_up_a_yes_and_no_agent() {
+    let (_folder, store, _) = waiting();
+    keep(&store, line(1), "Hm.");
+    assert_eq!(
+        refused(decided(&store, O1, &YES, 41)),
+        RefusalKind::Conflict
+    );
+    next(&store, &operator(1), 1, "Second.", None).expect("filed");
+    let back = store.take_back_text(&operator(1), &repo(), O1, 42);
+    assert_eq!(back.expect("taken back").unsent, 0);
+    let over = store.write_text_comment(&Human, &repo(), O1, &about_it(1, line(1), "x"), 43);
+    assert_eq!(refused(over), RefusalKind::Conflict);
+}
+
+#[test]
+fn a_no_takes_the_comments_along_in_its_one_post() {
+    let (folder, store, _) = waiting();
+    let posts = count(&folder, "posts");
+    keep(&store, line(1), "Not like this.");
+    let one = decided(&store, O1, &refuse("Too long."), 41).expect("refused");
+    assert_eq!(one.comments[0].sent_at, Some(41));
+    assert_eq!(count(&folder, "posts"), posts + 1);
+    let words = "SELECT s.text FROM posts s JOIN outbox_comments c ON c.post_id = s.id";
+    let text = Value::Text("O1 is not to be sent: Too long.\n\nComment 1 on O1.".into());
+    assert_eq!(rows(&folder, words), [[text]]);
+}
+
+#[test]
+fn a_comment_that_is_kept_again_is_there_once_and_not_too_many_wait() {
+    let (_folder, store, ticket) = waiting();
+    let second = put_out(&store, &operator(1), ticket, "Two.");
+    let kept = |text, key: &str| {
+        let wanted = KeepTextComment {
+            key: Some(key.into()),
+            ..about_it(1, line(1), "once")
+        };
+        store.write_text_comment(&Human, &repo(), text, &wanted, 40)
+    };
+    assert_eq!(kept(O1, "k-0").expect("kept"), kept(O1, "k-0").expect("it"));
+    assert_eq!(refused(kept(second, "k-0")), RefusalKind::Conflict);
+    for n in 1..MAX_UNSENT {
+        kept(O1, &format!("k-{n}")).expect("kept");
+    }
+    assert_eq!(refused(kept(O1, "k-last")), RefusalKind::Conflict);
+}
+
+/// The next version is the answer. Without one the agent is told of its silence, as in every ticket.
+#[test]
+fn an_agent_that_files_the_next_version_has_answered() {
+    for answers in [true, false] {
+        let (folder, store, _) = waiting();
+        let maker = run(&store, &AgentId::mint(1), 1);
+        pushed(&store, &maker);
+        keep(&store, line(1), "Shorter.");
+        decided(&store, O1, &ActOnText::SendBack, 41).expect("sent back");
+        let heard = pushed(&store, &maker);
+        if answers {
+            next(&store, &operator(1), 1, "Thanks.", None).expect("filed");
+        }
+        let ended = Ended {
+            posts: &[&heard[0].mark],
+            how: Ending::Finished,
+        };
+        store.end_turn(&maker, &ended, 60).expect("ends");
+        let told = count(&folder, "posts WHERE text LIKE '%without a word%'");
+        assert_eq!(told, usize::from(!answers));
+    }
+}
+
+#[test]
+fn a_text_is_sent_back_with_its_post_or_not_at_all() {
+    for (event, table) in [
+        ("UPDATE", "outbox_texts"),
+        ("INSERT", "posts"),
+        ("INSERT", "deliveries"),
+        ("UPDATE", "outbox_comments"),
+    ] {
+        let (folder, store, _) = waiting();
+        keep(&store, line(1), "Shorter.");
+        let posts = count(&folder, "posts");
+        let brought = "outbox_comments WHERE post_id IS NOT NULL";
+        let raw = folder.raw();
+        raw.execute_batch(&format!(
+            "CREATE TRIGGER fail AFTER {event} ON {table} BEGIN SELECT RAISE(ABORT, 'planted'); END"
+        ))
+        .expect("plant");
+        let failed = decided(&store, O1, &ActOnText::SendBack, 41);
+        assert!(matches!(failed, Err(StoreError::Broken(_))), "{table}");
+        assert_eq!(stage(&store), Stage::Waiting, "{table}");
+        assert_eq!(
+            (count(&folder, "posts"), count(&folder, brought)),
+            (posts, 0)
+        );
+        raw.execute_batch("DROP TRIGGER fail").expect("remove");
+        decided(&store, O1, &ActOnText::SendBack, 42).expect("sent back");
+        assert_eq!(stage(&store), Stage::Returned { at: 42 });
+        assert_eq!(
+            (count(&folder, "posts"), count(&folder, brought)),
+            (posts + 1, 1)
+        );
+    }
 }

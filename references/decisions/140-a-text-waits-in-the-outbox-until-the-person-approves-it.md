@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [crates/domain, crates/protocol, crates/server]
+areas: [crates/domain, crates/protocol, crates/server, crates/store]
 ---
 
 ## 140. A text that needs the person's review waits in the outbox, and is never sent twice by itself
@@ -14,8 +14,14 @@ So nothing makes an agent use it, and nothing checks.
 - **One shape for every text:** a title, where it goes, the context, the text, remarks at lines of code where there
   are any, supporting evidence and the command. A mock-up had a field for each kind of fact, and the owner found "a
   bit of overload we can strip back".
-- **The command is filed with the text,** and may be a whole script. So what runs is what the person saw. A character
-  that nobody can see, or that turns others around, is refused in it.
+- **The command is filed with the text,** and may be a whole script. So what runs is what the person saw.
+- **What the person approves holds nothing that they cannot see.** A character has to show something, be a space, or
+  change how its neighbours look, as the joiner of an emoji or of Persian letters does. An agent is refused any other,
+  in every field, with its place. The rule says what may stand there, in `crates/domain/src/outbox/seen.rs`: the first
+  one listed what may not, for the command alone, and each review found more. In the command no blank but a space, a tab
+  and the end of a line is taken, as a shell knows no other, and no mark of direction.
+- **Where nobody can put it right, nothing is refused.** What the person pastes loses such characters, since they never
+  saw them, and so does what a command printed. A line of code shows U+FFFD instead, since a review may be about it.
 - **The lines of code of a remark come from a commit,** and Hopper reads them. The person judges a remark by them, so
   the agent does not write them. Each remark can name its own change, since answers to two rounds of a review go out
   together. Remarks that answer nobody are at one commit: they are one review, and that is of one commit.
@@ -47,13 +53,36 @@ agents and the sending alike.
 - **Hopper never starts again what has started.** When the command was cut off, or took too long, the text is "not
   known", and only the person can go on: they say whether it was sent, or have it sent again. An agent cannot file a
   new version over that, or the warning would be gone.
-- **How the command ends says what came of it:** 0 is sent, 75 is not known, and anything else is not sent. 75 was
+- **How the command ends says what came of it:** 0 is sent, 75 is not known, and anything else has failed. 75 was
   added after a try on GitHub: `gh` ended with 1 and `unexpected EOF` for a review that was published, as the
-  connection broke before the answer came. Only the command can find that out.
+  connection broke before the answer came. Only the command can find that out. A failing is no proof that nothing
+  arrived, and the person can have the text sent again, so the agent is told not to send it in another way.
+- **A Foreman changes or takes back a text in its own worksite only,** as it goes on with what its Operators filed. That
+  Operator hears of it in the ticket, or it would go on with the old version. In another worksite it can say in the
+  ticket what should change.
 - **One state for the whole text.** Several answers to review comments go out in one call, through a draft that the
   last call submits. When it breaks off before that, nobody else sees any of them.
 - **A yes waits for the comments that were not sent,** or nobody would ever read them. A no takes them along, as they
   are the reason for it. An agent is not refused anything because of them: it would learn that there are some.
+
+### How it is kept
+
+- **All of a text is in the store,** with the lines of code of its remarks, so it can be read when the branch is long
+  gone. Each version is a row with its content in JSON, and nothing writes to that row again.
+- **How a text stands is one value,** written as `decide` gave it back. Columns for the state, its time and its reason
+  would allow mixtures that mean nothing.
+- **That a command starts is committed before the command is handed out.** So a server that ends in between leaves a
+  text that says "not known" and was never sent. The other order could send it twice.
+- **Sending names a text by its row.** The folder of a worksite can change while the command runs, and with it the name
+  of the text.
+- **One post in the ticket says what came of it,** and one brings comments, in the transaction that changes the text.
+  The agent that filed the text hears of it, and once its Job is closed the Foreman alone, as with walkthroughs
+  (decision 136). What the command printed stays with the text.
+- **An agent that files the next version has answered the comments.** It is not reminded to write in the ticket.
+- **Nothing is approved or sent in an inactive worksite.** What was approved before can still be stopped.
+- **On another machine nothing goes on.** What was being sent when the worksite was exported is "not known" there, and
+  what was only approved waits for a new yes. Otherwise both machines could send it. An import holds each text against
+  the rules, as it does with walkthroughs.
 
 ### What the command gets
 
@@ -75,4 +104,6 @@ agent can say that there is none.
 - **That a text was not sent is the word of its command,** and no proof.
 - **A command can do anything that the person can.** It gives agents no new power, since they can run any command
   today. The person has to read it.
+- **A mark of direction can stand where it changes nothing,** in a line with letters that are written from right to
+  left. Honest text needs such marks, and to know whether one does something, Hopper would have to lay out the line.
 - **An agent that finds a mistake in the five seconds can do nothing.** Only the person can stop a text then.

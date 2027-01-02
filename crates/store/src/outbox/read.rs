@@ -1,6 +1,6 @@
 //! Texts as they are read back.
 
-use super::{Found, find, standing};
+use super::{Found, comments, find, standing};
 use crate::people::{Named, People};
 use crate::worksites::INACTIVE;
 use crate::{Result, Store, fleet, stored, tickets, unreadable, worksites};
@@ -10,6 +10,11 @@ use hopper_domain::walkthroughs::list_limit;
 use hopper_domain::{Caller, Refusal, WorksiteKey};
 use hopper_protocol::{OutboxDetail, OutboxResponse, OutboxText, TextVersion};
 use rusqlite::{Connection, OptionalExtension, Params, params};
+
+const NEWEST_FIRST: &str = "ORDER BY x.at DESC, x.number DESC, x.worksite";
+
+const OF_A_TICKET: &str =
+    "WHERE x.ticket_id = (SELECT id FROM tickets WHERE worksite = ?1 AND number = ?2)";
 
 /// Which texts to list. The default is those of every worksite.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -21,25 +26,22 @@ pub struct OutboxFilter {
     pub limit: Option<usize>,
 }
 
-/// How many of the person's comments wait.
-pub(super) fn unsent(db: &Connection, text: i64) -> Result<usize> {
-    Ok(db
-        .prepare_cached(
-            "SELECT COUNT(*) FROM outbox_comments WHERE text_id = ?1 AND post_id IS NULL",
-        )?
-        .query_row([text], |r| r.get(0))?)
-}
-
 fn read_content(raw: &str) -> Result<Content> {
     serde_json::from_str(raw).map_err(|_| unreadable("a version of a text"))
 }
 
-pub(super) fn content(db: &Connection, text: i64, version: u32) -> Result<Content> {
+/// The version that somebody names.
+pub(super) fn find_content(db: &Connection, text: i64, version: u32) -> Result<Content> {
     let raw: Option<String> = db
         .prepare_cached("SELECT content FROM outbox_versions WHERE text_id = ?1 AND number = ?2")?
         .query_row(params![text, version], |r| r.get(0))
         .optional()?;
     read_content(&raw.ok_or_else(|| Refusal::not_found("there is no such version of this text"))?)
+}
+
+/// A version that the store itself names.
+pub(super) fn content(db: &Connection, text: i64, version: u32) -> Result<Content> {
+    find_content(db, text, version).map_err(|_| unreadable("a version of a text"))
 }
 
 /// The rows that `which` picks, with how each stands.
@@ -110,7 +112,9 @@ fn by_id(db: &Connection, caller: &Caller, id: i64, now: i64) -> Result<OutboxTe
         standing,
         // Nobody else hears that the person is writing something.
         unsent: match caller {
-            Caller::Human => u32::try_from(unsent(db, id)?).map_err(|_| unreadable("a count"))?,
+            Caller::Human => {
+                u32::try_from(comments::unsent(db, id)?.len()).map_err(|_| unreadable("a count"))?
+            }
             _ => 0,
         },
     })
@@ -126,7 +130,7 @@ pub(super) fn one(
     by_id(db, caller, find(db, caller, worksite, number)?.id, now)
 }
 
-fn versions(db: &Connection, text: i64) -> Result<Vec<TextVersion>> {
+pub(super) fn versions(db: &Connection, text: i64) -> Result<Vec<TextVersion>> {
     type Raw = (u32, Option<Named>, i64, String);
     let rows = db
         .prepare_cached(
@@ -161,7 +165,7 @@ pub(super) fn detail(
     Ok(OutboxDetail {
         text: by_id(db, caller, found.id, now)?,
         versions: versions(db, found.id)?,
-        comments: vec![],
+        comments: comments::of(db, caller, found.id)?,
     })
 }
 
@@ -190,16 +194,20 @@ impl Store {
                 }
                 None => {}
             }
-            let which = format!(
-                "WHERE (?1 IS NULL AND x.worksite NOT IN {INACTIVE} OR x.worksite = ?1)
-                   AND (?2 IS NULL OR x.ticket_id = (SELECT id FROM tickets WHERE worksite = ?1 AND number = ?2))
-                 ORDER BY x.at DESC, x.number DESC, x.worksite"
-            );
-            let of = params![
-                worksite.map(WorksiteKey::as_str),
-                filter.ticket.map(|ticket| ticket.0)
-            ];
-            let mut all = standings(db, &which, of)?;
+            let mut all = match (worksite, filter.ticket) {
+                (None, _) => {
+                    let which = format!("WHERE x.worksite NOT IN {INACTIVE} {NEWEST_FIRST}");
+                    standings(db, &which, [])?
+                }
+                (Some(worksite), None) => {
+                    let which = format!("WHERE x.worksite = ?1 {NEWEST_FIRST}");
+                    standings(db, &which, [worksite.as_str()])?
+                }
+                (Some(worksite), Some(ticket)) => {
+                    let which = format!("{OF_A_TICKET} {NEWEST_FIRST}");
+                    standings(db, &which, params![worksite.as_str(), ticket.0])?
+                }
+            };
             let waiting = all.iter().filter(|(_, it)| it.stage.needs_person()).count();
             // Stable, so that the newest stay first.
             all.sort_by_key(|(_, it)| it.stage.is_over());
@@ -224,5 +232,32 @@ impl Store {
         now: i64,
     ) -> Result<OutboxDetail> {
         self.read(|db| detail(db, caller, &find(db, caller, worksite, number)?, now))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OF_A_TICKET;
+    use crate::migrate::migrate;
+    use rusqlite::Connection;
+
+    #[test]
+    fn a_tickets_texts_are_found_without_reading_all() {
+        let mut db = Connection::open_in_memory().expect("open");
+        migrate(&mut db).expect("a store");
+        let plan: Vec<String> = db
+            .prepare(&format!(
+                "EXPLAIN QUERY PLAN SELECT x.id FROM outbox_texts x {OF_A_TICKET}"
+            ))
+            .and_then(|mut q| q.query_map(["/work/repo", "1"], |r| r.get(3))?.collect())
+            .expect("a plan");
+        let by_index = plan
+            .iter()
+            .any(|step| step.contains("outbox_texts_by_ticket"));
+        assert!(by_index, "{plan:?}");
+        assert!(
+            plan.iter().all(|step| !step.starts_with("SCAN")),
+            "{plan:?}"
+        );
     }
 }

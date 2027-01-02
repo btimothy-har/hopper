@@ -488,6 +488,8 @@ export interface Post {
   attachments: Attachment[];
   /** The comments on a walkthrough that it brought. Its text only says their numbers. */
   comments?: SentComments;
+  /** The same for the person's comments on a text in the outbox. */
+  text_comments?: SentTextComments;
 }
 
 /** A file. It is sent before its post, and belongs to one post for good. */
@@ -1204,7 +1206,7 @@ export type OutboxStage =
   | { state: "approved"; at: Millis }
   | { state: "sending"; at: Millis }
   | { state: "sent"; at: Millis; told: Told }
-  /** It could not be sent. */
+  /** Its command failed, which is no proof that nothing was sent, or the person says that it was not. */
   | { state: "not_sent"; at: Millis; told: Told }
   /** Nobody knows whether it was sent. `said` is what the command had printed until then. */
   | { state: "unknown"; at: Millis; because: Unsure; said: string }
@@ -1297,6 +1299,12 @@ export interface TextComment {
   at: Millis;
   /** `null` while only the person sees it. */
   sent_at: Millis | null;
+}
+
+/** The comments on a text that a post brought into its ticket. Their words are with the text. */
+export interface SentTextComments {
+  text: OutboxNumber;
+  comments: number[];
 }
 
 export interface KeepTextComment {

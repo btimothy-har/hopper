@@ -309,10 +309,10 @@ impl Stage {
 pub fn told_maker(text: OutboxNumber, now: &Standing) -> Option<String> {
     match now.stage {
         Stage::Waiting => Some(format!(
-            "The Foreman filed version {} of {text}. Read it before you file another one.",
+            "Version {} of {text} is from the Foreman. Read it before you file another one.",
             now.version
         )),
-        Stage::TakenBack { .. } => Some(format!("The Foreman took {text} back.")),
+        Stage::TakenBack { .. } => Some(format!("{text} was taken back by the Foreman.")),
         _ => None,
     }
 }
