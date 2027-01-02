@@ -15,12 +15,15 @@ So nothing makes an agent use it, and nothing checks.
   are any, supporting evidence and the command. A mock-up had a field for each kind of fact, and the owner found "a
   bit of overload we can strip back".
 - **The command is filed with the text,** and may be a whole script. So what runs is what the person saw.
-- **What the person approves holds nothing that they cannot see.** A character has to show something, be a space, or
-  change how its neighbours look, as the joiner of an emoji or of Persian letters does. An agent is refused any other,
-  in every field, with its place. The rule says what may stand there, in `crates/domain/src/outbox/seen.rs`: the first
-  one listed what may not, for the command alone, and each review found more. In the command nothing unseen is
-  taken at all, since a path with a joiner at its end looks like the plain one and names another. No blank is taken there
-  but a space, a tab and the end of a line, as a shell knows no other.
+- **What the person approves holds nothing that they cannot see.** An agent is refused what shows nothing, in every
+  field, with its place. Unicode itself names these characters (`Default_Ignorable_Code_Point`), also for what it adds
+  later, and a few that are drawn empty come to them, in `crates/domain/src/outbox/seen.rs`. Everything else may stand.
+  A rule for what may stand was tried, and dropped: it took tables of emoji, marks and scripts, and each new Unicode
+  would have had honest text refused.
+- **Some of these stay possible where their neighbour shows that they are needed:** the joiners and colour selectors of
+  emoji and of other scripts, the letters of three flags, and marks of direction. In the command none of them is taken,
+  since a path with a joiner at its end looks like the plain one and names another. No blank is taken there but a space,
+  a tab and the end of a line, as a shell knows no other.
 - **Where nobody can put it right, nothing is refused.** What the person pastes loses such characters, since they never
   saw them, and so does what a command printed. A line of code shows U+FFFD instead, since a review may be about it.
 - **The lines of code of a remark come from a commit,** and Hopper reads them. The person judges a remark by them, so
@@ -105,9 +108,9 @@ agent can say that there is none.
 - **That a text was not sent is the word of its command,** and no proof.
 - **A command can do anything that the person can.** It gives agents no new power, since they can run any command
   today. The person has to read it.
-- **A mark of direction or an isolate can stand where it changes nothing,** in a line with letters that are written from
-  right to left. Honest text needs such marks, and to know whether one does something, Hopper would have to lay out the
-  line.
+- **Some unseen characters can stand where they change nothing,** such as a colour selector behind an arrow, or a mark
+  of direction in a line with letters that are written from right to left. Hopper looks at the neighbour only. To know
+  more, it would have to lay out the line.
 - **A few honest texts are refused,** such as a Japanese name with a selector for the form of a character (U+E0100 and
   on), and Mongolian with its own selectors. Most of these selectors change nothing that anybody sees, and could spell a
   message. The name can be written without one.

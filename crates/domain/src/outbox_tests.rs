@@ -324,7 +324,6 @@ const UNSEEN: &[char] = &[
     '\u{2069}',
     '\u{2800}',
     '\u{3164}',
-    '\u{e000}',
     '\u{fe00}',
     '\u{feff}',
     '\u{ffa0}',
@@ -369,18 +368,11 @@ fn what_nobody_can_see_is_refused_in_every_field_with_its_place() {
 fn what_changes_nothing_beside_it_is_refused() {
     for raw in [
         "a\u{fe0f}b",
-        "→\u{fe0f}",
-        "✓\u{fe0e}",
-        "→\u{200d}→",
-        "ก\u{200c}ก",
-        "۱\u{200c}۲",
         "1\u{fe0f}",
         "❤\u{fe0f}\u{fe0f}",
         "😀\u{e0101}",
         "a\u{200d}b",
         "a\u{200c}b",
-        "😀\u{200d}",
-        "😀\u{200d}b",
         "می\u{200c}\u{200c}شود",
         "a\u{200e}b",
         "a\u{200f}b",
@@ -418,6 +410,9 @@ const HONEST: &[&str] = &[
     "السلام عليكم، شكرًا لك ۝",
     "क\u{94d}\u{200d}ष और क\u{94d}\u{200c}ष, नमस्ते",
     "𑐎\u{11442}\u{200d}𑐎 ᯂ\u{200c}ᯂ",
+    // A private sign, a mark and an emoji of later versions, and a place that has none yet.
+    "\u{f8ff} ب\u{10efc} \u{1fae9} \u{1faff}",
+    "→\u{fe0f} ✓\u{fe0e}",
     "ශ\u{dca}\u{200d}රී ලංකා",
     "葛飾区の件、ありがとうございます。「はい」",
     "한국어, Ελληνικά, Русский, ไทย, ខ្មែរ, አማርኛ",
@@ -519,7 +514,10 @@ fn what_the_person_pasted_without_seeing_it_is_left_out() {
 #[test]
 fn a_line_of_code_shows_that_it_has_something_that_nobody_can_see() {
     let (draft, mut found) = with_remarks();
-    let long = format!("-{}👩\u{200d}👩 more", "x".repeat(496));
+    let long = format!(
+        "-{}🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+        "x".repeat(495)
+    );
     for (line, wanted) in [
         (
             "-if a\u{202e}b\u{2066} {",
@@ -530,8 +528,11 @@ fn a_line_of_code_shows_that_it_has_something_that_nobody_can_see() {
             "-'می\u{200c}شود' ❤\u{fe0f}",
             "-'می\u{200c}شود' ❤\u{fe0f}".to_owned(),
         ),
-        // It is cut behind the joiner, which then joins nothing.
-        (long.as_str(), format!("-{}👩\u{fffd}…", "x".repeat(496))),
+        // It is cut in the flag, whose letters then belong to none.
+        (
+            long.as_str(),
+            format!("-{}🏴\u{fffd}\u{fffd}…", "x".repeat(495)),
+        ),
     ] {
         found[1] = Ok(Found {
             commit: commit("b"),
