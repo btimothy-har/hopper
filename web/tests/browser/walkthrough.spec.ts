@@ -85,6 +85,34 @@ test("the keyboard alone goes through a walkthrough", async ({ page, server }) =
   await expect(open(page)).toHaveText(TITLES.at(-2) ?? "");
 });
 
+test("on a phone the name of a file is on one line, with the rest under it", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name !== "phone", "A wide screen has room for all of it in one row.");
+  const address = make(server, SAMPLE);
+  for (const [at, path] of [
+    ["diff", "migrations/0007_holds.sql"],
+    [3, "src/checkout/pay.ts"],
+  ] as const) {
+    await page.goto(address(at));
+    const head = page.getByRole("region", { name: path }).first().locator("header");
+    const name = head.locator(".file-path");
+    await expect(name).toContainText(path);
+    const height = (part: HTMLElement) => part.getBoundingClientRect().height;
+    const line = (part: HTMLElement) => Number.parseFloat(getComputedStyle(part).lineHeight);
+    const lines = (await name.evaluate(height)) / (await name.evaluate(line));
+    // What the agent calls it may stand over the path.
+    const own = await name.locator(".file-name").count();
+    expect(Math.round(lines), path).toBe(1 + own);
+    const under = await name.evaluate((part) => part.getBoundingClientRect().bottom);
+    for (const rest of [".file-changed", ".comment-button"]) {
+      const top = await head.locator(rest).evaluate((part) => part.getBoundingClientRect().top);
+      expect(top, rest).toBeGreaterThanOrEqual(under);
+    }
+  }
+});
+
 test("a walkthrough in which no file changed has no diff", async ({ page, server }) => {
   const kept = (SAMPLE.changes ?? []).map((file) => ({ ...file, kind: "unchanged" as const }));
   const address = make(server, { ...SAMPLE, changes: kept });
@@ -272,8 +300,8 @@ test("the entry of the section is marked and has the number of unread comments",
     .locator("a", { hasText: "Walk" });
   await expect(entry).toHaveText("Walkthroughs3 unread");
   await expect(page.locator('.sections [aria-current="page"]')).toHaveText(/^Board/);
-  // No list is read for it.
-  expect(lists).toEqual(["?limit=1"]);
+  // No list is read for it. The count is read again when the live feed connects, which may be before or after this.
+  expect(new Set(lists)).toEqual(new Set(["?limit=1"]));
 
   await entry.click();
   await expect(entry).toHaveAttribute("aria-current", "page");
