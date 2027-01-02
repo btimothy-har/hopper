@@ -1,0 +1,85 @@
+<!doctype html>
+<!--
+  The empty page that an agent's own page is written into, so that its scripts run closed off from Hopper. The server
+  sends this address alone with a policy that lets scripts run and nothing be loaded, in an origin of its own. The app
+  hands over the page and a port to talk through (`src/views/walkthrough/OwnPage.tsx`). What an agent wrote has no way
+  to that port: it only sees this window.
+-->
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>A page that an agent made</title>
+  <script>
+    addEventListener("message", function open({ source, data, ports: [port] }) {
+      if (source !== parent || !port) return;
+      removeEventListener("message", open);
+      // Taken before the page is written, which could put a function of its own in the place of this one.
+      const tell = port.postMessage.bind(port);
+
+      const parts = () => [...document.querySelectorAll("[data-place]")];
+      const nameOf = (part) => part.getAttribute("data-place").trim();
+      const badges = new Map();
+      let letters = {};
+      let lastTold = "";
+
+      const tellPlaces = () => {
+        const places = [...new Set(parts().map(nameOf).filter(Boolean))];
+        if (`${places}` === lastTold) return;
+        lastTold = `${places}`;
+        tell({ places });
+      };
+
+      const putLetters = () => {
+        for (const [letter, place] of Object.entries(letters)) {
+          const badge = badges.get(letter) ?? document.createElement("span");
+          if (!badges.has(letter)) {
+            badge.className = "hopper-letter";
+            badge.setAttribute("role", "img");
+            badge.setAttribute("aria-label", `Letter ${letter}: ${place}`);
+            badge.textContent = letter;
+            badges.set(letter, badge);
+          }
+          // A page may write itself anew, and the letters with it.
+          if (!badge.isConnected) document.documentElement.append(badge);
+          const box = parts()
+            .find((part) => nameOf(part) === place)
+            ?.getBoundingClientRect();
+          badge.hidden = !box?.width;
+          if (!box) continue;
+          const right = document.documentElement.clientWidth - badge.offsetWidth;
+          const left = box.right + scrollX - badge.offsetWidth / 2;
+          badge.style.left = `${Math.max(0, Math.min(left, right))}px`;
+          badge.style.top = `${Math.max(0, box.top + scrollY - badge.offsetHeight / 3)}px`;
+        }
+      };
+
+      const tellHeight = () => {
+        tell({ height: Math.ceil(document.body.getBoundingClientRect().height) });
+      };
+
+      port.onmessage = ({ data: asked }) => {
+        if (asked.letters) {
+          letters = asked.letters;
+          putLetters();
+        }
+        badges
+          .get(asked.show)
+          ?.animate([{ scale: 2 }, { scale: 1 }], { duration: 600 });
+      };
+
+      document.open();
+      document.write(data.start + data.html);
+      document.close();
+      // Nothing is left of a page that wrote no body, and a script may have taken it away.
+      if (!document.body) return;
+      tellPlaces();
+      new ResizeObserver(() => {
+        tellHeight();
+        putLetters();
+      }).observe(document.body);
+      new MutationObserver(() => {
+        tellPlaces();
+        putLetters();
+      }).observe(document.body, { childList: true, subtree: true, attributeFilter: ["data-place"] });
+    });
+  </script>
+</html>

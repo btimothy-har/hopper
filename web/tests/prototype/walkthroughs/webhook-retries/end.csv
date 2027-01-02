@@ -1,0 +1,7 @@
+what,before,now
+Taken by the receiver,0,300
+Thrown away,300,0
+Kept to look at,0,0
+Most requests in one second,67,71
+Requests in all,1500,1630
+Seconds until the last one,30,139

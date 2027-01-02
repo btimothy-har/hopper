@@ -1,5 +1,5 @@
 import type { Change } from "../wire";
-import type { Query } from "./api";
+import type { Query, ReadAs } from "./api";
 
 /** What is known of an answer. It keeps the last good data while a newer one is read or could not be. */
 export interface Held<T> {
@@ -22,7 +22,7 @@ const NOTHING: Held<never> = { data: undefined, error: null };
 export class Cache {
   private readonly entries = new Map<string, Entry>();
 
-  constructor(private readonly read: (path: string) => Promise<unknown>) {}
+  constructor(private readonly read: (path: string, as?: ReadAs) => Promise<unknown>) {}
 
   held<T>(query: Query<T>): Held<T> {
     return (this.entries.get(query.path)?.held as Held<T> | undefined) ?? NOTHING;
@@ -96,7 +96,7 @@ export class Cache {
     }
     entry.reading = true;
     entry.again = false;
-    this.read(entry.query.path)
+    this.read(entry.query.path, entry.query.as)
       .then(
         (data) => {
           entry.held = { data, error: null };

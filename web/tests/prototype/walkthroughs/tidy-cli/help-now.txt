@@ -1,0 +1,12 @@
+$ tidy --help
+usage: tidy [-h] [--yes] [--json] folder
+
+Name pictures after the time they were taken.
+
+positional arguments:
+  folder
+
+options:
+  -h, --help  show this help message and exit
+  --yes       rename them; without it, only show what would happen
+  --json      print one JSON object, for other programs

@@ -1,0 +1,16 @@
+$ tidy trip 
+IMG_2041.JPG   → 2026-12-28_09-14.jpg
+IMG_2042.JPG   → 2026-12-28_09-14_2.jpg
+IMG_2043.JPG   → 2026-12-28_11-30.jpg
+boat.png       → 2026-12-29_08-02.png
+
+4 to rename. Nothing is changed yet: add --yes.
+
+exit code 3
+
+$ ls trip
+IMG_2041.JPG
+IMG_2042.JPG
+IMG_2043.JPG
+boat.png
+notes.txt

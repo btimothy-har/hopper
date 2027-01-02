@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -13,6 +14,15 @@ const TYPES: Record<string, string> = {
   ".css": "text/css",
   ".svg": "image/svg+xml",
 };
+
+const SERVED = readFileSync(join(import.meta.dirname, "../../../crates/server/src/web.rs"), "utf8");
+
+/** What the server says a page may do, as its source has it. */
+export function policy(name: "POLICY" | "CLOSED_POLICY"): string {
+  const [, text] = SERVED.match(new RegExp(`const ${name}: &str = "([^"]+)";`)) ?? [];
+  if (!text) throw new Error(`There is no ${name} in web.rs.`);
+  return text.replace(/\\\n\s*/g, "");
+}
 const STATUS: Record<ErrorKind, number> = {
   invalid: 400,
   unauthorized: 401,
@@ -131,6 +141,13 @@ export class StandIn {
     if (!session || !this.sessions.has(session)) {
       throw new Refused("unauthorized", "sign in first");
     }
+    const walked = this.workspace.walkthroughs.file(url.pathname, url.searchParams);
+    if (walked) {
+      const { type, content } = walked;
+      const headers = { "Content-Type": type, "X-Content-Type-Options": "nosniff" };
+      response.writeHead(200, { ...headers, "Cache-Control": "no-store" }).end(content);
+      return;
+    }
     if (url.pathname === "/api/v1/changes") return this.feed(request, response);
 
     const chunks: Buffer[] = [];
@@ -209,7 +226,9 @@ export class StandIn {
     try {
       const content = await readFile(join(FILES, name));
       const type = TYPES[extname(name)] ?? "application/octet-stream";
-      response.writeHead(200, { "Content-Type": type }).end(content);
+      const allowed = policy(name === "/closed-page.html" ? "CLOSED_POLICY" : "POLICY");
+      const headers = { "Content-Type": type, "Content-Security-Policy": allowed };
+      response.writeHead(200, headers).end(content);
     } catch {
       response.writeHead(404).end();
     }

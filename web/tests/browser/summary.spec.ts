@@ -1,4 +1,4 @@
-import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import { FOREMAN, type Workspace } from "./workspace";
 
 const REPO = "/work/repo";
@@ -145,7 +145,7 @@ test("a channel opens at its first unread post, also when its summary comes late
   await page.goto("/#/channels/1");
   await expect(post(page, 120)).toBeVisible();
   // This browser keeps what is read in its place when something comes in above. Safari does not.
-  await page.addStyleTag({ content: "* { overflow-anchor: none !important; }" });
+  await addStyle(page, "* { overflow-anchor: none !important; }");
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
@@ -184,7 +184,7 @@ test("the longest summary fits with the largest text, and posts stay in sight", 
     localStorage.setItem("hopper:spacing", "roomy");
   });
   await page.goto("/#/channels/1");
-  await page.addStyleTag({ content: WIDE_FONT });
+  await addStyle(page, WIDE_FONT);
   /** The banner's own parts keep to its width as well. */
   const fits = async (what: string) => {
     await expectToFit(page, what);

@@ -1,0 +1,90 @@
+{
+  "title": "tidy asks before it renames",
+  "stops": [
+    {
+      "title": "It lost a picture",
+      "words": "Two pictures of the same minute got the same name, and the second replaced the first. Nothing was said.\n\n(A) Now it shows what it would do, and changes nothing.\n\n(B) `--yes` does it. A second picture of the same minute gets a number.",
+      "show": [
+        {
+          "kind": "text",
+          "name": "The same folder",
+          "from": "Run on five pretend files",
+          "versions": [
+            {
+              "name": "Before",
+              "file": "run-before.txt"
+            },
+            {
+              "name": "Now",
+              "file": "run-now.txt",
+              "points": {
+                "A": "Nothing is changed yet"
+              }
+            },
+            {
+              "name": "With --yes",
+              "file": "run-yes.txt",
+              "points": {
+                "B": "IMG_2042.JPG"
+              }
+            },
+            {
+              "name": "With --json",
+              "file": "run-json.txt"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Scripts that use it have to change",
+      "words": "(A) `tidy FOLDER` alone no longer renames. A script needs `--yes`.\n\n(B) 3 says that there is something to rename. A script can ask without reading the text.",
+      "show": [
+        {
+          "kind": "table",
+          "name": "What it answers",
+          "text": "Exit code,Before,Now\n0,Always,Renamed or nothing to do\n2,Wrong arguments,Wrong arguments or no such folder\n3,,\"Something to rename, and --yes was not there\"",
+          "points": {
+            "B": "3"
+          }
+        },
+        {
+          "kind": "text",
+          "name": "Help",
+          "versions": [
+            {
+              "name": "Before",
+              "file": "help-before.txt"
+            },
+            {
+              "name": "Now",
+              "file": "help-now.txt"
+            }
+          ],
+          "points": {
+            "A": "--yes rename them"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Only pictures, and never on top of another",
+      "words": "(A) Other files stay as they are. Before, `notes.txt` was renamed too.\n\n(B) A name that is taken gets a number.",
+      "show": [
+        {
+          "kind": "code",
+          "file": "tidy/plan.py",
+          "points": {
+            "A": "not in PICTURES",
+            "B": "while to in used"
+          }
+        },
+        {
+          "kind": "code",
+          "file": "tidy/cli.py",
+          "lines": "10-36"
+        }
+      ]
+    }
+  ]
+}

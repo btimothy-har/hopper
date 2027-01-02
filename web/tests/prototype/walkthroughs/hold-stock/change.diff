@@ -1,0 +1,181 @@
+diff --git a/now/migrations/0007_holds.sql b/now/migrations/0007_holds.sql
+new file mode 100644
+index 0000000..38fc49d
+--- /dev/null
++++ b/now/migrations/0007_holds.sql
+@@ -0,0 +1,10 @@
++-- Packets that somebody is paying for right now.
++create table holds (
++  order_id  integer not null references orders (id),
++  tea_id    integer not null references teas (id),
++  packets   integer not null check (packets > 0),
++  ends_at   integer not null,
++  primary key (order_id, tea_id)
++);
++
++create index holds_by_tea on holds (tea_id, ends_at);
+diff --git a/before/src/checkout/PayPage.tsx b/now/src/checkout/PayPage.tsx
+index 13ebe66..8a78f52 100644
+--- a/before/src/checkout/PayPage.tsx
++++ b/now/src/checkout/PayPage.tsx
+@@ -1,12 +1,19 @@
+ import { useLoaded } from "../ui/useLoaded";
+-import { pay } from "./pay";
++import { useCountdown } from "../ui/useCountdown";
++import { pay, startPaying } from "./pay";
++import { TooLate } from "./TooLate";
+ 
+ export function PayPage({ order }: { order: Order }) {
++  const held = useLoaded(() => startPaying(order));
++  const left = useCountdown(held.endsAt);
++  if (left === 0) return <TooLate order={order} />;
++
+   return (
+     <Form onSubmit={(card) => pay(order, card)}>
++      <p class="held">Kept for you for {minutes(left)}</p>
+       <Lines of={order} />
+       <CardFields />
+-      <button>Pay</button>
++      <button>Pay {money(order.total)}</button>
+     </Form>
+   );
+ }
+diff --git a/before/src/checkout/pay.test.ts b/now/src/checkout/pay.test.ts
+index 980eabb..113db4e 100644
+--- a/before/src/checkout/pay.test.ts
++++ b/now/src/checkout/pay.test.ts
+@@ -1,5 +1,34 @@
+-import { pay } from "./pay";
++import { pay, startPaying } from "./pay";
+ 
+ test("a good card pays the order", async () => {
+   expect(await pay(ana, goodCard)).toEqual({ ok: true });
+ });
++
++test("the last packet goes to one of two people", () => {
++  stock(silverNeedle, 1);
++  expect(startPaying(ana)).toHaveProperty("endsAt");
++  expect(startPaying(ben)).toEqual({ soldOut: silverNeedle });
++});
++
++test("the second declined card frees the packet", async () => {
++  stock(silverNeedle, 1);
++  startPaying(ana);
++  await pay(ana, declinedCard);
++  expect(freeOf(silverNeedle)).toBe(0);
++  await pay(ana, declinedCard);
++  expect(freeOf(silverNeedle)).toBe(1);
++});
++
++test("a page left open frees the packet after 15 minutes", () => {
++  stock(silverNeedle, 1);
++  startPaying(ana);
++  clock.forward({ minutes: 15 });
++  expect(freeOf(silverNeedle)).toBe(1);
++});
++
++test("nothing is charged once the hold is over", async () => {
++  startPaying(ana);
++  clock.forward({ minutes: 16 });
++  expect(await pay(ana, goodCard)).toEqual({ ok: false, why: "too-late" });
++  expect(provider.charges).toEqual([]);
++});
+diff --git a/before/src/checkout/pay.ts b/now/src/checkout/pay.ts
+index c0020a9..0b4d96e 100644
+--- a/before/src/checkout/pay.ts
++++ b/now/src/checkout/pay.ts
+@@ -1,11 +1,26 @@
+ import { db } from "../db";
++import { TRIES_BEFORE_TRANSFER } from "../settings";
++import { hold, isHeld, release } from "../stock/holds";
+ import { takeFromStock } from "../stock/take";
+ import { provider } from "./provider";
+ 
++/** Runs when the pay page opens. */
++export const startPaying = (order: Order) => hold(order, Date.now());
++
+ export async function pay(order: Order, card: CardToken) {
++  if (!isHeld(order.id, Date.now())) {
++    return { ok: false, why: "too-late" };
++  }
++
+   const answer = await provider.charge(order.total, card, { once: order.id });
+-  if (!answer.ok) return { ok: false, why: answer.reason };
++  if (!answer.ok) {
++    if (answer.tries >= TRIES_BEFORE_TRANSFER) release(order.id);
++    return { ok: false, why: answer.reason };
++  }
+ 
+-  takeFromStock(order);
++  db.transaction(() => {
++    takeFromStock(order);
++    release(order.id);
++  });
+   return { ok: true };
+ }
+diff --git a/before/src/jobs/nightly.ts b/now/src/jobs/nightly.ts
+index 5e34183..0094480 100644
+--- a/before/src/jobs/nightly.ts
++++ b/now/src/jobs/nightly.ts
+@@ -1,4 +1,5 @@
+ export function nightly() {
+   db.sessions.deleteWhere({ endsAt: { before: Date.now() } });
++  db.holds.deleteWhere({ endsAt: { before: Date.now() } });
+   db.searches.deleteOlderThan({ days: 30 });
+ }
+diff --git a/before/src/settings.ts b/now/src/settings.ts
+index 5c8e738..0e16497 100644
+--- a/before/src/settings.ts
++++ b/now/src/settings.ts
+@@ -1,3 +1,6 @@
+ export const FREE_SHIPPING_FROM = 40;
+ 
++/** How long packets are kept for somebody who pays. */
++export const HOLD_MINUTES = 15;
++
+ export const TRIES_BEFORE_TRANSFER = 2;
+diff --git a/before/src/stock/count.ts b/now/src/stock/count.ts
+index 27da1b7..4b08703 100644
+--- a/before/src/stock/count.ts
++++ b/now/src/stock/count.ts
+@@ -1,6 +1,7 @@
+ import { db } from "../db";
+ 
+-/** Packets in stock. */
+-export function freeOf(tea: TeaId) {
+-  return db.stock.get(tea).packets;
++/** Packets in stock that nobody is paying for. */
++export function freeOf(tea: TeaId, now = Date.now()) {
++  const held = db.holds.sum("packets", { tea, endsAt: { after: now } });
++  return db.stock.get(tea).packets - held;
+ }
+diff --git a/now/src/stock/holds.ts b/now/src/stock/holds.ts
+new file mode 100644
+index 0000000..1bc889f
+--- /dev/null
++++ b/now/src/stock/holds.ts
+@@ -0,0 +1,24 @@
++import { db } from "../db";
++import { HOLD_MINUTES } from "../settings";
++import { freeOf } from "./count";
++
++/** Keeps an order's packets while its buyer pays. */
++export function hold(order: Order, now: number) {
++  return db.transaction(() => {
++    release(order.id);
++    const short = order.lines.find((line) => freeOf(line.tea, now) < line.packets);
++    if (short) return { soldOut: short.tea };
++
++    const endsAt = now + HOLD_MINUTES * 60_000;
++    for (const line of order.lines) {
++      db.holds.add({ order: order.id, tea: line.tea, packets: line.packets, endsAt });
++    }
++    return { endsAt };
++  });
++}
++
++export const isHeld = (order: OrderId, now: number) =>
++  db.holds.some({ order, endsAt: { after: now } });
++
++/** Gives the packets back. Twice does no harm. */
++export const release = (order: OrderId) => db.holds.deleteWhere({ order });

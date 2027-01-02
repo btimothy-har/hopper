@@ -54,13 +54,26 @@ interface At {
   depth: number;
   worksite: WorksiteKey | null;
   inLink?: boolean;
+  /** Draws a letter in brackets, such as `(A)`, or leaves it as it is with nothing. */
+  letter?: DrawLetter | undefined;
 }
+
+type DrawLetter = (letter: string) => ComponentChildren;
 
 function renderAll(tokens: Token[] | undefined, at: At): ComponentChildren[] {
   return (tokens ?? []).map((token) => renderToken(token, { ...at, depth: at.depth + 1 }));
 }
 
-function renderWords(text: string, { worksite, inLink }: At): ComponentChildren {
+function renderWords(text: string, { letter, ...at }: At): ComponentChildren {
+  const { worksite, inLink } = at;
+  if (letter && !inLink) {
+    // Every second part is the letter that the group in the pattern caught.
+    return text
+      .split(/\(([A-Z])\)/)
+      .map((part, index) =>
+        index % 2 === 0 ? renderWords(part, at) : (letter(part) ?? `(${part})`),
+      );
+  }
   const words = decodeEntities(text);
   if (!worksite || inLink) return words;
   // Every second part is the number that the group in the pattern caught.
@@ -163,9 +176,9 @@ function renderTable(table: Tokens.Table, at: At): JSX.Element {
   );
 }
 
-function renderText(text: string, worksite: WorksiteKey | null): ComponentChildren {
+function renderText(text: string, at: Omit<At, "depth">): ComponentChildren {
   try {
-    return renderAll(lexer(text, { gfm: true, breaks: true }), { depth: 0, worksite });
+    return renderAll(lexer(text, { gfm: true, breaks: true }), { depth: 0, ...at });
   } catch {
     // Nested too deeply to take apart. The words still matter more than their look.
     return <p class="plain">{text}</p>;
@@ -175,10 +188,12 @@ function renderText(text: string, worksite: WorksiteKey | null): ComponentChildr
 export function Markdown({
   text,
   worksite = null,
+  letter,
 }: {
   text: string;
   worksite?: WorksiteKey | null;
+  letter?: DrawLetter;
 }) {
-  const content = useMemo(() => renderText(text, worksite), [text, worksite]);
+  const content = useMemo(() => renderText(text, { worksite, letter }), [text, worksite, letter]);
   return <div class="markdown">{content}</div>;
 }

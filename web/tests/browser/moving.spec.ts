@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
+import { addStyle, expect, expectToFit, type Page, test, WIDE_FONT } from "./stand";
 import { FOREMAN, OPERATOR } from "./workspace";
 
 const REPO = "/work/repo";
@@ -48,7 +48,7 @@ test("an export names the open Jobs and what stays behind before it is saved", a
     downloads += 1;
   });
   await page.goto("/#/settings/worksites");
-  await page.addStyleTag({ content: WIDE_FONT });
+  await addStyle(page, WIDE_FONT);
   await page.getByRole("button", { name: "Export repo" }).click();
   await expect(card(page)).toContainText("Still open: kestrel.");
   await expect(card(page)).toContainText("What it did not push stays behind");
@@ -80,7 +80,7 @@ test("a worksite comes from another machine with its file and the folder of the 
   server.workspace.arrives.open_jobs = ["heron"];
   server.workspace.arrives.had_copies_folder = true;
   await open(page);
-  await page.addStyleTag({ content: WIDE_FONT });
+  await addStyle(page, WIDE_FONT);
   await dialog(page).getByLabel(/^File/).setInputFiles(file());
   await expect(dialog(page)).toContainText("Shop, exported on 31 Dec 2026");
   await expect(dialog(page)).toContainText(

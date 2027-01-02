@@ -1,0 +1,114 @@
+{
+  "title": "A sale is counted once, on its own day",
+  "stops": [
+    {
+      "title": "Two days were wrong",
+      "words": "(A) On 9 January the server was slow and the tills sent again. Each repeat was counted as a sale.\n\n(B) On the 13th the line of one shop was down. Its sales arrived the next morning and went to the wrong day.\n\nNow every day is what the tills say.",
+      "show": [
+        {
+          "kind": "chart",
+          "name": "Sales of a day",
+          "from": "Run on two weeks of made-up sales",
+          "file": "days.csv",
+          "draw": "lines",
+          "points": {
+            "A": "9 Jan",
+            "B": "13 Jan"
+          }
+        },
+        {
+          "kind": "table",
+          "name": "Against the tills",
+          "from": "Same run",
+          "versions": [
+            {
+              "name": "Before",
+              "file": "check-before.csv"
+            },
+            {
+              "name": "Now",
+              "file": "check-now.csv"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "One step more",
+      "words": "(A) A till sends a sale again until it gets an answer, always with the same id. The first one counts.\n\nRefunds are left out as before.",
+      "show": [
+        {
+          "kind": "diagram",
+          "name": "The nightly run",
+          "versions": [
+            {
+              "name": "Before",
+              "text": "flowchart LR\n  tills[Tills] --> load[Load]\n  load --> clean[Leave out refunds]\n  clean --> daily[Add up by day of arrival]\n  daily --> db[(Daily sales)]"
+            },
+            {
+              "name": "Now",
+              "text": "flowchart LR\n  tills[Tills] --> load[Load]\n  load --> clean[Leave out refunds]\n  clean --> once[Leave out repeats]\n  once --> daily[Add up by day of sale]\n  daily --> db[(Daily sales)]"
+            }
+          ],
+          "points": {
+            "A": "Leave out repeats"
+          }
+        },
+        {
+          "kind": "table",
+          "name": "Events after each step",
+          "from": "Same run",
+          "versions": [
+            {
+              "name": "Before",
+              "file": "steps-before.csv"
+            },
+            {
+              "name": "Now",
+              "file": "steps-now.csv"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Where it is",
+      "words": "(A) Sorted by arrival, so that the first one wins.\n\n(B) The day is now that of the sale.",
+      "show": [
+        {
+          "kind": "code",
+          "file": "pipeline/clean.py",
+          "points": {
+            "A": "for one in sorted"
+          }
+        },
+        {
+          "kind": "code",
+          "file": "pipeline/daily.py",
+          "points": {
+            "B": "one[\"sold_at\"]"
+          }
+        }
+      ]
+    },
+    {
+      "title": "The last three days are written again",
+      "words": "(A) A sale may come late, so each night writes three days and not one.\n\n(B) That needs one row for each day. Running it twice now does no harm.\n\nA till that is offline for more than three days is still counted wrong, and nobody is told.",
+      "show": [
+        {
+          "kind": "code",
+          "file": "pipeline/daily.py",
+          "lines": "17-27",
+          "points": {
+            "A": "for back in range",
+            "B": "on conflict"
+          }
+        },
+        {
+          "kind": "code",
+          "file": "schema.sql"
+        }
+      ]
+    }
+  ]
+}
