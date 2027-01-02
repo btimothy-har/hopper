@@ -223,6 +223,11 @@ const heldBack = new Set<string>();
 let folder = "";
 let conversation = "";
 let fetching = false;
+/**
+ * Done once Hopper's tools are registered, or after a while. When one of them changed, Claude Code lists none for a moment,
+ * and a conversation whose turn starts in it goes on without them until a tool is called. So each prompt waits for this.
+ */
+let registered: Promise<unknown> = Promise.resolve();
 let leftIsPutAway: Promise<unknown> = Promise.resolve();
 
 /** Posts that were handed to Claude Code and have not entered a turn. */
@@ -302,10 +307,32 @@ async function fetchPosts($: Claude): Promise<void> {
   }
 }
 
+const REGISTERING_PATIENCE = 2000;
+
+/** Has prompts wait for this, but not for long: a server that is away must not hold them up. */
+function holdPrompts($: Claude, registering: Promise<unknown>): void {
+  registered = Promise.race([registering.catch(() => {}), pause($, REGISTERING_PATIENCE)]);
+}
+
+/** The server's answer can come while a prompt waits for it. The registering that it begins is then waited for too. */
+async function untilRegistered(): Promise<void> {
+  let waited: unknown;
+  while (waited !== registered) {
+    waited = registered;
+    await registered;
+  }
+}
+
+/** Claude Code does not ask the adapter's own `prompt.submit` hook about what the adapter submits. */
+async function submit($: Claude, text: string): Promise<{ drop?: string }> {
+  await untilRegistered();
+  return $.prompt.submit({ text, wait: false });
+}
+
 /** Joins the turn that runs, at its next step, or starts one. */
 async function hand($: Claude, mark: string, text: string): Promise<void> {
   // After Escape it takes nothing until somebody has typed. The post then goes in with what they typed.
-  const { drop } = await $.prompt.submit({ text, wait: false });
+  const { drop } = await submit($, text);
   if (drop !== undefined && holding.has(mark)) refused.add(mark);
 }
 
@@ -346,7 +373,9 @@ async function open($: Claude, atStart = false): Promise<void> {
   late = new Set(lacksRules || goesOn ? brief.tools.map(({ name }) => PREFIX + name) : []);
   const offer = ({ name, description, parameters }: Tool) =>
     $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
-  await Promise.all(brief.tools.map(offer));
+  const registering = Promise.all(brief.tools.map(offer));
+  holdPrompts($, registering);
+  await registering;
   // Before a post can start a turn that would miss it.
   if (lacksRules && brief.rules) await write($, `${LATE_RULES}\n\n${brief.rules}`);
   lacksRules = false;
@@ -643,7 +672,7 @@ async function endLate($: Claude, id: string, by: string | undefined): Promise<v
   const words =
     `${what} that you left in the background ran for an hour and ${were} ended: ${by ?? id}. Start it again if you ` +
     "still need it.";
-  await $.prompt.submit({ text: where ? `${words}\n\n${where}` : words, wait: false });
+  await submit($, where ? `${words}\n\n${where}` : words);
 }
 
 /** Claude Code tells of each end in the conversation of whoever started it. */
@@ -759,7 +788,7 @@ export function register(on: On): void {
 
   on("session.end", async ($, event, next) => {
     late.clear();
-    if (event.reason === "clear" || event.reason === "resume") openNext($).catch(() => {});
+    if (event.reason === "clear" || event.reason === "resume") holdPrompts($, openNext($));
     // It may start itself again, with this environment.
     else await $.env.set("HOPPER_KEY", key);
     return next(event);
@@ -781,6 +810,7 @@ export function register(on: On): void {
   });
 
   on("prompt.submit", async ($, event, next) => {
+    await untilRegistered();
     if (event.origin.kind === "task-notification") {
       const { text, isCut } = await endOf($, event.text);
       if (!isCut) return next({ ...event, text });
@@ -867,7 +897,7 @@ export function register(on: On): void {
     return yield* next(isSet ? { ...event, effort } : event);
   });
 
-  on("tool.offer", async (_, event, next) => {
+  on("tool.offer", async ($, event, next) => {
     // The plugins that Claude Code brings itself are for a person who looks on: charts, themes, help with plugins.
     if (event.provider.plugin.startsWith("cc-plugin-")) return { isOffered: false };
     const tool = brief?.tools.find((each) => PREFIX + each.name === event.tool);
@@ -877,6 +907,8 @@ export function register(on: On): void {
     if (heldBack.delete(event.tool)) return { ...(await next(event)), breakPromptCache: true };
     if (!late.delete(event.tool) || turn?.hasAsked) return next(event);
     heldBack.add(event.tool);
+    // Now, since what the turn's start asks for can come too late for its first request.
+    $.ui.invalidate("tool.offer");
     return { isOffered: false };
   });
 
