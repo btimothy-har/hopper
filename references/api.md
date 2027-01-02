@@ -210,8 +210,8 @@ conversation.
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `GET /api/v1/conversations` | `worksite`, `archived` | `ConversationsResponse` |
-| `POST /api/v1/channels` | `OpenChannel` | `Conversation`. An open channel answers as it is. Only the person opens and archives them |
-| `PATCH /api/v1/channels/{id}` | `EditChannel` | `Conversation` |
+| `POST /api/v1/channels` | `OpenChannel` | `Conversation`. An open channel answers as it is. Only the person opens, edits and archives them |
+| `PATCH /api/v1/channels/{id}` | `EditChannel` | `Conversation`. Changes what is there, all or nothing. `general` keeps its name |
 | `GET /api/v1/channels/{id}/summary` | | `ChannelSummaryResponse`. Its `summary` is `null` while the channel has none. `404` for a conversation that is no channel |
 | `GET /api/v1/conversations/{id}/posts` | `before`, `limit` | `PostsResponse` |
 | `POST /api/v1/conversations/{id}/posts` | `WritePost` | `Post` |

@@ -235,6 +235,7 @@ fn conversations() -> Vec<Conversation> {
             1,
             ConversationKind::Channel {
                 name: "general".into(),
+                description: "What fits no other channel".into(),
                 archived_at: None,
             },
         ),
@@ -1077,9 +1078,18 @@ fn examples() -> String {
         OpenChannel {
             worksite: worksite(),
             name: "release".into(),
+            description: "What ships, and when".into(),
         },
     );
-    out.one("editChannel", "EditChannel", EditChannel { archived: true });
+    out.one(
+        "editChannel",
+        "EditChannel",
+        EditChannel {
+            archived: Some(true),
+            name: Some("releases".into()),
+            description: Some("What ships, and when".into()),
+        },
+    );
     out.one(
         "writePost",
         "WritePost",

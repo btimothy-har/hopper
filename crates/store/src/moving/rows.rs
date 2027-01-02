@@ -229,6 +229,7 @@ pub(super) const GOES: &[Table] = &[
             ("id", Own),
             ("worksite", Worksite),
             ("channel", Same),
+            ("description", Same),
             ("ticket_id", To("tickets")),
             ("agent_id", Same),
             ("created_at", Same),
@@ -637,6 +638,7 @@ impl StandIn {
             "conversations" => vec![
                 ("id", Value::Integer(self.line)),
                 ("agent_id", text(self.agent.as_str())),
+                ("description", text("")),
                 ("created_at", at),
                 ("read_through", Value::Integer(0)),
             ],

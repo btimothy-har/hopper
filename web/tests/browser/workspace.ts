@@ -912,7 +912,13 @@ export class Workspace {
       unanswered: 0,
     };
     if ("channel" in about) {
-      return { ...shared, kind: "channel", name: about.channel, archived_at: about.archived_at };
+      return {
+        ...shared,
+        kind: "channel",
+        name: about.channel,
+        description: "",
+        archived_at: about.archived_at,
+      };
     }
     if ("direct" in about) return { ...shared, kind: "direct", agent: about.direct };
     const { number, title, state, parent } = this.ticket(worksite, about.ticket);

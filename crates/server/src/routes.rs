@@ -490,7 +490,7 @@ async fn edit_channel(
     Number(id): Number<i64>,
     Body(wanted): Body<EditChannel>,
 ) -> Answer<Conversation> {
-    app.store(move |store| store.archive_channel(&who.caller, id, wanted.archived, now()))
+    app.store(move |store| store.edit_channel(&who.caller, id, &wanted, now()))
         .await
         .map(Json)
 }

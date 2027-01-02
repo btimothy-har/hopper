@@ -22,7 +22,7 @@ SELECT c.id, c.worksite, c.channel, c.archived_at, c.read_through, t.number, t.t
     (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.author_kind = 'human' AND s.change IS NULL
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.post_id = s.id AND d.answer IS NOT NULL)
         AND c.agent_id IS NULL),
-    (SELECT p.number FROM tickets p WHERE p.id = t.parent) AS parent
+    (SELECT p.number FROM tickets p WHERE p.id = t.parent) AS parent, c.description
 FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id";
 
 fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
@@ -35,6 +35,7 @@ fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
     ) {
         (Some(name), None, None, None) => ConversationKind::Channel {
             name,
+            description: r.get(14)?,
             archived_at: r.get(3)?,
         },
         (None, None, None, Some(agent)) => ConversationKind::Direct {

@@ -270,6 +270,7 @@ fn the_routines_of_an_archived_channel_rest() {
     let open = OpenChannel {
         worksite: floor.world.worksite(),
         name: "mornings".into(),
+        description: String::new(),
     };
     let store = &floor.world.store;
     let channel = store.open_channel(&Caller::Human, &open, 1);

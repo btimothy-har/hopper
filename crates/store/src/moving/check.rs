@@ -255,6 +255,12 @@ const NAMES: &[(&str, &str, &str, Rule)] = &[
     ("conversations", "the name of a channel", "channel", |raw| {
         hopper_domain::conversations::channel_name(raw)
     }),
+    (
+        "conversations",
+        "the description of a channel",
+        "description",
+        |raw| hopper_domain::conversations::channel_description(raw),
+    ),
     ("tickets", "the title of {}", "title", |raw| {
         tickets::title(raw)
     }),

@@ -1026,6 +1026,7 @@ export const conversations = [
     "worksite": "/work/repo",
     "kind": "channel",
     "name": "general",
+    "description": "What fits no other channel",
     "archived_at": null,
     "unread": 2,
     "unanswered": 1,
@@ -1075,6 +1076,7 @@ export const conversationList = {
       "worksite": "/work/repo",
       "kind": "channel",
       "name": "general",
+      "description": "What fits no other channel",
       "archived_at": null,
       "unread": 2,
       "unanswered": 1,
@@ -1225,11 +1227,14 @@ export const posts = {
 
 export const openChannel = {
   "worksite": "/work/repo",
-  "name": "release"
+  "name": "release",
+  "description": "What ships, and when"
 } satisfies OpenChannel;
 
 export const editChannel = {
-  "archived": true
+  "archived": true,
+  "name": "releases",
+  "description": "What ships, and when"
 } satisfies EditChannel;
 
 export const writePost = {

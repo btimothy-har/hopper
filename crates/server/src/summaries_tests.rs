@@ -177,6 +177,7 @@ fn an_archived_channel_waits_and_one_that_fails_holds_up_no_other() {
     let wanted = OpenChannel {
         worksite: channel.world.worksite(),
         name: "release".into(),
+        description: String::new(),
     };
     let release = store.open_channel(&Caller::Human, &wanted, 1);
     channel.id = release.expect("a channel").id;

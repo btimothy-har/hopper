@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use hopper_domain::AgentId;
 use hopper_domain::Caller::{self, Human};
-use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
+use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
 use hopper_domain::tickets::{CloseReason, TicketNumber};
 use hopper_protocol::*;
 use hopper_store::Store;
@@ -23,6 +23,7 @@ fn channel(name: &str) -> OpenChannel {
     OpenChannel {
         worksite: repo(),
         name: name.into(),
+        description: String::new(),
     }
 }
 
@@ -201,6 +202,109 @@ fn channels_open_archive_and_come_back() {
     );
 }
 
+fn edit(name: Option<&str>, description: Option<&str>) -> EditChannel {
+    EditChannel {
+        archived: None,
+        name: name.map(str::to_owned),
+        description: description.map(str::to_owned),
+    }
+}
+
+/// The name and the description of a channel, as the person is shown them.
+fn shown(conversation: &Conversation) -> (&str, &str) {
+    match &conversation.about {
+        ConversationKind::Channel {
+            name, description, ..
+        } => (name, description),
+        other => panic!("no channel: {other:?}"),
+    }
+}
+
+#[test]
+fn a_channel_is_renamed_unless_the_name_is_taken() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let open = |worksite, name: &str| {
+        let wanted = OpenChannel {
+            worksite,
+            ..channel(name)
+        };
+        store.open_channel(&Human, &wanted, 5).expect("open").id
+    };
+    let design = open(repo(), "design");
+    let release = open(repo(), "release");
+    open(other(), "shipping");
+    let rename = |id, name: &str| store.edit_channel(&Human, id, &edit(Some(name), None), 6);
+
+    let renamed = rename(release, "#Shipping").expect("a name of another worksite is free here");
+    assert_eq!(shown(&renamed), ("shipping", ""));
+    assert_eq!(names(&store, false), ["design", "general", "shipping"]);
+    for taken in ["design", "general"] {
+        assert_eq!(refused(rename(release, taken)), Conflict, "{taken}");
+    }
+    let general = store.channel(&Human, &repo(), "general").expect("general");
+    assert_eq!(refused(rename(general, "talk")), Conflict);
+    assert_eq!(refused(rename(release, "two words")), Invalid);
+
+    store
+        .archive_channel(&Human, design, true, 7)
+        .expect("away");
+    assert_eq!(refused(rename(release, "design")), Conflict);
+    assert_eq!(
+        shown(&rename(design, "drawing").expect("archived")).0,
+        "drawing"
+    );
+    assert_eq!(
+        shown(&rename(release, "design").expect("freed")).0,
+        "design"
+    );
+}
+
+#[test]
+fn a_description_is_set_changed_and_emptied() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let wanted = OpenChannel {
+        description: " What ships ".into(),
+        ..channel("release")
+    };
+    let opened = store.open_channel(&Human, &wanted, 5).expect("open");
+    assert_eq!(shown(&opened), ("release", "What ships"));
+    // Opening it again answers with it as it is.
+    assert_eq!(
+        store.open_channel(&Human, &channel("release"), 6),
+        Ok(opened)
+    );
+
+    let general = general(&store).id;
+    for text in ["Whatever else", "The rest", ""] {
+        let edited = store
+            .edit_channel(&Human, general, &edit(Some("general"), Some(text)), 7)
+            .expect("edit");
+        assert_eq!(shown(&edited), ("general", text));
+    }
+    let long = "a".repeat(201);
+    let refusal = store.edit_channel(&Human, general, &edit(None, Some(&long)), 8);
+    assert_eq!(refused(refusal), Invalid);
+}
+
+#[test]
+fn only_the_person_edits_a_channel_and_a_refused_edit_changes_nothing() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let id = general(&store).id;
+    for by in [foreman(1), operator(1)] {
+        let refusal = store.edit_channel(&by, id, &edit(None, Some("mine")), 5);
+        assert_eq!(refused(refusal), Forbidden);
+    }
+    let both = edit(Some("talk"), Some("Not kept"));
+    assert_eq!(refused(store.edit_channel(&Human, id, &both, 5)), Conflict);
+    assert_eq!(shown(&general(&store)), ("general", ""));
+}
+
 #[test]
 fn a_foreman_is_told_the_open_channels_of_its_worksite_and_nothing_else() {
     let folder = Folder::new();
@@ -211,18 +315,33 @@ fn a_foreman_is_told_the_open_channels_of_its_worksite_and_nothing_else() {
         let wanted = OpenChannel {
             worksite,
             name: name.into(),
+            description: String::new(),
         };
         store.open_channel(&Human, &wanted, 5).expect("open").id
     };
     open(repo(), "release");
     let design = open(repo(), "design");
     open(other(), "elsewhere");
-    let listed = |floor, worksite| store.open_channels(&foreman(floor), &worksite);
+    let described = EditChannel {
+        archived: None,
+        name: None,
+        description: Some("What to build".into()),
+    };
+    store
+        .edit_channel(&Human, design, &described, 5)
+        .expect("described");
+    let listed = |floor, worksite| {
+        let found = store.open_channels(&foreman(floor), &worksite)?;
+        Ok::<_, hopper_store::StoreError>(found.into_iter().map(|one| one.name).collect::<Vec<_>>())
+    };
     let archive = |archived| {
         store
             .archive_channel(&Human, design, archived, 6)
             .expect("archive");
     };
+    let told = store.open_channels(&foreman(1), &repo()).expect("told");
+    let told: Vec<_> = told.iter().map(|one| one.description.as_str()).collect();
+    assert_eq!(told, ["What to build", "", ""]);
     let all = Ok(["design", "general", "release"].map(String::from).to_vec());
     assert_eq!(listed(1, repo()), all);
     archive(true);
