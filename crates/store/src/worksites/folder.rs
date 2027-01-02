@@ -21,6 +21,7 @@ const TABLES: &[&str] = &[
     "scratchpad_entries",
     "routines",
     "walkthroughs",
+    "outbox_texts",
     "changes",
     "former_folders",
 ];

@@ -2,7 +2,7 @@
 //! the ticket brings them, and names them by their numbers, so that each text is in one place.
 
 use super::{Found, changes_of, find, json, stops_of};
-use crate::conversations::{self, Audience, NewPost, key_taken};
+use crate::conversations::{self, key_taken};
 use crate::people::{self, Named, People};
 use crate::{Result, Store, stored, unreadable, worksites};
 use hopper_domain::conversations::key;
@@ -11,7 +11,7 @@ use hopper_domain::walkthroughs::{
     Place, Stop, WalkthroughNumber, check_answer, check_not_sent, check_place, check_unsent,
     comment, label, may_keep, sent_words,
 };
-use hopper_domain::{AgentId, Caller, Refusal, WorksiteKey};
+use hopper_domain::{Caller, Refusal, WorksiteKey};
 use hopper_protocol::{Comment, CommentsResponse, KeepComment, SentComments};
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, params};
 use std::collections::HashMap;
@@ -195,8 +195,7 @@ fn write(
     Ok(number)
 }
 
-/// Puts the post into the ticket that brings these comments. The maker of the walkthrough hears of it as long as it is
-/// open, whoever holds the ticket now. After that the foreman alone does, and not another agent that took the ticket.
+/// Puts the post into the ticket that brings these comments, for the maker of the walkthrough.
 fn post(
     tx: &Transaction<'_>,
     caller: &Caller,
@@ -204,31 +203,17 @@ fn post(
     numbers: &[u32],
     now: i64,
 ) -> Result<i64> {
-    let maker: Option<String> = tx
-        .prepare_cached(
-            "SELECT a.id FROM walkthroughs w JOIN agents a ON a.id = w.author_agent
-             JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
-             WHERE w.id = ?1 AND d.ended_at IS NULL AND b.closed_at IS NULL",
-        )?
-        .query_row([found.id], |r| r.get(0))
-        .optional()?;
-    let maker: Option<AgentId> = maker.map(|raw| stored::agent_id(&raw)).transpose()?;
-    let holder = match maker {
-        Some(_) => conversations::holder(tx, found.conversation)?,
-        None => None,
-    };
-    let new = NewPost {
-        text: &sent_words(found.number, numbers),
-        change: None,
-        key: None,
-        origin: Origin::Written,
-        audience: Audience {
-            holder: holder.as_ref(),
-            addressed: None,
-            mentioned: maker.as_slice(),
-        },
-    };
-    conversations::say(tx, found.conversation, &caller.as_actor(), &new, now)
+    let maker: String = tx
+        .prepare_cached("SELECT author_agent FROM walkthroughs WHERE id = ?1")?
+        .query_row([found.id], |r| r.get(0))?;
+    let text = sent_words(found.number, numbers);
+    conversations::say_to_maker(
+        tx,
+        found.conversation,
+        &stored::agent_id(&maker)?,
+        (&caller.as_actor(), Origin::Written, &text),
+        now,
+    )
 }
 
 /// The number of the comment that a key was used for, by the same author on the same walkthrough.
