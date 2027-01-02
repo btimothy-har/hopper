@@ -397,24 +397,37 @@ pub fn locate(
             .zip(&one.show)
             .map(move |(number, thing)| (stop, number, thing))
     });
-    let named: Vec<(u32, u32, &Thing)> = here.filter(|(.., thing)| is_it(thing)).collect();
+    let mut named: Vec<(u32, u32, &Thing)> = here.filter(|(.., thing)| is_it(thing)).collect();
     if let Some(stop) = about.stop {
-        show(stop)?;
+        let number: Option<u32> = wanted.parse().ok().filter(|_| named.is_empty());
+        let counted = (1..).zip(&show(stop)?.show);
+        let counted = counted.filter(|(at, _)| Some(*at) == number);
+        named.extend(counted.map(|(number, thing)| (stop, number, thing)));
     }
-    match named[..] {
-        [(stop, number, thing)] => within((stop, number, thing), about, (files, changes)),
-        [] => {
-            let change = changes.iter().find(|one| one.path == name.trim());
-            let change = change.ok_or_else(|| {
-                Refusal::not_found(
-                    "no `thing` there has that name, and no changed file that path: read the walkthrough, and take \
-                     the name from there",
-                )
-            })?;
-            in_file(change, None, about.stop, about.place.as_deref())
-        }
+    if named.is_empty() {
+        let change = changes.iter().find(|one| one.path == name.trim());
+        let change = change.ok_or_else(|| {
+            Refusal::not_found(
+                "no `thing` there has that name, and no changed file that path: read the walkthrough, and take the \
+                 name from there",
+            )
+        })?;
+        return in_file(change, None, about.stop, about.place.as_deref());
+    }
+
+    // What nobody named is called by its kind or its file, so several may have the name.
+    let places = named
+        .iter()
+        .map(|one| within(*one, about, (files, changes)));
+    let (found, mut refused): (Vec<_>, Vec<_>) = places.partition(Result::is_ok);
+    let mut found = found.into_iter().flatten();
+    match (found.next(), found.next()) {
+        (None, _) => refused.swap_remove(0),
+        // Lines of a file are the same wherever it is shown.
+        (Some(place), None) | (Some(place @ Place::File { .. }), _) => Ok(place),
         _ => Err(Refusal::invalid(
-            "more than one `thing` has that name: say at which `stop`, or comment on the stop itself",
+            "more than one `thing` there has that name: say at which `stop` it is, and give as `thing` its number \
+             there, such as 2",
         )),
     }
 }

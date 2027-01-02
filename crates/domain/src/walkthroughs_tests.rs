@@ -321,6 +321,65 @@ fn a_letter_without_a_place_is_told_and_not_refused() {
     assert!(said[2].starts_with("stop 2: (D) has no place"));
 }
 
+/// What nobody named is called by its kind or its file, and so two things may have one name.
+#[test]
+fn things_with_one_name_are_told_apart_by_what_stands_in_them() {
+    let (mut draft, files, changes) = whole();
+    let code = |lines: &str| DraftThing {
+        kind: words("code"),
+        file: words("src/thumbs.py"),
+        lines: words(lines),
+        ..DraftThing::default()
+    };
+    let text = |said: &str| DraftThing {
+        kind: words("text"),
+        text: words(said),
+        ..DraftThing::default()
+    };
+    let things = vec![code("1"), code("3"), text("one\ntwo"), text("two\nthree")];
+    draft.stops.as_mut().expect("stops")[0].show = Some(things);
+    let stops = check(&draft, &files, &changes).expect("taken").stops;
+    for (stop, thing, place, wanted) in [
+        (
+            Some(1),
+            "src/thumbs.py",
+            "3",
+            "Stop 1, src/thumbs.py, line 3",
+        ),
+        (
+            None,
+            "src/thumbs.py",
+            "save(key)",
+            "Stop 1, src/thumbs.py, line 3",
+        ),
+        (None, "src/thumbs.py", "", "Stop 1, src/thumbs.py"),
+        (
+            Some(1),
+            "Text",
+            "three",
+            "Stop 1, \"Text\", line 2 \"three\"",
+        ),
+        (Some(1), "4", "two", "Stop 1, \"Text\", line 1 \"two\""),
+        (Some(1), "3", "", "Stop 1, \"Text\""),
+        // Both have it, and nobody knows which one is meant.
+        (Some(1), "Text", "two", "`thing` its number"),
+        (None, "Text", "", "`thing` its number"),
+        (Some(1), "Text", "four", "`place` is not there"),
+        (Some(1), "9", "", "no `thing` there"),
+    ] {
+        let about = About {
+            stop,
+            thing: Some(thing.into()),
+            version: None,
+            place: (!place.is_empty()).then(|| place.to_owned()),
+        };
+        match locate(&about, &stops, (&files, &changes)) {
+            Ok(place) => assert_eq!(label(&place, &stops), wanted),
+            Err(refusal) => assert!(refusal.message.contains(wanted), "{refusal}"),
+        }
+    }
+}
+
 /// How many places the words fit in a thing of this kind, with one version.
 fn fits(kind: &str, text: &str, place: &str) -> usize {
     let (mut draft, files, changes) = whole();
