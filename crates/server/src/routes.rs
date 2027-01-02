@@ -5,7 +5,7 @@ use crate::crew::Crew;
 use crate::log::Line;
 use crate::sign_in::{self, Human, Who};
 use crate::{
-    App, agents, attachments, blocking, feed, hosts, moving, now, random, walkthroughs, web,
+    App, agents, attachments, blocking, feed, hosts, moving, now, outbox, random, walkthroughs, web,
 };
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -110,6 +110,7 @@ pub(crate) fn router(app: App) -> Router {
     ];
     api.iter()
         .chain(&walkthroughs::routes())
+        .chain(&outbox::routes::routes())
         .fold(Router::new(), |router, (path, methods)| {
             router.route(&format!("/api/v1{path}"), methods.clone())
         })
