@@ -421,15 +421,21 @@ pub fn locate(
         .map(|one| within(*one, about, (files, changes)));
     let (found, mut refused): (Vec<_>, Vec<_>) = places.partition(Result::is_ok);
     let mut found = found.into_iter().flatten();
-    match (found.next(), found.next()) {
-        (None, _) => refused.swap_remove(0),
-        // Lines of a file are the same wherever it is shown.
-        (Some(place), None) | (Some(place @ Place::File { .. }), _) => Ok(place),
-        _ => Err(Refusal::invalid(
+    let Some(first) = found.next() else {
+        return refused.swap_remove(0);
+    };
+    // Lines of a file are the same wherever it is shown.
+    let is_same = |other: Place| match (&first, other) {
+        (Place::File { path: a, .. }, Place::File { path: b, .. }) => *a == b,
+        _ => false,
+    };
+    if !found.all(is_same) {
+        return Err(Refusal::invalid(
             "more than one `thing` there has that name: say at which `stop` it is, and give as `thing` its number \
              there, such as 2",
-        )),
+        ));
     }
+    Ok(first)
 }
 
 fn in_file(

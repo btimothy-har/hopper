@@ -380,6 +380,53 @@ fn things_with_one_name_are_told_apart_by_what_stands_in_them() {
     }
 }
 
+#[test]
+fn two_files_under_one_name_are_not_taken_for_each_other() {
+    let (mut draft, files, mut changes) = whole();
+    changes.push(change("b.py", &[" import x", "+more"]));
+    let code = |name: &str, path: &str| DraftThing {
+        kind: words("code"),
+        name: words(name),
+        file: words(path),
+        ..DraftThing::default()
+    };
+    let text = DraftThing {
+        text: words("import x"),
+        ..code("Mixed", "")
+    };
+    let text = DraftThing {
+        kind: words("text"),
+        file: None,
+        ..text
+    };
+    let things = vec![
+        code("The change", "src/thumbs.py"),
+        code("The change", "b.py"),
+        code("Mixed", "b.py"),
+        text,
+    ];
+    draft.stops.as_mut().expect("stops")[0].show = Some(things);
+    let stops = check(&draft, &files, &changes).expect("taken").stops;
+    for (thing, place, wanted) in [
+        ("The change", Some("import x"), None),
+        ("The change", Some("2"), None),
+        ("The change", None, None),
+        ("Mixed", Some("import x"), None),
+        ("The change", Some("more"), Some("Stop 1, b.py, line 2")),
+        ("2", Some("import x"), Some("Stop 1, b.py, line 1")),
+    ] {
+        let about = About {
+            stop: Some(1),
+            thing: Some(thing.into()),
+            version: None,
+            place: place.map(str::to_owned),
+        };
+        let found = locate(&about, &stops, (&files, &changes)).ok();
+        let found = found.map(|place| label(&place, &stops));
+        assert_eq!(found.as_deref(), wanted, "{thing} {place:?}");
+    }
+}
+
 /// How many places the words fit in a thing of this kind, with one version.
 fn fits(kind: &str, text: &str, place: &str) -> usize {
     let (mut draft, files, changes) = whole();
