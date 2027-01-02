@@ -301,10 +301,11 @@ When the work changed, its agent makes another one, and `newer` names the newest
 - The diff is the one of when the walkthrough was made. A file is there as a whole, in one part with the changes in it.
   `cut` says where that was too much: above 512 KiB a file has only what changed and a few lines around it, and so have
   the files that no stop shows once all of them have 4 MiB. What is still too large has no lines.
-- `shows` says which change that is (decision 139). `work` is the work of its maker as its files were then, compared with
-  the commit `from`. `commits` is a change that its maker named, by the full ids of its two ends, and `pulls` has
-  the addresses of its pull requests, if any. `from` is `null` when it began with the first commit there is. All code is that of `to`. `shows` is `null` for a plan, and for a
-  walkthrough from before this was kept. When every file in `changes` is `unchanged`, there is no diff.
+- `shows` says which change that is (decision 139). `work` is the work of its maker as its files were then, compared
+  with the commit `from`. `commits` is a change that its maker named, by the full ids of its two ends, and `pulls` has
+  the addresses of its pull requests, if any. `from` is `null` when it began with the first commit there is. All code is
+  that of `to`. `shows` is `null` for a plan, and for a walkthrough from before this was kept. When every file in
+  `changes` is `unchanged`, there is no diff.
 - A file without a `stop` in `changes` is one that no stop names. Show those, so that nothing is hidden.
 - A comment is the person's alone until it is sent: every browser of theirs shows it, and no agent sees it. Until then
   it can be changed and taken back. At most 50 wait.

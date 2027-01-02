@@ -37,8 +37,8 @@ on main? so idk the diff could be a PR/series of commits from main".
 - **A field for commits to leave out** of a series. Where both touched the same file, no diff shows one without the
   other. The agent takes the narrowest range and says at a stop what belongs to something else.
 
-**The tries:** eight runs of a real model, half on each engine, in a made-up repository without a remote. Nobody told the
-agents of ids.
+**The tries:** eight runs of a real model, half on each engine, in a made-up repository without a remote. Nobody told
+the agents of ids.
 
 | What was asked for | Compared the right commits |
 | --- | --- |
