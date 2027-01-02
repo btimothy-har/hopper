@@ -107,8 +107,8 @@ words!(
 /// What came of a command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// It ended by itself. 0 says that it has sent the text, [`NOT_KNOWN`] that it cannot say, and anything else that it
-    /// failed.
+    /// It ended by itself. 0 says that it has sent the text, [`NOT_KNOWN`] that it cannot say, and anything else that
+    /// it failed.
     Ended {
         code: i32,
         said: String,
@@ -242,8 +242,8 @@ impl Stage {
                 ..
             } => format!(
                 "The command of {text} failed, which is no proof that nothing was sent. Do not send it in another way: \
-                 file its next version if the command was wrong, or leave it to the person. What the command printed is \
-                 with the text."
+                 file its next version if the command was wrong, or leave it to the person. What it printed is with the \
+                 text."
             ),
             Self::NotSent {
                 told: Told::Person, ..

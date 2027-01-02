@@ -92,8 +92,8 @@ fn plain_lines(raw: &str) -> String {
     raw.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// The words of a field, which `what` names in a refusal. Checked before anything is trimmed or joined, so that the place
-/// in the refusal is the one in what the agent wrote.
+/// The words of a field, which `what` names in a refusal. Checked before anything is trimmed or joined, so that the
+/// place in the refusal is the one in what the agent wrote.
 fn joined(raw: Option<&Words>, what: &str) -> Result<String, Refusal> {
     let text = raw.map(|raw| raw.joined("\n\n")).unwrap_or_default();
     let text = plain_lines(&text);
@@ -471,7 +471,8 @@ pub fn is_sound(content: &Content) -> bool {
 }
 
 /// The version that the person makes of one: their words for the text, and for the remarks that they name by number, from
-/// 1. A remark without words is left out, and so is what they pasted without seeing it. `None` when nothing is different.
+/// 1. A remark without words is left out, and so is what they pasted without seeing it. `None` when nothing is
+/// different.
 pub fn edited(
     content: &Content,
     text: &str,

@@ -334,6 +334,9 @@ const UNSEEN: &[char] = &[
     '\u{e0100}',
     '\u{e0101}',
     '\u{e01ef}',
+    '\u{13441}',
+    '\u{13442}',
+    '\u{1da7f}',
 ];
 
 #[test]
@@ -365,6 +368,11 @@ fn what_nobody_can_see_is_refused_in_every_field_with_its_place() {
 fn what_changes_nothing_beside_it_is_refused() {
     for raw in [
         "a\u{fe0f}b",
+        "→\u{fe0f}",
+        "✓\u{fe0e}",
+        "→\u{200d}→",
+        "ก\u{200c}ก",
+        "۱\u{200c}۲",
         "1\u{fe0f}",
         "❤\u{fe0f}\u{fe0f}",
         "😀\u{e0101}",
@@ -398,7 +406,8 @@ fn what_changes_nothing_beside_it_is_refused() {
 /// Honest words with characters that nobody sees by themselves.
 const HONEST: &[&str] = &[
     "Plain, with “quotes”, a – dash and é, and a mark of its own: e\u{301}.",
-    "👩\u{200d}👩\u{200d}👧\u{200d}👦 👩🏽\u{200d}⚕\u{fe0f} ❤\u{fe0f}\u{200d}🔥 🙂\u{200d}↔\u{fe0f} 👍🏿 ☎\u{fe0e} 1\u{fe0f}\u{20e3}",
+    "👩\u{200d}👩\u{200d}👧\u{200d}👦 👩🏽\u{200d}⚕\u{fe0f} ❤\u{fe0f}\u{200d}🔥 🙂\u{200d}↔\u{fe0f} 👍🏿",
+    "☎\u{fe0e} 1\u{fe0f}\u{20e3}",
     "🇯🇵🇧🇷 🏳\u{fe0f}\u{200d}🌈 🏴\u{200d}☠\u{fe0f}",
     "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}\
      🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}\

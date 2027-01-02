@@ -436,7 +436,7 @@ fn ways() -> Vec<Way> {
         ("O1 was sent.", |s| sends(s, ended(0))),
         (
             "The command of O1 failed, which is no proof that nothing was sent. Do not send it in another way: file its next \
-             version if the command was wrong, or leave it to the person. What the command printed is with the text.",
+             version if the command was wrong, or leave it to the person. What it printed is with the text.",
             |s| sends(s, ended(1)),
         ),
         (
