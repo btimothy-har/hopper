@@ -311,3 +311,71 @@ test("the entry of the section is marked and has the number of unread comments",
   await expect(entry).toBeVisible({ visible: project.name !== "phone" });
   await expect(page.locator('.sections [aria-current="page"]')).toHaveText(/^Walkthroughs/);
 });
+
+const shows = (page: Page) => page.locator(".page-head .shows");
+const PULLS = [12, 13, 15].map((number) => `https://git.example/shop/pulls/${number}`);
+const COMMITS = { kind: "commits", from: "5".repeat(40), to: "7".repeat(40) } as const;
+
+test("the head has each pull request that a walkthrough shows, and leads there", async ({
+  page,
+  server,
+}, { project }) => {
+  const named = { ...COMMITS, name: "Three pull requests", pulls: PULLS };
+  await page.goto(make(server, { ...SAMPLE, shows: named })(1));
+  const links = shows(page).getByRole("link");
+  await expect(shows(page)).toHaveText("PR #12PR #13PR #15");
+  for (const [index, pull] of PULLS.entries()) {
+    await expect(links.nth(index)).toHaveAttribute("href", pull);
+    await expect(links.nth(index)).toHaveAttribute("target", "_blank");
+    await expect(links.nth(index)).toBeInViewport({ ratio: 1 });
+  }
+  await expect(bar(page, /^Comments/)).toBeInViewport({ ratio: 1 });
+  await expectToFit(page, "three pull requests");
+  const title = await page.locator(".page-head h1").boundingBox();
+  const row = await shows(page).boundingBox();
+  const isBelow = (row?.y ?? 0) >= (title?.y ?? 0) + (title?.height ?? 0);
+  expect(isBelow, "they have a row of their own").toBe(project.name === "phone");
+  // It is said wherever one is in the walkthrough.
+  await bar(page, "Diff").click();
+  await expect(links).toHaveCount(3);
+});
+
+test("work in progress has the pull requests of its ticket, once there are any", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  await page.goto(make(server, { ...SAMPLE, shows: { kind: "work", from: "5".repeat(40) } })(1));
+  await expect(shows(page)).toHaveText("Work in progress");
+  await expect(shows(page).getByRole("link")).toHaveCount(0);
+  await expectToFit(page, "work in progress");
+  workspace.act(REPO, 1, { action: "promote" });
+  workspace.act(REPO, 1, { action: "claim" });
+  workspace.act(REPO, 1, { action: "finish", text: "Done.", pull: PULLS[0] ?? null });
+  await expect(shows(page)).toHaveText("PR #12");
+  await expect(shows(page).getByRole("link")).toHaveAttribute("href", PULLS[0] ?? "");
+});
+
+test("code as it stands has its name, no diff and no word of a change", async ({
+  page,
+  server,
+}) => {
+  const changes = (SAMPLE.changes ?? []).map((file) => ({ ...file, kind: "unchanged" as const }));
+  const named = { ...COMMITS, to: COMMITS.from, name: "How a purchase goes today", pulls: [] };
+  const address = make(server, { ...SAMPLE, changes, shows: named });
+  await page.goto(address(1));
+  await expect(shows(page)).toHaveText("How a purchase goes today");
+  await expect(bar(page, "Diff")).toHaveCount(0);
+  for (const stop of TITLES.keys()) {
+    await page.goto(address(stop + 1));
+    await expect(page.locator(".stop-things > *").first()).toBeVisible();
+    await expect(page.getByText("Unchanged", { exact: true })).toHaveCount(0);
+    await expectToFit(page, `stop ${stop + 1}`);
+  }
+});
+
+test("one from before says nothing of what it shows", async ({ page, server }) => {
+  await page.goto(make(server, SAMPLE)(1));
+  await expect(open(page)).toBeVisible();
+  await expect(shows(page)).toHaveCount(0);
+});

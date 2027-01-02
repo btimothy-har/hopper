@@ -10,6 +10,7 @@ import { AllComments } from "./AllComments";
 import { CommentingContext, useCommentingOn } from "./commenting";
 import { DiffFiles } from "./DiffFiles";
 import { LetteringContext, useLetteringOfStop } from "./letters";
+import { Shows } from "./Shows";
 import { StopComments } from "./StopComments";
 import { StopWords } from "./StopWords";
 import { Story, type StoryOf } from "./Story";
@@ -47,6 +48,7 @@ export function WalkthroughView({ worksite, number, stop = 1 }: From & { stop?: 
           title={title ? `W${number} ${title}` : `W${number}`}
           back={back}
           scrolls={false}
+          about={answer.data && <Shows detail={answer.data} />}
           tools={answer.data && <Tabs detail={answer.data} at={stop} last={last.current} />}
         >
           <Loaded answer={answer}>{(detail) => <Opened detail={detail} at={stop} />}</Loaded>
