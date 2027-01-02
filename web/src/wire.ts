@@ -488,6 +488,8 @@ export interface Post {
   attachments: Attachment[];
   /** The comments on a walkthrough that it brought. Its text only says their numbers. */
   comments?: SentComments;
+  /** The same for the person's comments on a text in the outbox. */
+  text_comments?: SentTextComments;
 }
 
 /** A file. It is sent before its post, and belongs to one post for good. */
@@ -1297,6 +1299,12 @@ export interface TextComment {
   at: Millis;
   /** `null` while only the person sees it. */
   sent_at: Millis | null;
+}
+
+/** The comments on a text that a post brought into its ticket. Their words are with the text. */
+export interface SentTextComments {
+  text: OutboxNumber;
+  comments: number[];
 }
 
 export interface KeepTextComment {
