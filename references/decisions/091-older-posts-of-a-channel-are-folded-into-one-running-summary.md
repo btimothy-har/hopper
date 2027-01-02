@@ -45,3 +45,21 @@ were.
   rest, and three of eight channels fit.
 - **Every post stays,** and the person sees the channel as before. An archived channel is left alone until it comes
   back.
+
+### A real model, tried
+
+The words of `summary.md` as they are now were tried on 3 January 2027 with Claude Haiku 5.5 at medium effort in Claude
+Code 2.1.358, three runs on made-up posts, with no tool and none of the person's settings or memory. Each run had the
+question as the server puts it. They were read and not scored.
+
+| Run | What it was written from | Characters | A point about something open |
+| --- | --- | --- | --- |
+| 1 | A summary of the old form with four open points, and 15 posts | 928 | One, see below |
+| 2 | The summary of run 1, and 11 later posts | 1,340 | None |
+| 3 | No summary, and 48 posts on twelve subjects, each with a question left open | 1,487 | None |
+
+- **The fault of run 1:** it left out the four open points of the old summary, and wrote "Guests cannot cancel online
+  yet" from a post that a later one had settled, which the same line also said. Run 2, written from that, no longer had
+  it. The words were left as they are.
+- **Also seen:** what was for one day or one release was not among what the person wants, and a wish that a later post
+  changed stood as it is now.
