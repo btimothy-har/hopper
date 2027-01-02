@@ -175,8 +175,12 @@ impl Crew {
 
     /// A request as the recorded run sends it.
     pub fn ask(&self, server: &Server, path: &str, body: &Value) -> Answer {
-        let key = format!("Authorization: Bearer {}", self.secret());
-        send(&server.host, "POST", path, &[&key], Some(body)).expect("an answer")
+        send(&server.host, "POST", path, &[&self.key()], Some(body)).expect("an answer")
+    }
+
+    /// The header that the newest run of an agent asks with.
+    pub fn key(&self) -> String {
+        format!("Authorization: Bearer {}", self.secret())
     }
 
     pub fn tool(
