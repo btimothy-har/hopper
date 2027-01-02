@@ -164,6 +164,7 @@ date. When a choice is reversed, the old file keeps its words:
 - 130. [Agents get the file of a conversation, and no search inside Hopper](130-agents-get-the-file-of-a-conversation-and-no-search.md)
 - 135. [A channel says what belongs in it, and a Foreman asks which there are](135-a-channel-says-what-belongs-in-it.md)
 - 138. [Agents have four tools and a skill for walkthroughs, and decide themselves when to make one](138-agents-have-four-tools-and-a-skill-for-walkthroughs.md)
+- 140. [A text that needs the person's review waits in the outbox, and is never sent twice by itself](140-a-text-waits-in-the-outbox-until-the-person-approves-it.md)
 
 ### crates/engine/prompts
 

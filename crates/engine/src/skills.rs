@@ -6,8 +6,20 @@ pub const WRITING_TESTS: &[u8] = include_bytes!("../skills/writing-tests/SKILL.m
 pub const PULL_REQUEST: &[u8] = include_bytes!("../skills/pull-request/SKILL.md");
 pub const PUBLISHING: &[u8] = include_bytes!("../skills/publishing/SKILL.md");
 pub const WALKTHROUGH: &[u8] = include_bytes!("../skills/walkthrough/SKILL.md");
+pub const OUTBOX: &[u8] = include_bytes!("../skills/outbox/SKILL.md");
 pub const MERGING: &[u8] = include_bytes!("../skills/merging/SKILL.md");
 pub const BROWSER_CHECKS: &[u8] = include_bytes!("../skills/browser-checks/SKILL.md");
+/// What sends a text of the outbox. They lie beside its skill.
+pub const GITHUB_REVIEW: &str = include_str!("../skills/outbox/github-review.sh");
+pub const GITHUB_COMMENT: &str = include_str!("../skills/outbox/github-comment.sh");
+pub const GITHUB_RELEASE: &str = include_str!("../skills/outbox/github-release.sh");
+/// The same by the names that the skill has for them. The server finds them here, since an agent does not always learn
+/// where its skills are.
+pub const OUTBOX_SCRIPTS: [(&str, &str); 3] = [
+    ("github-review.sh", GITHUB_REVIEW),
+    ("github-comment.sh", GITHUB_COMMENT),
+    ("github-release.sh", GITHUB_RELEASE),
+];
 /// What the subagent is told. The recipe puts its engine's head before it.
 pub const DEVILS_ADVOCATE: &str = include_str!("../subagents/devils-advocate.md");
 
@@ -34,6 +46,22 @@ macro_rules! skill_files {
                 contents: $crate::skills::WALKTHROUGH,
             },
             $crate::File {
+                path: concat!($every, "/skills/outbox/SKILL.md"),
+                contents: $crate::skills::OUTBOX,
+            },
+            $crate::File {
+                path: concat!($every, "/skills/outbox/github-review.sh"),
+                contents: $crate::skills::GITHUB_REVIEW.as_bytes(),
+            },
+            $crate::File {
+                path: concat!($every, "/skills/outbox/github-comment.sh"),
+                contents: $crate::skills::GITHUB_COMMENT.as_bytes(),
+            },
+            $crate::File {
+                path: concat!($every, "/skills/outbox/github-release.sh"),
+                contents: $crate::skills::GITHUB_RELEASE.as_bytes(),
+            },
+            $crate::File {
                 path: concat!($every, "/skills/browser-checks/SKILL.md"),
                 contents: $crate::skills::BROWSER_CHECKS,
             },
@@ -52,6 +80,7 @@ macro_rules! skill_files {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hopper_domain::outbox;
     use hopper_domain::walkthroughs::{ChangeKind, FileChange, Part, Shown, check, told};
 
     /// An engine passes over a head that it cannot read, and the agent then has no word of what the skill is for.
@@ -62,6 +91,7 @@ mod tests {
             ("pull-request", PULL_REQUEST),
             ("publishing", PUBLISHING),
             ("walkthrough", WALKTHROUGH),
+            ("outbox", OUTBOX),
             ("merging", MERGING),
             ("browser-checks", BROWSER_CHECKS),
         ] {
@@ -92,9 +122,77 @@ mod tests {
             "pull-request",
             "publishing",
             "walkthrough",
+            "outbox",
             "browser-checks",
         ];
         assert_eq!(of("every"), every);
+    }
+
+    /// What the rules make of a text, whatever its lines say.
+    fn filed(draft: &mut outbox::Draft) -> outbox::Content {
+        let name = draft.script_name().expect("a script");
+        let script = OUTBOX_SCRIPTS.iter().find(|(one, _)| *one == name);
+        draft.add_script(script.expect("one of ours").1);
+        let found = |one: outbox::Wanted| {
+            Ok(outbox::Found {
+                commit: one.change.to.as_str().repeat(6)[..40].to_owned(),
+                code: (one.first..=one.last).map(|n| format!("+{n}")).collect(),
+            })
+        };
+        let wanted = draft.wanted().expect("its lines are clear");
+        let found: Vec<_> = wanted.into_iter().map(found).collect();
+        outbox::check(draft, &found).expect("it is taken")
+    }
+
+    #[test]
+    fn the_examples_of_a_text_for_the_outbox_are_taken() {
+        let text = std::str::from_utf8(OUTBOX).expect("words");
+        let examples: Vec<&str> = text
+            .split("```json\n")
+            .skip(1)
+            .map(|rest| rest.split_once("```").expect("its end").0)
+            .collect();
+        let [whole, answer] = examples.as_slice() else {
+            panic!("not two: {examples:?}");
+        };
+        let mut draft = hopper_protocol::read_outbox_draft(whole).expect("a payload");
+        let content = filed(&mut draft);
+        let sentence = "Tomas asked you to review how reminders are sent, and this asks him for one change before he \
+                        merges.";
+        assert_eq!(outbox::purpose(&content.context), sentence);
+        assert!(text.contains(&format!("\"{sentence}\" A list shows")));
+        assert!(
+            content
+                .command
+                .starts_with("pull=repos/reed/reminders/pulls/63 event=COMMENT\n# Sends")
+        );
+        assert!(content.last_line);
+
+        // The other is a remark, in a text that says nothing else.
+        let mut all: serde_json::Value = serde_json::from_str(whole).expect("JSON");
+        all["text"] = serde_json::Value::Null;
+        all["remarks"] = serde_json::from_str(&format!("[{answer}]")).expect("JSON");
+        let mut draft = hopper_protocol::read_outbox_draft(&all.to_string()).expect("a payload");
+        let content = filed(&mut draft);
+        let answers = content.remarks[0]
+            .answers
+            .as_ref()
+            .expect("what it answers");
+        assert_eq!(answers.who, "Nora Lind");
+    }
+
+    #[test]
+    fn the_skill_names_the_scripts_that_there_are() {
+        let text = std::str::from_utf8(OUTBOX).expect("words");
+        let rows = text
+            .lines()
+            .filter(|line| line.starts_with("| ") && line.contains(".sh` |"));
+        let named: Vec<&str> = rows.filter_map(|row| row.split('`').nth(1)).collect();
+        assert_eq!(named, OUTBOX_SCRIPTS.map(|(name, _)| name));
+        for (name, script) in OUTBOX_SCRIPTS {
+            // The line that goes before it has to fit too.
+            assert!(script.chars().count() + 500 < outbox::MAX_COMMAND, "{name}");
+        }
     }
 
     /// Agents write what the example shows, so it has to be one that fits as it stands.

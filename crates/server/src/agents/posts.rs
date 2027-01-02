@@ -9,7 +9,7 @@ use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Caller, WorksiteKey};
 use hopper_engine::tools::{ReadPosts, Where};
 use hopper_protocol::{ConversationKind, Person, Post};
-use hopper_store::{Handed, Store};
+use hopper_store::{BroughtText, Handed, Store};
 use serde_json::{Map, Value, json};
 
 /// Added to the news that a ticket is finished. A report is what somebody else says about their own work.
@@ -23,6 +23,9 @@ const ANSWER_THERE: &str = "\n(Answer it there with post, and not in this chat.)
 const ANSWER_AT_COMMENT: &str =
     "\n(Answer each comment with comment_on_walkthrough, and not with post or in this chat.)";
 
+/// The same for comments on a text in the outbox.
+const ANSWER_WITH_VERSION: &str = "\n(Answer them with the next version, filed with file_outbox_text, and not with post or in this chat.)";
+
 /// The same for a post in a ticket whose operator got it as well. In real runs both answered.
 const OPERATOR_ANSWERS: &str =
     "\n(The Operator that holds the ticket has it too, and answers it without you.)";
@@ -30,23 +33,56 @@ const OPERATOR_ANSWERS: &str =
 /// The same for comments on an operator's walkthrough. It may have finished the ticket and hold it no longer.
 const MAKER_ANSWERS: &str = "\n(The Operator that made the walkthrough has the comments too, and answers them without you.)";
 
+/// The same for comments on an operator's text.
+const FILER_ANSWERS: &str =
+    "\n(The Operator that filed the text has the comments too, and answers them without you.)";
+
+/// The comments that a post brought and that still need an answer, which is given in another way for each.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Brought {
+    Nothing,
+    OnWalkthrough,
+    OnText,
+}
+
+impl Brought {
+    fn of(has_comments: bool, on_text: Option<&BroughtText>) -> Self {
+        match on_text {
+            _ if has_comments => Self::OnWalkthrough,
+            // After a no, and once the next version is there, nothing more is wanted.
+            Some(text) if text.is_returned => Self::OnText,
+            _ => Self::Nothing,
+        }
+    }
+}
+
 /// What an agent is told with a post that it has just read, where it is needed.
 fn reminder(
     caller: &Caller,
     author: &Person,
     change: Option<UpdateKind>,
-    has_comments: bool,
+    brought: Brought,
     operator_answers: bool,
 ) -> &'static str {
     match (caller, author, change) {
         (Caller::Foreman { .. }, _, Some(UpdateKind::Done)) => LOOK_YOURSELF,
-        (Caller::Foreman { .. }, Person::Human, None) if operator_answers && has_comments => {
-            MAKER_ANSWERS
-        }
-        (Caller::Foreman { .. }, Person::Human, None) if operator_answers => OPERATOR_ANSWERS,
-        (_, Person::Human, None) if has_comments => ANSWER_AT_COMMENT,
-        (Caller::Foreman { .. }, Person::Human, None) => ANSWER_THERE,
+        (Caller::Foreman { .. }, Person::Human, None) if operator_answers => match brought {
+            Brought::Nothing => OPERATOR_ANSWERS,
+            Brought::OnWalkthrough => MAKER_ANSWERS,
+            Brought::OnText => FILER_ANSWERS,
+        },
+        (_, Person::Human, None) => answer(caller, brought),
         _ => "",
+    }
+}
+
+/// Where to answer what the person wrote.
+fn answer(caller: &Caller, brought: Brought) -> &'static str {
+    match (brought, caller) {
+        (Brought::OnWalkthrough, _) => ANSWER_AT_COMMENT,
+        (Brought::OnText, _) => ANSWER_WITH_VERSION,
+        (Brought::Nothing, Caller::Foreman { .. }) => ANSWER_THERE,
+        (Brought::Nothing, _) => "",
     }
 }
 
@@ -55,15 +91,25 @@ pub(super) fn with_handed(caller: &Caller, handed: &Handed) -> &'static str {
     match (caller, &handed.author, &handed.about) {
         // Its direct line is that chat.
         (_, _, ConversationKind::Direct { .. }) => "",
-        (_, Person::Human, _) if handed.comments.is_some() => ANSWER_AT_COMMENT,
-        (Caller::Foreman { .. }, Person::Human, _) => ANSWER_THERE,
+        (_, Person::Human, _) => answer(caller, brought_by(handed)),
         _ => "",
     }
+}
+
+fn brought_by(handed: &Handed) -> Brought {
+    Brought::of(handed.comments.is_some(), handed.text_comments.as_ref())
 }
 
 /// Said below the summary of a channel.
 const SUMMARY: &str =
     "\n(Before you act on what the summary says, open the post behind it with `post`.)";
+
+fn comments_on_text(app: &App, post: &Post) -> Result<Option<BroughtText>, ApiError> {
+    Ok(match post.text_comments {
+        Some(_) => app.store.text_comments_of_post(post.id)?,
+        None => None,
+    })
+}
 
 /// A post in the conversation that an agent reads.
 struct Shown<'a> {
@@ -116,6 +162,16 @@ impl<'a> Shown<'a> {
                 "comments": comments.collect::<Vec<_>>(),
             });
         }
+        if let Some(brought) = comments_on_text(app, post)? {
+            let comments = brought.comments.iter();
+            let comments = comments
+                .map(|one| json!({"number": one.number, "place": one.label, "text": one.text}));
+            shown["text_comments"] = json!({
+                "text": brought.text.to_string(),
+                "title": brought.title,
+                "comments": comments.collect::<Vec<_>>(),
+            });
+        }
         if !self.is_whole {
             let start: String = post.text.chars().take(CUT_TO).collect();
             shown["text"] = json!(format!("{start}…"));
@@ -145,11 +201,12 @@ fn in_place(
     let mut reminders = Vec::new();
     for post in new {
         let operator_answers = app.store.operator_answers(post.id)?;
+        let on_text = comments_on_text(app, post)?;
         reminders.push(reminder(
             from.caller,
             &post.author,
             post.change,
-            post.comments.is_some(),
+            Brought::of(post.comments.is_some(), on_text.as_ref()),
             operator_answers,
         ));
     }
@@ -215,7 +272,7 @@ pub(super) fn read(
                             caller,
                             &post.author,
                             post.change,
-                            post.comments.is_some(),
+                            brought_by(post),
                             post.operator_answers,
                         ),
                     };

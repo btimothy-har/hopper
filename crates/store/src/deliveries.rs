@@ -9,7 +9,7 @@ use crate::walkthroughs::{self, Brought};
 use crate::{Result, Store, asked, attachments, changes, news, stored, unreadable, worksites};
 use hopper_domain::asked::Door;
 use hopper_domain::deliveries::{
-    Ending, News, READ_AT_ONCE, SILENCES_AMONG_OPERATORS, left_unanswered,
+    Ending, LeftComments, News, READ_AT_ONCE, SILENCES_AMONG_OPERATORS, left_unanswered,
 };
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
 use hopper_domain::{AgentId, SessionId, WorksiteKey};
@@ -232,17 +232,19 @@ impl Store {
             let mut left = BTreeMap::new();
             for mark in ended.posts {
                 if let Some((post, ticket)) = left_in_ticket(tx, &agent, mark)? {
-                    let brought = walkthroughs::of_post(tx, post)?.is_some();
-                    let (last, has_comments) = left.entry(ticket).or_insert((post, false));
+                    let (last, brought) = left
+                        .entry(ticket)
+                        .or_insert((post, LeftComments::default()));
                     *last = post;
-                    *has_comments |= brought;
+                    brought.on_walkthrough |= walkthroughs::of_post(tx, post)?.is_some();
+                    brought.on_text |= outbox::of_post(tx, post)?.is_some();
                 }
             }
-            for (ticket, (post, has_comments)) in left {
+            for (ticket, (post, brought)) in left {
                 // A report can come twice.
                 let key = told_of_silence(post, &agent);
                 if conversations::find_key(tx, &key)?.is_none() {
-                    let text = left_unanswered(TicketNumber(ticket), has_comments);
+                    let text = left_unanswered(TicketNumber(ticket), brought);
                     news::tell_once(tx, &agent, News::Message, &text, &key, now)?;
                 }
             }

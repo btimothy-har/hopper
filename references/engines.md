@@ -164,7 +164,7 @@ linter finds. Try it on real code first: one that is wrong half the time teaches
 ## Skills and the devil's advocate
 
 `crates/engine/skills` has what agents can look up: writing tests, pull requests, publishing in the person's name,
-walkthroughs and browser checks, and for a Foreman alone, merging. A skill costs a line of the prompt until an agent reads it.
+walkthroughs, texts for the outbox and browser checks, and for a Foreman alone, merging. A skill costs a line of the prompt until an agent reads it.
 `crates/engine/subagents` has the brief of the devil's advocate, a subagent that argues against a plan or a diagnosis. It
 reads and changes nothing (decision 90).
 
@@ -180,6 +180,9 @@ beside the browser skill, and `devils-advocate-head.md`, which goes before the b
 | What the devil's advocate works with | What is set for subagents, or its agent's model and effort | The same |
 
 omp takes the last list of `ignoredSkills` alone, so the person's own list does not count in Hopper.
+
+The scripts that send a text of the outbox lie beside its skill, and the server has them too: an agent names one, and
+the whole of it is kept with the text (decision 140).
 
 To add a skill, put it in the folder and in `crates/engine/src/skills.rs`, which says whether every role gets it or only
 a Foreman, and its name in `session.yml`. A skill must not contradict what the Foreman's prompt and the other skills say

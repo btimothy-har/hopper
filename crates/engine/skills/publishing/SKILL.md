@@ -17,11 +17,11 @@ Most text needs no yes to its words. Show the exact text and wait for a yes when
 - disagrees with somebody or turns down what they asked for,
 - may hold private data or a secret.
 
-An Operator asks its Foreman in the ticket, and a Foreman asks the person. Go on with what does not depend on the answer.
+File such a text in the outbox, as the outbox skill says, and not in a ticket: the person reads it there, and it is sent once they approve it. Do not send it yourself. Go on with what does not depend on the answer.
 
 ## The last line
 
-End the text with one line that tells its readers who has seen it. Use the one that is true of the text as published. Titles and commit messages have none.
+End the text with one line that tells its readers who has seen it. Use the one that is true of the text as published. What goes through the outbox gets its line there, so write none. Titles and commit messages have none.
 
 - `[posted by an AI agent, without human review]` when the person has not seen this exact text. This holds too when you changed it after their yes, or when only another agent has seen it.
 - `[posted by an AI agent, after human review]` when the person approved this exact text.

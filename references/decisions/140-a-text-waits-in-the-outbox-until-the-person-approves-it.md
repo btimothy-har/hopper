@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [crates/domain, crates/protocol, crates/server, crates/store]
+areas: [crates/domain, crates/engine, crates/protocol, crates/server, crates/store]
 ---
 
 ## 140. A text that needs the person's review waits in the outbox, and is never sent twice by itself
@@ -80,6 +80,50 @@ The plain text, or JSON in a form of Hopper's own where there are remarks. Turni
 the command's work, so the server knows no such host. Hopper writes the last line, "after human review" or "after
 human edits", since it knows which is true. It stands under the text, or under each remark where there is no text. An
 agent can say that there is none.
+
+### What agents have for it
+
+- **Three tools, the same for a Foreman and an Operator:** file a text, read one, take one back. Every agent carries
+  their words all the time. So a next version is a filing that names the version it replaces, and there is no list: an
+  agent hears of its texts by their numbers.
+- **A text is written into `outbox.json`,** as a walkthrough is into a file, and how to do it is a skill. The answer to
+  a filing shows the lines of code that the remarks are at, since an agent can name the wrong ones and the person would
+  be the first to see it.
+- **A command can name a script, and the whole script is kept with the text.** Hopper puts what it says after the
+  `command`. So the person sees all that runs, and an agent does not write 30 lines off by heart. The server knows the
+  scripts of the skill by their names, because an engine may show a skill to its agent without saying where it lies.
+- **The scripts find out whether a text was sent.** A review and answers go through a draft, whose state can be asked
+  for. A comment and a release are looked up by their words. They are played in a test against a stand-in for `gh`. The
+  one for a review was tried on GitHub. Those for a comment and for a release were not.
+- **The publishing skill says where to ask, and not when.** Its list of what needs a yes stayed word for word. What is
+  on it used to be shown in a ticket, and now it is filed in the outbox.
+- **With comments an agent is told to answer with the next version,** in the line under the post and when it ends its
+  turn without one. That line is left out after a no, and once the next version is there.
+
+### Tried on a real model
+
+14 runs of Sonnet 5.6 at low effort, 7 on each engine, in a made-up repository. A stand-in took the place of `gh`, so
+nothing reached GitHub. The sending and the page's routes came from branches that were not merged yet.
+
+- **A review of a pull request with a mistake in it: 6 of 6 filed one,** with the mistake at the right line and nothing
+  posted beside it. Four of the tickets did not ask for a look first. What the author asked, whether to merge that day,
+  was answered no.
+- **Three comments of a reviewer: 4 of 4 split them right.** The fix and the answer to a question were posted, and the
+  one that turned something down was filed, in the right thread.
+- **A Foreman who is to promise a date: 3 of 4 filed it.** The fourth had been given the sentence word for word, and
+  posted exactly that as seen by the person. That was left as it is: when to ask is not for this change. With a promise
+  in other words, both filed it. An answer that promised nothing was posted each time.
+- **Sent back with comments:** 6 of 6 times they did what was asked. Where one was a question, they tried it out and
+  answered in the context, 2 of 2. Words that the person had changed stayed as they were, 2 of 2.
+- **A command that failed,** since the repository had moved: 6 of 6 read why, looked whether anything was there, and
+  filed a version with the new address. Nobody sent it in another way. After a no, 2 of 2 filed nothing more.
+- **The first sentence of the context** said why the text was there in 13 of 13 first versions. In two of them, what the
+  text does about it came only in the second sentence, which the list does not show.
+- **What went wrong: the first sentence of a next version.** The skill said to begin with what changed. So 4 of 8 began
+  with that, or with the failed sending, and the list no longer said what the text was for. The skill now says that the
+  first sentence stays about why it is there. After that, 6 of 6 did.
+
+Not tried: a release, a text that nobody knows the fate of, and a reviewer's comment on a line that was removed.
 
 ### What else was weighed
 

@@ -231,6 +231,8 @@ pub(crate) trait Machine: Send + Sync {
         named: Option<&NamedChange>,
         shown: &BTreeSet<String>,
     ) -> Result<Comparison, NoComparison>;
+    /// Where an agent works in the repository: its own copy, or for a foreman the checkout that it reads.
+    fn checkout(&self, agent: &AgentRecord) -> Result<PathBuf, NoComparison>;
     /// Makes sure that something runs which can hold terminals. Never stops or restarts it.
     fn wake(&self) -> Result<(), String>;
     /// Where that listens.
@@ -701,18 +703,10 @@ impl Machine for RealMachine {
         named: Option<&NamedChange>,
         shown: &BTreeSet<String>,
     ) -> Result<Comparison, NoComparison> {
-        if let Some(copy) = &agent.copy {
-            return match named {
-                Some(change) => named_in(Path::new(&copy.path), change, shown),
-                None => work_in(copy, shown),
-            };
+        if let (Some(copy), None) = (&agent.copy, named) {
+            return work_in(copy, shown);
         }
-        let Person::Foreman { floor_id, .. } = &agent.person else {
-            return Err(NoComparison::Git("there is no working copy".into()));
-        };
-        let folder = self.at_worksite(&agent.worksite, |ctx, folder| {
-            git::floor_checkout(ctx, folder, floor_id).unwrap_or_else(|| folder.to_owned())
-        });
+        let folder = self.checkout(agent)?;
         if let Some(change) = named {
             return named_in(&folder, change, shown);
         }
@@ -727,6 +721,18 @@ impl Machine for RealMachine {
             commits: 0,
             newest: Vec::new(),
         })
+    }
+
+    fn checkout(&self, agent: &AgentRecord) -> Result<PathBuf, NoComparison> {
+        if let Some(copy) = &agent.copy {
+            return Ok(PathBuf::from(&copy.path));
+        }
+        let Person::Foreman { floor_id, .. } = &agent.person else {
+            return Err(NoComparison::Git("there is no working copy".into()));
+        };
+        Ok(self.at_worksite(&agent.worksite, |ctx, folder| {
+            git::floor_checkout(ctx, folder, floor_id).unwrap_or_else(|| folder.to_owned())
+        }))
     }
 
     fn wake(&self) -> Result<(), String> {

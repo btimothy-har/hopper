@@ -29,6 +29,8 @@ pub struct Draft {
     pub remarks: Option<Vec<DraftRemark>>,
     pub evidence: Option<Words>,
     pub command: Option<Words>,
+    /// The file whose content goes after `command`. See [`Draft::add_script`].
+    pub script: Option<Words>,
     /// `false` where the rules of a repository want no last line.
     pub last_line: Option<bool>,
 }
@@ -118,6 +120,19 @@ fn side(raw: Option<&Words>, at: &str) -> Result<Side, Refusal> {
 }
 
 impl Draft {
+    /// The file that it names as its `script`, for whoever reads files.
+    pub fn script_name(&self) -> Option<String> {
+        let name = self.script.as_ref()?.joined("");
+        Some(name.trim().to_owned()).filter(|name| !name.is_empty())
+    }
+
+    /// Puts what the script says after the command, so that what runs is what the person sees.
+    pub fn add_script(&mut self, content: &str) {
+        let first = self.command.take().map(|raw| raw.joined("\n"));
+        let parts = first.into_iter().chain([content.to_owned()]);
+        self.command = Some(Words::One(parts.collect::<Vec<_>>().join("\n")));
+    }
+
     /// The lines of each remark, in their order.
     pub fn wanted(&self) -> Result<Vec<Wanted>, Refusal> {
         let remarks = self.remarks.as_deref().unwrap_or_default();
@@ -450,6 +465,7 @@ pub fn is_sound(content: &Content) -> bool {
         remarks: Some(content.remarks.iter().map(remark).collect()),
         evidence: content.evidence.as_deref().and_then(words),
         command: words(&content.command),
+        script: None,
         last_line: Some(content.last_line),
     };
     let found = |one: &Remark| {

@@ -2,11 +2,11 @@
 //! A post in the ticket brings them, and names them by their numbers, so that each text is in one place.
 
 use super::read::{content, find_content};
-use super::{Found, find, json};
+use super::{Found, find, json, standing};
 use crate::conversations::key_taken;
 use crate::{Result, Store, unreadable};
 use hopper_domain::conversations::key;
-use hopper_domain::outbox::{Content, OutboxNumber, check_place, label};
+use hopper_domain::outbox::{Content, OutboxNumber, Stage, check_place, label};
 use hopper_domain::walkthroughs::{check_not_sent, check_unsent, comment, may_keep};
 use hopper_domain::{Caller, Refusal, WorksiteKey};
 use hopper_protocol::{KeepTextComment, SentTextComments, TextComment};
@@ -19,6 +19,8 @@ pub struct BroughtText {
     pub text: OutboxNumber,
     pub title: String,
     pub comments: Vec<TextComment>,
+    /// Whether the text still waits for the next version, which is the answer to them.
+    pub is_returned: bool,
 }
 
 fn no_comment() -> Refusal {
@@ -117,21 +119,24 @@ pub(crate) fn numbers_of_posts(
 
 /// The comments themselves, for a post that brought some.
 pub(crate) fn of_post(db: &Connection, post: i64) -> Result<Option<BroughtText>> {
-    let found: Option<(i64, u32, String)> = db
+    let found: Option<(i64, u32, String, String)> = db
         .prepare_cached(
-            "SELECT x.id, x.number, v.content ->> 'title' FROM outbox_comments c JOIN outbox_texts x ON x.id = c.text_id
+            "SELECT x.id, x.number, v.content ->> 'title', x.standing FROM outbox_comments c JOIN outbox_texts x ON x.id = c.text_id
              JOIN outbox_versions v ON v.text_id = x.id AND v.number = c.version
              WHERE c.post_id = ?1 ORDER BY c.version DESC LIMIT 1",
         )?
-        .query_row([post], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .query_row([post], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
         .optional()?;
-    let Some((id, number, title)) = found else {
+    let Some((id, number, title, stands)) = found else {
         return Ok(None);
     };
     Ok(Some(BroughtText {
         text: OutboxNumber(number),
         title,
         comments: select(db, id, "WHERE c.post_id = ?1", [post])?,
+        is_returned: matches!(standing(&stands)?.stage, Stage::Returned { .. }),
     }))
 }
 

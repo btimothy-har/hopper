@@ -21,6 +21,7 @@ use hopper_protocol::{
 };
 use hopper_store::{Brought, NewWalkthrough, Store, WalkthroughFilter};
 use serde::Deserialize;
+use std::fmt::Display;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -203,10 +204,21 @@ pub(crate) fn told(brought: Option<&Brought>) -> String {
     let Some(brought) = brought else {
         return String::new();
     };
-    let mut said = format!("\n\nOn {}, \"{}\":", brought.walkthrough, brought.title);
-    for comment in &brought.comments {
-        let text = comment.text.replace('\n', "\n   ");
-        said.push_str(&format!("\n{}. {}: {text}", comment.number, comment.label));
+    let comments = brought.comments.iter();
+    let comments = comments.map(|one| (one.number, one.label.as_str(), one.text.as_str()));
+    comments_on(&brought.walkthrough, &brought.title, comments)
+}
+
+/// Comments as an agent is told of them: each with its number, its place and its words.
+pub(crate) fn comments_on<'a>(
+    what: &impl Display,
+    title: &str,
+    comments: impl Iterator<Item = (u32, &'a str, &'a str)>,
+) -> String {
+    let mut said = format!("\n\nOn {what}, \"{title}\":");
+    for (number, label, text) in comments {
+        let text = text.replace('\n', "\n   ");
+        said.push_str(&format!("\n{number}. {label}: {text}"));
     }
     said
 }
@@ -233,7 +245,7 @@ pub(crate) fn make(
     caller: &Caller,
     (ticket, payload, key): (TicketNumber, &Path, Option<&str>),
 ) -> Result<Made, ApiError> {
-    let raw = read_beside(payload, "walkthrough.json", MAX_MADE)?.ok_or_else(|| {
+    let raw = read_beside(payload, "walkthrough.json", MAX_MADE, too_large)?.ok_or_else(|| {
         Refusal::invalid("there is no walkthrough.json in that folder: write it first, or give the folder that it is in")
     })?;
     let raw = String::from_utf8(raw)
@@ -246,7 +258,7 @@ pub(crate) fn make(
     let mut left = MAX_MADE;
     for name in draft.files() {
         // The rules say what is missing, and where it is named.
-        if let Some(content) = read_beside(&folder.join(&name), &name, left)? {
+        if let Some(content) = read_beside(&folder.join(&name), &name, left, too_large)? {
             left -= content.len();
             files.push(File { name, content });
         }
@@ -283,8 +295,23 @@ pub(crate) fn make(
     })
 }
 
+fn too_large(name: &str, size: u64) -> String {
+    format!(
+        "the files are too large together: {name} has {}, and at most {} are kept of all. Show a part of it, or make a \
+         picture smaller",
+        size_words(size),
+        size_words(MAX_MADE as u64)
+    )
+}
+
 /// What is in a file that an agent wrote, or nothing when there is none. `left` is how much there is room for.
-fn read_beside(path: &Path, name: &str, left: usize) -> Result<Option<Vec<u8>>, ApiError> {
+/// `too_large` says what to do about one that has more, by its name and its size.
+pub(crate) fn read_beside(
+    path: &Path,
+    name: &str,
+    left: usize,
+    too_large: impl FnOnce(&str, u64) -> String,
+) -> Result<Option<Vec<u8>>, ApiError> {
     let name = printable_line(name);
     let unread = |e: std::io::Error| match e.kind() {
         ErrorKind::NotFound | ErrorKind::NotADirectory => Ok(None),
@@ -301,12 +328,7 @@ fn read_beside(path: &Path, name: &str, left: usize) -> Result<Option<Vec<u8>>, 
         return Ok(None);
     }
     if about.len() > left as u64 {
-        return Err(ApiError::invalid(format!(
-            "the files are too large together: {name} has {}, and at most {} are kept of all. Show a part of it, or \
-             make a picture smaller",
-            size_words(about.len()),
-            size_words(MAX_MADE as u64)
-        )));
+        return Err(ApiError::invalid(too_large(&name, about.len())));
     }
     fs::read(path).map(Some).or_else(unread)
 }

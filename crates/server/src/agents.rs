@@ -4,6 +4,7 @@
 //! refusal that asking again would not change, except that the session was ended.
 
 mod ending;
+mod outbox;
 mod posts;
 mod recap;
 mod tools;
@@ -236,7 +237,8 @@ fn delivery(app: &App, caller: &Caller, handed: &Handed) -> Result<Delivery, Api
 fn with_what_came(app: &App, handed: &Handed) -> String {
     let files = attachments::told(&app.attachments, &handed.attachments);
     let comments = crate::walkthroughs::told(handed.comments.as_ref());
-    format!("{}{comments}{files}", handed.text)
+    let on_text = outbox::told(handed.text_comments.as_ref());
+    format!("{}{comments}{on_text}{files}", handed.text)
 }
 
 /// Who wrote a post and where, on one line and in our own words.

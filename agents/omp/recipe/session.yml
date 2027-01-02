@@ -29,7 +29,8 @@ worktree: { onStart: "off" }
 # The person's own list of skills to leave out does not count here: omp takes the last list alone.
 skills:
   ignoredSkills:
-    ["*/writing-tests", "*/pull-request", "*/browser-checks", "*/publishing", "*/merging", "*/walkthrough"]
+    ["*/writing-tests", "*/pull-request", "*/browser-checks", "*/publishing", "*/merging", "*/walkthrough",
+      "*/outbox"]
 # How the host learns what the agent is doing.
 terminal: { programStatus: true }
 # Guesses the person's next message after every turn, with a request over the whole conversation.
