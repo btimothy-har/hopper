@@ -74,7 +74,7 @@ Both are ids of commits, as `git rev-parse` prints them, and never the name of a
 | A branch or an open pull request | `from`: the tip of main. `to`: the tip of the branch. What main did since is left out |
 | Code as it stands, without a change | The same commit as `from` and `to` |
 
-The answer of `make_walkthrough` says how many files and commits were compared. Hold that against what you meant. When commits of other work lie in between, take the narrowest range, and say at a stop which files belong to something else.
+The answer of `make_walkthrough` says how many files and commits were compared. Hold that against what you meant. Take the narrowest range: `to` is the last commit that belongs to the change, which is often not the newest on main. When commits of other work lie in between, say at a stop which files belong to them.
 
 ## Things to show
 
