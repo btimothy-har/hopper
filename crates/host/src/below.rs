@@ -57,6 +57,17 @@ impl Tree {
         Ok(tree)
     }
 
+    /// Notes what runs in the session with this id and what is below that, also once its leader has ended.
+    pub(crate) fn in_session(leader: libc::pid_t) -> Result<Self, String> {
+        let running = running()?;
+        let in_it = |id: libc::pid_t| leader > 1 && id != own_id() && session_of(id) == leader;
+        let noted = running.iter().filter(|(id, _)| in_it(**id));
+        let noted = noted.map(|(id, program)| (*id, program.born.clone()));
+        let mut tree = Self(noted.collect());
+        tree.grow(&running);
+        Ok(tree)
+    }
+
     /// For another process to end later. An id is worth nothing without the start beside it.
     pub(crate) fn to_text(&self) -> String {
         json!(self.0).to_string()

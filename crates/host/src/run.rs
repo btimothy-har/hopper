@@ -9,6 +9,10 @@ use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod sending;
+
+pub use sending::send;
+
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
 /// The code of a program that overran its time.
 pub const TIMED_OUT: i32 = 124;
@@ -261,7 +265,18 @@ impl Drop for Leash {
     }
 }
 
+/// Without a controlling terminal, and as one process group.
 #[allow(unsafe_code)]
+fn in_own_session(cmd: &mut Command) {
+    // SAFETY: `setsid` may be called between fork and exec, and touches no memory.
+    unsafe {
+        cmd.pre_exec(|| match libc::setsid() {
+            -1 => Err(std::io::Error::last_os_error()),
+            _ => Ok(()),
+        });
+    }
+}
+
 fn run_with_grace(
     program: &str,
     args: &[&str],
@@ -296,13 +311,7 @@ fn run_with_grace(
         cmd.env(k, v);
     }
     cmd.env("GIT_TERMINAL_PROMPT", "0");
-    // SAFETY: `setsid` may be called between fork and exec, and touches no memory.
-    unsafe {
-        cmd.pre_exec(|| match libc::setsid() {
-            -1 => Err(std::io::Error::last_os_error()),
-            _ => Ok(()),
-        });
-    }
+    in_own_session(&mut cmd);
     let leash = options.ends_with_us.then(|| Leash::new(grace)).flatten();
     if let Some(leash) = &leash {
         leash.hold(&mut cmd);
