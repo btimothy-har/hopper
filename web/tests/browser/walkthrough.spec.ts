@@ -199,7 +199,8 @@ test("there is more space between two walkthroughs than within one", async ({ pa
   const title = await top(".walkthrough-title", 0);
   const time = await top(".walkthrough-time", 0);
   const next = await top(".walkthrough-title", 1);
-  expect(next.from - time.to).toBeGreaterThan(3 * (time.from - title.to) + 12);
+  expect(time.from - title.to).toBeLessThan(4);
+  expect(next.from - time.to).toBeGreaterThan(20);
 });
 
 test("a number in a post leads to the walkthrough", async ({ page, server }) => {
