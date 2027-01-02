@@ -38,6 +38,12 @@ test.each([
     "Two red *cups*",
     "Two [*red* cups]{red *cups*}",
   ],
+  [
+    "marks over other words",
+    "Two **red cups** go",
+    "Two red **cups go**",
+    "Two [**red cups** go]{red **cups go**}",
+  ],
   ["a sign in code", "```\n2 ** 3\n```", "```\n2 + 3\n```", "```\n2 [**]{+} 3\n```"],
   ["a sign that only looks like a mark", "2 ** 3", "2 + 3", "2 [**]{+} 3"],
   ["all of it", "", "Hello there", "{Hello there}"],
@@ -138,6 +144,9 @@ test("the words for a remark go on with it where the agent put it at other lines
   const before = [at(1, "a", "+x"), at(5, "b", "+y"), at(9, "c", "+z")];
   const now = [at(3, "aa", "+x"), at(7, "b", "+yy"), at(20, "new", "+n")];
   expect(goingOnFrom(now, before).map((one) => one?.text)).toEqual(["a", "b", undefined]);
+  // Another remark stands at the lines where one was before.
+  const pushed = [at(1, "new", "+n"), at(2, "aa", "+x")];
+  expect(goingOnFrom(pushed, [at(1, "a", "+x")]).map((one) => one?.text)).toEqual([undefined, "a"]);
   // One is taken once, and the one at the same place comes first.
   const twins = [at(1, "a", "+x"), at(2, "b", "+x")];
   expect(goingOnFrom([at(3, "c", "+x"), at(1, "d", "+x")], twins)).toEqual([twins[1], twins[0]]);

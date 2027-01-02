@@ -128,13 +128,16 @@
   }
 }
 
-/* What a page's head has room for goes by the page, which is narrow on a phone, and beside a panel too. */
+/*
+ * What a page's head has room for goes by the page, which is narrow on a phone, and beside a panel too. In `em`, so that
+ * larger text needs a wider page.
+ */
 .board-main,
 .channels-split .split-detail {
   container: page / inline-size;
 }
 
-@container page (max-width: 47.99rem) {
+@container page (max-width: 40em) {
   .agents-word {
     position: absolute;
     width: 1px;

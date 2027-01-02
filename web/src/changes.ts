@@ -220,10 +220,14 @@ export function matching(remarks: Remark[], others: Remark[]): (Remark | undefin
  * known by its code, or by its words.
  */
 export function goingOnFrom(remarks: Remark[], others: Remark[]): (Remark | undefined)[] {
-  const found = matching(remarks, others);
+  const found: (Remark | undefined)[] = remarks.map(() => undefined);
+  const codeOf = ({ path, code }: Remark) => `${path}\n${code.join("\n")}`;
+  // The code goes before the place: another remark may stand at the old lines by now.
   const ways = [
-    ({ path, code }: Remark) => `${path}\n${code.join("\n")}`,
+    (one: Remark) => `${placeOf(one)}\n${codeOf(one)}`,
+    codeOf,
     ({ path, text }: Remark) => `${path}\n${text}`,
+    placeOf,
     ({ text }: Remark) => text,
   ];
   for (const way of ways) {

@@ -102,6 +102,26 @@ test("beside a panel the buttons are icons, and the head stays one row", async (
   }
 });
 
+test("the buttons keep their words where they fit in one row", async ({ page, server }, {
+  project,
+}) => {
+  test.skip(project.name === "phone", "the widths are set here");
+  put(server);
+  for (const [path, width] of [
+    ["/#/channels/1", 1100],
+    ["/#/board", 800],
+    ["/#/board?outbox=list", 1280],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(path);
+    await expect(toggle(page)).toContainText("1");
+    const word = await toggle(page).locator(".agents-word").boundingBox();
+    expect(word?.width, `${path} at ${width} px`).toBeGreaterThan(20);
+    const head = await page.locator(".page-head", { has: toggle(page) }).boundingBox();
+    expect(head?.height, `${path} at ${width} px`).toBeLessThan(70);
+  }
+});
+
 test("with large text the heads stay as high as their buttons in every narrow window", async ({
   page,
   server,
