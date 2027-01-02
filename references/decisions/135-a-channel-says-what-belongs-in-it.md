@@ -26,3 +26,21 @@ described.
 
 **What else was weighed:** a description of several lines, or in Markdown. The person reads it on top of a channel,
 where it should take little room, and a Foreman reads all of them before each post.
+
+### A real model, tried
+
+Tried on 2 January 2027 with Claude Sonnet 5.6 at low effort in Claude Code 2.1.358, and with no other model, 12 runs.
+The worksite had the channels `atlas` (exports), `harbour` (versions), `lantern` (sign-in) and `general`. The person
+settled something and named no channel. Only the descriptions that `list_channels` gave differed between the two sides.
+
+| What the Foreman did | Without descriptions | With them |
+| --- | --- | --- |
+| Settled what an export writes: posted in `atlas`, once | 0 of 3 | 3 of 3 |
+| Settled when to publish a version: posted in `harbour`, once | 0 of 3 | 3 of 3 |
+| Of both: posted in `general` alone | 6 of 6 | 0 of 6 |
+
+Every run called `list_channels` before it posted, and none guessed a name.
+
+These were not whole sessions. Each run had the Foreman's prompt and the words of its tools as Hopper gives them, with a
+stand-in that answered the calls, and no server, repository, terminal, shell or file tool, and no memory or settings of
+the person. So it shows what the descriptions do to the choice of a channel, and not how often a Foreman at work posts.
