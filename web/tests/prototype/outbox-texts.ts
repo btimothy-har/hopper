@@ -1,3 +1,4 @@
+import type { Remark } from "../../src/outbox";
 import type { Tickets } from "./outbox-tickets";
 
 // What the agents wrote: each text, its context and what backs it.
@@ -70,42 +71,97 @@ export const NOTES_NOW = NOTES_BEFORE.replace(
   "Pages with many of them open at once, on old phones too.",
 );
 
-export const REVIEW = `Thank you, this is the right way to do it, and the shop needs it. Two things have to change before it can go in. The rest is smaller.
+export const REVIEW = `Thank you, this is the right way to do it, and the shop needs it. Two things have to change before it can go in: a tea without an entry breaks the page, and the warehouse is asked once for each packet.
 
-## Has to change
+The rest is smaller. I will look again on the day you push.`;
 
-**A tea without an entry breaks the page.** \`src/stock/warehouse.ts\`, line 14:
+const remark = (
+  id: string,
+  path: string,
+  from: number,
+  code: string[],
+  text: string,
+  answers: Remark["answers"] = null,
+): Remark => ({ id, path, from, code, text, answers });
 
-\`\`\`ts
-return entry.count;
-\`\`\`
+export const REVIEW_REMARKS: Remark[] = [
+  remark(
+    "a",
+    "src/stock/warehouse.ts",
+    14,
+    ["+  return entry.count;"],
+    "`find` answers `undefined` for a tea that the warehouse has never had, and then the page breaks. Please take that as 0.",
+  ),
+  remark(
+    "b",
+    "src/stock/warehouse.ts",
+    19,
+    ["+  for (const packet of packets) {", "+    total += await stockOf(packet.tea);", "+  }"],
+    "A basket of 30 takes three seconds here. `warehouse.findAll` takes a list.",
+  ),
+  remark(
+    "c",
+    "src/stock/warehouse.ts",
+    44,
+    ["+    throw new Error('stock');"],
+    "This is a bad message. Which tea was it?",
+  ),
+  remark(
+    "d",
+    "src/product/page.ts",
+    28,
+    ["-if (count < 5) show('few left');", "+if (count <= 5) show('few left');"],
+    "We said below five, so this was right before. Was it changed on purpose?",
+  ),
+  remark(
+    "e",
+    "tests/stock.test.ts",
+    9,
+    ["+  expect(await stockOf('sencha')).toBe(12);"],
+    "This reads the real warehouse, and fails on the day somebody buys a packet. `fakeWarehouse()` is made for it.",
+  ),
+  remark(
+    "f",
+    "src/settings.ts",
+    14,
+    ["+  stockFrom: process.env.STOCK_FROM ?? 'warehouse',"],
+    "Shops that have no warehouse break when they upgrade. `shop` would be the safer start.",
+  ),
+];
 
-\`find\` answers \`undefined\` for a tea that the warehouse has never had. Please take that as 0.
+/** What somebody said of the person's own change, and what the agent wants to answer. */
+export const ANSWERS: Remark[] = [
+  remark(
+    "a",
+    "src/basket/merge.ts",
+    22,
+    ["+  return [...guest.teas, ...own.teas];"],
+    "You are right. The amounts are added now, and a test has two sencha in it. Done in 4f1c2ab.",
+    { who: "Nora Lind", text: "If both have sencha, it is in the basket twice." },
+  ),
+  remark(
+    "b",
+    "src/basket/merge.ts",
+    31,
+    ["+  await baskets.remove(guest.id);"],
+    "I would leave it. Merging and removing are one transaction, so when it fails, the guest basket is still there. A copy that stays would be merged again at the next sign-in.",
+    { who: "Nora Lind", text: "Should we keep the guest basket for a day, in case this fails?" },
+  ),
+  remark(
+    "c",
+    "src/basket/page.ts",
+    57,
+    ["-  render(basket);", "+  render(await merged(basket));"],
+    "I cannot make it happen on the two phones here. Which one is yours, and how many teas were in the basket?",
+    { who: "Nora Lind", text: "The page jumps here on my phone, right after I sign in." },
+  ),
+];
 
-**The warehouse is asked once for each packet.** \`src/stock/warehouse.ts\`, lines 19 to 21:
-
-\`\`\`ts
-for (const packet of packets) {
-  total += await stockOf(packet.tea);
-}
-\`\`\`
-
-A basket of 30 takes three seconds here. \`warehouse.findAll\` takes a list.
-
-## Smaller
-
-- \`src/stock/warehouse.ts\`, line 44: \`throw new Error('stock')\` is a bad message. Which tea was it?
-- \`src/product/page.ts\`, line 29: \`count <= 5\` was \`count < 5\`, and we said below five. Was it changed on purpose?
-- \`tests/stock.test.ts\`, line 9: this reads the real warehouse, and fails on the day somebody buys a packet. \`fakeWarehouse()\` is made for it.
-- \`src/settings.ts\`, line 14: shops that have no warehouse break when they upgrade. \`shop\` would be the safer start.
-
-I will look again on the day you push.`;
-
-/** After somebody said that the one about the message is too harsh. */
-export const REVIEW_AGAIN = REVIEW.replace(
-  "is a bad message. Which tea was it?",
-  "could say which tea it was. That helps whoever finds it in the log.",
-);
+/** What comes back after a comment on one of them: by its id, the new words. */
+export const REMARKS_AGAIN: Record<string, string> = {
+  "2c": "Could the message say which tea it was? That helps whoever finds it in the log.",
+  "6b": "Good question. I think it is safe: merging and removing are one transaction, so when it fails, the guest basket is still there. A copy that stays would be merged again at the next sign-in. Do you see a case that this misses?",
+};
 
 export const PHOTOS =
   "Photos are a tenth of their size since this morning. Tell us if yours still take long.";
@@ -129,6 +185,12 @@ That solves the price, but not the nine days on the way. You promise to look at 
 - “Say *few left* below five packets” is in #3.
 - \`fakeWarehouse()\` is in [tests/stand-ins.ts, line 40](https://github.com/example/tea-shop/blob/main/tests/stand-ins.ts#L40).
 - That some shops have no warehouse is a guess of mine. No ticket says it.`,
+  },
+  answers: {
+    context: `Answers Nora's three comments on [pull request 58](https://github.com/example/tea-shop/pull/58), your change that keeps the basket when somebody signs in (#2). The first is done, the second says no, and the third asks back.`,
+    evidence: `- [4f1c2ab](https://github.com/example/tea-shop/commit/4f1c2ab) adds the amounts, and its test fails without the change.
+- The transaction is in [src/basket/merge.ts, line 18](https://github.com/example/tea-shop/blob/main/src/basket/merge.ts#L18). I stopped it in the middle once, and the guest basket was still there.
+- I tried the page on two phones with one tea and with twelve. I have no older phone to try.`,
   },
   release: {
     context: `Tells everybody what is new in 2.4, and what shops have to do before they upgrade. 212 people get it by mail. You promise that the old basket address answers until 2.6.

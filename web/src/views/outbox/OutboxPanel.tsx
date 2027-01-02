@@ -200,7 +200,9 @@ function Row({ one, marked, href }: { one: OutText; marked: boolean; href: strin
             <Time at={at}>{agoWords(at)}</Time>
           </span>
         </span>
-        <span class="quiet">{purpose(one)}</span>
+        <span class="quiet">
+          To {one.to} · {purpose(one)}
+        </span>
       </a>
     </li>
   );

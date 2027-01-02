@@ -64,7 +64,7 @@
   padding: calc(0.875rem * var(--room)) calc(1.25rem * var(--room));
 }
 
-.out-audience {
+.out-to {
   margin: 0 0 calc(0.25rem * var(--room));
   color: var(--muted);
   font-size: var(--text-detail);
@@ -211,6 +211,52 @@
   background: var(--surface);
   resize: none;
   field-sizing: content;
+}
+
+/* What is said at lines, under the lines that it is about. */
+.remark {
+  border-top: 1px solid var(--border);
+}
+
+.paper .remark:first-child {
+  margin-top: calc(-0.5rem * var(--room));
+  border-top: 0;
+}
+
+.paper .remark:first-child h3 {
+  border-radius: 0.5rem 0.5rem 0 0;
+}
+
+.remark .paper-edit {
+  min-height: calc(3rem * var(--control-room));
+  margin-block: calc(0.375rem * var(--room));
+}
+
+.remark h3 {
+  margin: 0;
+  padding: calc(0.25rem * var(--room)) calc(1rem * var(--room));
+  background: var(--raised);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+
+.remark .line:hover {
+  box-shadow: none;
+}
+
+.remark .line-number {
+  cursor: default;
+}
+
+.remark-answers {
+  margin: calc(0.375rem * var(--room)) calc(1rem * var(--room));
+  padding-left: calc(0.75rem * var(--room));
+  border-left: 3px solid var(--border);
+  font-size: var(--text-detail);
+}
+
+.remark-answers p {
+  margin: 0;
 }
 
 .out-hint {

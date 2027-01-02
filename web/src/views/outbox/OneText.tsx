@@ -10,6 +10,7 @@ import {
   type Part,
   partsChanged,
   partsOf,
+  type Remark,
   unsent,
   wordsChanged,
 } from "../../outbox";
@@ -18,13 +19,22 @@ import { Page } from "../../ui/Shell";
 import { answersIn, type Subject } from "../../walkthrough/comments";
 import type { Place as About } from "../../wire";
 import { clock, personName } from "../../words";
+import { coloured } from "../walkthrough/colours";
 import { CommentingContext, type Writing } from "../walkthrough/commenting";
 import { Places, useChoosing } from "../walkthrough/Places";
 import { FromContext } from "../walkthrough/source";
 import { useArrival, useKept } from "./kept";
 
+/** The words as the person has them so far. */
+interface Words {
+  text: string;
+  remarks: Record<string, string>;
+}
+
+const remarkKey = ({ id }: Remark) => `r-${id}`;
+
 /** The parts of a text as places of a walkthrough: what stands there is the key, and a comment keeps to its version. */
-function subjectOf({ versions, title }: OutText, places: Part[]): Subject {
+function subjectOf({ versions, title }: OutText, places: { key: string; text: string }[]): Subject {
   const on = { on: "thing", stop: 1, thing: 1, version: versions.length } as const;
   const has = (about: About) => about.on === "thing" && about.version === on.version;
   return {
@@ -63,13 +73,16 @@ export function OneText({
   const earlier = one.versions.at(-2);
   const open = isWaiting(one);
   const [writing, write] = useKept<Writing | null>(`${id} writing`, null);
-  const [editing, setEditing] = useKept<string | null>(`${id} editing`, null);
+  const [editing, setEditing] = useKept<Words | null>(`${id} editing`, null);
   const [shows, setShows] = useKept(`${id} evidence`, false);
   const [compares, setComparing] = useKept(`${id} compares`, true);
   // What went out is shown as it went out.
   const comparing = compares && open;
   const parts = useMemo(() => partsOf(version.text), [version.text]);
-  const subject = subjectOf(one, parts);
+  const subject = subjectOf(one, [
+    ...parts,
+    ...version.remarks.map((remark) => ({ key: remarkKey(remark), text: remark.text })),
+  ]);
   const changed = useMemo(
     () =>
       earlier && comparing
@@ -77,6 +90,12 @@ export function OneText({
         : new Map<string, { was: string }>(),
     [earlier, comparing, parts],
   );
+
+  const wasOf = (remark: Remark) => {
+    const old = comparing && earlier?.remarks.find((one) => one.id === remark.id);
+    return old && old.text !== remark.text ? old.text : undefined;
+  };
+  const last = <p class="paper-last">{lastLine(one)}</p>;
 
   const from = {
     worksite,
@@ -114,7 +133,7 @@ export function OneText({
         // A comment that is being written has its own buttons, and a phone has no room for both.
         writing !== null ? null : isEditing ? (
           <EditFoot
-            onSave={() => act(id, { do: "edit", text: editing })}
+            onSave={() => act(id, { do: "edit", ...editing })}
             onClose={() => setEditing(null)}
           />
         ) : (
@@ -123,7 +142,10 @@ export function OneText({
             agent={agent}
             onEdit={() => {
               write(null);
-              setEditing(version.text);
+              setEditing({
+                text: version.text,
+                remarks: Object.fromEntries(version.remarks.map(({ id, text }) => [id, text])),
+              });
             }}
           />
         )
@@ -132,7 +154,7 @@ export function OneText({
       <FromContext.Provider value={from}>
         <CommentingContext.Provider value={commenting}>
           <div class="out" ref={root}>
-            <p class="out-audience">{one.audience}</p>
+            <p class="out-to">To {one.to}</p>
             <div class="out-context">
               <Markdown text={one.context} worksite={worksite} />
             </div>
@@ -150,28 +172,62 @@ export function OneText({
               </div>
             )}
             <article class={open ? "paper open" : "paper"} aria-label="The text">
-              {isEditing ? (
-                <textarea
-                  class="paper-edit"
-                  aria-label="The text"
-                  value={editing}
-                  onInput={(event) => setEditing(event.currentTarget.value)}
-                />
-              ) : (
-                <Places subject={subject}>
-                  {parts.map((part, index) => (
-                    <PartRow
-                      key={part.key}
-                      name={part.key}
-                      isFirst={index === 0}
-                      isPoint={part.isPoint}
-                    >
-                      <PartText part={part} was={changed.get(part.key)?.was} />
-                    </PartRow>
-                  ))}
-                  <p class="paper-last">{lastLine(one)}</p>
-                </Places>
-              )}
+              <Places subject={subject}>
+                {isEditing
+                  ? version.text && (
+                      <textarea
+                        class="paper-edit"
+                        aria-label="The text"
+                        value={editing.text}
+                        onInput={(event) =>
+                          setEditing({ ...editing, text: event.currentTarget.value })
+                        }
+                      />
+                    )
+                  : parts.map((part, index) => (
+                      <PartRow
+                        key={part.key}
+                        name={part.key}
+                        isFirst={index === 0}
+                        isPoint={part.isPoint}
+                      >
+                        <PartText part={part} was={changed.get(part.key)?.was} />
+                      </PartRow>
+                    ))}
+                {version.text && last}
+                {version.remarks.map((remark, index) => (
+                  <div key={remark.id} class="remark">
+                    {remark.path !== version.remarks[index - 1]?.path && <h3>{remark.path}</h3>}
+                    <Lines remark={remark} />
+                    {remark.answers && (
+                      <blockquote class="remark-answers">
+                        <strong>{remark.answers.who}</strong>
+                        <Markdown text={remark.answers.text} />
+                      </blockquote>
+                    )}
+                    {isEditing ? (
+                      <textarea
+                        class="paper-edit"
+                        aria-label={`At line ${remark.from} of ${remark.path}`}
+                        placeholder="Left out"
+                        value={editing.remarks[remark.id]}
+                        onInput={(event) => {
+                          const words = { [remark.id]: event.currentTarget.value };
+                          setEditing({ ...editing, remarks: { ...editing.remarks, ...words } });
+                        }}
+                      />
+                    ) : (
+                      <PartRow name={remarkKey(remark)} isFirst={!version.text && index === 0}>
+                        <PartText
+                          part={{ key: remarkKey(remark), text: remark.text, isPoint: false }}
+                          was={wasOf(remark)}
+                        />
+                      </PartRow>
+                    )}
+                  </div>
+                ))}
+                {!version.text && last}
+              </Places>
             </article>
             {open && !isEditing && <p class="out-hint">Press a part of it to comment.</p>}
             {one.evidence && (
@@ -196,6 +252,29 @@ export function OneText({
     </Page>
   );
 }
+
+/** The few lines that a remark is about. */
+const Lines = ({ remark: { from, code } }: { remark: Remark }) => {
+  // A line that was removed has no number now.
+  const numbers = code.map((_, index) => {
+    const gone = code.slice(0, index).filter((line) => line.startsWith("-")).length;
+    return code[index]?.startsWith("-") ? "" : from + index - gone;
+  });
+  return (
+    <div class="lines">
+      {code.map((line, index) => (
+        <div
+          key={index}
+          class={`line ${line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : ""}`}
+        >
+          <span class="line-number">{numbers[index]}</span>
+          <span class="line-sign">{line.slice(0, 1)}</span>
+          <code>{coloured(line.slice(1))}</code>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 /** Something that can be pressed to comment on it, with the comments under it. */
 function PartRow({

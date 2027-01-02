@@ -5,8 +5,23 @@ import type { Comment, Person, Place, WorksiteKey } from "./wire";
 
 // A mock-up: texts that agents want to send in the person's name. `tests/prototype/outbox.ts` plays the server.
 
-export interface Version {
+/** What is said at some lines of a file. */
+export interface Remark {
+  id: string;
+  path: string;
+  /** The number of the first line in `code`. */
+  from: number;
+  /** One to three lines, as `git diff` has them. */
+  code: string[];
+  /** What somebody wrote there, where this answers it. */
+  answers: { who: string; text: string } | null;
   text: string;
+}
+
+export interface Version {
+  /** May be empty where there are remarks. */
+  text: string;
+  remarks: Remark[];
   by: "agent" | "you";
   at: number;
 }
@@ -27,8 +42,8 @@ export interface OutText {
   author: Person;
   /** What it is and for whom, such as "Reply to Mika". */
   title: string;
-  /** Who can read it, in a word or two. */
-  audience: string;
+  /** The person it is for, or else the place where it goes. */
+  to: string;
   /** What the person has to know to judge it, as Markdown. Its first sentence says what the text is for. */
   context: string;
   /** What backs the text, in a few lines with links. The agent leaves it out where there is nothing to say. */
@@ -45,7 +60,8 @@ export type OutAct =
   | { do: "approve" }
   | { do: "stop" }
   | { do: "drop"; why: string }
-  | { do: "edit"; text: string }
+  /** The words of each remark by its id. One without words is left out. */
+  | { do: "edit"; text: string; remarks: Record<string, string> }
   | { do: "comment"; place: Place; text: string }
   | { do: "edit_comment"; number: number; text: string }
   | { do: "remove_comment"; number: number }

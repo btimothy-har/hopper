@@ -1,17 +1,19 @@
-import type { OutAct, OutText, Version } from "../../src/outbox";
+import type { OutAct, OutText, Remark, Version } from "../../src/outbox";
 import type { Person } from "../../src/wire";
 import { type Call, Refused } from "../browser/stand-in";
 import type { Workspace } from "../browser/workspace";
 import {
+  ANSWERS,
   besides,
   MAIL,
   NOTES_BEFORE,
   NOTES_NOW,
   PHOTOS,
+  REMARKS_AGAIN,
   REPLY,
   REPLY_AGAIN,
   REVIEW,
-  REVIEW_AGAIN,
+  REVIEW_REMARKS,
 } from "./outbox-texts";
 import { fileTickets, type Tickets } from "./outbox-tickets";
 
@@ -32,21 +34,24 @@ const operator = (n: number, name: string): Person => ({
   job: { id: `jb_${n}`, name },
 });
 const FOREMAN: Person = { kind: "foreman", agent_id: "ag_1", floor_id: "fl_1" };
-/** What comes back after a comment. The others come back as they were: they are only played. */
-const AGAIN = new Map([
-  [1, REPLY_AGAIN],
-  [2, REVIEW_AGAIN],
-]);
-
 const ago = (minutes: number) => Date.now() - minutes * MINUTE;
-const first = (text: string, at: number): Version => ({ text, by: "agent", at });
+const first = (text: string, at: number, remarks: Remark[] = []): Version => ({
+  text,
+  remarks,
+  by: "agent",
+  at,
+});
 
 const HERON = operator(3, "heron");
 const KESTREL = operator(2, "kestrel");
 const YOU: Person = { kind: "human" };
 
+/** It is given the text and its remarks as JSON, and makes GitHub's form of them. */
+const REVIEW_COMMAND = `jq '{event: "REQUEST_CHANGES", body: .text, comments: [.remarks[] | {path, line, side, body: .text}]}' |
+gh api repos/example/tea-shop/pulls/63/reviews --input -`;
+
 function texts(tickets: Tickets): OutText[] {
-  const { reply, review, release, mail, photos } = besides(tickets);
+  const { reply, review, answers, release, mail, photos } = besides(tickets);
   const waiting = { worksite: SHOP, state: { is: "waiting" } } as const;
   return [
     {
@@ -54,8 +59,8 @@ function texts(tickets: Tickets): OutText[] {
       ...reply,
       id: 1,
       author: HERON,
-      title: "Reply to Mika Sund",
-      audience: "Public",
+      title: "Reply about the islands",
+      to: "Mika Sund",
       command: "gh issue comment 57 --repo example/tea-shop --body-file -",
       versions: [first(REPLY, ago(4))],
       comments: [],
@@ -65,10 +70,21 @@ function texts(tickets: Tickets): OutText[] {
       ...review,
       id: 2,
       author: KESTREL,
-      title: "Review for Tomas Reed",
-      audience: "Public",
-      command: "gh pr review 63 --repo example/tea-shop --request-changes --body-file -",
-      versions: [first(REVIEW, ago(22))],
+      title: "Review of pull request 63",
+      to: "Tomas Reed",
+      command: REVIEW_COMMAND,
+      versions: [first(REVIEW, ago(22), REVIEW_REMARKS)],
+      comments: [],
+    },
+    {
+      ...waiting,
+      ...answers,
+      id: 6,
+      author: HERON,
+      title: "Answers on pull request 58",
+      to: "Nora Lind",
+      command: "answer-review example/tea-shop 58",
+      versions: [first("", ago(12), ANSWERS)],
       comments: [],
     },
     {
@@ -76,8 +92,8 @@ function texts(tickets: Tickets): OutText[] {
       ...release,
       id: 3,
       author: FOREMAN,
-      title: "Release notes for 2.4",
-      audience: "Public",
+      title: "What is new in 2.4",
+      to: "GitHub release 2.4",
       command: "gh release create v2.4 --repo example/tea-shop --title 2.4 --notes-file -",
       versions: [first(NOTES_BEFORE, ago(75)), first(NOTES_NOW, ago(9))],
       comments: [],
@@ -89,7 +105,7 @@ function texts(tickets: Tickets): OutText[] {
       worksite: NOTES,
       author: FOREMAN,
       title: "Order for 200 notebooks",
-      audience: "Hillside Print",
+      to: "Ms Marsh, Hillside Print",
       command: "send-mail --from notes@example.com --to orders@hillside.example",
       versions: [first(MAIL, ago(51))],
       comments: [],
@@ -99,8 +115,8 @@ function texts(tickets: Tickets): OutText[] {
       ...photos,
       id: 5,
       author: KESTREL,
-      title: "Reply to Ana Brook",
-      audience: "Public",
+      title: "Reply about the photos",
+      to: "Ana Brook",
       command: "gh issue comment 49 --repo example/tea-shop --body-file -",
       state: {
         is: "sent",
@@ -169,8 +185,13 @@ export class Outbox {
         break;
       case "edit":
         // What the person changes is one version, however often they do.
-        if (version.by === "you") Object.assign(version, { text: act.text, at: now });
-        else one.versions.push({ text: act.text, by: "you", at: now });
+        {
+          const remarks = version.remarks
+            .map((remark) => ({ ...remark, text: act.remarks[remark.id]?.trim() ?? remark.text }))
+            .filter(({ text }) => text);
+          if (version.by === "you") Object.assign(version, { text: act.text, remarks, at: now });
+          else one.versions.push({ text: act.text, remarks, by: "you", at: now });
+        }
         // What was not sent yet is about the text that will be sent back.
         for (const { place } of one.comments) {
           if (place.on === "thing") place.version = one.versions.length;
@@ -235,7 +256,14 @@ export class Outbox {
   }
 
   private rewrite(one: OutText, at: number): void {
-    one.versions.push(first(AGAIN.get(one.id) ?? (one.versions.at(-1) as Version).text, at));
+    const { text, remarks } = one.versions.at(-1) as Version;
+    const isAbout = (key: string) =>
+      one.comments.some(({ place }) => place.on === "thing" && place.at?.first.words === key);
+    const again = remarks.map((remark) => {
+      const words = REMARKS_AGAIN[`${one.id}${remark.id}`];
+      return words && isAbout(`r-${remark.id}`) ? { ...remark, text: words } : remark;
+    });
+    one.versions.push(first(one.id === 1 ? REPLY_AGAIN : text, at, again));
     one.comments = [];
     one.state = { is: "waiting" };
   }
