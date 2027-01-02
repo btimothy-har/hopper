@@ -511,7 +511,8 @@ fn an_agent_names_what_it_comments_on_in_words() {
         ((Some(2), "", "", ""), "Stop 2"),
         (
             (Some(1), "time for one page", "", "second"),
-            "", // Three things there have that name.
+            // Three things there have that name, and this stands in one.
+            "Stop 1, \"Time for one page\", Now, row 2 \"second\"",
         ),
         ((None, "src/thumbs.py", "", ""), "Stop 1, src/thumbs.py"),
         (
